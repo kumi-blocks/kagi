@@ -250,6 +250,9 @@ func (p *Cert) GetId() string {
 }
 
 func (p *Cert) populateContent() error {
+	if p.IsKumiKey() {
+		return p.populateKumiContent()
+	}
 	if p.IsHsmKey() {
 		return p.populateHsmContent()
 	}

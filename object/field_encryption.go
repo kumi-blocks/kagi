@@ -191,22 +191,27 @@ func (user *User) decryptFields() {
 
 func (user *User) BeforeInsert() {
 	user.encryptFields()
+	user.sealKumiFields()
 }
 
 func (user *User) AfterInsert() {
 	user.decryptFields()
+	user.openKumiFields()
 }
 
 func (user *User) BeforeUpdate() {
 	user.encryptFields()
+	user.sealKumiFields()
 }
 
 func (user *User) AfterUpdate() {
 	user.decryptFields()
+	user.openKumiFields()
 }
 
 func (user *User) AfterLoad() {
 	user.decryptFields()
+	user.openKumiFields()
 }
 
 // ReencryptOrganizationUsers rewrites the personal fields of all users of the organization after its encrypted fields

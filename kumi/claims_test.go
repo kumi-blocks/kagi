@@ -1,0 +1,139 @@
+package kumi
+
+import (
+	"reflect"
+	"testing"
+)
+
+const testTenant = "0b5e2f1a-6c1d-4a7e-9f00-2f6b8c3d4e5f"
+
+func buildAccessClaims(scope string, granted any) map[string]any {
+	claims := map[string]any{
+		"tokenType": "access-token",
+		"tid":       testTenant,
+		"azp":       testTenant + ".console",
+		"scope":     scope,
+		"aud":       []string{"casdoor-client"},
+	}
+	if granted != nil {
+		claims[ScopesClaim] = granted
+	}
+	return claims
+}
+
+func TestApplyTokenRuleGrantsAllScopesWhenNoneRequested(t *testing.T) {
+	claims := buildAccessClaims("openid profile", "webhooks:read ledger:write ledger:read")
+
+	if err := ApplyTokenRule(claims); err != nil {
+		t.Fatal(err)
+	}
+
+	if claims["scope"] != "ledger:read ledger:write webhooks:read" {
+		t.Fatalf("scope = %q", claims["scope"])
+	}
+	if !reflect.DeepEqual(claims["aud"], []string{"kura", "nagare"}) {
+		t.Fatalf("aud = %v", claims["aud"])
+	}
+	if claims["client_id"] != testTenant+".console" {
+		t.Fatalf("client_id = %v", claims["client_id"])
+	}
+	if _, ok := claims[ScopesClaim]; ok {
+		t.Fatal("kumi_scopes must not reach the token")
+	}
+}
+
+func TestApplyTokenRuleKeepsOnlyTheGrantedPartOfTheRequest(t *testing.T) {
+	claims := buildAccessClaims("openid ledger:read kagi:users:write", []string{"ledger:read", "ledger:write"})
+
+	if err := ApplyTokenRule(claims); err != nil {
+		t.Fatal(err)
+	}
+
+	if claims["scope"] != "ledger:read" {
+		t.Fatalf("scope = %q", claims["scope"])
+	}
+	if !reflect.DeepEqual(claims["aud"], []string{"kura"}) {
+		t.Fatalf("aud = %v", claims["aud"])
+	}
+}
+
+func TestApplyTokenRuleGrantsNothingWhenTheRequestIsOutsideTheGrant(t *testing.T) {
+	claims := buildAccessClaims("kagi:users:write", "ledger:read")
+
+	if err := ApplyTokenRule(claims); err != nil {
+		t.Fatal(err)
+	}
+
+	if claims["scope"] != "" {
+		t.Fatalf("scope = %q", claims["scope"])
+	}
+	if !reflect.DeepEqual(claims["aud"], []string{}) {
+		t.Fatalf("aud = %v", claims["aud"])
+	}
+}
+
+func TestApplyTokenRuleRefusesATokenWithoutTenant(t *testing.T) {
+	for _, tid := range []any{nil, "", "acme", []string{"a", "b"}} {
+		claims := buildAccessClaims("", "ledger:read")
+		claims["tid"] = tid
+
+		if err := ApplyTokenRule(claims); err == nil {
+			t.Fatalf("tid %v was accepted", tid)
+		}
+	}
+}
+
+func TestApplyTokenRuleRefusesAnAccessTokenWithoutScopes(t *testing.T) {
+	claims := buildAccessClaims("ledger:read", nil)
+
+	if err := ApplyTokenRule(claims); err == nil {
+		t.Fatal("an access token without kumi_scopes was accepted")
+	}
+}
+
+func TestApplyTokenRuleLeavesAnAlreadySignedTokenAsItIs(t *testing.T) {
+	claims := buildAccessClaims("ledger:read", nil)
+	claims["client_id"] = testTenant + ".console"
+	claims["aud"] = []any{"kura"}
+
+	if err := ApplyTokenRule(claims); err != nil {
+		t.Fatal(err)
+	}
+
+	if claims["scope"] != "ledger:read" || !reflect.DeepEqual(claims["aud"], []any{"kura"}) {
+		t.Fatalf("claims changed: %v", claims)
+	}
+}
+
+func TestApplyTokenRuleOnlyDropsTheScopesOfOtherTokens(t *testing.T) {
+	claims := map[string]any{"tokenType": "id-token", ScopesClaim: "ledger:read", "scope": "openid"}
+
+	if err := ApplyTokenRule(claims); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok := claims[ScopesClaim]; ok || claims["scope"] != "openid" {
+		t.Fatalf("claims = %v", claims)
+	}
+}
+
+func TestApplyTokenRuleReadsTheAudienceMapFromTheEnvironment(t *testing.T) {
+	t.Setenv(audienceEnv, "ledger=ledger-api")
+	claims := buildAccessClaims("", "ledger:read webhooks:read")
+
+	if err := ApplyTokenRule(claims); err != nil {
+		t.Fatal(err)
+	}
+
+	if !reflect.DeepEqual(claims["aud"], []string{"ledger-api"}) {
+		t.Fatalf("aud = %v", claims["aud"])
+	}
+}
+
+func TestApplyTokenRuleRefusesAMalformedAudienceMap(t *testing.T) {
+	t.Setenv(audienceEnv, "ledger")
+
+	if err := ApplyTokenRule(buildAccessClaims("", "ledger:read")); err == nil {
+		t.Fatal("a malformed audience map was accepted")
+	}
+}

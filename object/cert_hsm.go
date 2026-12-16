@@ -261,6 +261,9 @@ func TestHsmCert(cert *Cert) (*HsmTestResult, error) {
 
 // signJwtToken signs a token with a private key, or with an HSM signer through a signing method of the same alg
 func signJwtToken(token *jwt.Token, key interface{}) (string, error) {
+	if kumiKey, ok := key.(*kumiSigningKey); ok {
+		return signKumiJwtToken(token, kumiKey)
+	}
 	if hsm.IsSigner(key) {
 		token.Method = hsm.JwtSigningMethod(token.Method)
 	}

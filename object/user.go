@@ -217,7 +217,7 @@ type User struct {
 	WebauthnCredentials []webauthn.Credential `xorm:"webauthnCredentials blob" json:"webauthnCredentials"`
 	PreferredMfaType    string                `xorm:"varchar(100)" json:"preferredMfaType"`
 	RecoveryCodes       []string              `xorm:"mediumtext" json:"recoveryCodes"`
-	TotpSecret          string                `xorm:"varchar(100)" json:"totpSecret"`
+	TotpSecret          string                `xorm:"varchar(1000)" json:"totpSecret"`
 	MfaPhoneEnabled     bool                  `json:"mfaPhoneEnabled"`
 	MfaEmailEnabled     bool                  `json:"mfaEmailEnabled"`
 	MfaRadiusEnabled    bool                  `json:"mfaRadiusEnabled"`
@@ -254,6 +254,8 @@ type User struct {
 	NeedUpdatePassword  bool             `json:"needUpdatePassword"`
 	IpWhitelist         string           `xorm:"varchar(200)" json:"ipWhitelist"`
 	ApplicationScopes   []ConsentRecord  `xorm:"mediumtext" json:"applicationScopes"`
+
+	kumiSealed map[string]string
 }
 
 type Userinfo struct {

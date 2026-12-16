@@ -20,34 +20,14 @@ import (
 	"encoding/pem"
 	"fmt"
 
-	"github.com/casdoor/casdoor/edition"
 	"github.com/casdoor/casdoor/gm"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// getJwtSigningKey parses the private key of a cert for the signing method of a token, or returns the HSM signer
-// of a cert whose key is in the HSM, which signJwtToken signs with
+// getJwtSigningKey returns the key of the Kumi key port that signJwtToken signs with: a cert whose private key is in
+// the database or in a Casdoor HSM never signs tokens in the Kumi fork
 func getJwtSigningKey(method jwt.SigningMethod, cert *Cert) (interface{}, error) {
-	if cert.IsHsmKey() {
-		return getCertSigner(cert)
-	}
-
-	privateKey := cert.PrivateKey
-	switch method.(type) {
-	case *jwt.SigningMethodECDSA:
-		return jwt.ParseECPrivateKeyFromPEM([]byte(privateKey))
-	case *jwt.SigningMethodEd25519:
-		return jwt.ParseEdPrivateKeyFromPEM([]byte(privateKey))
-	case *jwt.SigningMethodRSA, *jwt.SigningMethodRSAPSS:
-		return jwt.ParseRSAPrivateKeyFromPEM([]byte(privateKey))
-	}
-	if method == gm.SigningMethodSm2 {
-		if err := edition.Require(edition.Enterprise, edition.FeatureGuomi); err != nil {
-			return nil, err
-		}
-		return gm.ParsePrivateKey(privateKey)
-	}
-	return nil, fmt.Errorf("unexpected signing method: %s", method.Alg())
+	return getKumiSigningKey(method, cert)
 }
 
 // getJwtVerifyKey parses the certificate of a cert for the signing method of a token being verified

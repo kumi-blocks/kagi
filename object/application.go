@@ -157,7 +157,7 @@ type Application struct {
 	IpRestriction                string          `json:"ipRestriction"`
 
 	ClientId                string                 `xorm:"varchar(100)" json:"clientId"`
-	ClientSecret            string                 `xorm:"varchar(100)" json:"clientSecret"`
+	ClientSecret            string                 `xorm:"varchar(1000)" json:"clientSecret"`
 	ClientCert              string                 `xorm:"varchar(100)" json:"clientCert"`
 	FederatedCredentials    []*FederatedCredential `xorm:"mediumtext" json:"federatedCredentials"`
 	RedirectUris            []string               `xorm:"text" json:"redirectUris"`

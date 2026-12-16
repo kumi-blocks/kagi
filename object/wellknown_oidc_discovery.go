@@ -341,7 +341,7 @@ func getSigningCerts(certs []*Cert) ([]*Cert, error) {
 		if clientCerts[cert.Name] {
 			continue
 		}
-		if cert.Type == "x509" && cert.PrivateKey == "" && !cert.IsHsmKey() {
+		if cert.Type == "x509" && cert.PrivateKey == "" && !cert.IsHsmKey() && !cert.IsKumiKey() {
 			continue
 		}
 		res = append(res, cert)
@@ -418,6 +418,14 @@ func newJsonWebKey(cert *Cert, certificate string, keyId string) *jose.JSONWebKe
 	certDerBlock, _ := pem.Decode([]byte(certificate))
 	if certDerBlock == nil {
 		return nil
+	}
+
+	if certDerBlock.Type == "PUBLIC KEY" {
+		publicKey, err := x509.ParsePKIXPublicKey(certDerBlock.Bytes)
+		if err != nil {
+			return nil
+		}
+		return &jose.JSONWebKey{Key: publicKey, KeyID: keyId, Algorithm: cert.CryptoAlgorithm, Use: "sig"}
 	}
 
 	x509Cert, err := x509.ParseCertificate(certDerBlock.Bytes)
