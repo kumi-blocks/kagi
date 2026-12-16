@@ -85,6 +85,20 @@ func signKumiJwtToken(token *jwt.Token, key *kumiSigningKey) (string, error) {
 	return signingString + "." + base64.RawURLEncoding.EncodeToString(signature), nil
 }
 
+// readKumiGrantedScope answers the scope the Kumi rule granted, which the access token carries, instead of the
+// requested one the token row keeps
+func readKumiGrantedScope(accessToken string, requested string) string {
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(accessToken, claims); err != nil {
+		return requested
+	}
+	if _, processed := claims["client_id"]; !processed {
+		return requested
+	}
+	granted, _ := claims["scope"].(string)
+	return granted
+}
+
 func convertClaimsToMap(claims jwt.Claims) (map[string]interface{}, error) {
 	raw, err := json.Marshal(claims)
 	if err != nil {

@@ -788,7 +788,7 @@ func RefreshToken(application *Application, grantType string, refreshToken strin
 		RefreshToken: newToken.RefreshToken,
 		TokenType:    newToken.TokenType,
 		ExpiresIn:    newToken.ExpiresIn,
-		Scope:        newToken.Scope,
+		Scope:        readKumiGrantedScope(newToken.AccessToken, newToken.Scope),
 	}
 	return tokenWrapper, nil
 }

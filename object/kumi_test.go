@@ -285,3 +285,22 @@ func TestKumiJwksPublishesOnlyTheCertsOfThePort(t *testing.T) {
 		t.Fatalf("certs = %v", certs)
 	}
 }
+
+func TestKumiTokenResponseAnswersTheGrantedScope(t *testing.T) {
+	k, _ := useKumiFakePort(t)
+	cert := buildKumiCert(t, listKumiKids(t, k)[0], "")
+	key, _ := getJwtSigningKey(jwt.SigningMethodES256, cert)
+	accessToken, err := signJwtToken(jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
+		"tokenType": "access-token", "tid": kumiTestTenant, "azp": "app", "scope": "openid ledger:read ledger:write", kumi.ScopesClaim: "ledger:read",
+	}), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := readKumiGrantedScope(accessToken, "openid ledger:read ledger:write"); got != "ledger:read" {
+		t.Fatalf("scope = %q", got)
+	}
+	if got := readKumiGrantedScope("not-a-jwt", "openid"); got != "openid" {
+		t.Fatalf("scope = %q", got)
+	}
+}

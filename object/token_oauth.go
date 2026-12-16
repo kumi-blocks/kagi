@@ -180,7 +180,7 @@ func GetOAuthToken(grantType string, clientId string, clientSecret string, code 
 		RefreshToken: token.RefreshToken,
 		TokenType:    token.TokenType,
 		ExpiresIn:    token.ExpiresIn,
-		Scope:        token.Scope,
+		Scope:        readKumiGrantedScope(token.AccessToken, token.Scope),
 	}
 
 	return tokenWrapper, nil
