@@ -27,11 +27,8 @@ func ApplyTokenRule(claims map[string]any) error {
 	}
 
 	granted, ok := claims[ScopesClaim]
-	if !ok {
-		if _, signed := claims["client_id"]; signed {
-			return nil
-		}
-		return fmt.Errorf("kumi: the access token has no %s, set the scopes of the user or the application", ScopesClaim)
+	if _, signed := claims["client_id"]; !ok && signed {
+		return nil
 	}
 	delete(claims, ScopesClaim)
 

@@ -38,6 +38,18 @@ func (p *Cert) IsKumiKey() bool {
 	return p.KeyStorage == CertKeyStorageKumi
 }
 
+// filterKumiCerts keeps the JWKS to the keys of the port: a key whose private part is in the database never
+// verifies a token
+func filterKumiCerts(certs []*Cert) []*Cert {
+	res := []*Cert{}
+	for _, cert := range certs {
+		if cert.IsKumiKey() {
+			res = append(res, cert)
+		}
+	}
+	return res
+}
+
 func getKumiSigningKey(method jwt.SigningMethod, cert *Cert) (*kumiSigningKey, error) {
 	if !cert.IsKumiKey() {
 		return nil, fmt.Errorf("the cert: %s does not keep its key in the Kumi key port, only such certs sign tokens", cert.GetId())

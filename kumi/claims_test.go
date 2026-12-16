@@ -83,11 +83,15 @@ func TestApplyTokenRuleRefusesATokenWithoutTenant(t *testing.T) {
 	}
 }
 
-func TestApplyTokenRuleRefusesAnAccessTokenWithoutScopes(t *testing.T) {
+func TestApplyTokenRuleGrantsNothingToASubjectWithoutScopes(t *testing.T) {
 	claims := buildAccessClaims("ledger:read", nil)
 
-	if err := ApplyTokenRule(claims); err == nil {
-		t.Fatal("an access token without kumi_scopes was accepted")
+	if err := ApplyTokenRule(claims); err != nil {
+		t.Fatal(err)
+	}
+
+	if claims["scope"] != "" || !reflect.DeepEqual(claims["aud"], []string{}) {
+		t.Fatalf("claims = %v", claims)
 	}
 }
 

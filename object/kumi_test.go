@@ -273,3 +273,15 @@ func TestKumiApplicationProviderAndTokenSecretsRoundTrip(t *testing.T) {
 		t.Fatal("an empty token was encrypted")
 	}
 }
+
+func TestKumiJwksPublishesOnlyTheCertsOfThePort(t *testing.T) {
+	k, _ := useKumiFakePort(t)
+	kumiCert := buildKumiCert(t, listKumiKids(t, k)[0], "")
+	databaseCert := &Cert{Owner: "admin", Name: "cert-built-in", Type: "x509", PrivateKey: "key"}
+
+	certs := filterKumiCerts([]*Cert{databaseCert, kumiCert})
+
+	if len(certs) != 1 || certs[0] != kumiCert {
+		t.Fatalf("certs = %v", certs)
+	}
+}

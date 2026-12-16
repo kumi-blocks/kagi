@@ -309,7 +309,7 @@ func getJsonWebKeySetCerts(applicationName string) ([]*Cert, error) {
 			return nil, err
 		}
 	}
-	return certs, nil
+	return filterKumiCerts(certs), nil
 }
 
 // getSigningCerts leaves out the certs that can't sign the tokens of Casdoor: a certificate without its private key, and
