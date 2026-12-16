@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kumi-labs/kumi-keys/go/awskms"
 	"github.com/kumi-labs/kumi-keys/go/keys"
 	"github.com/kumi-labs/kumi-keys/go/keys/localkey"
 	"github.com/kumi-labs/kumi-keys/go/keys/vaulttransit"
@@ -50,7 +51,7 @@ func Init(ctx context.Context) error {
 	if cfg.SigningAlgorithm != "" && cfg.SigningAlgorithm != keys.ES256 {
 		return keys.Rejectf("the Casdoor fork signs only ES256, KEYS_SIGNING_ALGORITHM is %q", cfg.SigningAlgorithm)
 	}
-	k, err := keys.Open(ctx, cfg, localkey.Factory{}, vaulttransit.Factory{})
+	k, err := keys.Open(ctx, cfg, localkey.Factory{}, vaulttransit.Factory{}, awskms.Factory{})
 	if err != nil {
 		return err
 	}
