@@ -158,6 +158,19 @@ func (s *Store) SaveSigningKey(ctx context.Context, state domain.SigningKeyState
 	return s.write(ctx, func() { s.Keys[state.Ring+"/"+state.KID] = state })
 }
 
+func (s *Store) ListSigningKeys(_ context.Context, ring string) ([]domain.SigningKeyState, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var states []domain.SigningKeyState
+	for _, state := range s.Keys {
+		if state.Ring == ring {
+			states = append(states, state)
+		}
+	}
+	slices.SortFunc(states, func(a, b domain.SigningKeyState) int { return a.PublishedAt.Compare(b.PublishedAt) })
+	return states, nil
+}
+
 // ListActions answers the audited actions with their results, in order.
 func (s *Store) ListActions() []string {
 	s.mu.Lock()

@@ -1,0 +1,23 @@
+// Package errcodes is Kagi's error catalog, written in Go (ADR 10, ADR 14): the source of the codes, of the OpenAPI
+// responses and of the docs catalog.
+package errcodes
+
+import "github.com/kumi-blocks/libs/kumi-core/go/errs"
+
+var (
+	ScopeNotInCatalog       = errs.Define("KAGI-0003", "scope_not_in_catalog", 400, 3, "Scope not in the catalog")
+	PasswordPolicyViolation = errs.Define("KAGI-0004", "password_policy_violation", 400, 3, "Password does not meet the login policy")
+	SelfMfaReset            = errs.Define("KAGI-0005", "self_mfa_reset", 403, 7, "Cannot reset the caller's own MFA")
+	RecoveryWithoutProvider = errs.Define("KAGI-0006", "recovery_without_provider", 409, 9, "Password recovery needs an email or SMS provider")
+	KeyProviderCannotRotate = errs.Define("KAGI-0007", "key_provider_cannot_rotate", 409, 9, "The key provider does not rotate")
+	MessagingDeliveryFailed = errs.Define("KAGI-0008", "messaging_delivery_failed", 502, 14, "The messaging provider refused the message")
+)
+
+// ListCatalog is every code Kagi answers besides the chain ones; the contract test fails when one of them is not
+// declared by any route.
+func ListCatalog() []errs.Definition {
+	return []errs.Definition{
+		ScopeNotInCatalog, PasswordPolicyViolation, SelfMfaReset, RecoveryWithoutProvider, KeyProviderCannotRotate,
+		MessagingDeliveryFailed, errs.NotFound, errs.Conflict, errs.InvalidCursor,
+	}
+}

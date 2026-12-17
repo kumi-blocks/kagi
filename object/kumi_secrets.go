@@ -49,6 +49,11 @@ func (provider *Provider) transformKumiSecrets(transform func(purpose string, te
 	tenant := chooseKumiTenant(provider.Owner)
 	provider.ClientSecret = transform(kumi.PurposeIdpSecret, tenant, provider.ClientSecret)
 	provider.ClientSecret2 = transform(kumi.PurposeIdpSecret, tenant, provider.ClientSecret2)
+	if kumi.IsMessagingProviderName(provider.Name) {
+		for name, value := range provider.HttpHeaders {
+			provider.HttpHeaders[name] = transform(kumi.PurposeIdpSecret, tenant, value)
+		}
+	}
 }
 
 func (provider *Provider) BeforeInsert() {

@@ -15,6 +15,7 @@
 package object
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"regexp"
@@ -318,7 +319,7 @@ func CheckPassword(user *User, password string, lang string, options ...bool) er
 }
 
 func CheckPasswordComplexityByOrg(organization *Organization, password string, lang string, username ...string) string {
-	errorMsg := checkPasswordComplexity(password, organization.PasswordOptions, lang)
+	errorMsg := cmp.Or(checkKumiPasswordPolicy(organization, password), checkPasswordComplexity(password, organization.PasswordOptions, lang))
 	if errorMsg != "" {
 		return errorMsg
 	}

@@ -28,7 +28,7 @@ import (
 // ones ("admin") and the ones of "built-in", which only global admins manage. The hosts of a
 // tenant provider must not reach the intranet, like the webhooks of the organizations.
 func isTenantProvider(provider *Provider) bool {
-	return provider.Owner != "admin" && provider.Owner != "built-in"
+	return provider.Owner != "admin" && provider.Owner != "built-in" || isKumiTenantMessagingProvider(provider)
 }
 
 func checkTenantProviderHost(provider *Provider, host string) error {

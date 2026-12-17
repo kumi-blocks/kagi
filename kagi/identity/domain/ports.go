@@ -46,6 +46,7 @@ type SigningKeyRepository interface {
 	LockSigningRing(ctx context.Context, ring string) error
 	FindSigningKey(ctx context.Context, ring, kid string) (SigningKeyState, bool, error)
 	SaveSigningKey(ctx context.Context, state SigningKeyState) error
+	ListSigningKeys(ctx context.Context, ring string) ([]SigningKeyState, error)
 }
 
 // SigningCert is the cert of the identity provider that keeps its key in the key port (ADR-0031 §4): KeyReference
@@ -86,4 +87,19 @@ type CasdoorAdmin interface {
 	FindSigningCert(ctx context.Context, name string) (SigningCert, error)
 	AddSigningCert(ctx context.Context, cert SigningCert) error
 	UpdateSigningCert(ctx context.Context, cert SigningCert) error
+
+	FindMessagingProvider(ctx context.Context, tenantID ids.UUID, channel MessagingChannel) (MessagingProvider, error)
+	// SaveMessagingProvider creates or replaces the provider and keeps the stored secrets the provider leaves empty.
+	SaveMessagingProvider(ctx context.Context, provider MessagingProvider) error
+	DeleteMessagingProvider(ctx context.Context, tenantID ids.UUID, channel MessagingChannel) error
+	SendTestMessage(ctx context.Context, tenantID ids.UUID, channel MessagingChannel, to string) error
+
+	FindPasswordRecovery(ctx context.Context, tenantID ids.UUID) (PasswordRecovery, error)
+	SavePasswordRecovery(ctx context.Context, tenantID ids.UUID, recovery PasswordRecovery) error
+	FindBranding(ctx context.Context, tenantID ids.UUID) (Branding, error)
+	SaveBranding(ctx context.Context, tenantID ids.UUID, branding Branding) error
+	FindPasswordPolicy(ctx context.Context, tenantID ids.UUID) (PasswordPolicy, error)
+	SavePasswordPolicy(ctx context.Context, tenantID ids.UUID, policy PasswordPolicy) error
+	// CheckPassword answers why the password breaks the tenant's policy, or "" when it does not.
+	CheckPassword(ctx context.Context, tenantID ids.UUID, username, password string) (string, error)
 }

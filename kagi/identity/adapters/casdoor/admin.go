@@ -10,6 +10,7 @@ import (
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
+	"github.com/kumi-blocks/kagi/kumi"
 	"github.com/kumi-blocks/kagi/object"
 )
 
@@ -66,12 +67,14 @@ func (a *Admin) SetOrganizationEnabled(_ context.Context, tenantID ids.UUID, ena
 	return err
 }
 
-// applyOrganization sets the login policy of ADR-0031 §5: MFA required for every user, and a password floor the
-// identity provider enforces on its own pages too (Kagi checks the full minimum on the API). A disabled
+// applyOrganization sets the login policy of ADR-0031 §5: MFA required for every user, and the installation's
+// password floor until the tenant saves its own policy (ADR 14 §4), which a later run keeps. A disabled
 // organization signs nobody in and gets no token (kumi fork, ADR 06).
 func applyOrganization(o *object.Organization, org domain.Organization) {
 	o.DisplayName = org.DisplayName
-	o.PasswordOptions = []string{"AtLeast8"}
+	if kumi.ReadMinLength(o.PasswordOptions) == 0 {
+		o.PasswordOptions = []string{kumi.BuildMinLengthOption(org.MinPasswordLength)}
+	}
 	o.DisableSignin = !org.Enabled
 	if org.MFARequired {
 		o.MfaItems = []*object.MfaItem{{Name: "app", Rule: "Required"}}
