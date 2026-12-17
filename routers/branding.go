@@ -43,10 +43,10 @@ func addBrandingToHtml(content string, organizationThemeCookie *OrganizationThem
 	favicon := html.EscapeString(organizationThemeCookie.Favicon)
 
 	if favicon != "" {
-		content = strings.ReplaceAll(content, "https://cdn.casbin.org/img/favicon.png", favicon)
+		content = strings.ReplaceAll(content, `href="`+kumiBrandFavicon+`"`, `href="`+favicon+`"`)
 	}
 	if title != "" {
-		content = strings.ReplaceAll(content, "<title>Casdoor</title>", fmt.Sprintf("<title>%s</title>", title))
+		content = strings.ReplaceAll(content, "<title>"+kumiBrandName+"</title>", fmt.Sprintf("<title>%s</title>", title))
 	}
 	if description != "" {
 		content = reDescriptionMeta.ReplaceAllLiteralString(content, fmt.Sprintf(`<meta name="description" content="%s" />`, description))

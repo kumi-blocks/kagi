@@ -2,6 +2,7 @@ package casdoor
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
@@ -18,6 +19,9 @@ func TestEmailProviderRoundTripsAndKeepsTheStoredPassword(t *testing.T) {
 
 	if o.Type != typeSMTP || o.SslMode != sslImplicit || o.ClientSecret != "stored" || o.ClientSecret2 != "Acme" {
 		t.Fatalf("provider = %+v", o)
+	}
+	if o.Title == "" || strings.Count(o.Content, "%s") != 1 {
+		t.Fatalf("the verification code has nowhere to go: title %q content %q", o.Title, o.Content)
 	}
 	got := parseMessaging(tenantID, domain.ChannelEmail, o)
 	if got.Email != p.Email {

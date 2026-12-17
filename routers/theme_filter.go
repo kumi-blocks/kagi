@@ -144,6 +144,7 @@ func getOrganizationThemeCookieFromApplication(application *object.Application) 
 	if organizationThemeCookie.Description == "" {
 		organizationThemeCookie.Description = organizationThemeCookie.DisplayName
 	}
+	applyKumiBrandDefaults(organizationThemeCookie, application)
 
 	return organizationThemeCookie, nil
 }

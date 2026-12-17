@@ -75,6 +75,7 @@ func (a *Admin) AddApp(_ context.Context, app domain.App) error {
 		created.EnablePassword = true
 		created.EnableSignUp = true
 		created.DisableSelfSignup = true
+		created.EnableAutoSignin = true
 		created.TokenFields = []string{"Properties." + kumi.ScopesClaim}
 		created.SigninMethods = []*object.SigninMethod{{Name: "Password", DisplayName: "Password", Rule: "All"}}
 	}

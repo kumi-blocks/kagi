@@ -297,3 +297,32 @@ func toStrings(v any) []string {
 	}
 	return out
 }
+
+func TestDocsSendRequestsToTheServingInstance(t *testing.T) {
+	s := newServer(t)
+	token := s.sign(identitytest.TenantID, "reader")
+	read := func(path string) []byte {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		s.router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s: status %d", path, rec.Code)
+		}
+		return rec.Body.Bytes()
+	}
+	var spec struct {
+		Servers []struct {
+			URL string `json:"url"`
+		} `json:"servers"`
+	}
+	if err := json.Unmarshal(read("/v1/docs/openapi.json"), &spec); err != nil {
+		t.Fatal(err)
+	}
+	if len(spec.Servers) != 1 || spec.Servers[0].URL != "/" {
+		t.Fatalf("servers %+v, want only the serving instance", spec.Servers)
+	}
+	if page := string(read("/v1/docs/")); !strings.Contains(page, `data-try-it-out="true"`) {
+		t.Fatalf("the docs page does not send requests: %.300s", page)
+	}
+}

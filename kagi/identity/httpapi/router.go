@@ -80,7 +80,7 @@ func mountDocs(mux *http.ServeMux, cfg RouterConfig, spec []byte) error {
 	if cfg.DocsMode == DocsOff {
 		return nil
 	}
-	docs, err := apidocs.NewHandler(spec, apidocs.WithTitle("Kumi Kagi API"))
+	docs, err := apidocs.NewHandler(spec, apidocs.WithTitle("Kumi Kagi API"), apidocs.WithServers("/"), apidocs.WithTryItOut(true))
 	if err != nil {
 		return err
 	}

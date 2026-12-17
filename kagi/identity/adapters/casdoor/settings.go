@@ -29,6 +29,12 @@ const (
 	policyNoRepeat  = "NoRepeat"
 )
 
+const (
+	codeSubject = "Your verification code"
+	codeContent = `<p>%{user.friendlyName},</p><p>Your verification code is <strong>%s</strong>. It expires in 10 minutes.</p>` +
+		`<p>If you did not ask for it, ignore this message.</p>`
+)
+
 func categoryOf(channel domain.MessagingChannel) string {
 	if channel == domain.ChannelSMS {
 		return categorySMS
@@ -135,6 +141,7 @@ func applyMessaging(o *object.Provider, p domain.MessagingProvider) {
 	}
 	e := p.Email
 	o.Type, o.Host, o.Port, o.ClientId, o.ClientId2, o.ClientSecret2 = typeSMTP, e.Host, e.Port, e.Username, e.FromAddress, e.FromName
+	o.Title, o.Content = codeSubject, codeContent
 	o.SslMode = sslStartTLS
 	if e.TLS == domain.TLSImplicit {
 		o.SslMode = sslImplicit
