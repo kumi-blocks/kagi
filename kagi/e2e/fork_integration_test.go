@@ -167,7 +167,7 @@ func startFork(t *testing.T, ctx context.Context) startedFork {
 
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "kagi")
-	build := exec.Command("go", "build", "-o", binary, ".")
+	build := exec.Command("go", "build", "-tags", "kumi", "-o", binary, ".")
 	build.Dir = "../.."
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build the fork: %v\n%s", err, out)

@@ -22,7 +22,6 @@ import (
 	"time"
 	"unicode"
 
-	goldap "github.com/go-ldap/ldap/v3"
 	"github.com/kumi-blocks/kagi/cred"
 	"github.com/kumi-blocks/kagi/form"
 	"github.com/kumi-blocks/kagi/i18n"
@@ -334,72 +333,6 @@ func CheckPasswordComplexityByOrg(organization *Organization, password string, l
 func CheckPasswordComplexity(user *User, password string, lang string) string {
 	organization, _ := GetOrganizationByUser(user)
 	return CheckPasswordComplexityByOrg(organization, password, lang, user.Name)
-}
-
-func CheckLdapUserPassword(user *User, password string, lang string, options ...bool) error {
-	enableCaptcha := false
-	if len(options) > 0 {
-		enableCaptcha = options[0]
-	}
-
-	// check the login error times
-	if !enableCaptcha {
-		err := checkSigninErrorTimes(user, lang)
-		if err != nil {
-			return err
-		}
-	}
-
-	ldaps, err := GetLdaps(user.Owner)
-	if err != nil {
-		return err
-	}
-
-	ldapLoginSuccess := false
-	hit := false
-
-	for _, ldapServer := range ldaps {
-		conn, err := ldapServer.GetLdapConn()
-		if err != nil {
-			continue
-		}
-
-		searchReq := goldap.NewSearchRequest(ldapServer.BaseDn, goldap.ScopeWholeSubtree, goldap.NeverDerefAliases,
-			0, 0, false, ldapServer.buildAuthFilterString(user), []string{}, nil)
-
-		searchResult, err := conn.Conn.Search(searchReq)
-		if err != nil {
-			conn.Close()
-			return err
-		}
-
-		if len(searchResult.Entries) == 0 {
-			conn.Close()
-			continue
-		}
-		if len(searchResult.Entries) > 1 {
-			conn.Close()
-			return errors.New(i18n.Translate(lang, "check:Multiple accounts with same uid, please check your ldap server"))
-		}
-
-		hit = true
-		dn := searchResult.Entries[0].DN
-		if err = conn.Conn.Bind(dn, password); err == nil {
-			ldapLoginSuccess = true
-			conn.Close()
-			break
-		}
-
-		conn.Close()
-	}
-
-	if !ldapLoginSuccess {
-		if !hit {
-			return fmt.Errorf("user not exist")
-		}
-		return recordSigninErrorInfo(user, lang, enableCaptcha)
-	}
-	return resetUserSigninErrorTimes(user)
 }
 
 func CheckUserPassword(organization string, username string, password string, lang string, options ...bool) (*User, error) {

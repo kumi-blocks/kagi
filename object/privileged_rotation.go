@@ -32,7 +32,6 @@ import (
 	"unicode/utf16"
 
 	"github.com/beego/beego/v2/core/logs"
-	"github.com/go-ldap/ldap/v3"
 	"github.com/go-sql-driver/mysql"
 	"github.com/kumi-blocks/kagi/edition"
 	"github.com/kumi-blocks/kagi/util"
@@ -530,70 +529,6 @@ func encodeAdPassword(password string) string {
 		binary.LittleEndian.PutUint16(buf[i*2:], code)
 	}
 	return string(buf)
-}
-
-func dialPamLdap(account *PrivilegedAccount, bindDn string, password string) (*ldap.Conn, error) {
-	address := pamAddress(account, 636)
-	tlsConfig := &tls.Config{ServerName: account.Host, InsecureSkipVerify: account.SkipTlsVerify, MinVersion: tls.VersionTLS12} // #nosec G402 -- set by the admin for an internal CA
-	conn, err := ldap.DialURL("ldaps://"+address, ldap.DialWithTLSConfig(tlsConfig), ldap.DialWithDialer(&net.Dialer{Timeout: pamRotationTimeout}))
-	if err != nil {
-		return nil, err
-	}
-	conn.SetTimeout(pamRotationTimeout)
-	if err = conn.Bind(bindDn, password); err != nil {
-		conn.Close()
-		if ldap.IsErrorWithCode(err, ldap.LDAPResultInvalidCredentials) {
-			return nil, &pamLoginError{err: err}
-		}
-		return nil, err
-	}
-	return conn, nil
-}
-
-// rotateLdapPassword changes the password over LDAPS: the unicodePwd attribute for Active Directory (a reset by the
-// admin, or a delete and add of the old and new value by the account itself), the password modify extended operation
-// otherwise. The username is the DN of the account.
-func rotateLdapPassword(account *PrivilegedAccount, credentials *pamCredentials) error {
-	self := account.AdminUsername == ""
-	bindDn, password := account.AdminUsername, credentials.admin
-	if self {
-		bindDn, password = account.Username, credentials.old
-	}
-	conn, err := dialPamLdap(account, bindDn, password)
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-
-	if err = credentials.beforeChange(); err != nil {
-		return err
-	}
-	if account.Type == PamTypeAd {
-		request := ldap.NewModifyRequest(account.Username, nil)
-		if self {
-			request.Delete("unicodePwd", []string{encodeAdPassword(credentials.old)})
-			request.Add("unicodePwd", []string{encodeAdPassword(credentials.newSecret)})
-		} else {
-			request.Replace("unicodePwd", []string{encodeAdPassword(credentials.newSecret)})
-		}
-		err = conn.Modify(request)
-	} else {
-		old := ""
-		if self {
-			old = credentials.old
-		}
-		_, err = conn.PasswordModify(ldap.NewPasswordModifyRequest(account.Username, old, credentials.newSecret))
-	}
-	if err != nil {
-		return err
-	}
-
-	verifier, err := dialPamLdap(account, account.Username, credentials.newSecret)
-	if err != nil {
-		return fmt.Errorf("the password was changed but signing in with it failed: %s", err.Error())
-	}
-	verifier.Close()
-	return nil
 }
 
 // isPamRotationDue tells whether the account's password is to be rotated now: after a check-in, or on its schedule,

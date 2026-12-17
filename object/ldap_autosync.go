@@ -1,3 +1,5 @@
+//go:build !kumi
+
 package object
 
 import (
