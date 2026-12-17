@@ -39,7 +39,7 @@ import (
 
 const (
 	serviceName          = "kagi"
-	eventSource          = "kumi/kagi"
+	eventSource          = "/kagi"
 	relayInterval        = time.Second
 	startupRetryInterval = 30 * time.Second
 

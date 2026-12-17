@@ -79,7 +79,10 @@ func (s *Store) RecordAudit(ctx context.Context, e domain.AuditEntry) error {
 			 VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, $8, NULLIF($9, ''), $10, NULLIF($11, ''), $12)`,
 			e.ID, e.TenantID, e.Actor.Subject, e.Actor.ClientID, e.Action, string(e.TargetType), e.TargetID,
 			string(e.Actor.Channel), e.Actor.IP, string(e.Result), e.ErrorCode, e.CreatedAt)
-		return err
+		if err != nil {
+			return err
+		}
+		return writeAuditFact(ctx, tx, e)
 	})
 }
 
