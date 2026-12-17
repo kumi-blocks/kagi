@@ -183,3 +183,47 @@ func endSpan(span trace.Span, err error) {
 	}
 	span.End()
 }
+
+func (q *Queries) GetMessagingProvider(ctx context.Context, channel domain.MessagingChannel) (provider domain.MessagingProvider, err error) {
+	ctx, span := startSpan(ctx, "get_messaging_provider")
+	defer func() { endSpan(span, err) }()
+
+	tenantID, err := readTenantID(ctx)
+	if err != nil {
+		return domain.MessagingProvider{}, err
+	}
+	return q.casdoor.FindMessagingProvider(ctx, tenantID, channel)
+}
+
+func (q *Queries) GetPasswordRecovery(ctx context.Context) (recovery domain.PasswordRecovery, err error) {
+	ctx, span := startSpan(ctx, "get_password_recovery")
+	defer func() { endSpan(span, err) }()
+
+	tenantID, err := readTenantID(ctx)
+	if err != nil {
+		return domain.PasswordRecovery{}, err
+	}
+	return q.casdoor.FindPasswordRecovery(ctx, tenantID)
+}
+
+func (q *Queries) GetBranding(ctx context.Context) (branding domain.Branding, err error) {
+	ctx, span := startSpan(ctx, "get_branding")
+	defer func() { endSpan(span, err) }()
+
+	tenantID, err := readTenantID(ctx)
+	if err != nil {
+		return domain.Branding{}, err
+	}
+	return q.casdoor.FindBranding(ctx, tenantID)
+}
+
+func (q *Queries) GetPasswordPolicy(ctx context.Context) (policy domain.PasswordPolicy, err error) {
+	ctx, span := startSpan(ctx, "get_password_policy")
+	defer func() { endSpan(span, err) }()
+
+	tenantID, err := readTenantID(ctx)
+	if err != nil {
+		return domain.PasswordPolicy{}, err
+	}
+	return q.casdoor.FindPasswordPolicy(ctx, tenantID)
+}

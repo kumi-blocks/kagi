@@ -42,6 +42,13 @@ func (uc *CreateUser) createUser(ctx context.Context, in CreateUserInput) (domai
 	if n := uc.d.Settings.MinPasswordLength; utf8.RuneCountInString(in.Password) < n {
 		return domain.User{}, errs.Newf(domain.ErrPasswordPolicyViolation, "the password must have at least %d characters", n)
 	}
+	violation, err := uc.d.Casdoor.CheckPassword(ctx, tenantID, in.Username, in.Password)
+	if err != nil {
+		return domain.User{}, err
+	}
+	if violation != "" {
+		return domain.User{}, errs.New(domain.ErrPasswordPolicyViolation, violation)
+	}
 	profiles, scopes, err := validateAccess(uc.d.Catalog, in.Profiles, in.Scopes)
 	if err != nil {
 		return domain.User{}, err

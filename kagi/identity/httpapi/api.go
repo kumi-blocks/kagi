@@ -1,0 +1,160 @@
+// Package httpapi is Kagi's /v1, code-first with huma (ADR 10, ADR 14): the Go types and the registrations are the
+// contract, and the OpenAPI document, the route policy and the docs page come from them.
+package httpapi
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-openapi/go/apierr"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/kumi-blocks/kagi/kagi/identity/command"
+	"github.com/kumi-blocks/kagi/kagi/identity/domain"
+	"github.com/kumi-blocks/kagi/kagi/identity/errcodes"
+	"github.com/kumi-blocks/kagi/kagi/identity/query"
+)
+
+const (
+	SecurityScheme = "bearerAuth"
+	surfaceKey     = "x-kumi-surface"
+	surfaceQuery   = "query"
+	surfaceWrite   = "write"
+	cacheNoStore   = "no-store"
+
+	tagUsers     = "Users"
+	tagApps      = "Apps"
+	tagProviders = "Identity providers"
+	tagTenants   = "Tenants"
+	tagCatalog   = "Scopes and audit"
+	tagMessaging = "Messaging"
+	tagLogin     = "Login settings"
+	tagKeys      = "Signing keys"
+)
+
+var identityTracer = otel.Tracer("github.com/kumi-blocks/kagi/kagi/identity/httpapi")
+
+type UseCases struct {
+	CreateUser              *command.CreateUser
+	UpdateUserAccess        *command.UpdateUserAccess
+	UnlockUser              *command.UnlockUser
+	DisableUser             *command.DisableUser
+	ResetUserMFA            *command.ResetUserMFA
+	CreateApp               *command.CreateApp
+	ReplaceAppScopes        *command.ReplaceAppScopes
+	DeleteApp               *command.DeleteApp
+	CreateAdminApp          *command.CreateAdminApp
+	CreateIdentityProvider  *command.CreateIdentityProvider
+	ReplaceIdentityProvider *command.ReplaceIdentityProvider
+	DeleteIdentityProvider  *command.DeleteIdentityProvider
+	SaveMessagingProvider   *command.SaveMessagingProvider
+	DeleteMessagingProvider *command.DeleteMessagingProvider
+	TestMessagingProvider   *command.TestMessagingProvider
+	UpdatePasswordRecovery  *command.UpdatePasswordRecovery
+	UpdateBranding          *command.UpdateBranding
+	UpdatePasswordPolicy    *command.UpdatePasswordPolicy
+	SigningKeys             *command.SigningKeys
+	Queries                 *query.Queries
+	Catalog                 *domain.Catalog
+}
+
+// NewConfig is the huma configuration of Kagi: OpenAPI 3.1, no docs, spec or schema routes of huma (apidocs serves
+// them, embedded), no $schema link in bodies, and the bearer scheme kumi-auth reads.
+func NewConfig() huma.Config {
+	config := huma.DefaultConfig("Kumi Kagi API", "1.0.0")
+	config.Info.Description = "Identities of a Kumi tenant: console users, M2M apps, federated identity providers, login settings and signing keys."
+	config.Info.License = &huma.License{Name: "Proprietary", Identifier: "LicenseRef-Proprietary"}
+	config.Info.Contact = &huma.Contact{Name: "Kumi", URL: "https://kumi.dev"}
+	config.Servers = []*huma.Server{{URL: "https://auth.kumi.dev", Description: "Kagi"}}
+	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
+		SecurityScheme: {Type: "http", Scheme: "bearer", BearerFormat: "JWT"},
+	}
+	config.Tags = []*huma.Tag{
+		{Name: tagUsers, Description: "Console users of the tenant."},
+		{Name: tagApps, Description: "M2M apps of the tenant and their scopes."},
+		{Name: tagProviders, Description: "OIDC identity providers federated into the tenant's login."},
+		{Name: tagTenants, Description: "Platform operations on other tenants."},
+		{Name: tagCatalog, Description: "The scope catalog and the audit log of the tenant."},
+		{Name: tagMessaging, Description: "The email and SMS providers the login pages send codes through."},
+		{Name: tagLogin, Description: "Password recovery, password policy and branding of the login pages."},
+		{Name: tagKeys, Description: "The access token signing keys of the installation (platform tenant only)."},
+	}
+	config.DocsPath = ""
+	config.OpenAPIPath = ""
+	config.SchemasPath = ""
+	config.CreateHooks = nil
+	return config
+}
+
+// NewAPI registers every operation on mux. Each operation names its one scope in Security (or none, when any token
+// of a usable tenant may call it), its CQRS surface and the catalog errors it can return.
+func NewAPI(mux humago.Mux, uc UseCases, logger *slog.Logger) huma.API {
+	api := humago.New(mux, NewConfig())
+	apierr.Install(api, errcodes.ListCatalog())
+	r := registrar{api: api, uc: uc, logger: logger}
+	r.registerUsers()
+	r.registerApps()
+	r.registerIdentityProviders()
+	r.registerTenants()
+	r.registerCatalog()
+	r.registerMessaging()
+	r.registerLoginSettings()
+	r.registerKeys()
+	return api
+}
+
+// ExportSpec is the OpenAPI document Kagi serves, in YAML: the routes are registered on a mux that is thrown away.
+func ExportSpec() ([]byte, error) {
+	return NewAPI(http.NewServeMux(), UseCases{}, slog.New(slog.DiscardHandler)).OpenAPI().YAML()
+}
+
+type registrar struct {
+	api    huma.API
+	uc     UseCases
+	logger *slog.Logger
+}
+
+type operation struct {
+	id, method, path, summary, description, tag, scope, surface string
+	status                                                      int
+	errors                                                      []errs.Definition
+}
+
+func buildOperation(o operation) huma.Operation {
+	scopes := []string{}
+	if o.scope != "" {
+		scopes = []string{o.scope}
+	}
+	return apierr.Declare(huma.Operation{
+		OperationID:   o.id,
+		Method:        o.method,
+		Path:          o.path,
+		Summary:       o.summary,
+		Description:   o.description,
+		Tags:          []string{o.tag},
+		DefaultStatus: o.status,
+		Security:      []map[string][]string{{SecurityScheme: scopes}},
+		Extensions:    map[string]any{surfaceKey: o.surface},
+	}, o.errors...)
+}
+
+// register traces each call and logs the errors that are not from the catalog, which the problem hides as 500.
+func register[I, O any](r registrar, o operation, fn func(context.Context, *I) (*O, error)) {
+	op := buildOperation(o)
+	huma.Register(r.api, op, func(ctx context.Context, in *I) (*O, error) {
+		ctx, span := identityTracer.Start(ctx, "handler."+o.id, trace.WithSpanKind(trace.SpanKindServer))
+		defer span.End()
+		out, err := fn(ctx, in)
+		if err != nil {
+			if _, known := errs.As(err); !known {
+				r.logger.ErrorContext(ctx, "request failed", "operation", o.id, "error", err)
+			}
+		}
+		return out, err
+	})
+}

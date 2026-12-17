@@ -14,6 +14,8 @@ const (
 	TargetApp              TargetType = "app"
 	TargetIdentityProvider TargetType = "identity_provider"
 	TargetSigningKey       TargetType = "signing_key"
+	TargetMessaging        TargetType = "messaging_provider"
+	TargetLoginSettings    TargetType = "login_settings"
 )
 
 type Channel string
@@ -50,6 +52,13 @@ const (
 	ActionProviderDeleted     = "identity_provider.deleted"
 	ActionKeyPrepublished     = "signing_key.prepublished"
 	ActionKeyActivated        = "signing_key.activated"
+	ActionKeyRotationAsked    = "signing_key.rotation_requested"
+	ActionMessagingSaved      = "messaging_provider.saved"
+	ActionMessagingDeleted    = "messaging_provider.deleted"
+	ActionMessagingTested     = "messaging_provider.tested"
+	ActionRecoveryUpdated     = "password_recovery.updated"
+	ActionBrandingUpdated     = "branding.updated"
+	ActionPolicyUpdated       = "password_policy.updated"
 )
 
 // Actor is who asked for a change: the caller's token, or a system subject for events and workers.

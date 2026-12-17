@@ -141,3 +141,23 @@ func (s *Store) SaveSigningKey(ctx context.Context, state domain.SigningKeyState
 		return err
 	})
 }
+
+func (s *Store) ListSigningKeys(ctx context.Context, ring string) ([]domain.SigningKeyState, error) {
+	var states []domain.SigningKeyState
+	err := s.runOperation(ctx, "list_signing_keys", func(ctx context.Context, tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, "SELECT ring, kid, published_at, activated_at FROM signing_keys WHERE ring = $1 ORDER BY published_at", ring)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var state domain.SigningKeyState
+			if err := rows.Scan(&state.Ring, &state.KID, &state.PublishedAt, &state.ActivatedAt); err != nil {
+				return err
+			}
+			states = append(states, state)
+		}
+		return rows.Err()
+	})
+	return states, err
+}

@@ -41,7 +41,7 @@ const (
 	signingRing    = "kumi-access"
 	cipherKey      = "kagi-cipher"
 	tenantTopic    = "hashira.tenant.v1"
-	kuraScope    = "kura:ledgers:read"
+	kuraScope      = "kura:ledgers:read"
 )
 
 type fork struct {
@@ -49,6 +49,13 @@ type fork struct {
 	api      string
 	platform ids.UUID
 	log      string
+	mailpit  mailpit
+}
+
+type mailpit struct {
+	host     string
+	smtpPort int
+	api      string
 }
 
 // TestForkIssuesAndAdministersTenantsEndToEnd runs the fork's binary against Postgres and Redpanda. One origin
@@ -121,6 +128,11 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 		t.Fatalf("identity providers = %+v", listed.Data)
 	}
 
+	settingsToken := issueToken(t, f.idp, adminApp.ClientID, adminApp.ClientSecret,
+		"kagi:messaging:read kagi:messaging:write kagi:policies:read kagi:policies:write kagi:branding:read kagi:branding:write kagi:users:write")
+	checkLoginSettings(t, f, tenant, settingsToken)
+	checkSigningKeys(t, f)
+
 	publishTenantEvent(t, producer, f.platform, tenant, "hashira.tenant.suspended.v1", "suspended", 2)
 	deadline := time.Now().Add(time.Minute)
 	for {
@@ -165,15 +177,18 @@ func startFork(t *testing.T, ctx context.Context) startedFork {
 		t.Fatal(err)
 	}
 
+	mail := startMailpit(t, ctx)
+
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "kagi")
-	build := exec.Command("go", "build", "-o", binary, ".")
+	build := exec.Command("go", "build", "-tags", "kumi", "-o", binary, ".")
 	build.Dir = "../.."
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build the fork: %v\n%s", err, out)
 	}
 	idpPort, adminPort := freePort(t), freePort(t)
 	writeConf(t, dir, idpPort)
+	writeFile(t, filepath.Join(dir, "web", "build", "index.html"), []byte("<!doctype html><title>login</title>"))
 	keysDir := writeKeys(t, dir)
 
 	platform := ids.NewV7()
@@ -196,6 +211,7 @@ func startFork(t *testing.T, ctx context.Context) startedFork {
 		"KAFKA_BROKERS="+strings.Join(broker.Seeds, ","),
 		"KAGI_PLATFORM_ADMIN_SECRET="+platformSecret,
 		"KAGI_KEYS_RECONCILE_EVERY=2s",
+		"KAGI_MESSAGING_PRIVATE_HOSTS=true",
 		"KAGI_BOOTSTRAP_ADMIN_USERNAME="+bootstrapAdmin,
 		"KAGI_BOOTSTRAP_ADMIN_EMAIL=root@example.com",
 		"KAGI_BOOTSTRAP_ADMIN_PASSWORD=correct horse battery staple",
@@ -223,13 +239,18 @@ func startFork(t *testing.T, ctx context.Context) startedFork {
 			t.Logf("fork log:\n%s", tail(string(out), 8000))
 		}
 	})
-	return startedFork{fork: fork{idp: idp, api: idp, platform: platform, log: logPath}, broker: broker}
+	return startedFork{fork: fork{idp: idp, api: idp, platform: platform, log: logPath, mailpit: mail}, broker: broker}
 }
 
 // checkOneAPI proves the identity provider's administration is gone for everyone while the protocol stays.
 func checkOneAPI(t *testing.T, idp string) {
 	t.Helper()
-	for _, path := range []string{"/api/get-organizations?owner=admin", "/api/get-users?owner=built-in", "/api/get-certs?owner=admin", "/api/add-application", "/organizations", "/swagger/"} {
+	paths := []string{
+		"/api/get-organizations?owner=admin", "/api/get-users?owner=built-in", "/api/get-certs?owner=admin", "/api/add-application",
+		"/organizations", "/swagger/", "/api/get-ldaps?owner=built-in", "/api/sync-ldap-users", "/ldap/built-in/x",
+		"/api/get-email-and-phone?organization=built-in&username=" + bootstrapAdmin,
+	}
+	for _, path := range paths {
 		resp, err := http.Get(idp + path)
 		if err != nil {
 			t.Fatal(err)

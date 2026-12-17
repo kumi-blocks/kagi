@@ -34,6 +34,7 @@ require (
 	github.com/casdoor/oss v1.8.0
 	github.com/casdoor/xorm-adapter/v3 v3.1.0
 	github.com/corazawaf/coraza/v3 v3.3.3
+	github.com/danielgtaylor/huma/v2 v2.41.0
 	github.com/dchest/captcha v0.0.0-20200903113550-03f5f0333e1f
 	github.com/ebitengine/purego v0.10.1
 	github.com/elimity-com/scim v0.0.0-20230426070224-941a5eac92f3
@@ -55,13 +56,13 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/jcmturner/gokrb5/v8 v8.4.4
 	github.com/json-iterator/go v1.1.12
-	github.com/kumi-blocks/kagi/kagi/api/gen/go v0.0.0
 	github.com/kumi-blocks/libs/kumi-auth/go v0.2.0
 	github.com/kumi-blocks/libs/kumi-core/go v0.1.0
 	github.com/kumi-blocks/libs/kumi-events/go v0.1.0
 	github.com/kumi-blocks/libs/kumi-hashira-client/go v0.1.0
 	github.com/kumi-blocks/libs/kumi-keys/go v0.1.0
 	github.com/kumi-blocks/libs/kumi-keys/go/awskms v0.0.0
+	github.com/kumi-blocks/libs/kumi-openapi/go v0.1.0
 	github.com/kumi-blocks/libs/kumi-runtime/go v0.0.0-00010101000000-000000000000
 	github.com/kumi-blocks/libs/kumi-store/go v0.1.0
 	github.com/kumi-blocks/libs/kumi-tenancy/go v0.1.0
@@ -94,6 +95,7 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/stripe/stripe-go/v74 v74.29.0
 	github.com/tealeg/xlsx v1.0.5
+	github.com/testcontainers/testcontainers-go v0.45.0
 	github.com/tetratelabs/wazero v1.12.0
 	github.com/thanhpk/randstr v1.0.4
 	github.com/twmb/franz-go v1.22.4
@@ -112,7 +114,7 @@ require (
 	golang.org/x/oauth2 v0.37.0
 	golang.org/x/sys v0.50.0
 	golang.org/x/text v0.44.0
-	golang.org/x/time v0.14.0
+	golang.org/x/time v0.16.0
 	google.golang.org/api v0.264.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
@@ -211,7 +213,7 @@ require (
 	github.com/envoyproxy/protoc-gen-validate v1.3.3 // indirect
 	github.com/exaring/otelpgx v0.14.0 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
-	github.com/fxamacker/cbor/v2 v2.6.0 // indirect
+	github.com/fxamacker/cbor/v2 v2.10.0 // indirect
 	github.com/ggicci/httpin v0.19.0 // indirect
 	github.com/ggicci/owl v0.8.2 // indirect
 	github.com/go-git/gcfg v1.5.1-0.20230307220236-3a3c6141e376 // indirect
@@ -226,7 +228,7 @@ require (
 	github.com/go-pay/xlog v0.0.3 // indirect
 	github.com/go-pay/xtime v0.0.2 // indirect
 	github.com/go-webauthn/x v0.1.9 // indirect
-	github.com/goccy/go-json v0.10.3 // indirect
+	github.com/goccy/go-json v0.12.0 // indirect
 	github.com/golang-jwt/jwt/v4 v4.5.2 // indirect
 	github.com/golang-sql/civil v0.0.0-20220223132316-b832511892a9 // indirect
 	github.com/golang-sql/sqlexp v0.1.0 // indirect
@@ -259,7 +261,7 @@ require (
 	github.com/jonboulle/clockwork v0.5.0 // indirect
 	github.com/kevinburke/ssh_config v1.2.0 // indirect
 	github.com/klauspost/compress v1.20.5 // indirect
-	github.com/klauspost/cpuid/v2 v2.3.0 // indirect
+	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
 	github.com/lann/builder v0.0.0-20180802200727-47ae307949d0 // indirect
 	github.com/lann/ps v0.0.0-20150810152359-62de8c46ede0 // indirect
 	github.com/lestrrat-go/backoff/v2 v2.0.8 // indirect
@@ -274,7 +276,7 @@ require (
 	github.com/magiconair/properties v1.18.12 // indirect
 	github.com/markbates/going v1.0.0 // indirect
 	github.com/mattermost/xml-roundtrip-validator v0.1.0 // indirect
-	github.com/mattn/go-colorable v0.1.13 // indirect
+	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-ieproxy v0.0.1 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/mfridman/interpolate v0.2.0 // indirect
@@ -331,7 +333,6 @@ require (
 	github.com/technoweenie/multipartstreamer v1.0.1 // indirect
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.0.744 // indirect
 	github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/sms v1.0.744 // indirect
-	github.com/testcontainers/testcontainers-go v0.45.0 // indirect
 	github.com/testcontainers/testcontainers-go/modules/postgres v0.45.0 // indirect
 	github.com/testcontainers/testcontainers-go/modules/redpanda v0.45.0 // indirect
 	github.com/tidwall/gjson v1.18.0 // indirect
@@ -393,8 +394,6 @@ replace github.com/kumi-blocks/libs/kumi-keys/go => ../libs/kumi-keys/go
 
 replace github.com/kumi-blocks/libs/kumi-keys/go/awskms => ../libs/kumi-keys/go/awskms
 
-replace github.com/kumi-blocks/kagi/kagi/api/gen/go => ./kagi/api/gen/go
-
 replace github.com/kumi-blocks/libs/kumi-auth/go => ../libs/kumi-auth/go
 
 replace github.com/kumi-blocks/libs/kumi-core/go => ../libs/kumi-core/go
@@ -410,3 +409,5 @@ replace github.com/kumi-blocks/libs/kumi-store/go => ../libs/kumi-store/go
 replace github.com/kumi-blocks/libs/kumi-tenancy/go => ../libs/kumi-tenancy/go
 
 replace github.com/kumi-blocks/libs/kumi-testkit/go => ../libs/kumi-testkit/go
+
+replace github.com/kumi-blocks/libs/kumi-openapi/go => ../libs/kumi-openapi/go

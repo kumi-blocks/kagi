@@ -20,8 +20,10 @@ type Casdoor struct {
 	Users     map[ids.UUID]domain.User
 	Providers map[string]domain.IdentityProvider
 	Certs     map[string]domain.SigningCert
+	Sent      []SentMessage
 	Calls     []string
 	failures  map[string]error
+	settings  map[ids.UUID]*tenantSettings
 }
 
 var _ domain.CasdoorAdmin = (*Casdoor)(nil)

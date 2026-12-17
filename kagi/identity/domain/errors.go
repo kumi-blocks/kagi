@@ -1,16 +1,12 @@
 package domain
 
-import (
-	"github.com/kumi-blocks/kagi/kagi/api/gen/go/errcodes"
-	"github.com/kumi-blocks/libs/kumi-core/go/errs"
-)
+import "github.com/kumi-blocks/kagi/kagi/identity/errcodes"
 
 var (
-	ErrScopeNotInCatalog       = define(errcodes.ScopeNotInCatalog)
-	ErrPasswordPolicyViolation = define(errcodes.PasswordPolicyViolation)
-	ErrSelfMfaReset            = define(errcodes.SelfMfaReset)
+	ErrScopeNotInCatalog       = errcodes.ScopeNotInCatalog
+	ErrPasswordPolicyViolation = errcodes.PasswordPolicyViolation
+	ErrSelfMfaReset            = errcodes.SelfMfaReset
+	ErrRecoveryWithoutProvider = errcodes.RecoveryWithoutProvider
+	ErrKeyProviderCannotRotate = errcodes.KeyProviderCannotRotate
+	ErrMessagingDelivery       = errcodes.MessagingDeliveryFailed
 )
-
-func define(d errcodes.Definition) errs.Definition {
-	return errs.Define(d.Code, d.Name, d.Status, d.GRPCCode, d.Title)
-}

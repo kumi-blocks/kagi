@@ -20,6 +20,8 @@ import (
 
 	"github.com/beego/beego/v2/server/web"
 	"github.com/beego/beego/v2/server/web/context"
+
+	"github.com/kumi-blocks/kagi/object"
 )
 
 // Kagi exposes one API (ADR 06): its own /v1, the OAuth and OIDC protocol, and the login pages with the few /api
@@ -38,12 +40,15 @@ var (
 		"/api/webauthn/signin/begin", "/api/webauthn/signin/finish",
 		"/api/mfa/setup/initiate", "/api/mfa/setup/verify", "/api/mfa/setup/enable", "/api/check-user-password", "/api/get-user-application",
 	}
-	kumiLoginPages      = []string{"/login", "/login/oauth/authorize", "/callback", "/captcha", "/mfa/setup", "/update-password", "/result"}
-	kumiLoginPagePrefix = []string{"/login/", "/update-password/", "/result/", "/assets/"}
+	kumiLoginPages      = []string{"/login", "/login/oauth/authorize", "/callback", "/captcha", "/mfa/setup", "/update-password", "/result", "/forget"}
+	kumiLoginPagePrefix = []string{"/login/", "/update-password/", "/result/", "/forget/", "/assets/"}
 	kumiStaticFiles     = []string{"/favicon.ico", "/favicon.svg", "/manifest.webmanifest", "/robots.txt"}
 )
 
-const kumiAPIPrefix = "/v1/"
+const (
+	kumiAPIPrefix          = "/v1/"
+	kumiRecoveryLookupPath = "/api/get-email-and-phone"
+)
 
 func isKumiProtocolPath(urlPath string) bool {
 	for _, path := range kumiProtocolPaths {
@@ -82,10 +87,20 @@ func NewKumiSurfaceFilter(api http.Handler) web.FilterFunc {
 			api.ServeHTTP(ctx.ResponseWriter, ctx.Request)
 			return
 		}
-		if !isKumiPublicPath(urlPath) {
+		if !isKumiPublicPath(urlPath) && !isKumiRecoveryLookupAllowed(ctx) {
 			http.NotFound(ctx.ResponseWriter, ctx.Request)
 		}
 	}
+}
+
+// isKumiRecoveryLookupAllowed lets the "forgot password" page find where to send the code only in a tenant that
+// turned the password recovery on (ADR 14 §2); elsewhere it answers 404, so it tells nobody which usernames exist.
+func isKumiRecoveryLookupAllowed(ctx *context.Context) bool {
+	if ctx.Request.URL.Path != kumiRecoveryLookupPath {
+		return false
+	}
+	enabled, err := object.IsKumiPasswordRecoveryEnabled(ctx.Request.URL.Query().Get("organization"))
+	return err == nil && enabled
 }
 
 func hasKumiNonSessionCredential(ctx *context.Context) bool {

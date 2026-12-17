@@ -79,6 +79,7 @@ func (a *Admin) AddApp(_ context.Context, app domain.App) error {
 		created.SigninMethods = []*object.SigninMethod{{Name: "Password", DisplayName: "Password", Rule: "All"}}
 	}
 	applyApp(created, app)
+	object.SetKumiPasswordRecovery(created, false)
 	_, err = object.AddApplication(created, lang)
 	return err
 }
@@ -118,7 +119,7 @@ func applyApp(o *object.Application, app domain.App) {
 		o.RedirectUris = orEmpty(app.RedirectURIs)
 		o.FailedSigninLimit = app.Lockout.MaxFailedSignins
 		o.FailedSigninFrozenTime = int(app.Lockout.Duration.Minutes())
-		o.Providers = buildProviderItems(app.TenantID, app.Providers)
+		o.Providers = append(buildProviderItems(app.TenantID, app.Providers), listMessagingItems(o.Providers)...)
 	}
 	o.DisplayName = app.DisplayName
 	o.Tags = tags
@@ -134,6 +135,16 @@ func applyApp(o *object.Application, app domain.App) {
 		attributes = append(attributes, &object.JwtItem{Name: kumi.ScopesClaim, Category: staticValue, Value: strings.Join(app.Scopes, " "), Type: "String"})
 	}
 	o.TokenAttributes = attributes
+}
+
+func listMessagingItems(items []*object.ProviderItem) []*object.ProviderItem {
+	var kept []*object.ProviderItem
+	for _, item := range items {
+		if kumi.IsMessagingProviderName(item.Name) {
+			kept = append(kept, item)
+		}
+	}
+	return kept
 }
 
 func buildProviderItems(tenantID ids.UUID, names []string) []*object.ProviderItem {

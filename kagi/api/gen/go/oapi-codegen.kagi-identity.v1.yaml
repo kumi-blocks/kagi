@@ -1,5 +1,0 @@
-package: identityrest
-output: identity/v1/rest/client.gen.go
-generate:
-  client: true
-  models: true
