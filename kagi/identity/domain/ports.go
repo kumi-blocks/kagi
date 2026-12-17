@@ -14,7 +14,7 @@ type UnitOfWork interface {
 
 type TenantRepository interface {
 	GetTenant(ctx context.Context, id ids.UUID) (Tenant, error)
-	// SaveTenant inserts the tenant or overwrites its status, status version and provisioning time.
+	// SaveTenant inserts the tenant or overwrites its status, products, version and provisioning time.
 	SaveTenant(ctx context.Context, tenant Tenant) error
 	// LockTenant reads the tenant for update; a missing tenant is NotFound.
 	LockTenant(ctx context.Context, id ids.UUID) (Tenant, error)

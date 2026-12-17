@@ -23,7 +23,6 @@ var identityTracer = otel.Tracer("github.com/kumi-blocks/kagi/kagi/identity/comm
 // Settings are the login policy and the platform facts the use cases apply.
 type Settings struct {
 	PlatformTenantID    ids.UUID
-	TenantSchema        string
 	MinPasswordLength   int
 	Lockout             domain.Lockout
 	ConsoleRedirectURIs []string
@@ -74,7 +73,7 @@ func endSpan(span trace.Span, err error) {
 
 // WithTenant answers ctx bound to the tenant, as the database and the outbox need.
 func (d Deps) WithTenant(ctx context.Context, tenantID ids.UUID) context.Context {
-	return tenancy.WithTenant(ctx, tenancy.Tenant{ID: tenantID, Resources: tenancy.Resources{Schema: d.Settings.TenantSchema}})
+	return tenancy.WithTenant(ctx, tenancy.Tenant{ID: tenantID})
 }
 
 func readTenantID(ctx context.Context) (ids.UUID, error) {

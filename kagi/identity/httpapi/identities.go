@@ -2,13 +2,17 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-core/go/page"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/command"
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
@@ -186,6 +190,37 @@ type createAdminAppInput struct {
 		Name string `json:"name" minLength:"1" maxLength:"100"`
 	}
 }
+
+type applyTenantStateInput struct {
+	TenantID string `path:"tenant_id" format:"uuid" doc:"Tenant id, the tid of its tokens"`
+	Body     struct {
+		Status   string   `json:"status" enum:"provisioning,active,suspended,closed" doc:"Only active enables the organization, the console and the apps"`
+		Products []string `json:"products" maxItems:"100" doc:"The products the tenant contracted"`
+		Version  int64    `json:"version" minimum:"1" doc:"The Kanri version of this state; an older one than the applied is refused"`
+	}
+}
+
+type tenantStateBody struct {
+	TenantID string   `json:"tenant_id" format:"uuid"`
+	Status   string   `json:"status" enum:"provisioning,active,suspended,closed"`
+	Products []string `json:"products"`
+	Version  int64    `json:"version" doc:"The applied Kanri version"`
+}
+
+type tenantStateOutput struct {
+	Body tenantStateBody
+}
+
+// staleVersionProblem is the problem of TenantVersionBehind with the version Kagi applied, which the Kanri reads to
+// count its own older state as applied.
+type staleVersionProblem struct {
+	errs.Problem
+	AppliedVersion int64 `json:"applied_version"`
+}
+
+func (p *staleVersionProblem) Error() string             { return string(p.Code) + ": " + p.Detail }
+func (p *staleVersionProblem) GetStatus() int            { return p.Status }
+func (p *staleVersionProblem) ContentType(string) string { return errs.ProblemContentType }
 
 type scopeBody struct {
 	Name        string `json:"name"`
@@ -440,6 +475,51 @@ func (r registrar) registerTenants() {
 		}
 		return r.toAppWithSecret(app), nil
 	})
+	r.registerApplyTenantState()
+}
+
+func (r registrar) registerApplyTenantState() {
+	const path = "/v1/tenants/{tenant_id}"
+	register(r, operation{
+		id: "applyTenantState", method: http.MethodPut, path: path, summary: "Apply the state of a tenant from the Kanri",
+		description: "Platform tenant only, for the Kanri (ADR 21): creates the organization, the console and the admin app when " +
+			"missing, enables them when the status is active and disables them otherwise, revoking every token of the tenant " +
+			"when it leaves active, and keeps the products. The version already applied changes nothing; an older one answers " +
+			"409 with applied_version.",
+		tag: tagTenants, scope: "kagi:tenants:write", surface: surfaceWrite, errors: []errs.Definition{errcodes.TenantVersionBehind, errs.Conflict},
+	}, func(ctx context.Context, in *applyTenantStateInput) (*tenantStateOutput, error) {
+		tenant, err := r.uc.ApplyTenantState.Execute(ctx, command.ApplyTenantStateInput{
+			Actor: readActor(ctx), TenantID: parseID(in.TenantID), Status: domain.Status(in.Body.Status),
+			Products: orEmpty(in.Body.Products), Version: in.Body.Version,
+		})
+		var stale *domain.StaleVersionError
+		if errors.As(err, &stale) {
+			return nil, buildStaleVersionProblem(ctx, "/v1/tenants/"+in.TenantID, stale)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return &tenantStateOutput{Body: tenantStateBody{
+			TenantID: tenant.ID.String(), Status: string(tenant.Status), Products: orEmpty(tenant.Products), Version: tenant.Version,
+		}}, nil
+	})
+	documentAppliedVersion(r.api.OpenAPI().Paths[path].Put)
+}
+
+func buildStaleVersionProblem(ctx context.Context, instance string, stale *domain.StaleVersionError) error {
+	traceID := ""
+	if sc := trace.SpanContextFromContext(ctx); sc.HasTraceID() {
+		traceID = sc.TraceID().String()
+	}
+	return &staleVersionProblem{Problem: errs.ToProblem(stale, instance, traceID), AppliedVersion: stale.AppliedVersion}
+}
+
+// documentAppliedVersion adds applied_version to the 409 problem the catalog documents for the operation.
+func documentAppliedVersion(op *huma.Operation) {
+	content := op.Responses[strconv.Itoa(http.StatusConflict)].Content[errs.ProblemContentType]
+	content.Schema.AllOf = append(content.Schema.AllOf, &huma.Schema{Type: huma.TypeObject, Properties: map[string]*huma.Schema{
+		"applied_version": {Type: huma.TypeInteger, Format: "int64", Description: "The version Kagi applied, with TenantVersionBehind"},
+	}})
 }
 
 func (r registrar) registerCatalog() {

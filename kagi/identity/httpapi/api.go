@@ -49,6 +49,7 @@ type UseCases struct {
 	ReplaceAppScopes        *command.ReplaceAppScopes
 	DeleteApp               *command.DeleteApp
 	CreateAdminApp          *command.CreateAdminApp
+	ApplyTenantState        *command.ApplyTenantState
 	CreateIdentityProvider  *command.CreateIdentityProvider
 	ReplaceIdentityProvider *command.ReplaceIdentityProvider
 	DeleteIdentityProvider  *command.DeleteIdentityProvider

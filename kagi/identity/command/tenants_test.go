@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/command"
@@ -15,9 +16,41 @@ import (
 
 func provision(t *testing.T, env identitytest.Env, tenantID ids.UUID) {
 	t.Helper()
-	steps, err := command.NewProvisionTenant(env.Deps).Execute(context.Background(), tenantID)
-	if err != nil || !slices.Equal(steps, []string{command.StepSchema, command.StepKeys}) {
-		t.Fatalf("steps = %v, %v", steps, err)
+	if err := command.NewProvisionTenant(env.Deps).Execute(context.Background(), tenantID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func platformCtx() context.Context {
+	return identitytest.WithTenant(context.Background(), identitytest.PlatformID)
+}
+
+var kanri = domain.Actor{Subject: "kanri-subject", ClientID: "platform.kanri", Channel: domain.ChannelAPI, IP: "10.0.0.2"}
+
+func applyState(env identitytest.Env, status domain.Status, version int64, products ...string) (domain.Tenant, error) {
+	return command.NewApplyTenantState(env.Deps).Execute(platformCtx(), command.ApplyTenantStateInput{
+		Actor: kanri, TenantID: identitytest.TenantID, Status: status, Products: products, Version: version,
+	})
+}
+
+func mustApplyState(t *testing.T, env identitytest.Env, status domain.Status, version int64, products ...string) domain.Tenant {
+	t.Helper()
+	tenant, err := applyState(env, status, version, products...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tenant
+}
+
+func checkEnabled(t *testing.T, env identitytest.Env, enabled bool) {
+	t.Helper()
+	if env.Casdoor.Orgs[identitytest.TenantID].Enabled != enabled {
+		t.Fatalf("organization enabled = %v, want %v", !enabled, enabled)
+	}
+	for _, app := range env.Casdoor.Apps {
+		if app.TenantID == identitytest.TenantID && app.Enabled != enabled {
+			t.Fatalf("app %s enabled = %v, want %v", app.AppID, app.Enabled, enabled)
+		}
 	}
 }
 
@@ -45,24 +78,16 @@ func TestProvisionTenantIsIdempotent(t *testing.T) {
 	if got := env.Store.ListActions(); !slices.Equal(got, []string{"tenant.provisioned:success"}) {
 		t.Fatalf("provisioning is audited once: %v", got)
 	}
-	if env.Store.Audit[0].Actor.Subject != domain.SubjectHashira {
-		t.Fatalf("actor = %+v", env.Store.Audit[0].Actor)
+	if actor := env.Store.Audit[0].Actor; actor.Subject != domain.SubjectKagi || actor.Channel != domain.ChannelWorker {
+		t.Fatalf("actor = %+v", actor)
 	}
 }
 
-func TestProvisionTenantReportsTheFailedStep(t *testing.T) {
+func TestProvisionTenantRetriesAfterAFailure(t *testing.T) {
 	env := identitytest.NewEnv()
-	env.Casdoor.Fail("EnsureOrganization", errors.New("casdoor down"))
-	steps, err := command.NewProvisionTenant(env.Deps).Execute(context.Background(), identitytest.TenantID)
-	var stepErr *command.StepError
-	if !errors.As(err, &stepErr) || stepErr.Step != command.StepSchema || len(steps) != 0 {
-		t.Fatalf("steps = %v, err = %v", steps, err)
-	}
-
 	env.Casdoor.Fail("AddApp", errors.New("casdoor down"))
-	steps, err = command.NewProvisionTenant(env.Deps).Execute(context.Background(), identitytest.TenantID)
-	if !errors.As(err, &stepErr) || stepErr.Step != command.StepKeys || !slices.Equal(steps, []string{command.StepSchema}) {
-		t.Fatalf("steps = %v, err = %v", steps, err)
+	if err := command.NewProvisionTenant(env.Deps).Execute(context.Background(), identitytest.TenantID); err == nil {
+		t.Fatal("want the identity provider error")
 	}
 	if env.Store.Tenants[identitytest.TenantID].IsProvisioned() {
 		t.Fatal("a failed run must not mark the tenant provisioned")
@@ -70,75 +95,105 @@ func TestProvisionTenantReportsTheFailedStep(t *testing.T) {
 	provision(t, env, identitytest.TenantID)
 }
 
-func TestSuspendAndReactivateTenant(t *testing.T) {
+func TestApplyTenantStateCreatesTheTenantDisabledUntilActive(t *testing.T) {
 	env := identitytest.NewEnv()
-	provision(t, env, identitytest.TenantID)
-	if !env.Casdoor.Orgs[identitytest.TenantID].Enabled {
-		t.Fatal("a provisioned active tenant must have its organization enabled")
-	}
-	suspend(t, env, identitytest.TenantID, 3)
+	tenant := mustApplyState(t, env, domain.StatusProvisioning, 1, "nagare", "kura")
 
-	if env.Casdoor.Orgs[identitytest.TenantID].Enabled {
-		t.Fatal("organization still enabled")
+	if tenant.Version != 1 || !slices.Equal(tenant.Products, []string{"kura", "nagare"}) || tenant.IsUsable() {
+		t.Fatalf("tenant = %+v", tenant)
 	}
-	for _, app := range env.Casdoor.Apps {
-		if app.Enabled {
-			t.Fatalf("app %s still enabled", app.AppID)
+	if stored := env.Store.Tenants[identitytest.TenantID]; !stored.IsProvisioned() || stored.Status != domain.StatusProvisioning {
+		t.Fatalf("stored = %+v", stored)
+	}
+	if _, ok := env.Casdoor.Apps[domain.BuildAppName(identitytest.TenantID, domain.AdminAppID)]; !ok {
+		t.Fatal("admin app not created")
+	}
+	checkEnabled(t, env, false)
+
+	mustApplyState(t, env, domain.StatusActive, 2, "kura", "nagare")
+	checkEnabled(t, env, true)
+	if !env.Store.Tenants[identitytest.TenantID].IsUsable() || len(env.Store.Revocations) != 0 {
+		t.Fatalf("tenant = %+v, revocations = %v", env.Store.Tenants[identitytest.TenantID], env.Store.Revocations)
+	}
+	want := []string{"tenant.provisioned:success", "tenant.products_updated:success", "tenant.activated:success"}
+	if got := env.Store.ListActions(); !slices.Equal(got, want) {
+		t.Fatalf("audit = %v", got)
+	}
+	for _, entry := range env.Store.Audit {
+		if entry.TenantID != identitytest.TenantID || entry.Actor != kanri {
+			t.Fatalf("the caller audits on the target tenant: %+v", entry)
 		}
 	}
+}
+
+func TestApplyTenantStateRevokesWhenTheTenantLeavesActive(t *testing.T) {
+	env := identitytest.NewEnv()
+	mustApplyState(t, env, domain.StatusActive, 1)
+	mustApplyState(t, env, domain.StatusSuspended, 2)
+
+	checkEnabled(t, env, false)
 	if len(env.Store.Revocations) != 1 || env.Store.Revocations[0].Subject != "" || env.Store.Revocations[0].ClientID != "" {
 		t.Fatalf("want one tenant-wide revocation: %+v", env.Store.Revocations)
 	}
-
-	reactivate := command.NewChangeTenantStatus(env.Deps)
-	if err := reactivate.Execute(context.Background(), command.ChangeTenantStatusInput{TenantID: identitytest.TenantID, Status: domain.StatusActive, Version: 2}); err != nil {
-		t.Fatal(err)
+	mustApplyState(t, env, domain.StatusClosed, 3)
+	if len(env.Store.Revocations) != 1 {
+		t.Fatalf("a tenant already inactive has no token to revoke: %+v", env.Store.Revocations)
 	}
-	if env.Store.Tenants[identitytest.TenantID].Status != domain.StatusSuspended {
-		t.Fatal("an older event must not undo a newer status")
-	}
-	if err := reactivate.Execute(context.Background(), command.ChangeTenantStatusInput{TenantID: identitytest.TenantID, Status: domain.StatusActive, Version: 4}); err != nil {
-		t.Fatal(err)
-	}
-	if !env.Casdoor.Orgs[identitytest.TenantID].Enabled {
-		t.Fatal("organization still disabled")
-	}
-	for _, app := range env.Casdoor.Apps {
-		if !app.Enabled {
-			t.Fatalf("app %s still disabled", app.AppID)
-		}
-	}
-	want := []string{"tenant.provisioned:success", "tenant.suspended:success", "tenant.reactivated:success"}
+	mustApplyState(t, env, domain.StatusActive, 4)
+	checkEnabled(t, env, true)
+	want := []string{"tenant.provisioned:success", "tenant.activated:success", "tenant.suspended:success", "tenant.closed:success", "tenant.activated:success"}
 	if got := env.Store.ListActions(); !slices.Equal(got, want) {
 		t.Fatalf("audit = %v", got)
 	}
 }
 
-func TestStatusBeforeProvisioningIsKeptForIt(t *testing.T) {
+func TestApplyTenantStateIsIdempotentByVersion(t *testing.T) {
 	env := identitytest.NewEnv()
-	suspend(t, env, identitytest.TenantID, 1)
-	if len(env.Casdoor.Calls) != 0 {
-		t.Fatalf("nothing to disable yet: %v", env.Casdoor.Calls)
+	mustApplyState(t, env, domain.StatusActive, 2, "kura")
+	calls, audited := len(env.Casdoor.Calls), len(env.Store.Audit)
+
+	tenant := mustApplyState(t, env, domain.StatusSuspended, 2)
+	if tenant.Status != domain.StatusActive || !slices.Equal(tenant.Products, []string{"kura"}) {
+		t.Fatalf("the applied version changes nothing: %+v", tenant)
 	}
-	provision(t, env, identitytest.TenantID)
-	for _, app := range env.Casdoor.Apps {
-		if app.Enabled {
-			t.Fatalf("app %s of a suspended tenant created enabled", app.AppID)
-		}
+	_, err := applyState(env, domain.StatusSuspended, 1)
+	var stale *domain.StaleVersionError
+	if !errors.As(err, &stale) || stale.AppliedVersion != 2 || !errs.HasCode(err, domain.ErrTenantVersionBehind) {
+		t.Fatalf("older version: %v", err)
+	}
+	if len(env.Casdoor.Calls) != calls || len(env.Store.Audit) != audited || env.Store.Tenants[identitytest.TenantID].Status != domain.StatusActive {
+		t.Fatalf("calls = %v, audit = %v", env.Casdoor.Calls[calls:], env.Store.ListActions())
 	}
 }
 
-func TestStatusChangeFailsWhenTheIdentityProviderFails(t *testing.T) {
+func TestApplyTenantStateOnlyFromThePlatformToAnotherTenant(t *testing.T) {
 	env := identitytest.NewEnv()
-	provision(t, env, identitytest.TenantID)
+	uc := command.NewApplyTenantState(env.Deps)
+	in := command.ApplyTenantStateInput{Actor: kanri, TenantID: identitytest.TenantID, Status: domain.StatusActive, Version: 1}
+	if _, err := uc.Execute(tenantCtx(), in); !errs.HasCode(err, errs.InsufficientScope) {
+		t.Fatalf("from a tenant: %v", err)
+	}
+	in.TenantID = identitytest.PlatformID
+	if _, err := uc.Execute(platformCtx(), in); !errs.HasCode(err, errs.Conflict) {
+		t.Fatalf("to the platform tenant: %v", err)
+	}
+	if len(env.Casdoor.Calls) != 0 || len(env.Store.Tenants) != 0 {
+		t.Fatalf("calls = %v, tenants = %v", env.Casdoor.Calls, env.Store.Tenants)
+	}
+}
+
+func TestApplyTenantStateLeavesTheRegistryBehindWhenTheIdentityProviderFails(t *testing.T) {
+	env := identitytest.NewEnv()
+	mustApplyState(t, env, domain.StatusActive, 1)
 	env.Casdoor.Fail("UpdateApp", errors.New("casdoor down"))
-	err := command.NewChangeTenantStatus(env.Deps).Execute(context.Background(), command.ChangeTenantStatusInput{TenantID: identitytest.TenantID, Status: domain.StatusSuspended, Version: 1})
-	if err == nil {
-		t.Fatal("want the error, so the event is redelivered")
+	if _, err := applyState(env, domain.StatusSuspended, 2); err == nil {
+		t.Fatal("want the error, so the Kanri retries")
 	}
-	if env.Store.Tenants[identitytest.TenantID].Status != domain.StatusActive || len(env.Store.Revocations) != 0 {
-		t.Fatal("the registry must stay behind")
+	if tenant := env.Store.Tenants[identitytest.TenantID]; tenant.Status != domain.StatusActive || tenant.Version != 1 || len(env.Store.Revocations) != 0 {
+		t.Fatalf("the registry must stay behind: %+v", tenant)
 	}
+	mustApplyState(t, env, domain.StatusSuspended, 2)
+	checkEnabled(t, env, false)
 }
 
 func TestReconcileProfilesUpdatesOnlyStaleUsers(t *testing.T) {

@@ -1,6 +1,11 @@
 package domain
 
-import "github.com/kumi-blocks/kagi/kagi/identity/errcodes"
+import (
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+
+	"github.com/kumi-blocks/kagi/kagi/identity/errcodes"
+)
 
 var (
 	ErrScopeNotInCatalog       = errcodes.ScopeNotInCatalog
@@ -9,4 +14,17 @@ var (
 	ErrRecoveryWithoutProvider = errcodes.RecoveryWithoutProvider
 	ErrKeyProviderCannotRotate = errcodes.KeyProviderCannotRotate
 	ErrMessagingDelivery       = errcodes.MessagingDeliveryFailed
+	ErrTenantVersionBehind     = errcodes.TenantVersionBehind
 )
+
+// StaleVersionError refuses a tenant state older than the one Kagi applied; the caller gets AppliedVersion back.
+type StaleVersionError struct {
+	TenantID       ids.UUID
+	AppliedVersion int64
+}
+
+func (e *StaleVersionError) Error() string { return e.Unwrap().Error() }
+
+func (e *StaleVersionError) Unwrap() error {
+	return errs.Newf(ErrTenantVersionBehind, "tenant %s already applied version %d", e.TenantID, e.AppliedVersion)
+}

@@ -14,8 +14,6 @@ import (
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 )
 
-const Schema = "kagi"
-
 var (
 	PlatformID = ids.UUID{0x01, 0x99, 0, 0, 0, 0, 0x70, 0, 0x80, 0, 0, 0, 0, 0, 0, 0x01}
 	TenantID   = ids.UUID{0x01, 0x99, 0, 0, 0, 0, 0x70, 0, 0x80, 0, 0, 0, 0, 0, 0, 0x02}
@@ -43,7 +41,7 @@ func NewEnv() Env {
 			IDs: ids.NewGenerator(clk), Clock: clk, Logger: slog.New(slog.DiscardHandler),
 			GenerateSecret: func() (string, error) { return "secret", nil },
 			Settings: command.Settings{
-				PlatformTenantID: PlatformID, TenantSchema: Schema, MinPasswordLength: 12,
+				PlatformTenantID: PlatformID, MinPasswordLength: 12,
 				Lockout:             domain.Lockout{MaxFailedSignins: 5, Duration: 15 * time.Minute},
 				ConsoleRedirectURIs: []string{"https://console.kumi.test/callback"},
 			},
@@ -53,5 +51,5 @@ func NewEnv() Env {
 
 // WithTenant binds ctx to a tenant as the HTTP middleware does.
 func WithTenant(ctx context.Context, tenantID ids.UUID) context.Context {
-	return tenancy.WithTenant(ctx, tenancy.Tenant{ID: tenantID, Resources: tenancy.Resources{Schema: Schema}})
+	return tenancy.WithTenant(ctx, tenancy.Tenant{ID: tenantID})
 }

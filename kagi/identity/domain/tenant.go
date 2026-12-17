@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"time"
 
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -9,36 +10,46 @@ import (
 type Status string
 
 const (
-	StatusActive    Status = "active"
-	StatusSuspended Status = "suspended"
+	StatusProvisioning Status = "provisioning"
+	StatusActive       Status = "active"
+	StatusSuspended    Status = "suspended"
+	StatusClosed       Status = "closed"
 )
 
-func ParseStatus(s string) (Status, bool) {
-	switch Status(s) {
-	case StatusActive, StatusSuspended:
-		return Status(s), true
-	}
-	return "", false
-}
-
-// Tenant is Kagi's registry entry of a Hashira tenant. StatusVersion is the Hashira tenant version the status came
-// with, so an older event never undoes a newer one. A tenant known only from a status event is not provisioned yet.
+// Tenant is Kagi's registry entry of a Kanri tenant (ADR 21). Version is the Kanri version of the status and the
+// products, so an older state never undoes a newer one.
 type Tenant struct {
 	ID            ids.UUID
 	Status        Status
-	StatusVersion int64
+	Products      []string
+	Version       int64
 	ProvisionedAt *time.Time
 }
 
 func (t Tenant) IsProvisioned() bool { return t.ProvisionedAt != nil }
 
-func (t Tenant) IsUsable() bool { return t.IsProvisioned() && t.Status == StatusActive }
+func (t Tenant) IsActive() bool { return t.Status == StatusActive }
 
-// ApplyStatus keeps the status of the newest version; it answers whether the status or its version changed.
-func (t Tenant) ApplyStatus(status Status, version int64) (Tenant, bool) {
-	if version < t.StatusVersion || (version == t.StatusVersion && status == t.Status) {
-		return t, false
+func (t Tenant) IsUsable() bool { return t.IsProvisioned() && t.IsActive() }
+
+// ApplyState answers the tenant with the state of version and whether it changed: the version Kagi already applied
+// changes nothing, and an older one is a StaleVersionError.
+func (t Tenant) ApplyState(status Status, products []string, version int64) (Tenant, bool, error) {
+	switch {
+	case version < t.Version:
+		return t, false, &StaleVersionError{TenantID: t.ID, AppliedVersion: t.Version}
+	case version == t.Version:
+		return t, false, nil
 	}
-	t.Status, t.StatusVersion = status, version
-	return t, true
+	t.Status, t.Products, t.Version = status, normalizeProducts(products), version
+	return t, true, nil
+}
+
+func normalizeProducts(products []string) []string {
+	out := slices.Clone(products)
+	if out == nil {
+		out = []string{}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }

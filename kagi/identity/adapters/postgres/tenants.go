@@ -12,7 +12,7 @@ import (
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 )
 
-const tenantColumns = "id, status, status_version, provisioned_at"
+const tenantColumns = "id, status, products, version, provisioned_at"
 
 func (s *Store) GetTenant(ctx context.Context, id ids.UUID) (domain.Tenant, error) {
 	return s.readTenant(ctx, "get_tenant", "SELECT "+tenantColumns+" FROM tenants WHERE id = $1", id)
@@ -25,10 +25,10 @@ func (s *Store) LockTenant(ctx context.Context, id ids.UUID) (domain.Tenant, err
 func (s *Store) SaveTenant(ctx context.Context, tenant domain.Tenant) error {
 	return s.runOperation(ctx, "save_tenant", func(ctx context.Context, tx pgx.Tx) error {
 		_, err := tx.Exec(ctx,
-			`INSERT INTO tenants (id, status, status_version, provisioned_at) VALUES ($1, $2, $3, $4)
-			 ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, status_version = EXCLUDED.status_version,
+			`INSERT INTO tenants (id, status, products, version, provisioned_at) VALUES ($1, $2, coalesce($3::text[], '{}'), $4, $5)
+			 ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, products = EXCLUDED.products, version = EXCLUDED.version,
 			   provisioned_at = EXCLUDED.provisioned_at, updated_at = now()`,
-			tenant.ID, string(tenant.Status), tenant.StatusVersion, tenant.ProvisionedAt)
+			tenant.ID, string(tenant.Status), tenant.Products, tenant.Version, tenant.ProvisionedAt)
 		return err
 	})
 }
@@ -63,7 +63,7 @@ func (s *Store) readTenant(ctx context.Context, operation, statement string, id 
 func scanTenant(row pgx.Row) (domain.Tenant, error) {
 	var t domain.Tenant
 	var status string
-	err := row.Scan(&t.ID, &status, &t.StatusVersion, &t.ProvisionedAt)
+	err := row.Scan(&t.ID, &status, &t.Products, &t.Version, &t.ProvisionedAt)
 	t.Status = domain.Status(status)
 	return t, err
 }

@@ -26,13 +26,8 @@ import (
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
-	"github.com/kumi-blocks/libs/kumi-events/go/cloudevent"
-	tenantsrest "github.com/kumi-blocks/libs/kumi-hashira-client/go/tenants/v1/rest"
-	"github.com/kumi-blocks/libs/kumi-store/go/outbox"
-	"github.com/kumi-blocks/libs/kumi-tenancy/go/provisioning"
 	"github.com/kumi-blocks/libs/kumi-testkit/go/kafkatest"
 	"github.com/kumi-blocks/libs/kumi-testkit/go/pgtest"
-	"github.com/twmb/franz-go/pkg/kgo"
 )
 
 const (
@@ -41,7 +36,6 @@ const (
 	bootstrapPass  = "correct horse battery staple"
 	signingRing    = "kumi-access"
 	cipherKey      = "kagi-cipher"
-	tenantTopic    = "hashira.tenant.v1"
 	kuraScope      = "kura:ledgers:read"
 )
 
@@ -62,18 +56,12 @@ type mailpit struct {
 
 // TestForkIssuesAndAdministersTenantsEndToEnd runs the fork's binary against Postgres and Redpanda. One origin
 // serves /v1 and the protocol, and the identity provider's administration answers 404. The first admin comes from
-// the configuration; Hashira provisions a tenant, the tenant gets an M2M app through /v1, its token passes
-// kumi-auth through the access token JWKS, a federated identity provider is configured through /v1, and a
-// suspension stops the issuance.
+// the configuration; the Kanri's PUT /v1/tenants/{id} creates and activates a tenant, the tenant gets an M2M app
+// through /v1, its token passes kumi-auth through the access token JWKS, a federated identity provider is configured
+// through /v1, and a suspension through the same PUT stops the issuance.
 func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	f := startFork(t, ctx)
-	broker := f.broker
-	producer, err := kgo.NewClient(kgo.SeedBrokers(broker.Seeds...))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer producer.Close()
 
 	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write kagi:users:read")
 	checkOneAPI(t, f.idp)
@@ -88,7 +76,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	}
 
 	tenant := ids.NewV7()
-	provisionTenant(t, producer, broker, f.platform, tenant)
+	provisionTenant(t, f, platformToken, tenant)
 
 	var adminApp struct {
 		ClientID     string `json:"client_id"`
@@ -136,7 +124,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	checkSigningKeys(t, f)
 	checkTokenSecurity(t, f, tenant, adminToken, settingsToken)
 
-	publishTenantEvent(t, producer, f.platform, tenant, "hashira.tenant.suspended.v1", "suspended", 2)
+	applyTenantState(t, f, platformToken, tenant, "suspended", 3, http.StatusOK)
 	deadline := time.Now().Add(time.Minute)
 	for {
 		status, body := requestToken(t, f.idp, m2m.ClientID, m2m.ClientSecret, kuraScope)
@@ -178,7 +166,7 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 		t.Fatal(err)
 	}
 	t.Cleanup(broker.Terminate)
-	topics := []string{provisioning.DefaultRequestTopic, provisioning.DefaultReplyTopic, tenantTopic, "kagi.access.v1", "kagi.key.v1"}
+	topics := []string{"kagi.access.v1", "kagi.key.v1"}
 	if err = broker.CreateTopics(ctx, 1, topics...); err != nil {
 		t.Fatal(err)
 	}
@@ -237,9 +225,8 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 		"KAGI_BOOTSTRAP_ADMIN_EMAIL=root@example.com",
 		"KAGI_BOOTSTRAP_ADMIN_PASSWORD="+bootstrapPass,
 		"AUTH_ISSUER="+idp,
-		"TENANCY_MODE=single",
 		"TENANCY_TENANT_ID="+platform.String(),
-		"TENANCY_SCHEMA=kumi",
+		"DATABASE_SCHEMA=kumi",
 		fmt.Sprintf("ADMIN_ADDR=:%d", adminPort),
 	)
 	cmd.Env = append(cmd.Env, opts.env...)
@@ -359,47 +346,24 @@ func freePort(t *testing.T) int {
 	return l.Addr().(*net.TCPAddr).Port
 }
 
-func provisionTenant(t *testing.T, producer *kgo.Client, broker *kafkatest.Broker, platform, tenant ids.UUID) {
+// provisionTenant does what the Kanri does for a new tenant: the organization first, disabled, then the activation.
+func provisionTenant(t *testing.T, f startedFork, platformToken string, tenant ids.UUID) {
 	t.Helper()
-	cluster, database := "main", "kumi"
-	req := tenantsrest.ProvisioningRequest{
-		RunId: tenantsrest.Id(ids.NewV7()), TenantId: tenantsrest.Id(tenant), Block: "kagi", Action: tenantsrest.Provision,
-		Mode: tenantsrest.Shared, Placement: tenantsrest.BlockPlacement{Schema: "tenant_e2e", TopicPrefix: "e2e.", Cluster: &cluster, Database: &database},
-		TenantVersion: 1, Attempt: 1,
+	applyTenantState(t, f, platformToken, tenant, "provisioning", 1, http.StatusOK)
+	applyTenantState(t, f, platformToken, tenant, "active", 2, http.StatusOK)
+	var stale struct {
+		AppliedVersion int64 `json:"applied_version"`
 	}
-	payload, err := json.Marshal(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	produce(t, producer, outbox.Message{
-		ID: ids.NewV7(), TenantID: platform, AggregateType: "provisioning", AggregateID: tenant.String(),
-		EventType: provisioning.RequestedType, Topic: provisioning.DefaultRequestTopic, Payload: payload, CreatedAt: time.Now(),
-	})
-	record := broker.ReadRecords(t, provisioning.DefaultReplyTopic, 1)[0]
-	headers := kafkatest.ReadHeaders(record)
-	if headers[cloudevent.HeaderType] != provisioning.CompletedType || string(record.Key) != tenant.String() {
-		t.Fatalf("provisioning reply: key = %s headers = %v body = %s", record.Key, headers, record.Value)
+	callAPI(t, f.api, platformToken, http.MethodPut, "/v1/tenants/"+tenant.String(), `{"status":"provisioning","products":["kura"],"version":1}`, http.StatusConflict, &stale)
+	if stale.AppliedVersion != 2 {
+		t.Fatalf("applied_version = %d, want 2", stale.AppliedVersion)
 	}
 }
 
-func publishTenantEvent(t *testing.T, producer *kgo.Client, platform, tenant ids.UUID, eventType, status string, version int64) {
+func applyTenantState(t *testing.T, f startedFork, platformToken string, tenant ids.UUID, status string, version int64, want int) {
 	t.Helper()
-	payload := fmt.Sprintf(`{"id":%q,"status":%q,"version":%d}`, tenant.String(), status, version)
-	produce(t, producer, outbox.Message{
-		ID: ids.NewV7(), TenantID: platform, AggregateType: "tenant", AggregateID: tenant.String(),
-		EventType: eventType, Topic: tenantTopic, Payload: []byte(payload), CreatedAt: time.Now(),
-	})
-}
-
-func produce(t *testing.T, producer *kgo.Client, m outbox.Message) {
-	t.Helper()
-	record, err := cloudevent.BuildRecord("kumi/platform-hashira", m)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = producer.ProduceSync(context.Background(), record).FirstErr(); err != nil {
-		t.Fatal(err)
-	}
+	body := fmt.Sprintf(`{"status":%q,"products":["kura"],"version":%d}`, status, version)
+	callAPI(t, f.api, platformToken, http.MethodPut, "/v1/tenants/"+tenant.String(), body, want, nil)
 }
 
 func waitForToken(t *testing.T, idp, clientID, secret, scope string) string {

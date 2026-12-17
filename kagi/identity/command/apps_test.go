@@ -1,7 +1,6 @@
 package command_test
 
 import (
-	"context"
 	"slices"
 	"testing"
 
@@ -76,17 +75,16 @@ func TestTheConsoleIsNotAnApp(t *testing.T) {
 func TestCreateAdminApp(t *testing.T) {
 	env := identitytest.NewEnv()
 	uc := command.NewCreateAdminApp(env.Deps)
-	platformCtx := identitytest.WithTenant(context.Background(), identitytest.PlatformID)
 	in := command.CreateAdminAppInput{Actor: admin, TenantID: identitytest.TenantID, Name: "Acme admin"}
 
 	if _, err := uc.Execute(tenantCtx(), in); !errs.HasCode(err, errs.InsufficientScope) {
 		t.Fatalf("from a tenant: %v", err)
 	}
-	if _, err := uc.Execute(platformCtx, in); !errs.HasCode(err, errs.NotFound) {
+	if _, err := uc.Execute(platformCtx(), in); !errs.HasCode(err, errs.NotFound) {
 		t.Fatalf("unknown tenant: %v", err)
 	}
 	provision(t, env, identitytest.TenantID)
-	app, err := uc.Execute(platformCtx, in)
+	app, err := uc.Execute(platformCtx(), in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,14 +98,14 @@ func TestCreateAdminApp(t *testing.T) {
 	}
 
 	suspend(t, env, identitytest.TenantID, 2)
-	if _, err = uc.Execute(platformCtx, in); !errs.HasCode(err, errs.NotFound) {
+	if _, err = uc.Execute(platformCtx(), in); !errs.HasCode(err, errs.NotFound) {
 		t.Fatalf("suspended tenant: %v", err)
 	}
 }
 
 func suspend(t *testing.T, env identitytest.Env, tenantID ids.UUID, version int64) {
 	t.Helper()
-	err := command.NewChangeTenantStatus(env.Deps).Execute(context.Background(), command.ChangeTenantStatusInput{TenantID: tenantID, Status: domain.StatusSuspended, Version: version})
+	_, err := command.NewApplyTenantState(env.Deps).Execute(platformCtx(), command.ApplyTenantStateInput{Actor: kanri, TenantID: tenantID, Status: domain.StatusSuspended, Version: version})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -36,7 +36,10 @@ const (
 const (
 	ActionTenantProvisioned   = "tenant.provisioned"
 	ActionTenantSuspended     = "tenant.suspended"
-	ActionTenantReactivated   = "tenant.reactivated"
+	ActionTenantActivated     = "tenant.activated"
+	ActionTenantDeactivated   = "tenant.deactivated"
+	ActionTenantClosed        = "tenant.closed"
+	ActionTenantProducts      = "tenant.products_updated"
 	ActionTenantAdminApp      = "tenant.admin_app_created"
 	ActionUserCreated         = "user.created"
 	ActionUserAccessUpdated   = "user.access_updated"
@@ -69,10 +72,7 @@ type Actor struct {
 	IP       string
 }
 
-const (
-	SubjectHashira = "hashira"
-	SubjectKagi    = "kagi"
-)
+const SubjectKagi = "kagi"
 
 func BuildSystemActor(subject string, channel Channel) Actor {
 	return Actor{Subject: subject, Channel: channel}

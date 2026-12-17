@@ -17,13 +17,11 @@ import (
 	"github.com/kumi-blocks/libs/kumi-auth/go/rotation"
 	"github.com/kumi-blocks/libs/kumi-core/go/clock"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
-	"github.com/kumi-blocks/libs/kumi-events/go/consumer"
 	"github.com/kumi-blocks/libs/kumi-events/go/relay"
 	"github.com/kumi-blocks/libs/kumi-keys/go/keys"
 	"github.com/kumi-blocks/libs/kumi-runtime/go/app"
 	"github.com/kumi-blocks/libs/kumi-runtime/go/config"
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
-	"github.com/kumi-blocks/libs/kumi-tenancy/go/provisioning"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/adapters/casdoor"
@@ -31,7 +29,6 @@ import (
 	identitypostgres "github.com/kumi-blocks/kagi/kagi/identity/adapters/postgres"
 	"github.com/kumi-blocks/kagi/kagi/identity/command"
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
-	"github.com/kumi-blocks/kagi/kagi/identity/eventsapi"
 	"github.com/kumi-blocks/kagi/kagi/identity/httpapi"
 	"github.com/kumi-blocks/kagi/kagi/identity/query"
 	"github.com/kumi-blocks/kagi/kagi/migrations"
@@ -41,17 +38,13 @@ import (
 )
 
 const (
-	serviceName           = "kagi"
-	eventSource           = "kumi/kagi"
-	identityBlock         = "kagi"
-	relayInterval         = time.Second
-	startupRetryInterval  = 30 * time.Second
-	lifecycleConsumerName = "kagi-tenant-lifecycle"
+	serviceName          = "kagi"
+	eventSource          = "kumi/kagi"
+	relayInterval        = time.Second
+	startupRetryInterval = 30 * time.Second
 
-	workerRelay       = "relay"
-	workerProvisioner = "provisioner"
-	workerLifecycle   = "lifecycle"
-	workerRotation    = "rotation"
+	workerRelay    = "relay"
+	workerRotation = "rotation"
 )
 
 // Start checks the configuration, migrates Kagi's schema and runs Kagi in the background. A missing or invalid
@@ -68,7 +61,7 @@ func Start(ctx context.Context, version string) (http.Handler, error) {
 		return nil, err
 	}
 	kumi.UseIdTokenActivationDelay(cfg.ActivationDelay)
-	platform, err := NewPlatformTenant(cfg.Tenancy)
+	platform, err := cfg.readPlatformTenant()
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +77,7 @@ func Start(ctx context.Context, version string) (http.Handler, error) {
 		return nil, err
 	}
 	a.AddReadinessCheck("postgres", postgres.NewReadinessCheck(pool))
-	db := postgres.NewDB(pool, postgres.WithSchemaSuffixes(SchemaSuffix))
+	db := postgres.NewDB(pool, postgres.WithSchema(cfg.Schema, SchemaSuffix))
 	deps, err := NewDeps(cfg, platform, identitypostgres.NewStore(db), casdoor.NewAdmin(cfg.SigningCert), a.Logger())
 	if err != nil {
 		pool.Close()
@@ -118,15 +111,11 @@ func Start(ctx context.Context, version string) (http.Handler, error) {
 }
 
 func migrateSchema(ctx context.Context, cfg Config, logger *slog.Logger) error {
-	bases, err := migrate.ListBaseSchemas(cfg.Tenancy)
-	if err != nil {
-		return err
-	}
-	if _, err = migrate.EnsureDatabase(ctx, cfg.resolveMigrationURL()); err != nil {
+	if _, err := migrate.EnsureDatabase(ctx, cfg.resolveMigrationURL()); err != nil {
 		return err
 	}
 	migrator, err := migrate.New(logger, migrate.Options{
-		DatabaseURL: cfg.resolveMigrationURL(), AppRole: cfg.AppRole, Source: migrations.FS, BaseSchemas: bases,
+		DatabaseURL: cfg.resolveMigrationURL(), AppRole: cfg.AppRole, Source: migrations.FS, BaseSchemas: []string{cfg.Schema},
 	})
 	if err != nil {
 		return err
@@ -135,7 +124,7 @@ func migrateSchema(ctx context.Context, cfg Config, logger *slog.Logger) error {
 }
 
 // NewDeps builds the ports of the use cases; the tests build them with fakes.
-func NewDeps(cfg Config, platform tenancy.Tenant, store *identitypostgres.Store, admin domain.CasdoorAdmin, logger *slog.Logger) (command.Deps, error) {
+func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin domain.CasdoorAdmin, logger *slog.Logger) (command.Deps, error) {
 	scopes, err := catalog.Load()
 	if err != nil {
 		return command.Deps{}, err
@@ -144,8 +133,7 @@ func NewDeps(cfg Config, platform tenancy.Tenant, store *identitypostgres.Store,
 		UoW: store, Tenants: store, Audit: store, Events: store, Casdoor: admin, Catalog: scopes,
 		IDs: ids.NewGenerator(clock.System()), Clock: clock.System(), Logger: logger,
 		Settings: command.Settings{
-			PlatformTenantID:    platform.ID,
-			TenantSchema:        platform.Resources.Schema,
+			PlatformTenantID:    platform,
 			MinPasswordLength:   cfg.MinPasswordLength,
 			Lockout:             domain.Lockout{MaxFailedSignins: cfg.LockoutAttempts, Duration: cfg.LockoutDuration},
 			ConsoleRedirectURIs: cfg.ConsoleRedirectURIs,
@@ -166,6 +154,7 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		ReplaceAppScopes:        command.NewReplaceAppScopes(deps),
 		DeleteApp:               command.NewDeleteApp(deps),
 		CreateAdminApp:          command.NewCreateAdminApp(deps),
+		ApplyTenantState:        command.NewApplyTenantState(deps),
 		CreateIdentityProvider:  command.NewCreateIdentityProvider(deps),
 		ReplaceIdentityProvider: command.NewReplaceIdentityProvider(deps),
 		DeleteIdentityProvider:  command.NewDeleteIdentityProvider(deps),
@@ -183,10 +172,7 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 
 // NewTenantResolver is the request tenant resolver of the API.
 func NewTenantResolver(deps command.Deps) tenancy.Resolver {
-	return registryResolver{
-		platform: tenancy.Tenant{ID: deps.Settings.PlatformTenantID, Resources: tenancy.Resources{Schema: deps.Settings.TenantSchema}},
-		tenants:  deps.Tenants,
-	}
+	return registryResolver{platform: deps.Settings.PlatformTenantID, tenants: deps.Tenants}
 }
 
 // addAPI verifies Kagi's own tokens with kumi-auth, reading the access token keys from the identity provider in
@@ -221,9 +207,9 @@ func addAPI(a *app.App, cfg Config, deps command.Deps, db *postgres.DB) (http.Ha
 	})
 }
 
-func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, platform tenancy.Tenant) (func(), error) {
+func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, platform ids.UUID) (func(), error) {
 	for _, w := range cfg.Workers {
-		if !slices.Contains([]string{workerRelay, workerProvisioner, workerLifecycle, workerRotation}, w) {
+		if !slices.Contains([]string{workerRelay, workerRotation}, w) {
 			return nil, fmt.Errorf("KAGI_WORKERS: unknown worker %q", w)
 		}
 	}
@@ -231,7 +217,7 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 		return nil, errors.New("KAFKA_BROKERS is required to run the kagi workers")
 	}
 	a.AddWorker(newStartupTask("platform-tenant", a.Logger(), func(ctx context.Context) error {
-		if _, err := command.NewProvisionTenant(deps).Execute(ctx, platform.ID); err != nil {
+		if err := command.NewProvisionTenant(deps).Execute(ctx, platform); err != nil {
 			return err
 		}
 		updated, err := command.NewReconcileProfiles(deps).Execute(ctx)
@@ -252,17 +238,13 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 		if err != nil {
 			return nil, fmt.Errorf("create kafka producer: %w", err)
 		}
-		r, err := relay.New(relay.NewPostgresSource(db, platform), producer, relay.Config{Source: eventSource, Logger: a.Logger()})
+		r, err := relay.New(relay.NewPostgresSource(db, tenancy.Tenant{ID: platform}), producer, relay.Config{Source: eventSource, Logger: a.Logger()})
 		if err != nil {
 			producer.Close()
 			return nil, err
 		}
 		a.AddWorker(app.NewPollingLoop("outbox-relay", relayInterval, a.Logger(), r.RelayPending))
 		closeRelay = producer.Close
-	}
-	if err := addEventWorkers(a, cfg, deps, platform); err != nil {
-		closeRelay()
-		return nil, err
 	}
 	if slices.Contains(cfg.Workers, workerRotation) {
 		if err := addRotation(a, cfg, deps, db); err != nil {
@@ -271,32 +253,6 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 		}
 	}
 	return closeRelay, nil
-}
-
-func addEventWorkers(a *app.App, cfg Config, deps command.Deps, platform tenancy.Tenant) error {
-	if slices.Contains(cfg.Workers, workerProvisioner) {
-		w, err := provisioning.NewWorker(provisioning.Config{
-			Block: identityBlock, Brokers: cfg.KafkaBrokers, Source: eventSource, Logger: a.Logger(),
-		}, eventsapi.NewProvisioner(command.NewProvisionTenant(deps)))
-		if err != nil {
-			return err
-		}
-		a.AddWorker(w)
-	}
-	if slices.Contains(cfg.Workers, workerLifecycle) {
-		c, err := consumer.New(consumer.Config{
-			Name:    lifecycleConsumerName + cfg.KafkaGroupSuffix,
-			Brokers: cfg.KafkaBrokers,
-			Topics:  []string{eventsapi.TenantTopic},
-			Tenants: platformResolver{platform: platform},
-			Logger:  a.Logger(),
-		}, stateDeduper{}, eventsapi.NewTenantLifecycleHandler(command.NewChangeTenantStatus(deps), a.Logger()))
-		if err != nil {
-			return err
-		}
-		a.AddWorker(c)
-	}
-	return nil
 }
 
 // addRotation rotates the access token ring of the key port the identity provider already opened, so Kagi

@@ -50,7 +50,7 @@ func (knownTenants) Resolve(_ context.Context, id ids.UUID) (tenancy.Tenant, err
 	if id != identitytest.TenantID && id != identitytest.PlatformID {
 		return tenancy.Tenant{}, errs.New(errs.TenantNotResolved, "unknown tenant")
 	}
-	return tenancy.Tenant{ID: id, Resources: tenancy.Resources{Schema: identitytest.Schema}}, nil
+	return tenancy.Tenant{ID: id}, nil
 }
 
 type rejectingSigner struct{ *keystest.Fake }
@@ -87,6 +87,7 @@ func newServerWith(t *testing.T, signer keys.Signer) *server {
 			CreateUser: command.NewCreateUser(d), UpdateUserAccess: command.NewUpdateUserAccess(d), UnlockUser: command.NewUnlockUser(d),
 			DisableUser: command.NewDisableUser(d), ResetUserMFA: command.NewResetUserMFA(d), CreateApp: command.NewCreateApp(d),
 			ReplaceAppScopes: command.NewReplaceAppScopes(d), DeleteApp: command.NewDeleteApp(d), CreateAdminApp: command.NewCreateAdminApp(d),
+			ApplyTenantState:       command.NewApplyTenantState(d),
 			CreateIdentityProvider: command.NewCreateIdentityProvider(d), ReplaceIdentityProvider: command.NewReplaceIdentityProvider(d),
 			DeleteIdentityProvider: command.NewDeleteIdentityProvider(d), SaveMessagingProvider: command.NewSaveMessagingProvider(d),
 			DeleteMessagingProvider: command.NewDeleteMessagingProvider(d), TestMessagingProvider: command.NewTestMessagingProvider(d),
@@ -99,7 +100,7 @@ func newServerWith(t *testing.T, signer keys.Signer) *server {
 		t.Fatal(err)
 	}
 	for _, tenantID := range []ids.UUID{identitytest.TenantID, identitytest.PlatformID} {
-		if _, err = command.NewProvisionTenant(d).Execute(context.Background(), tenantID); err != nil {
+		if err = command.NewProvisionTenant(d).Execute(context.Background(), tenantID); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -287,6 +288,37 @@ func TestCreateTenantAdminAppAPI(t *testing.T) {
 	}
 	s.call("POST", "/v1/tenants/"+ids.NewV7().String()+"/admin-apps", body, operator).expect(t, 404, "KUMI-0005")
 	s.call("POST", path, `{"name":""}`, operator).expect(t, 400, "KUMI-0001")
+}
+
+func TestApplyTenantStateAPI(t *testing.T) {
+	s := newServer(t)
+	tenant := ids.NewV7().String()
+	path := "/v1/tenants/" + tenant
+	operator := s.sign(identitytest.PlatformID, "kanri", "kagi:tenants:write")
+
+	s.call("PUT", path, `{"status":"active","products":[],"version":1}`, s.sign(identitytest.TenantID, "x", "kagi:tenants:write")).expect(t, 403, "KUMI-0004")
+	s.call("PUT", path, `{"status":"active","products":[],"version":1}`, s.sign(identitytest.PlatformID, "x", "kagi:users:write")).expect(t, 403, "KUMI-0004")
+	s.call("PUT", path, `{"status":"deleted","products":[],"version":1}`, operator).expect(t, 400, "KUMI-0001")
+	s.call("PUT", path, `{"status":"active","products":[],"version":0}`, operator).expect(t, 400, "KUMI-0001")
+	s.call("PUT", "/v1/tenants/"+identitytest.PlatformID.String(), `{"status":"suspended","products":[],"version":1}`, operator).expect(t, 409, "KUMI-0006")
+
+	applied := s.call("PUT", path, `{"status":"active","products":["nagare","kura"],"version":2}`, operator).expect(t, 200, "")
+	if applied.body["tenant_id"] != tenant || applied.body["status"] != "active" || applied.body["version"] != float64(2) ||
+		!slices.Equal(toStrings(applied.body["products"]), []string{"kura", "nagare"}) {
+		t.Fatalf("applied = %v", applied.body)
+	}
+	same := s.call("PUT", path, `{"status":"suspended","products":[],"version":2}`, operator).expect(t, 200, "")
+	if same.body["status"] != "active" {
+		t.Fatalf("the applied version changes nothing: %v", same.body)
+	}
+	stale := s.call("PUT", path, `{"status":"suspended","products":[],"version":1}`, operator).expect(t, 409, "KAGI-0009")
+	if stale.body["applied_version"] != float64(2) || stale.header.Get("Content-Type") != "application/problem+json" {
+		t.Fatalf("stale = %v %v", stale.header, stale.body)
+	}
+	last := s.env.Store.Audit[len(s.env.Store.Audit)-1]
+	if last.TenantID.String() != tenant || last.Actor.Subject != "kanri" || last.Actor.Channel != domain.ChannelAPI {
+		t.Fatalf("the caller audits on the target tenant: %+v", last)
+	}
 }
 
 func toStrings(v any) []string {

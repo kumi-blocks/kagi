@@ -2,7 +2,6 @@ package command
 
 import (
 	"context"
-	"fmt"
 	"slices"
 
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
@@ -11,51 +10,25 @@ import (
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 )
 
-// Provisioning steps Kagi reports to Hashira: schema is the registry entry and the organization, keys are the
-// console and the admin app, which hold the tenant's client credentials.
-const (
-	StepSchema = "schema"
-	StepKeys   = "keys"
-)
-
-type StepError struct {
-	Step string
-	Err  error
-}
-
-func (e *StepError) Error() string { return fmt.Sprintf("%s: %v", e.Step, e.Err) }
-
-func (e *StepError) Unwrap() error { return e.Err }
-
 type ProvisionTenant struct{ d Deps }
 
 func NewProvisionTenant(d Deps) *ProvisionTenant { return &ProvisionTenant{d: d} }
 
-// Execute makes the tenant usable in the identity provider: its organization, its console and its admin app. It is
-// idempotent, as Hashira resends a request until it gets a reply, and it answers the steps done.
-func (uc *ProvisionTenant) Execute(ctx context.Context, tenantID ids.UUID) (steps []string, err error) {
+// Execute makes a tenant Kagi serves without the Kanri, the platform tenant, usable in the identity provider: its
+// organization, its console and its admin app. It is idempotent, as it runs at every start.
+func (uc *ProvisionTenant) Execute(ctx context.Context, tenantID ids.UUID) (err error) {
 	ctx, span := startSpan(ctx, "provision_tenant")
 	defer func() { endSpan(span, err) }()
 
 	ctx = uc.d.WithTenant(ctx, tenantID)
 	tenant, err := uc.ensureRegistered(ctx, tenantID)
-	if err == nil {
-		err = uc.d.Casdoor.EnsureOrganization(ctx, domain.Organization{
-			TenantID: tenantID, DisplayName: tenantID.String(), MinPasswordLength: uc.d.Settings.MinPasswordLength, MFARequired: true,
-			Enabled: tenant.Status == domain.StatusActive,
-		})
-	}
 	if err != nil {
-		return nil, &StepError{Step: StepSchema, Err: err}
+		return err
 	}
-	steps = append(steps, StepSchema)
-	if err = uc.ensureApps(ctx, tenant); err != nil {
-		return steps, &StepError{Step: StepKeys, Err: err}
+	if err = uc.d.ensureIdentity(ctx, tenant); err != nil {
+		return err
 	}
-	if err = uc.markProvisioned(ctx, tenantID); err != nil {
-		return steps, &StepError{Step: StepKeys, Err: err}
-	}
-	return append(steps, StepKeys), nil
+	return uc.markProvisioned(ctx, tenantID)
 }
 
 func (uc *ProvisionTenant) ensureRegistered(ctx context.Context, tenantID ids.UUID) (domain.Tenant, error) {
@@ -64,54 +37,12 @@ func (uc *ProvisionTenant) ensureRegistered(ctx context.Context, tenantID ids.UU
 		var err error
 		tenant, err = uc.d.Tenants.LockTenant(ctx, tenantID)
 		if errs.HasCode(err, errs.NotFound) {
-			tenant = domain.Tenant{ID: tenantID, Status: domain.StatusActive}
+			tenant = domain.Tenant{ID: tenantID, Status: domain.StatusActive, Products: []string{}}
 			return uc.d.Tenants.SaveTenant(ctx, tenant)
 		}
 		return err
 	})
 	return tenant, err
-}
-
-// ensureApps creates what is missing; an app that exists keeps its secret. A tenant suspended before it was
-// provisioned gets its apps disabled.
-func (uc *ProvisionTenant) ensureApps(ctx context.Context, tenant domain.Tenant) error {
-	enabled := tenant.Status == domain.StatusActive
-	secret, err := uc.d.generateSecret()
-	if err != nil {
-		return err
-	}
-	console := domain.BuildConsoleApp(tenant.ID, secret, uc.d.Settings.ConsoleRedirectURIs, uc.d.Settings.Lockout)
-	console.Enabled = enabled
-	if err = uc.ensureApp(ctx, console); err != nil {
-		return err
-	}
-	if secret, err = uc.d.generateSecret(); err != nil {
-		return err
-	}
-	admin, _ := uc.d.Catalog.FindProfile(domain.ProfileTenantAdmin)
-	scopes := admin.Scopes
-	if tenant.ID == uc.d.Settings.PlatformTenantID {
-		operator, _ := uc.d.Catalog.FindProfile(domain.ProfilePlatformOperator)
-		scopes = append(slices.Clone(scopes), operator.Scopes...)
-		if uc.d.Settings.PlatformAdminSecret != "" {
-			secret = uc.d.Settings.PlatformAdminSecret
-		}
-	}
-	app := domain.BuildM2MApp(tenant.ID, domain.AdminAppID, "Tenant admin", secret, scopes)
-	app.Enabled = enabled
-	return uc.ensureApp(ctx, app)
-}
-
-func (uc *ProvisionTenant) ensureApp(ctx context.Context, app domain.App) error {
-	_, err := uc.d.Casdoor.FindApp(ctx, app.TenantID, app.AppID)
-	if errs.HasCode(err, errs.NotFound) {
-		app.CreatedAt = uc.d.Clock.Now()
-		err = uc.d.Casdoor.AddApp(ctx, app)
-		if errs.HasCode(err, errs.Conflict) {
-			return nil
-		}
-	}
-	return err
 }
 
 func (uc *ProvisionTenant) markProvisioned(ctx context.Context, tenantID ids.UUID) error {
@@ -125,57 +56,65 @@ func (uc *ProvisionTenant) markProvisioned(ctx context.Context, tenantID ids.UUI
 		if err = uc.d.Tenants.SaveTenant(ctx, tenant); err != nil {
 			return err
 		}
-		c := change{actor: domain.BuildSystemActor(domain.SubjectHashira, domain.ChannelEvent), action: domain.ActionTenantProvisioned, targetType: domain.TargetTenant, targetID: tenantID.String()}
+		c := change{actor: domain.BuildSystemActor(domain.SubjectKagi, domain.ChannelWorker), action: domain.ActionTenantProvisioned, targetType: domain.TargetTenant, targetID: tenantID.String()}
 		return uc.d.recordAudit(ctx, c, domain.ResultSuccess, "")
 	})
 }
 
-type ChangeTenantStatusInput struct {
-	TenantID ids.UUID
-	Status   domain.Status
-	Version  int64
-}
-
-type ChangeTenantStatus struct{ d Deps }
-
-func NewChangeTenantStatus(d Deps) *ChangeTenantStatus { return &ChangeTenantStatus{d: d} }
-
-// Execute applies a Hashira status change. Suspending disables the organization, the console and the apps in the
-// identity provider
-// and revokes every token of the tenant; reactivating enables them again. An event older than the status Kagi has
-// is ignored. The identity provider changes first, so a failure leaves the registry behind and the redelivered
-// event applies it again.
-func (uc *ChangeTenantStatus) Execute(ctx context.Context, in ChangeTenantStatusInput) (err error) {
-	ctx, span := startSpan(ctx, "change_tenant_status")
-	defer func() { endSpan(span, err) }()
-
-	ctx = uc.d.WithTenant(ctx, in.TenantID)
-	tenant, err := uc.d.Tenants.GetTenant(ctx, in.TenantID)
-	if errs.HasCode(err, errs.NotFound) {
-		tenant, err = domain.Tenant{ID: in.TenantID, Status: domain.StatusActive}, nil
-	}
+// ensureIdentity creates what is missing of the tenant in the identity provider and enables the organization only
+// when the tenant is active. An app that exists keeps its secret; a new one is enabled with the organization.
+func (d Deps) ensureIdentity(ctx context.Context, tenant domain.Tenant) error {
+	err := d.Casdoor.EnsureOrganization(ctx, domain.Organization{
+		TenantID: tenant.ID, DisplayName: tenant.ID.String(), MinPasswordLength: d.Settings.MinPasswordLength, MFARequired: true,
+		Enabled: tenant.IsActive(),
+	})
 	if err != nil {
 		return err
 	}
-	if _, changed := tenant.ApplyStatus(in.Status, in.Version); !changed {
-		return nil
-	}
-	if tenant.IsProvisioned() {
-		enabled := in.Status == domain.StatusActive
-		if err = uc.d.Casdoor.SetOrganizationEnabled(ctx, in.TenantID, enabled); err != nil {
-			return err
-		}
-		if err = uc.setAppsEnabled(ctx, in.TenantID, enabled); err != nil {
-			return err
-		}
-	}
-	return uc.d.UoW.RunInTx(ctx, func(ctx context.Context) error {
-		return uc.saveStatus(ctx, in)
-	})
+	return d.ensureApps(ctx, tenant)
 }
 
-func (uc *ChangeTenantStatus) setAppsEnabled(ctx context.Context, tenantID ids.UUID, enabled bool) error {
-	apps, err := uc.d.Casdoor.ListApps(ctx, tenantID)
+func (d Deps) ensureApps(ctx context.Context, tenant domain.Tenant) error {
+	secret, err := d.generateSecret()
+	if err != nil {
+		return err
+	}
+	console := domain.BuildConsoleApp(tenant.ID, secret, d.Settings.ConsoleRedirectURIs, d.Settings.Lockout)
+	console.Enabled = tenant.IsActive()
+	if err = d.ensureApp(ctx, console); err != nil {
+		return err
+	}
+	if secret, err = d.generateSecret(); err != nil {
+		return err
+	}
+	admin, _ := d.Catalog.FindProfile(domain.ProfileTenantAdmin)
+	scopes := admin.Scopes
+	if tenant.ID == d.Settings.PlatformTenantID {
+		operator, _ := d.Catalog.FindProfile(domain.ProfilePlatformOperator)
+		scopes = append(slices.Clone(scopes), operator.Scopes...)
+		if d.Settings.PlatformAdminSecret != "" {
+			secret = d.Settings.PlatformAdminSecret
+		}
+	}
+	app := domain.BuildM2MApp(tenant.ID, domain.AdminAppID, "Tenant admin", secret, scopes)
+	app.Enabled = tenant.IsActive()
+	return d.ensureApp(ctx, app)
+}
+
+func (d Deps) ensureApp(ctx context.Context, app domain.App) error {
+	_, err := d.Casdoor.FindApp(ctx, app.TenantID, app.AppID)
+	if errs.HasCode(err, errs.NotFound) {
+		app.CreatedAt = d.Clock.Now()
+		err = d.Casdoor.AddApp(ctx, app)
+		if errs.HasCode(err, errs.Conflict) {
+			return nil
+		}
+	}
+	return err
+}
+
+func (d Deps) setAppsEnabled(ctx context.Context, tenantID ids.UUID, enabled bool) error {
+	apps, err := d.Casdoor.ListApps(ctx, tenantID)
 	if err != nil {
 		return err
 	}
@@ -184,37 +123,130 @@ func (uc *ChangeTenantStatus) setAppsEnabled(ctx context.Context, tenantID ids.U
 			continue
 		}
 		app.Enabled = enabled
-		if err = uc.d.Casdoor.UpdateApp(ctx, app); err != nil {
+		if err = d.Casdoor.UpdateApp(ctx, app); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (uc *ChangeTenantStatus) saveStatus(ctx context.Context, in ChangeTenantStatusInput) error {
-	tenant, err := uc.d.Tenants.LockTenant(ctx, in.TenantID)
-	if errs.HasCode(err, errs.NotFound) {
-		tenant, err = domain.Tenant{ID: in.TenantID, Status: domain.StatusActive}, nil
+type ApplyTenantStateInput struct {
+	Actor    domain.Actor
+	TenantID ids.UUID
+	Status   domain.Status
+	Products []string
+	Version  int64
+}
+
+type ApplyTenantState struct{ d Deps }
+
+func NewApplyTenantState(d Deps) *ApplyTenantState { return &ApplyTenantState{d: d} }
+
+// Execute applies the Kanri state of a tenant (ADR 21 section 5): it creates the organization, the console and the
+// admin app when missing, enables them when the tenant is active and disables them otherwise, revokes every token of
+// the tenant when it leaves active and keeps the products. The version Kagi already applied changes nothing and an
+// older one is a StaleVersionError. The identity provider changes first and the version is saved last, so a failure
+// leaves the registry behind and the Kanri's retry applies it again.
+func (uc *ApplyTenantState) Execute(ctx context.Context, in ApplyTenantStateInput) (tenant domain.Tenant, err error) {
+	ctx, span := startSpan(ctx, "apply_tenant_state")
+	defer func() { endSpan(span, err) }()
+
+	if err = uc.checkCaller(ctx, in.TenantID); err != nil {
+		return domain.Tenant{}, err
 	}
+	ctx = uc.d.WithTenant(ctx, in.TenantID)
+	current, err := uc.d.Tenants.GetTenant(ctx, in.TenantID)
+	if errs.HasCode(err, errs.NotFound) {
+		current, err = domain.Tenant{ID: in.TenantID, Status: domain.StatusProvisioning, Products: []string{}}, nil
+	}
+	if err != nil {
+		return domain.Tenant{}, err
+	}
+	next, changed, err := current.ApplyState(in.Status, in.Products, in.Version)
+	if err != nil || !changed {
+		return current, err
+	}
+	if err = uc.d.ensureIdentity(ctx, next); err != nil {
+		return domain.Tenant{}, err
+	}
+	if err = uc.d.setAppsEnabled(ctx, in.TenantID, next.IsActive()); err != nil {
+		return domain.Tenant{}, err
+	}
+	err = uc.d.UoW.RunInTx(ctx, func(ctx context.Context) error {
+		tenant, err = uc.saveState(ctx, in)
+		return err
+	})
+	return tenant, err
+}
+
+func (uc *ApplyTenantState) checkCaller(ctx context.Context, tenantID ids.UUID) error {
+	caller, err := readTenantID(ctx)
 	if err != nil {
 		return err
 	}
-	tenant, changed := tenant.ApplyStatus(in.Status, in.Version)
-	if !changed {
-		return nil
+	if caller != uc.d.Settings.PlatformTenantID {
+		return errs.New(errs.InsufficientScope, "only the platform tenant applies the state of tenants")
 	}
-	if err = uc.d.Tenants.SaveTenant(ctx, tenant); err != nil {
-		return err
+	if tenantID == uc.d.Settings.PlatformTenantID {
+		return errs.New(errs.Conflict, "the platform tenant comes from Kagi's configuration, not from the Kanri")
 	}
-	action := domain.ActionTenantReactivated
-	if in.Status == domain.StatusSuspended {
-		action = domain.ActionTenantSuspended
+	return nil
+}
+
+// saveState applies the state again under the row lock, as another replica may have applied a newer one meanwhile.
+func (uc *ApplyTenantState) saveState(ctx context.Context, in ApplyTenantStateInput) (domain.Tenant, error) {
+	current, err := uc.d.Tenants.LockTenant(ctx, in.TenantID)
+	if errs.HasCode(err, errs.NotFound) {
+		current, err = domain.Tenant{ID: in.TenantID, Status: domain.StatusProvisioning, Products: []string{}}, nil
+	}
+	if err != nil {
+		return domain.Tenant{}, err
+	}
+	next, changed, err := current.ApplyState(in.Status, in.Products, in.Version)
+	if err != nil || !changed {
+		return current, err
+	}
+	if !next.IsProvisioned() {
+		now := uc.d.Clock.Now()
+		next.ProvisionedAt = &now
+	}
+	if err = uc.d.Tenants.SaveTenant(ctx, next); err != nil {
+		return domain.Tenant{}, err
+	}
+	if current.IsActive() && !next.IsActive() {
 		if err = uc.d.recordRevocation(ctx, in.TenantID, "", ""); err != nil {
-			return err
+			return domain.Tenant{}, err
 		}
 	}
-	c := change{actor: domain.BuildSystemActor(domain.SubjectHashira, domain.ChannelEvent), action: action, targetType: domain.TargetTenant, targetID: in.TenantID.String()}
-	return uc.d.recordAudit(ctx, c, domain.ResultSuccess, "")
+	for _, action := range listStateActions(current, next) {
+		c := change{actor: in.Actor, action: action, targetType: domain.TargetTenant, targetID: in.TenantID.String()}
+		if err = uc.d.recordAudit(ctx, c, domain.ResultSuccess, ""); err != nil {
+			return domain.Tenant{}, err
+		}
+	}
+	return next, nil
+}
+
+var statusActions = map[domain.Status]string{
+	domain.StatusProvisioning: domain.ActionTenantDeactivated,
+	domain.StatusActive:       domain.ActionTenantActivated,
+	domain.StatusSuspended:    domain.ActionTenantSuspended,
+	domain.StatusClosed:       domain.ActionTenantClosed,
+}
+
+// listStateActions are the audit actions of a change: the provisioning, the new status and the new products.
+func listStateActions(current, next domain.Tenant) []string {
+	var actions []string
+	if !current.IsProvisioned() {
+		actions = append(actions, domain.ActionTenantProvisioned)
+	}
+	if next.Status != current.Status {
+		actions = append(actions, statusActions[next.Status])
+	}
+	if !slices.Equal(next.Products, current.Products) {
+		actions = append(actions, domain.ActionTenantProducts)
+	}
+	return actions
 }
 
 const reconcilePageSize = 100

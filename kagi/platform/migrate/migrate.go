@@ -7,12 +7,11 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
-	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
+	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
 	"github.com/pressly/goose/v3"
 )
 
@@ -56,20 +55,6 @@ func New(logger *slog.Logger, opts Options) (*Migrator, error) {
 		return nil, fmt.Errorf("parse database url: %w", err)
 	}
 	return &Migrator{logger: logger, opts: opts, config: config}, nil
-}
-
-func ListBaseSchemas(cfg tenancy.Config) ([]string, error) {
-	resolver, err := tenancy.NewStaticResolver(cfg)
-	if err != nil {
-		return nil, err
-	}
-	tenants := resolver.ListTenants()
-	schemas := make([]string, 0, len(tenants))
-	for _, t := range tenants {
-		schemas = append(schemas, t.Resources.Schema)
-	}
-	slices.Sort(schemas)
-	return schemas, nil
 }
 
 func BuildSchemaName(base, group string) string {
@@ -204,7 +189,7 @@ func validateBaseSchemas(schemas []string) error {
 		return errors.New("no tenant schema to migrate")
 	}
 	for _, schema := range schemas {
-		if err := tenancy.ValidateSchema(schema); err != nil {
+		if err := postgres.ValidateSchema(schema); err != nil {
 			return err
 		}
 		if len(schema) > maxBaseSchemaLen {

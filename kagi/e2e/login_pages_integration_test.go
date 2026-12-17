@@ -26,7 +26,6 @@ import (
 	"github.com/pquerna/otp/totp"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
-	"github.com/twmb/franz-go/pkg/kgo"
 )
 
 const (
@@ -61,13 +60,8 @@ func TestLoginPagesInABrowser(t *testing.T) {
 		"kagi:tenants:write kagi:messaging:write kagi:policies:write")
 	enableRecovery(t, f, platformToken, "no-reply@kumi.test", "Kumi")
 
-	producer, err := kgo.NewClient(kgo.SeedBrokers(f.broker.Seeds...))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer producer.Close()
 	tenant := ids.NewV7()
-	provisionTenant(t, producer, f.broker, f.platform, tenant)
+	provisionTenant(t, f, platformToken, tenant)
 	var adminApp struct {
 		ClientID     string `json:"client_id"`
 		ClientSecret string `json:"client_secret"`

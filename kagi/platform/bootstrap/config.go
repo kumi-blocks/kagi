@@ -2,12 +2,13 @@ package bootstrap
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
-	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/command"
 	"github.com/kumi-blocks/kagi/kagi/identity/httpapi"
@@ -18,9 +19,7 @@ import (
 // start without it.
 type Config struct {
 	KafkaBrokers []string `env:"KAFKA_BROKERS"`
-	// KafkaGroupSuffix keeps a developer's local run out of the deployed service's consumer groups.
-	KafkaGroupSuffix string   `env:"KAFKA_GROUP_SUFFIX"`
-	Workers          []string `env:"KAGI_WORKERS" envDefault:"relay,provisioner,lifecycle,rotation"`
+	Workers      []string `env:"KAGI_WORKERS" envDefault:"relay,rotation"`
 
 	MinPasswordLength   int           `env:"KAGI_MIN_PASSWORD_LENGTH" envDefault:"12"`
 	LockoutAttempts     int           `env:"KAGI_LOCKOUT_ATTEMPTS" envDefault:"5"`
@@ -52,10 +51,13 @@ type Config struct {
 	MigrationDatabaseURL string `env:"DATABASE_MIGRATION_URL"`
 	AppRole              string `env:"DATABASE_APP_ROLE"`
 
+	// PlatformTenantID is the tenant of the installation's operators, provisioned at the start (ADR 21 section 5).
+	PlatformTenantID string `env:"TENANCY_TENANT_ID"`
+	// Schema is the base of Kagi's schema, which every tenant shares; RLS keeps them apart.
+	Schema string `env:"DATABASE_SCHEMA"`
+
 	Database   postgres.Config
 	Revocation revocation.Config
-	// Tenancy names the platform tenant and Kagi's schema; it must be single mode.
-	Tenancy tenancy.Config
 }
 
 type BootstrapAdmin struct {
@@ -72,6 +74,12 @@ func (c Config) Validate() error {
 	var problems []error
 	if c.Database.URL == "" {
 		problems = append(problems, errors.New("DATABASE_URL is required"))
+	}
+	if _, err := c.readPlatformTenant(); err != nil {
+		problems = append(problems, err)
+	}
+	if err := postgres.ValidateSchema(c.Schema); err != nil {
+		problems = append(problems, fmt.Errorf("DATABASE_SCHEMA: %w", err))
 	}
 	if len(c.KafkaBrokers) == 0 {
 		problems = append(problems, errors.New("KAFKA_BROKERS is required: Kagi publishes its events through the outbox"))
@@ -95,6 +103,14 @@ func (c Config) Validate() error {
 		problems = append(problems, errors.New("KAGI_KEYS_RETIRE_AFTER must cover the 5m access token and AUTH_LEEWAY"))
 	}
 	return errors.Join(problems...)
+}
+
+func (c Config) readPlatformTenant() (ids.UUID, error) {
+	id, err := ids.Parse(c.PlatformTenantID)
+	if err != nil {
+		return ids.Nil, fmt.Errorf("TENANCY_TENANT_ID must be the UUID of the platform tenant: %q", c.PlatformTenantID)
+	}
+	return id, nil
 }
 
 func (c Config) resolveMigrationURL() string {

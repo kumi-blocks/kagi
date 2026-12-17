@@ -61,7 +61,6 @@ require (
 	github.com/kumi-blocks/libs/kumi-auth/go v0.2.0
 	github.com/kumi-blocks/libs/kumi-core/go v0.1.0
 	github.com/kumi-blocks/libs/kumi-events/go v0.1.0
-	github.com/kumi-blocks/libs/kumi-hashira-client/go v0.1.0
 	github.com/kumi-blocks/libs/kumi-keys/go v0.1.0
 	github.com/kumi-blocks/libs/kumi-keys/go/awskms v0.0.0
 	github.com/kumi-blocks/libs/kumi-openapi/go v0.1.0
@@ -101,7 +100,6 @@ require (
 	github.com/testcontainers/testcontainers-go v0.45.0
 	github.com/tetratelabs/wazero v1.12.0
 	github.com/thanhpk/randstr v1.0.4
-	github.com/twmb/franz-go v1.22.4
 	github.com/xorm-io/builder v0.3.13
 	github.com/xorm-io/core v0.7.4
 	github.com/xorm-io/xorm v1.1.6
@@ -160,7 +158,6 @@ require (
 	github.com/alibabacloud-go/tea-oss-utils v1.1.0 // indirect
 	github.com/alibabacloud-go/tea-utils v1.3.6 // indirect
 	github.com/alibabacloud-go/tea-xml v1.1.3 // indirect
-	github.com/apapsch/go-jsonmerge/v2 v2.0.0 // indirect
 	github.com/apistd/uni-go-sdk v0.0.2 // indirect
 	github.com/atc0005/go-teams-notify/v2 v2.13.0 // indirect
 	github.com/aws/aws-sdk-go-v2 v1.51.0 // indirect
@@ -302,7 +299,6 @@ require (
 	github.com/modern-go/reflect2 v1.0.2 // indirect
 	github.com/mrjones/oauth v0.0.0-20180629183705-f4e24b6d100c // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
-	github.com/oapi-codegen/runtime v1.10.0 // indirect
 	github.com/opencontainers/go-digest v1.0.0 // indirect
 	github.com/opencontainers/image-spec v1.1.1 // indirect
 	github.com/opentracing/opentracing-go v1.2.1-0.20220228012449-10b1cf09e00b // indirect
@@ -350,6 +346,7 @@ require (
 	github.com/tklauser/go-sysconf v0.4.0 // indirect
 	github.com/tklauser/numcpus v0.12.0 // indirect
 	github.com/twilio/twilio-go v1.13.0 // indirect
+	github.com/twmb/franz-go v1.22.4 // indirect
 	github.com/twmb/franz-go/pkg/kadm v1.20.1 // indirect
 	github.com/twmb/franz-go/pkg/kmsg v1.15.2 // indirect
 	github.com/ucloud/ucloud-sdk-go v0.22.5 // indirect
@@ -406,8 +403,6 @@ replace github.com/kumi-blocks/libs/kumi-auth/go => ../libs/kumi-auth/go
 replace github.com/kumi-blocks/libs/kumi-core/go => ../libs/kumi-core/go
 
 replace github.com/kumi-blocks/libs/kumi-events/go => ../libs/kumi-events/go
-
-replace github.com/kumi-blocks/libs/kumi-hashira-client/go => ../libs/kumi-hashira-client/go
 
 replace github.com/kumi-blocks/libs/kumi-runtime/go => ../libs/kumi-runtime/go
 
