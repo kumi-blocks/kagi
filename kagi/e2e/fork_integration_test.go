@@ -225,9 +225,8 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 		"KAGI_BOOTSTRAP_ADMIN_EMAIL=root@example.com",
 		"KAGI_BOOTSTRAP_ADMIN_PASSWORD="+bootstrapPass,
 		"AUTH_ISSUER="+idp,
-		"TENANCY_MODE=single",
 		"TENANCY_TENANT_ID="+platform.String(),
-		"TENANCY_SCHEMA=kumi",
+		"DATABASE_SCHEMA=kumi",
 		fmt.Sprintf("ADMIN_ADDR=:%d", adminPort),
 	)
 	cmd.Env = append(cmd.Env, opts.env...)

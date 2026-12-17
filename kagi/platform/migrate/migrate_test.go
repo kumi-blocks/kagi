@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
-
-	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 )
 
 func TestValidateBaseSchemas(t *testing.T) {
@@ -34,29 +32,6 @@ func TestNewRejectsInvalidOptions(t *testing.T) {
 	}
 	if _, err := New(logger, Options{DatabaseURL: "host=localhost dbname=db", Source: source, BaseSchemas: []string{"tenant_a"}}); err != nil {
 		t.Errorf("want keyword/value dsn accepted, got %v", err)
-	}
-}
-
-func TestListBaseSchemas(t *testing.T) {
-	shared, err := ListBaseSchemas(tenancy.Config{
-		Mode:    tenancy.ModeShared,
-		Tenants: "01990000-0000-7000-8000-00000000000a=tenant_a,01990000-0000-7000-8000-00000000000b=tenant_b",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Join(shared, ",") != "tenant_a,tenant_b" {
-		t.Errorf("want both tenants in order, got %v", shared)
-	}
-	single, err := ListBaseSchemas(tenancy.Config{Mode: tenancy.ModeSingle, TenantID: "01990000-0000-7000-8000-0000000000ff", Schema: "kagi"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(single) != 1 || single[0] != "kagi" {
-		t.Errorf("want [kagi], got %v", single)
-	}
-	if _, err := ListBaseSchemas(tenancy.Config{Mode: tenancy.ModeShared}); err == nil {
-		t.Error("want shared mode without tenants rejected")
 	}
 }
 

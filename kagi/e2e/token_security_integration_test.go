@@ -146,12 +146,6 @@ func readClaims(t *testing.T, raw string) (tokenClaims, string) {
 	return claims, token.Headers[0].KeyID
 }
 
-type oneTenant struct{}
-
-func (oneTenant) Resolve(_ context.Context, id ids.UUID) (tenancy.Tenant, error) {
-	return tenancy.Tenant{ID: id, Resources: tenancy.Resources{Schema: "e2e"}}, nil
-}
-
 // startProduct serves a money route and a read route of Kura with kumi-auth, reading the fork's access token JWKS.
 func startProduct(t *testing.T, f startedFork) *httptest.Server {
 	t.Helper()
@@ -163,7 +157,7 @@ func startProduct(t *testing.T, f startedFork) *httptest.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	authenticate := auth.NewMiddleware(verifier, policy, oneTenant{}, slog.New(slog.DiscardHandler))
+	authenticate := auth.NewMiddleware(verifier, policy, tenancy.IDResolver{}, slog.New(slog.DiscardHandler))
 	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux := http.NewServeMux()
 	mux.Handle("POST "+transfersPath, authenticate(ok))

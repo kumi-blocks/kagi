@@ -50,7 +50,7 @@ func (knownTenants) Resolve(_ context.Context, id ids.UUID) (tenancy.Tenant, err
 	if id != identitytest.TenantID && id != identitytest.PlatformID {
 		return tenancy.Tenant{}, errs.New(errs.TenantNotResolved, "unknown tenant")
 	}
-	return tenancy.Tenant{ID: id, Resources: tenancy.Resources{Schema: identitytest.Schema}}, nil
+	return tenancy.Tenant{ID: id}, nil
 }
 
 type rejectingSigner struct{ *keystest.Fake }
