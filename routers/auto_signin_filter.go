@@ -38,6 +38,9 @@ func AutoSigninFilter(ctx *context.Context) {
 	if object.IsBuiltinMcpPath(urlPath) && ctx.Request.Method != http.MethodPost {
 		return
 	}
+	if refuseKumiNonSessionCredential(ctx) {
+		return
+	}
 	//if getSessionUser(ctx) != "" {
 	//	return
 	//}
