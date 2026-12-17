@@ -209,6 +209,9 @@ func TestUsersAPI(t *testing.T) {
 	if first["action"] != domain.ActionUserDisabled || first["origin"].(map[string]any)["ip"] != "10.1.2.3" || first["actor"].(map[string]any)["subject"] != "admin-subject" {
 		t.Fatalf("newest audit entry = %v", first)
 	}
+	if audit.header.Get("Deprecation") != "true" || audit.header.Get("Link") != `</kiroku/v1/entries?source=kagi>; rel="successor-version"` {
+		t.Fatalf("GET /v1/audit does not point to Kiroku: %v", audit.header)
+	}
 }
 
 func TestAppsAPI(t *testing.T) {

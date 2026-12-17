@@ -12,6 +12,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/accessaudit"
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
 	"github.com/kumi-blocks/libs/kumi-auth/go/rotation"
@@ -39,7 +40,7 @@ import (
 
 const (
 	serviceName          = "kagi"
-	eventSource          = "kumi/kagi"
+	eventSource          = "/kagi"
 	relayInterval        = time.Second
 	startupRetryInterval = 30 * time.Second
 
@@ -201,10 +202,28 @@ func addAPI(a *app.App, cfg Config, deps command.Deps, db *postgres.DB) (http.Ha
 		return nil, err
 	}
 	keys := command.NewSigningKeys(deps, signer, identitypostgres.NewStore(db), settings)
+	recorder, err := addAccessAudit(a, cfg)
+	if err != nil {
+		return nil, err
+	}
 	return httpapi.NewRouter(httpapi.RouterConfig{
 		Verifier: verifier, Resolver: NewTenantResolver(deps), Logger: a.Logger(), DocsMode: cfg.APIDocs,
-		UseCases: NewUseCases(deps, keys),
+		UseCases: NewUseCases(deps, keys), AccessRecorder: recorder,
 	})
+}
+
+// addAccessAudit builds the recorder of the accesses to /v1; with AUDIT_ACCESS_READS=kiroku the tenant read policy
+// comes from Kiroku's settings topic, and the API is ready only once it has read them.
+func addAccessAudit(a *app.App, cfg Config) (*accessaudit.Recorder, error) {
+	source, watcher, err := accessaudit.NewSource(cfg.AccessAudit, cfg.KafkaBrokers, a.Logger())
+	if err != nil {
+		return nil, err
+	}
+	if watcher != nil {
+		a.AddAPI(watcher)
+		a.AddReadinessCheck("access-audit-settings", watcher.Ready)
+	}
+	return accessaudit.NewRecorder(accessaudit.RecorderConfig{Product: serviceName, Source: source, Logger: a.Logger()})
 }
 
 func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, platform ids.UUID) (func(), error) {

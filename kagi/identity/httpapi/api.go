@@ -124,6 +124,7 @@ type operation struct {
 	id, method, path, summary, description, tag, scope, surface string
 	status                                                      int
 	errors                                                      []errs.Definition
+	deprecated                                                  bool
 }
 
 func buildOperation(o operation) huma.Operation {
@@ -137,6 +138,7 @@ func buildOperation(o operation) huma.Operation {
 		Path:          o.path,
 		Summary:       o.summary,
 		Description:   o.description,
+		Deprecated:    o.deprecated,
 		Tags:          []string{o.tag},
 		DefaultStatus: o.status,
 		Security:      []map[string][]string{{SecurityScheme: scopes}},

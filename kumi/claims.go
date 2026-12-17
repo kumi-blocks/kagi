@@ -12,7 +12,7 @@ import (
 const (
 	ScopesClaim          = "kumi_scopes"
 	audienceEnv          = "KUMI_SCOPE_AUDIENCES"
-	defaultAudienceSpecs = "kura=kura,nagare=nagare,kanri=kanri,kagi=kagi"
+	defaultAudienceSpecs = "kura=kura,nagare=nagare,kanri=kanri,kagi=kagi,kiroku=kiroku"
 )
 
 const DeviceCodeGrantType = "urn:ietf:params:oauth:grant-type:device_code"

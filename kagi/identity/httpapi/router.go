@@ -31,6 +31,8 @@ type RouterConfig struct {
 	Logger   *slog.Logger
 	DocsMode string
 	UseCases UseCases
+	// AccessRecorder takes each authenticated request to the audit trail (ADR 23); nil records nothing.
+	AccessRecorder auth.AccessRecorder
 }
 
 // authMux puts kumi-auth in front of every route huma registers, so the middleware sees r.Pattern, the key of the
@@ -55,7 +57,11 @@ func NewRouter(cfg RouterConfig) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	authenticate := auth.NewMiddleware(cfg.Verifier, policy, cfg.Resolver, cfg.Logger)
+	var opts []auth.MiddlewareOption
+	if cfg.AccessRecorder != nil {
+		opts = append(opts, auth.WithAccessAudit(cfg.AccessRecorder))
+	}
+	authenticate := auth.NewMiddleware(cfg.Verifier, policy, cfg.Resolver, cfg.Logger, opts...)
 	mux := http.NewServeMux()
 	NewAPI(authMux{ServeMux: mux, authenticate: authenticate}, cfg.UseCases, cfg.Logger)
 

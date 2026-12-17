@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
@@ -31,6 +32,26 @@ func TestLoadEmbeddedCatalog(t *testing.T) {
 	}
 	if got := c.ListAudiences([]string{"kura:ledgers:read", "nagare:deliveries:read", "kura:holds:read"}); len(got) != 2 || got[0] != "kura" || got[1] != "nagare" {
 		t.Fatalf("audiences = %v", got)
+	}
+}
+
+func TestAuditorOnlyReadsAndVerifiesTheTrail(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = c.ValidateScopes([]string{"kiroku:audit:read", "kiroku:audit:verify", "kiroku:exports:write", "kiroku:settings:write"}); err != nil {
+		t.Fatal(err)
+	}
+	auditor, ok := c.FindProfile("auditor")
+	if !ok {
+		t.Fatal("auditor profile missing")
+	}
+	if !slices.Equal(auditor.Scopes, []string{"kiroku:audit:read", "kiroku:audit:verify"}) {
+		t.Fatalf("auditor scopes = %v", auditor.Scopes)
+	}
+	if got := c.ListAudiences(auditor.Scopes); !slices.Equal(got, []string{"kiroku"}) {
+		t.Fatalf("auditor audiences = %v", got)
 	}
 }
 

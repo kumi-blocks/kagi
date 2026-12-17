@@ -1862,6 +1862,8 @@ paths:
       x-kumi-surface: write
   /v1/audit:
     get:
+      deprecated: true
+      description: "Deprecated: the tenant's audit trail is in Kiroku, GET /kiroku/v1/entries?source=kagi, which also proves it was not changed. This route answers until the console reads from Kiroku."
       operationId: listAudit
       parameters:
         - description: Page size, 1 to 200
@@ -1885,6 +1887,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/AuditListOutputBody"
           description: OK
+          headers:
+            Deprecation:
+              schema:
+                type: string
+            Link:
+              schema:
+                type: string
         "400":
           content:
             application/problem+json:

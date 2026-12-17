@@ -40,6 +40,13 @@ modules:
       - {name: "kanri:tenant:read", description: "Read the caller's own tenant"}
       - {name: "kanri:plans:read", description: "Read plans (platform operators only)"}
       - {name: "kanri:plans:write", description: "Create plans and plan versions (platform operators only)"}
+  - module: kiroku
+    block: kiroku
+    scopes:
+      - {name: "kiroku:audit:read", description: "Read the audit trail of the tenant, its exports and its settings"}
+      - {name: "kiroku:audit:verify", description: "Verify the audit trail of the tenant and read its signed checkpoints"}
+      - {name: "kiroku:exports:write", description: "Export the audit trail of the tenant"}
+      - {name: "kiroku:settings:write", description: "Change which reads go to the audit trail, its retention and its stream"}
   - module: kagi
     block: kagi
     scopes:
@@ -67,3 +74,6 @@ profiles:
   - name: platform-operator
     description: Operates the Kumi platform; only meaningful in the platform tenant
     scopes: ["kagi:tenants:write", "kagi:keys:read", "kagi:keys:write", "kanri:tenants:read", "kanri:tenants:write", "kanri:tenants:lifecycle", "kanri:registry:write", "kanri:licenses:read", "kanri:plans:read", "kanri:plans:write"]
+  - name: auditor
+    description: Reads and verifies the audit trail of the tenant
+    scopes: ["kiroku:audit:read", "kiroku:audit:verify"]

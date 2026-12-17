@@ -26,8 +26,13 @@ import (
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-events/go/auditfact"
+	"github.com/kumi-blocks/libs/kumi-events/go/cloudevent"
 	"github.com/kumi-blocks/libs/kumi-testkit/go/kafkatest"
 	"github.com/kumi-blocks/libs/kumi-testkit/go/pgtest"
+	"github.com/twmb/franz-go/pkg/kgo"
+
+	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 )
 
 const (
@@ -92,6 +97,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	}
 	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/apps", `{"name":"kura client","scopes":["`+kuraScope+`"]}`, http.StatusCreated, &m2m)
 	token := issueToken(t, f.idp, m2m.ClientID, m2m.ClientSecret, kuraScope)
+	checkAuditFact(t, f, tenant, domain.ActionAppCreated, readEventActor(t, f, adminToken))
 
 	verifier, err := auth.NewVerifier(auth.NewRemoteKeySet(f.idp+"/.well-known/access-token-jwks"), f.idp, m2m.Audiences[0], 30*time.Second)
 	if err != nil {
@@ -166,7 +172,7 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 		t.Fatal(err)
 	}
 	t.Cleanup(broker.Terminate)
-	topics := []string{"kagi.access.v1", "kagi.key.v1"}
+	topics := []string{"kagi.access.v1", "kagi.key.v1", auditfact.BuildTopic("kagi")}
 	if err = broker.CreateTopics(ctx, 1, topics...); err != nil {
 		t.Fatal(err)
 	}
@@ -249,6 +255,55 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 		}
 	})
 	return startedFork{fork: fork{idp: idp, api: idp, platform: platform, log: logPath, keysDir: keysDir, mailpit: mail}, broker: broker}
+}
+
+// readEventActor answers the actor kumi-auth reads from the token, which the audit fact of its change must carry.
+func readEventActor(t *testing.T, f startedFork, token string) cloudevent.Actor {
+	t.Helper()
+	verifier, err := auth.NewVerifier(auth.NewRemoteKeySet(f.idp+"/.well-known/access-token-jwks"), f.idp, "kagi", 30*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims, err := verifier.Verify(context.Background(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor, ok := auth.ReadEventActor(auth.WithClaims(context.Background(), claims))
+	if !ok || actor.ID == "" {
+		t.Fatalf("no actor in the token: %+v", claims)
+	}
+	return actor
+}
+
+// checkAuditFact waits for the relay to publish the audit fact of the action in the tenant, with its actor.
+func checkAuditFact(t *testing.T, f startedFork, tenant ids.UUID, action string, actor cloudevent.Actor) {
+	t.Helper()
+	client, err := kgo.NewClient(kgo.SeedBrokers(f.broker.Seeds...), kgo.ConsumeTopics(auditfact.BuildTopic("kagi")),
+		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	for {
+		fetches := client.PollFetches(ctx)
+		if ctx.Err() != nil {
+			t.Fatalf("no %s fact of %s published for tenant %s", auditfact.BuildType("kagi"), action, tenant)
+		}
+		for _, record := range fetches.Records() {
+			headers := kafkatest.ReadHeaders(record)
+			fact, err := auditfact.ParseFact(record.Value)
+			if err != nil || headers[cloudevent.HeaderTenantID] != tenant.String() || fact.Action != action {
+				continue
+			}
+			if headers[cloudevent.HeaderType] != auditfact.BuildType("kagi") || fact.Result != auditfact.ResultSuccess ||
+				headers[cloudevent.HeaderActorID] != actor.ID || headers[cloudevent.HeaderActorType] != actor.Type {
+				t.Fatalf("audit fact = %+v, headers = %v", fact, headers)
+			}
+			return
+		}
+	}
 }
 
 // checkOneAPI proves the identity provider's administration is gone for everyone while the protocol stays.
