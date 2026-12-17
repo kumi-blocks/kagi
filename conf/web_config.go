@@ -136,5 +136,6 @@ func GetWebConfig() *WebConfig {
 
 	config.ShowCloudPromotion = config.ThemeShowcase || (showCloudPromotion.Load() && config.Edition == "Community")
 
+	applyKumiWebConfig(config)
 	return config
 }
