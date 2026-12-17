@@ -904,6 +904,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -917,6 +924,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -993,6 +1001,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0011
         - KUMI-0012
@@ -1081,6 +1090,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -1094,6 +1110,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -1171,6 +1188,7 @@ paths:
         - KAGI-0003
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0012
         - KUMI-0013
@@ -1246,6 +1264,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -1259,6 +1284,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -1356,6 +1382,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0005
         - KUMI-0012
@@ -1435,6 +1462,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -1448,6 +1482,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -1545,6 +1580,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0005
         - KUMI-0012
@@ -1639,6 +1675,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -1652,6 +1695,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -1750,6 +1794,7 @@ paths:
         - KAGI-0003
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0005
         - KUMI-0012
@@ -1844,6 +1889,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -1857,6 +1909,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -1933,6 +1986,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0011
         - KUMI-0012
@@ -2004,6 +2058,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -2017,6 +2078,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -2093,6 +2155,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0012
         - KUMI-0013
@@ -2169,6 +2232,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -2182,6 +2252,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -2258,6 +2329,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0012
         - KUMI-0013
@@ -2351,6 +2423,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -2364,6 +2443,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -2440,6 +2520,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0011
         - KUMI-0012
@@ -2516,6 +2597,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -2529,6 +2617,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -2626,6 +2715,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0006
         - KUMI-0012
@@ -2702,6 +2792,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -2715,6 +2812,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -2812,6 +2910,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0005
         - KUMI-0012
@@ -2891,6 +2990,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -2904,6 +3010,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -3001,6 +3108,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0005
         - KUMI-0012
@@ -3086,6 +3194,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -3099,6 +3214,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -3196,6 +3312,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0005
         - KUMI-0012
@@ -3268,6 +3385,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -3281,6 +3405,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -3357,6 +3482,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0012
         - KUMI-0013
@@ -3428,6 +3554,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -3441,6 +3574,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -3539,6 +3673,7 @@ paths:
         - KAGI-0007
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0012
         - KUMI-0013
@@ -3606,6 +3741,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -3619,6 +3761,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -3738,6 +3881,7 @@ paths:
         - KAGI-0006
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0005
         - KUMI-0012
@@ -3808,6 +3952,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -3821,6 +3972,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -3918,6 +4070,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0005
         - KUMI-0012
@@ -3995,6 +4148,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -4008,6 +4168,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -4084,6 +4245,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0012
         - KUMI-0013
@@ -4156,6 +4318,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -4169,6 +4338,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -4288,6 +4458,7 @@ paths:
         - KAGI-0008
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0005
         - KUMI-0012
@@ -4356,6 +4527,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -4369,6 +4547,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -4488,6 +4667,7 @@ paths:
         - KAGI-0006
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0005
         - KUMI-0012
@@ -4558,6 +4738,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -4571,6 +4758,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -4668,6 +4856,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0005
         - KUMI-0012
@@ -4745,6 +4934,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -4758,6 +4954,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -4834,6 +5031,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0012
         - KUMI-0013
@@ -4906,6 +5104,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -4919,6 +5124,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -5038,6 +5244,7 @@ paths:
         - KAGI-0008
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0005
         - KUMI-0012
@@ -5109,6 +5316,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -5122,6 +5336,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -5198,6 +5413,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0012
         - KUMI-0013
@@ -5274,6 +5490,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -5287,6 +5510,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -5363,6 +5587,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0012
         - KUMI-0013
@@ -5433,6 +5658,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -5446,6 +5678,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -5522,6 +5755,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0012
         - KUMI-0013
@@ -5598,6 +5832,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -5611,6 +5852,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -5709,6 +5951,7 @@ paths:
         - KAGI-0006
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0012
         - KUMI-0013
@@ -5780,6 +6023,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -5793,6 +6043,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -5868,6 +6119,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0012
         - KUMI-0013
@@ -5958,6 +6210,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -5971,6 +6230,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -6068,6 +6328,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0005
         - KUMI-0012
@@ -6162,6 +6423,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -6175,6 +6443,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -6251,6 +6520,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0011
         - KUMI-0012
@@ -6343,6 +6613,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -6356,6 +6633,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -6455,6 +6733,7 @@ paths:
         - KAGI-0004
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0006
         - KUMI-0012
@@ -6535,6 +6814,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -6548,6 +6834,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -6645,6 +6932,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0005
         - KUMI-0012
@@ -6739,6 +7027,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -6752,6 +7047,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -6850,6 +7146,7 @@ paths:
         - KAGI-0003
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0005
         - KUMI-0012
@@ -6930,6 +7227,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -6943,6 +7247,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -7040,6 +7345,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0005
         - KUMI-0012
@@ -7127,6 +7433,13 @@ paths:
                     status: 403
                     title: Cannot reset the caller's own MFA
                     type: https://kumi.dev/errors/KAGI-0005
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -7141,6 +7454,7 @@ paths:
                       code:
                         enum:
                           - KAGI-0005
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -7239,6 +7553,7 @@ paths:
         - KAGI-0005
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0005
         - KUMI-0012
@@ -7319,6 +7634,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
                 KUMI-0004:
                   summary: Insufficient scope
                   value:
@@ -7332,6 +7654,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KUMI-0003
                           - KUMI-0004
                         type: string
                     type: object
@@ -7429,6 +7752,7 @@ paths:
       x-kumi-error-codes:
         - KUMI-0001
         - KUMI-0002
+        - KUMI-0003
         - KUMI-0004
         - KUMI-0005
         - KUMI-0012
@@ -7489,6 +7813,10 @@ x-kumi-errors:
     name: unauthenticated
     status: 401
     title: Unauthenticated
+  - code: KUMI-0003
+    name: module_not_contracted
+    status: 403
+    title: Module not contracted
   - code: KUMI-0004
     name: insufficient_scope
     status: 403
