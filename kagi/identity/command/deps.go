@@ -27,6 +27,9 @@ type Settings struct {
 	MinPasswordLength   int
 	Lockout             domain.Lockout
 	ConsoleRedirectURIs []string
+	// PlatformAdminSecret is the client secret of the platform tenant's admin app, from the environment: the
+	// credential that creates the admin apps of the other tenants.
+	PlatformAdminSecret string
 }
 
 // Deps are the ports shared by the use cases.

@@ -107,6 +107,16 @@ func Sign(kid string, signingInput []byte) ([]byte, error) {
 	return p.keys.Signer().Sign(ctx, p.ring, kid, signingInput)
 }
 
+// ReadSigner answers the signer of the opened port and the access token ring, for the rotation worker of Kagi
+// in the same process
+func ReadSigner() (keys.Signer, string, error) {
+	p, err := readPort()
+	if err != nil {
+		return nil, "", err
+	}
+	return p.keys.Signer(), p.ring, nil
+}
+
 func SignIdToken(kid string, signingInput []byte) ([]byte, error) {
 	p, err := readPort()
 	if err != nil {

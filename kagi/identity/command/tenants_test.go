@@ -173,3 +173,19 @@ func TestReconcileProfilesSkipsAFailingTenant(t *testing.T) {
 		t.Fatalf("a tenant failure is logged, not returned: %v", err)
 	}
 }
+
+func TestPlatformAdminAppTakesTheSecretFromTheSettings(t *testing.T) {
+	env := identitytest.NewEnv()
+	env.Deps.Settings.PlatformAdminSecret = "from-the-environment"
+	provision(t, env, identitytest.PlatformID)
+	provision(t, env, identitytest.TenantID)
+
+	platformAdmin := env.Casdoor.Apps[domain.BuildAppName(identitytest.PlatformID, domain.AdminAppID)]
+	tenantAdmin := env.Casdoor.Apps[domain.BuildAppName(identitytest.TenantID, domain.AdminAppID)]
+	if platformAdmin.ClientSecret != "from-the-environment" {
+		t.Fatalf("platform admin secret = %q", platformAdmin.ClientSecret)
+	}
+	if tenantAdmin.ClientSecret == "from-the-environment" {
+		t.Fatal("another tenant's admin app got the platform secret")
+	}
+}

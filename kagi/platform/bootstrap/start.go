@@ -1,0 +1,319 @@
+// Package bootstrap starts Kagi inside the fork: its API, its workers and its database, next to the identity
+// provider it administers in the same process.
+package bootstrap
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"slices"
+	"time"
+
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
+	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
+	"github.com/kumi-blocks/libs/kumi-auth/go/rotation"
+	"github.com/kumi-blocks/libs/kumi-core/go/clock"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-events/go/consumer"
+	"github.com/kumi-blocks/libs/kumi-events/go/relay"
+	"github.com/kumi-blocks/libs/kumi-runtime/go/app"
+	"github.com/kumi-blocks/libs/kumi-runtime/go/config"
+	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/provisioning"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
+
+	"github.com/kumi-blocks/kagi/kagi/identity/adapters/casdoor"
+	"github.com/kumi-blocks/kagi/kagi/identity/adapters/catalog"
+	identitypostgres "github.com/kumi-blocks/kagi/kagi/identity/adapters/postgres"
+	"github.com/kumi-blocks/kagi/kagi/identity/command"
+	"github.com/kumi-blocks/kagi/kagi/identity/domain"
+	"github.com/kumi-blocks/kagi/kagi/identity/eventsapi"
+	"github.com/kumi-blocks/kagi/kagi/identity/httpapi"
+	"github.com/kumi-blocks/kagi/kagi/identity/query"
+	"github.com/kumi-blocks/kagi/kagi/migrations"
+	"github.com/kumi-blocks/kagi/kagi/platform/httpkit"
+	"github.com/kumi-blocks/kagi/kagi/platform/migrate"
+	"github.com/kumi-blocks/kagi/kumi"
+	"github.com/kumi-blocks/kagi/object"
+)
+
+const (
+	serviceName           = "kagi"
+	eventSource           = "kumi/kagi"
+	identityBlock         = "kagi"
+	relayInterval         = time.Second
+	startupRetryInterval  = 30 * time.Second
+	lifecycleConsumerName = "kagi-tenant-lifecycle"
+
+	workerRelay       = "relay"
+	workerProvisioner = "provisioner"
+	workerLifecycle   = "lifecycle"
+	workerRotation    = "rotation"
+)
+
+// Start checks the configuration, migrates Kagi's schema and runs Kagi in the background. A missing or invalid
+// setting fails before the identity provider serves anything; Kagi stopping, by a signal or a failure, stops the
+// process.
+func Start(ctx context.Context, version string) error {
+	cfg, err := config.Load[Config]()
+	if err != nil {
+		return err
+	}
+	if err = cfg.Validate(); err != nil {
+		return err
+	}
+	platform, err := NewPlatformTenant(cfg.Tenancy)
+	if err != nil {
+		return err
+	}
+	a, err := app.New(ctx, app.Options{ServiceName: serviceName, Version: version})
+	if err != nil {
+		return err
+	}
+	if err = migrateSchema(ctx, cfg, a.Logger()); err != nil {
+		return err
+	}
+	pool, err := postgres.NewPool(ctx, cfg.Database)
+	if err != nil {
+		return err
+	}
+	a.AddReadinessCheck("postgres", postgres.NewReadinessCheck(pool))
+	db := postgres.NewDB(pool, postgres.WithSchemaSuffixes(SchemaSuffix))
+	deps, err := NewDeps(cfg, platform, identitypostgres.NewStore(db), casdoor.NewAdmin(cfg.SigningCert), a.Logger())
+	if err != nil {
+		pool.Close()
+		return err
+	}
+	if a.RunMode().RunsAPI() {
+		if err = addAPI(a, cfg, deps); err != nil {
+			pool.Close()
+			return err
+		}
+	}
+	closeWorkers := func() {}
+	if a.RunMode().RunsWorker() {
+		if closeWorkers, err = addWorkers(a, cfg, deps, db, platform); err != nil {
+			pool.Close()
+			return err
+		}
+	}
+	go func() {
+		err := a.Run(ctx)
+		closeWorkers()
+		pool.Close()
+		if err != nil {
+			a.Logger().ErrorContext(ctx, "kagi stopped", "error", err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}()
+	return nil
+}
+
+func migrateSchema(ctx context.Context, cfg Config, logger *slog.Logger) error {
+	bases, err := migrate.ListBaseSchemas(cfg.Tenancy)
+	if err != nil {
+		return err
+	}
+	if _, err = migrate.EnsureDatabase(ctx, cfg.resolveMigrationURL()); err != nil {
+		return err
+	}
+	migrator, err := migrate.New(logger, migrate.Options{
+		DatabaseURL: cfg.resolveMigrationURL(), AppRole: cfg.AppRole, Source: migrations.FS, BaseSchemas: bases,
+	})
+	if err != nil {
+		return err
+	}
+	return migrator.Up(ctx)
+}
+
+// NewDeps builds the ports of the use cases; the tests build them with fakes.
+func NewDeps(cfg Config, platform tenancy.Tenant, store *identitypostgres.Store, admin domain.CasdoorAdmin, logger *slog.Logger) (command.Deps, error) {
+	scopes, err := catalog.Load()
+	if err != nil {
+		return command.Deps{}, err
+	}
+	return command.Deps{
+		UoW: store, Tenants: store, Audit: store, Events: store, Casdoor: admin, Catalog: scopes,
+		IDs: ids.NewGenerator(clock.System()), Clock: clock.System(), Logger: logger,
+		Settings: command.Settings{
+			PlatformTenantID:    platform.ID,
+			TenantSchema:        platform.Resources.Schema,
+			MinPasswordLength:   cfg.MinPasswordLength,
+			Lockout:             domain.Lockout{MaxFailedSignins: cfg.LockoutAttempts, Duration: cfg.LockoutDuration},
+			ConsoleRedirectURIs: cfg.ConsoleRedirectURIs,
+			PlatformAdminSecret: cfg.PlatformAdminSecret,
+		},
+	}, nil
+}
+
+func NewRoutes(deps command.Deps, logger *slog.Logger) *httpapi.Routes {
+	return httpapi.NewRoutes(httpapi.UseCases{
+		CreateUser:              command.NewCreateUser(deps),
+		UpdateUserAccess:        command.NewUpdateUserAccess(deps),
+		UnlockUser:              command.NewUnlockUser(deps),
+		DisableUser:             command.NewDisableUser(deps),
+		ResetUserMFA:            command.NewResetUserMFA(deps),
+		CreateApp:               command.NewCreateApp(deps),
+		ReplaceAppScopes:        command.NewReplaceAppScopes(deps),
+		DeleteApp:               command.NewDeleteApp(deps),
+		CreateAdminApp:          command.NewCreateAdminApp(deps),
+		CreateIdentityProvider:  command.NewCreateIdentityProvider(deps),
+		ReplaceIdentityProvider: command.NewReplaceIdentityProvider(deps),
+		DeleteIdentityProvider:  command.NewDeleteIdentityProvider(deps),
+		Queries:                 query.New(deps.Casdoor, deps.Audit, deps.Settings.Lockout, deps.Clock),
+		Catalog:                 deps.Catalog,
+	}, logger)
+}
+
+// NewTenantResolver is the request tenant resolver of the API.
+func NewTenantResolver(deps command.Deps) tenancy.Resolver {
+	return registryResolver{
+		platform: tenancy.Tenant{ID: deps.Settings.PlatformTenantID, Resources: tenancy.Resources{Schema: deps.Settings.TenantSchema}},
+		tenants:  deps.Tenants,
+	}
+}
+
+// addAPI verifies Kagi's own tokens with kumi-auth, reading the access token keys from the identity provider in
+// the same process, and follows the revocations and the key rotations like every other product.
+func addAPI(a *app.App, cfg Config, deps command.Deps) error {
+	keySet := newProcessKeySet(object.GetKumiAccessTokenJsonWebKeySet, clock.System())
+	brokers := cfg.readRevocationBrokers()
+	registry := revocation.NewRegistry(cfg.Revocation.Lookback)
+	revocations, err := revocation.NewWatcher(revocation.WatcherConfig{
+		Brokers: brokers, Topic: cfg.Revocation.Topic, Lookback: cfg.Revocation.Lookback, Logger: a.Logger(),
+	}, registry)
+	if err != nil {
+		return err
+	}
+	rotations, err := rotation.NewWatcher(rotation.WatcherConfig{Brokers: brokers, Logger: a.Logger()}, keySet)
+	if err != nil {
+		return err
+	}
+	a.AddAPI(revocations, rotations)
+	verifier, err := auth.NewVerifier(keySet, cfg.Issuer, cfg.Audience, cfg.Leeway, auth.WithRevocations(registry))
+	if err != nil {
+		return err
+	}
+	authenticate, err := httpkit.NewAuthentication(verifier, NewTenantResolver(deps), a.Logger())
+	if err != nil {
+		return err
+	}
+	a.AddHTTPAPI("http-api", httpkit.NewRouter(a.Logger(), authenticate, NewRoutes(deps, a.Logger())))
+	return nil
+}
+
+func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, platform tenancy.Tenant) (func(), error) {
+	for _, w := range cfg.Workers {
+		if !slices.Contains([]string{workerRelay, workerProvisioner, workerLifecycle, workerRotation}, w) {
+			return nil, fmt.Errorf("KAGI_WORKERS: unknown worker %q", w)
+		}
+	}
+	if len(cfg.KafkaBrokers) == 0 {
+		return nil, errors.New("KAFKA_BROKERS is required to run the kagi workers")
+	}
+	a.AddWorker(newStartupTask("platform-tenant", a.Logger(), func(ctx context.Context) error {
+		if _, err := command.NewProvisionTenant(deps).Execute(ctx, platform.ID); err != nil {
+			return err
+		}
+		updated, err := command.NewReconcileProfiles(deps).Execute(ctx)
+		a.Logger().InfoContext(ctx, "profiles reconciled", "users_updated", updated)
+		return err
+	}))
+	closeRelay := func() {}
+	if slices.Contains(cfg.Workers, workerRelay) {
+		producer, err := relay.NewProducer(cfg.KafkaBrokers)
+		if err != nil {
+			return nil, fmt.Errorf("create kafka producer: %w", err)
+		}
+		r, err := relay.New(relay.NewPostgresSource(db, platform), producer, relay.Config{Source: eventSource, Logger: a.Logger()})
+		if err != nil {
+			producer.Close()
+			return nil, err
+		}
+		a.AddWorker(app.NewPollingLoop("outbox-relay", relayInterval, a.Logger(), r.RelayPending))
+		closeRelay = producer.Close
+	}
+	if err := addEventWorkers(a, cfg, deps, platform); err != nil {
+		closeRelay()
+		return nil, err
+	}
+	if slices.Contains(cfg.Workers, workerRotation) {
+		if err := addRotation(a, cfg, deps, db); err != nil {
+			closeRelay()
+			return nil, err
+		}
+	}
+	return closeRelay, nil
+}
+
+func addEventWorkers(a *app.App, cfg Config, deps command.Deps, platform tenancy.Tenant) error {
+	if slices.Contains(cfg.Workers, workerProvisioner) {
+		w, err := provisioning.NewWorker(provisioning.Config{
+			Block: identityBlock, Brokers: cfg.KafkaBrokers, Source: eventSource, Logger: a.Logger(),
+		}, eventsapi.NewProvisioner(command.NewProvisionTenant(deps)))
+		if err != nil {
+			return err
+		}
+		a.AddWorker(w)
+	}
+	if slices.Contains(cfg.Workers, workerLifecycle) {
+		c, err := consumer.New(consumer.Config{
+			Name:    lifecycleConsumerName + cfg.KafkaGroupSuffix,
+			Brokers: cfg.KafkaBrokers,
+			Topics:  []string{eventsapi.TenantTopic},
+			Tenants: platformResolver{platform: platform},
+			Logger:  a.Logger(),
+		}, stateDeduper{}, eventsapi.NewTenantLifecycleHandler(command.NewChangeTenantStatus(deps), a.Logger()))
+		if err != nil {
+			return err
+		}
+		a.AddWorker(c)
+	}
+	return nil
+}
+
+// addRotation rotates the access token ring of the key port the identity provider already opened, so Kagi
+// and the identity provider share one port and one configuration.
+func addRotation(a *app.App, cfg Config, deps command.Deps, db *postgres.DB) error {
+	signer, ring, err := kumi.ReadSigner()
+	if err != nil {
+		return err
+	}
+	rotate := command.NewRotateSigningKey(deps, signer, identitypostgres.NewStore(db), command.RotationSettings{
+		Ring: ring, CertName: cfg.SigningCert, ActivationDelay: cfg.ActivationDelay, Interval: cfg.RotationInterval,
+	})
+	a.AddWorker(app.NewPollingLoop("signing-key-rotation", cfg.RotationEvery, a.Logger(), rotate.Execute))
+	return nil
+}
+
+// startupTask runs fn when the worker starts and retries it until it succeeds, then waits for the shutdown.
+type startupTask struct {
+	name   string
+	logger *slog.Logger
+	fn     func(context.Context) error
+}
+
+func newStartupTask(name string, logger *slog.Logger, fn func(context.Context) error) startupTask {
+	return startupTask{name: name, logger: logger, fn: fn}
+}
+
+func (t startupTask) Name() string { return t.name }
+
+func (t startupTask) Run(ctx context.Context) error {
+	for {
+		err := t.fn(ctx)
+		if err == nil {
+			<-ctx.Done()
+			return nil
+		}
+		t.logger.ErrorContext(ctx, "startup task failed", "component", t.name, "error", err)
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(startupRetryInterval):
+		}
+	}
+}

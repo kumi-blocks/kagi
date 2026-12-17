@@ -1,0 +1,81 @@
+package bootstrap
+
+import (
+	"errors"
+	"time"
+
+	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
+	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
+)
+
+// Config is Kagi's part of the fork's configuration. Everything without a default is required: the fork does not
+// start without it.
+type Config struct {
+	KafkaBrokers []string `env:"KAFKA_BROKERS"`
+	// KafkaGroupSuffix keeps a developer's local run out of the deployed service's consumer groups.
+	KafkaGroupSuffix string   `env:"KAFKA_GROUP_SUFFIX"`
+	Workers          []string `env:"KAGI_WORKERS" envDefault:"relay,provisioner,lifecycle,rotation"`
+
+	MinPasswordLength   int           `env:"KAGI_MIN_PASSWORD_LENGTH" envDefault:"12"`
+	LockoutAttempts     int           `env:"KAGI_LOCKOUT_ATTEMPTS" envDefault:"5"`
+	LockoutDuration     time.Duration `env:"KAGI_LOCKOUT_DURATION" envDefault:"15m"`
+	ConsoleRedirectURIs []string      `env:"KAGI_CONSOLE_REDIRECT_URIS"`
+	PlatformAdminSecret string        `env:"KAGI_PLATFORM_ADMIN_SECRET"`
+
+	// SigningCert is the identity provider's cert that signs every tenant's tokens with the key ring KEYS_SIGNING_RING.
+	SigningCert string `env:"KAGI_KEYS_CERT" envDefault:"cert-kumi"`
+	// ActivationDelay must exceed the JWKS cache of every product (AUTH_JWKS_REFRESH_EVERY, 10m by default).
+	ActivationDelay  time.Duration `env:"KAGI_KEYS_ACTIVATION_DELAY" envDefault:"15m"`
+	RotationInterval time.Duration `env:"KAGI_KEYS_ROTATION_INTERVAL"`
+	RotationEvery    time.Duration `env:"KAGI_KEYS_RECONCILE_EVERY" envDefault:"1m"`
+
+	// Issuer is the iss of the tokens the fork issues, which Kagi's own API checks with the audience kagi.
+	Issuer   string        `env:"AUTH_ISSUER"`
+	Audience string        `env:"AUTH_AUDIENCE" envDefault:"kagi"`
+	Leeway   time.Duration `env:"AUTH_LEEWAY" envDefault:"30s"`
+
+	MigrationDatabaseURL string `env:"DATABASE_MIGRATION_URL"`
+	AppRole              string `env:"DATABASE_APP_ROLE"`
+
+	Database   postgres.Config
+	Revocation revocation.Config
+	// Tenancy names the platform tenant and Kagi's schema; it must be single mode.
+	Tenancy tenancy.Config
+}
+
+const maxLeeway = 5 * time.Minute
+
+func (c Config) Validate() error {
+	var problems []error
+	if c.Database.URL == "" {
+		problems = append(problems, errors.New("DATABASE_URL is required"))
+	}
+	if len(c.KafkaBrokers) == 0 {
+		problems = append(problems, errors.New("KAFKA_BROKERS is required: Kagi publishes its events through the outbox"))
+	}
+	if c.PlatformAdminSecret == "" {
+		problems = append(problems, errors.New("KAGI_PLATFORM_ADMIN_SECRET is required"))
+	}
+	if c.Issuer == "" {
+		problems = append(problems, errors.New("AUTH_ISSUER is required"))
+	}
+	if c.Leeway < 0 || c.Leeway > maxLeeway {
+		problems = append(problems, errors.New("AUTH_LEEWAY must be between 0 and 5m"))
+	}
+	return errors.Join(problems...)
+}
+
+func (c Config) resolveMigrationURL() string {
+	if c.MigrationDatabaseURL != "" {
+		return c.MigrationDatabaseURL
+	}
+	return c.Database.URL
+}
+
+func (c Config) readRevocationBrokers() []string {
+	if len(c.Revocation.Brokers) > 0 {
+		return c.Revocation.Brokers
+	}
+	return c.KafkaBrokers
+}

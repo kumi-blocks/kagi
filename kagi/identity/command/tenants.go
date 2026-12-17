@@ -88,6 +88,9 @@ func (uc *ProvisionTenant) ensureApps(ctx context.Context, tenant domain.Tenant)
 	if secret, err = uc.d.generateSecret(); err != nil {
 		return err
 	}
+	if tenant.ID == uc.d.Settings.PlatformTenantID && uc.d.Settings.PlatformAdminSecret != "" {
+		secret = uc.d.Settings.PlatformAdminSecret
+	}
 	admin, _ := uc.d.Catalog.FindProfile(domain.ProfileTenantAdmin)
 	app := domain.BuildM2MApp(tenant.ID, domain.AdminAppID, "Tenant admin", secret, admin.Scopes)
 	app.Enabled = enabled

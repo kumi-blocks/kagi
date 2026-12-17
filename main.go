@@ -23,6 +23,7 @@ import (
 	"github.com/beego/beego/v2/server/web"
 	"github.com/kumi-blocks/kagi/authz"
 	"github.com/kumi-blocks/kagi/conf"
+	"github.com/kumi-blocks/kagi/kagi/platform/bootstrap"
 	"github.com/kumi-blocks/kagi/kumi"
 	"github.com/kumi-blocks/kagi/ldap"
 	"github.com/kumi-blocks/kagi/object"
@@ -114,6 +115,10 @@ func runServer() {
 	}
 
 	util.SafeGoroutine(func() { object.RunSyncUsersJob() })
+
+	if err := bootstrap.Start(context.Background(), util.Version); err != nil {
+		panic(fmt.Sprintf("kagi: could not start: %v", err))
+	}
 
 	// web.DelStaticPath("/static")
 	// web.SetStaticPath("/assets", "web/build/assets")
