@@ -20,8 +20,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/casdoor/casdoor/notification"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/notification"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 type PushMfa struct {

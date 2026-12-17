@@ -22,9 +22,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/casdoor/casdoor/conf"
-	"github.com/casdoor/casdoor/object"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/conf"
+	"github.com/kumi-blocks/kagi/object"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 type EmailForm struct {

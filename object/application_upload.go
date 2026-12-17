@@ -20,8 +20,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/casdoor/casdoor/util"
-	"github.com/casdoor/casdoor/xlsx"
+	"github.com/kumi-blocks/kagi/util"
+	"github.com/kumi-blocks/kagi/xlsx"
 )
 
 // ApplicationUploadResult tells what an import of applications did, row by row for the failed ones

@@ -30,7 +30,7 @@ import (
 	"time"
 
 	"github.com/beego/beego/v2/core/logs"
-	"github.com/casdoor/casdoor/conf"
+	"github.com/kumi-blocks/kagi/conf"
 )
 
 const defaultLicenseServer = "https://admin.casdoor.com"

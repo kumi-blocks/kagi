@@ -17,10 +17,10 @@ package controllers
 import (
 	"fmt"
 
-	"github.com/casdoor/casdoor/captcha"
-	"github.com/casdoor/casdoor/form"
-	"github.com/casdoor/casdoor/object"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/captcha"
+	"github.com/kumi-blocks/kagi/form"
+	"github.com/kumi-blocks/kagi/object"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // verifyAuthFormCaptcha verifies the captcha with the type of the application's provider, a

@@ -21,8 +21,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/casdoor/casdoor/util"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // LogoutTokenClaims represents the claims in an OIDC Back-Channel Logout token.

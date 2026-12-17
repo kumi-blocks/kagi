@@ -24,7 +24,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // AzureAdSyncerProvider implements SyncerProvider for Azure AD API-based syncers

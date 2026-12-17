@@ -18,10 +18,10 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/casdoor/casdoor/edition"
-	"github.com/casdoor/casdoor/hsm"
-	"github.com/casdoor/casdoor/object"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/edition"
+	"github.com/kumi-blocks/kagi/hsm"
+	"github.com/kumi-blocks/kagi/object"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // checkHsmCertChange lets only a global admin point a cert at a key in the HSM, which holds the keys of every

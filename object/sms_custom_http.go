@@ -22,7 +22,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/casdoor/casdoor/proxy"
+	"github.com/kumi-blocks/kagi/proxy"
 )
 
 type HttpSmsClient struct {

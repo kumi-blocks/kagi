@@ -21,7 +21,7 @@ import (
 	"math/rand"
 	"testing"
 
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 type TestUser struct {

@@ -22,7 +22,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 type I18nData map[string]map[string]string

@@ -22,8 +22,8 @@ import (
 	"net/smtp"
 	"strings"
 
-	"github.com/casdoor/casdoor/proxy"
 	"github.com/casdoor/gomail/v2"
+	"github.com/kumi-blocks/kagi/proxy"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/clientcredentials"
 )

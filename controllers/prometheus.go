@@ -15,7 +15,7 @@
 package controllers
 
 import (
-	"github.com/casdoor/casdoor/object"
+	"github.com/kumi-blocks/kagi/object"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 

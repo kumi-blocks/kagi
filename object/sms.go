@@ -18,9 +18,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/casdoor/casdoor/action"
-	"github.com/casdoor/casdoor/conf"
 	sender "github.com/casdoor/go-sms-sender"
+	"github.com/kumi-blocks/kagi/action"
+	"github.com/kumi-blocks/kagi/conf"
 )
 
 func getSmsClient(provider *Provider) (sender.SmsClient, error) {

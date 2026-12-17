@@ -17,7 +17,7 @@ package controllers
 import (
 	"encoding/json"
 
-	"github.com/casdoor/casdoor/object"
+	"github.com/kumi-blocks/kagi/object"
 )
 
 // getFormFillTarget reads where the client fills the form: the page URL for the browser extension, the program and

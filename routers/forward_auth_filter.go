@@ -16,7 +16,7 @@ package routers
 
 import (
 	"github.com/beego/beego/v2/server/web/context"
-	"github.com/casdoor/casdoor/service"
+	"github.com/kumi-blocks/kagi/service"
 )
 
 // ForwardAuthFilter runs before the other filters: the request is the auth subrequest of a reverse proxy,

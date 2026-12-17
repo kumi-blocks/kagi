@@ -26,10 +26,10 @@ import (
 	"strings"
 
 	"github.com/beego/beego/v2/core/logs"
-	"github.com/casdoor/casdoor/conf"
-	"github.com/casdoor/casdoor/object"
-	"github.com/casdoor/casdoor/rule"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/conf"
+	"github.com/kumi-blocks/kagi/object"
+	"github.com/kumi-blocks/kagi/rule"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 func forwardHandler(targetUrl string, writer http.ResponseWriter, request *http.Request) {

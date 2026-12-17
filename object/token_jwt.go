@@ -24,10 +24,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/casdoor/casdoor/gm"
-	"github.com/casdoor/casdoor/util"
 	"github.com/emmansun/gmsm/sm3"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/kumi-blocks/kagi/gm"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // OidcIdTokenClaims are the ID token claims that depend on how the user signed in and on the

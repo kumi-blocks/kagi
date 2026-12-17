@@ -21,9 +21,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/casdoor/casdoor/conf"
-	"github.com/casdoor/casdoor/util"
 	"github.com/go-sql-driver/mysql"
+	"github.com/kumi-blocks/kagi/conf"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 const dataSourceFieldChars = "?#/()'\"\\=;& \t\r\n"

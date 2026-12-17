@@ -22,11 +22,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/casdoor/casdoor/conf"
-	"github.com/casdoor/casdoor/i18n"
-	"github.com/casdoor/casdoor/storage"
-	"github.com/casdoor/casdoor/util"
 	"github.com/casdoor/oss"
+	"github.com/kumi-blocks/kagi/conf"
+	"github.com/kumi-blocks/kagi/i18n"
+	"github.com/kumi-blocks/kagi/storage"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 var isCloudIntranet bool

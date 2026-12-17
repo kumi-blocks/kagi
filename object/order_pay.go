@@ -20,9 +20,9 @@ import (
 	"strings"
 
 	"github.com/beego/beego/v2/core/logs"
-	"github.com/casdoor/casdoor/idp"
-	"github.com/casdoor/casdoor/pp"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/idp"
+	"github.com/kumi-blocks/kagi/pp"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 func checkPricingIsAllowed(owner string, pricingName string, user *User) error {

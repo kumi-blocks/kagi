@@ -25,9 +25,9 @@ import (
 	"sync"
 
 	"github.com/beego/beego/v2/core/logs"
-	"github.com/casdoor/casdoor/conf"
-	"github.com/casdoor/casdoor/gm"
 	"github.com/emmansun/gmsm/sm3"
+	"github.com/kumi-blocks/kagi/conf"
+	"github.com/kumi-blocks/kagi/gm"
 	"github.com/xorm-io/core"
 )
 

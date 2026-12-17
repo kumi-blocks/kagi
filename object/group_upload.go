@@ -15,7 +15,7 @@
 package object
 
 import (
-	"github.com/casdoor/casdoor/xlsx"
+	"github.com/kumi-blocks/kagi/xlsx"
 )
 
 func getGroupMap(groups []*Group) (map[string]*Group, error) {

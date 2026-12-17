@@ -22,11 +22,11 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/casdoor/casdoor/cred"
-	"github.com/casdoor/casdoor/form"
-	"github.com/casdoor/casdoor/i18n"
-	"github.com/casdoor/casdoor/util"
 	goldap "github.com/go-ldap/ldap/v3"
+	"github.com/kumi-blocks/kagi/cred"
+	"github.com/kumi-blocks/kagi/form"
+	"github.com/kumi-blocks/kagi/i18n"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 const (

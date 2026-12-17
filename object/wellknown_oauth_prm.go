@@ -19,7 +19,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // OauthProtectedResourceMetadata represents RFC 9728 OAuth 2.0 Protected Resource Metadata

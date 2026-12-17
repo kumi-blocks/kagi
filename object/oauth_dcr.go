@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // DynamicClientRegistrationRequest represents an RFC 7591 client registration request

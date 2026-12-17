@@ -14,7 +14,7 @@
 
 package object
 
-import "github.com/casdoor/casdoor/kumi"
+import "github.com/kumi-blocks/kagi/kumi"
 
 // The xorm processors keep these secrets encrypted by the Kumi key port in the database and in plaintext everywhere
 // else. A failed encryption panics before the row is written, so plaintext never reaches the database.

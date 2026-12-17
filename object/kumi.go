@@ -22,8 +22,8 @@ import (
 	"strings"
 
 	"github.com/beego/beego/v2/core/logs"
-	"github.com/casdoor/casdoor/kumi"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/kumi-blocks/kagi/kumi"
 )
 
 // CertKeyStorageKumi is the KeyStorage of a cert whose key lives in the Kumi key port (ADR-0032): KeyReference is

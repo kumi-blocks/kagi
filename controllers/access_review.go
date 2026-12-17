@@ -19,9 +19,9 @@ import (
 	"fmt"
 
 	"github.com/beego/beego/v2/server/web/pagination"
-	"github.com/casdoor/casdoor/edition"
-	"github.com/casdoor/casdoor/object"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/edition"
+	"github.com/kumi-blocks/kagi/object"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // isAdminOfOwner tells whether the current user administers the organization: a global admin or an admin of it

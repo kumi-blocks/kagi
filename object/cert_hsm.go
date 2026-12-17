@@ -34,10 +34,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/casdoor/casdoor/edition"
-	"github.com/casdoor/casdoor/hsm"
-	"github.com/casdoor/casdoor/util"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/kumi-blocks/kagi/edition"
+	"github.com/kumi-blocks/kagi/hsm"
+	"github.com/kumi-blocks/kagi/util"
 	dsig "github.com/russellhaering/goxmldsig"
 )
 

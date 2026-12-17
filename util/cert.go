@@ -21,7 +21,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/casdoor/casdoor/gm"
+	"github.com/kumi-blocks/kagi/gm"
 	"golang.org/x/net/publicsuffix"
 )
 

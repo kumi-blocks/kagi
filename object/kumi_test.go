@@ -20,10 +20,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/casdoor/casdoor/kumi"
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/kumi-labs/kumi-keys/go/keys"
-	"github.com/kumi-labs/kumi-keys/go/keys/keystest"
+	"github.com/kumi-blocks/kagi/kumi"
+	"github.com/kumi-blocks/libs/kumi-keys/go/keys"
+	"github.com/kumi-blocks/libs/kumi-keys/go/keys/keystest"
 )
 
 const (

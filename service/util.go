@@ -22,8 +22,8 @@ import (
 	"strings"
 
 	"github.com/casdoor/casdoor-go-sdk/casdoorsdk"
-	"github.com/casdoor/casdoor/conf"
-	"github.com/casdoor/casdoor/object"
+	"github.com/kumi-blocks/kagi/conf"
+	"github.com/kumi-blocks/kagi/object"
 )
 
 func joinPath(a string, b string) string {

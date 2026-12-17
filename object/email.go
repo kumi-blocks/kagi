@@ -16,7 +16,7 @@
 
 package object
 
-import "github.com/casdoor/casdoor/email"
+import "github.com/kumi-blocks/kagi/email"
 
 // TestSmtpServer Test the SMTP server
 func TestSmtpServer(provider *Provider) error {

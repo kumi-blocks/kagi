@@ -23,10 +23,10 @@ import (
 
 	"github.com/beego/beego/v2/core/logs"
 	"github.com/beego/beego/v2/server/web"
-	"github.com/casdoor/casdoor/mcpself"
-	"github.com/casdoor/casdoor/object"
-	"github.com/casdoor/casdoor/tracing"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/mcpself"
+	"github.com/kumi-blocks/kagi/object"
+	"github.com/kumi-blocks/kagi/tracing"
+	"github.com/kumi-blocks/kagi/util"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )

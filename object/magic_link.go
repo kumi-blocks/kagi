@@ -26,9 +26,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/casdoor/casdoor/conf"
-	"github.com/casdoor/casdoor/i18n"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/conf"
+	"github.com/kumi-blocks/kagi/i18n"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // MagicLink is a one-time sign-in link that was mailed to an email address. Only the

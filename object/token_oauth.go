@@ -20,10 +20,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/casdoor/casdoor/edition"
-	"github.com/casdoor/casdoor/idp"
-	"github.com/casdoor/casdoor/util"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/kumi-blocks/kagi/edition"
+	"github.com/kumi-blocks/kagi/idp"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 func GetOAuthToken(grantType string, clientId string, clientSecret string, code string, verifier string, scope string, nonce string, username string, password string, countryCode string, host string, refreshToken string, tag string, avatar string, phoneCode string, phoneRequired bool, lang string, subjectToken string, subjectTokenType string, actorToken string, actorTokenType string, requestedTokenType string, assertion string, clientAssertion string, clientAssertionType string, audience string, resource string, dpopProof string, clientIp string) (interface{}, error) {

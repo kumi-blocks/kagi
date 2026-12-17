@@ -21,9 +21,9 @@ import (
 	"strings"
 
 	"github.com/beego/beego/v2/server/web/pagination"
-	"github.com/casdoor/casdoor/object"
-	"github.com/casdoor/casdoor/util"
 	"github.com/hsluoyz/modsecurity-go/seclang/parser"
+	"github.com/kumi-blocks/kagi/object"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // GetRules

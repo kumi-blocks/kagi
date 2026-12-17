@@ -18,7 +18,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // databaseProvisioningTarget writes the accounts into the user table of a legacy system that has no provisioning API,

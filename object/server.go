@@ -18,9 +18,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/casdoor/casdoor/edition"
-	"github.com/casdoor/casdoor/mcp"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/edition"
+	"github.com/kumi-blocks/kagi/mcp"
+	"github.com/kumi-blocks/kagi/util"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/xorm-io/core"
 )

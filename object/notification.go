@@ -21,9 +21,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/casdoor/casdoor/notification"
-	"github.com/casdoor/casdoor/util"
 	notify "github.com/casdoor/notify2"
+	"github.com/kumi-blocks/kagi/notification"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 func getNotificationClient(provider *Provider) (notify.Notifier, error) {

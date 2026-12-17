@@ -28,10 +28,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/casdoor/casdoor/action"
-	"github.com/casdoor/casdoor/conf"
-	"github.com/casdoor/casdoor/edition"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/action"
+	"github.com/kumi-blocks/kagi/conf"
+	"github.com/kumi-blocks/kagi/edition"
+	"github.com/kumi-blocks/kagi/util"
 	"github.com/xorm-io/core"
 )
 

@@ -21,9 +21,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/casdoor/casdoor/conf"
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/kumi-blocks/kagi/conf"
 )
 
 func GetWebAuthnObject(host string) (*webauthn.WebAuthn, error) {

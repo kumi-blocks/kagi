@@ -21,7 +21,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/casdoor/casdoor/i18n"
+	"github.com/kumi-blocks/kagi/i18n"
 )
 
 // FormFillProgram is a desktop (C/S) program whose sign-in window the desktop autofill client fills

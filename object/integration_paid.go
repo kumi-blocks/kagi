@@ -24,8 +24,8 @@ import (
 	"time"
 
 	"github.com/beego/beego/v2/core/logs"
-	"github.com/casdoor/casdoor/conf"
-	"github.com/casdoor/casdoor/edition"
+	"github.com/kumi-blocks/kagi/conf"
+	"github.com/kumi-blocks/kagi/edition"
 )
 
 // The paid integrations aren't on the CDN: the Marketplace server lists them in paid-index.json and gives their

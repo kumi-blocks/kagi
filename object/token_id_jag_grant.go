@@ -21,8 +21,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/casdoor/casdoor/util"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 var (

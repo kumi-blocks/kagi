@@ -21,9 +21,9 @@ import (
 	"log"
 	"strings"
 
-	"github.com/casdoor/casdoor/conf"
-	"github.com/casdoor/casdoor/object"
 	ldap "github.com/casdoor/ldapserver"
+	"github.com/kumi-blocks/kagi/conf"
+	"github.com/kumi-blocks/kagi/object"
 	"github.com/lor00x/goldap/message"
 )
 

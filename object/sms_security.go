@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/casdoor/casdoor/i18n"
+	"github.com/kumi-blocks/kagi/i18n"
 )
 
 var smsAlertDays sync.Map

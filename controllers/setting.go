@@ -17,7 +17,7 @@ package controllers
 import (
 	"encoding/json"
 
-	"github.com/casdoor/casdoor/object"
+	"github.com/kumi-blocks/kagi/object"
 )
 
 // GetSetting

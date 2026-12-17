@@ -18,9 +18,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/casdoor/casdoor/cred"
-	"github.com/casdoor/casdoor/gm"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/cred"
+	"github.com/kumi-blocks/kagi/gm"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // ComplianceItem is one check of an organization's settings against a requirement of the MLPS 2.0 level 3 (等保 2.0

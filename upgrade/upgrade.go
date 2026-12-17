@@ -28,16 +28,16 @@ import (
 	"time"
 
 	"github.com/beego/beego/v2/core/logs"
-	"github.com/casdoor/casdoor/conf"
-	"github.com/casdoor/casdoor/edition"
-	"github.com/casdoor/casdoor/proxy"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/conf"
+	"github.com/kumi-blocks/kagi/edition"
+	"github.com/kumi-blocks/kagi/proxy"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 const (
 	latestReleaseUrl   = "https://api.github.com/repos/casdoor/casdoor/releases/latest"
 	releaseByTagUrl    = "https://api.github.com/repos/casdoor/casdoor/releases/tags/"
-	releaseDownloadUrl = "https://github.com/casdoor/casdoor/releases/download"
+	releaseDownloadUrl = "https://github.com/kumi-blocks/kagi/releases/download"
 	checkCacheTtl      = time.Hour
 	checkErrorCacheTtl = 10 * time.Minute
 

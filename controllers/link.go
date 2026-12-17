@@ -18,7 +18,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/casdoor/casdoor/object"
+	"github.com/kumi-blocks/kagi/object"
 )
 
 type LinkForm struct {

@@ -18,9 +18,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/casdoor/casdoor/object"
-	"github.com/casdoor/casdoor/util"
 	"github.com/elimity-com/scim/errors"
+	"github.com/kumi-blocks/kagi/object"
+	"github.com/kumi-blocks/kagi/util"
 	"github.com/scim2/filter-parser/v2"
 	"github.com/xorm-io/builder"
 )

@@ -19,9 +19,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/casdoor/casdoor/pp"
+	"github.com/kumi-blocks/kagi/pp"
 
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/util"
 	"github.com/xorm-io/core"
 )
 

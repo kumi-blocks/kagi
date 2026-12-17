@@ -23,8 +23,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/casdoor/casdoor/proxy"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/proxy"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 func downloadImage(client *http.Client, url string) (*bytes.Buffer, string, error) {

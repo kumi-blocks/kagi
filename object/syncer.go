@@ -19,8 +19,8 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/casdoor/casdoor/i18n"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/i18n"
+	"github.com/kumi-blocks/kagi/util"
 	"github.com/xorm-io/core"
 	"golang.org/x/crypto/ssh"
 )

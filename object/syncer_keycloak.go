@@ -14,7 +14,7 @@
 
 package object
 
-import "github.com/casdoor/casdoor/edition"
+import "github.com/kumi-blocks/kagi/edition"
 
 // KeycloakSyncerProvider implements SyncerProvider for Keycloak database syncers
 // Keycloak syncer extends DatabaseSyncerProvider with special handling for Keycloak schema

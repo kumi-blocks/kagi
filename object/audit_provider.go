@@ -21,8 +21,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/casdoor/casdoor/audit"
-	"github.com/casdoor/casdoor/edition"
+	"github.com/kumi-blocks/kagi/audit"
+	"github.com/kumi-blocks/kagi/edition"
 )
 
 var (

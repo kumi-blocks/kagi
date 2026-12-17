@@ -1,4 +1,4 @@
-module github.com/casdoor/casdoor
+module github.com/kumi-blocks/kagi
 
 go 1.26.0
 
@@ -228,8 +228,8 @@ require (
 	github.com/kballard/go-shellquote v0.0.0-20180428030007-95032a82bc51 // indirect
 	github.com/kevinburke/ssh_config v1.2.0 // indirect
 	github.com/klauspost/cpuid/v2 v2.3.0 // indirect
-	github.com/kumi-labs/kumi-keys/go v0.1.0
-	github.com/kumi-labs/kumi-keys/go/awskms v0.0.0
+	github.com/kumi-blocks/libs/kumi-keys/go v0.1.0
+	github.com/kumi-blocks/libs/kumi-keys/go/awskms v0.0.0
 	github.com/lann/builder v0.0.0-20180802200727-47ae307949d0 // indirect
 	github.com/lann/ps v0.0.0-20150810152359-62de8c46ede0 // indirect
 	github.com/lestrrat-go/backoff/v2 v2.0.8 // indirect
@@ -344,6 +344,6 @@ require (
 	rsc.io/binaryregexp v0.2.0 // indirect
 )
 
-replace github.com/kumi-labs/kumi-keys/go => ../../libs/kumi-keys/go
+replace github.com/kumi-blocks/libs/kumi-keys/go => ../libs/kumi-keys/go
 
-replace github.com/kumi-labs/kumi-keys/go/awskms => ../../libs/kumi-keys/go/awskms
+replace github.com/kumi-blocks/libs/kumi-keys/go/awskms => ../libs/kumi-keys/go/awskms

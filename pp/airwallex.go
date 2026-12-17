@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/casdoor/casdoor/conf"
+	"github.com/kumi-blocks/kagi/conf"
 )
 
 type AirwallexPaymentProvider struct {

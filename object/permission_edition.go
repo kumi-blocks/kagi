@@ -17,7 +17,7 @@ package object
 import (
 	"regexp"
 
-	"github.com/casdoor/casdoor/edition"
+	"github.com/kumi-blocks/kagi/edition"
 )
 
 // Casbin escapes "r.sub" in matchers to "r_sub", so both forms are matched

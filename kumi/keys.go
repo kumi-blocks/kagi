@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kumi-labs/kumi-keys/go/awskms"
-	"github.com/kumi-labs/kumi-keys/go/keys"
-	"github.com/kumi-labs/kumi-keys/go/keys/localkey"
-	"github.com/kumi-labs/kumi-keys/go/keys/vaulttransit"
+	"github.com/kumi-blocks/libs/kumi-keys/go/awskms"
+	"github.com/kumi-blocks/libs/kumi-keys/go/keys"
+	"github.com/kumi-blocks/libs/kumi-keys/go/keys/localkey"
+	"github.com/kumi-blocks/libs/kumi-keys/go/keys/vaulttransit"
 )
 
 const (

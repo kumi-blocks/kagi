@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kumi-labs/kumi-keys/go/keys"
-	"github.com/kumi-labs/kumi-keys/go/keys/keystest"
+	"github.com/kumi-blocks/libs/kumi-keys/go/keys"
+	"github.com/kumi-blocks/libs/kumi-keys/go/keys/keystest"
 )
 
 const testRing = "kumi-token-signing"

@@ -14,7 +14,7 @@
 
 package object
 
-import "github.com/casdoor/casdoor/i18n"
+import "github.com/kumi-blocks/kagi/i18n"
 
 // ApplySignupApproval keeps a user who signs up through an application that needs approval forbidden until an
 // administrator approves the user by turning off "Is forbidden"

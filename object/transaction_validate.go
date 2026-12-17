@@ -18,7 +18,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/casdoor/casdoor/i18n"
+	"github.com/kumi-blocks/kagi/i18n"
 )
 
 func validateBalanceForTransaction(transaction *Transaction, amount float64, lang string) error {

@@ -20,7 +20,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/casdoor/casdoor/object"
+	"github.com/kumi-blocks/kagi/object"
 )
 
 type UaRule struct{}

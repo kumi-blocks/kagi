@@ -14,7 +14,7 @@
 
 package object
 
-import "github.com/casdoor/casdoor/util"
+import "github.com/kumi-blocks/kagi/util"
 
 func DumpToFile(filePath string) error {
 	return writeInitDataToFile(filePath)

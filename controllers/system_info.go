@@ -21,10 +21,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/casdoor/casdoor/edition"
-	"github.com/casdoor/casdoor/upgrade"
-	"github.com/casdoor/casdoor/util"
 	"github.com/go-git/go-git/v5"
+	"github.com/kumi-blocks/kagi/edition"
+	"github.com/kumi-blocks/kagi/upgrade"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // GetSystemInfo

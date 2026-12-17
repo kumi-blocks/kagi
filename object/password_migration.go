@@ -16,8 +16,8 @@ package object
 
 import (
 	"github.com/beego/beego/v2/core/logs"
-	"github.com/casdoor/casdoor/action"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/action"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // MigratePasswordOnSignin moves the password of a user imported without one (from Authing or another system that

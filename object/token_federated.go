@@ -25,11 +25,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/casdoor/casdoor/conf"
-	"github.com/casdoor/casdoor/proxy"
-	"github.com/casdoor/casdoor/util"
 	"github.com/go-jose/go-jose/v4"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/kumi-blocks/kagi/conf"
+	"github.com/kumi-blocks/kagi/proxy"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // FederatedCredential trusts the tokens of an external OIDC issuer (GitHub Actions, Kubernetes,

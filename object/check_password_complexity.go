@@ -17,7 +17,7 @@ package object
 import (
 	"regexp"
 
-	"github.com/casdoor/casdoor/i18n"
+	"github.com/kumi-blocks/kagi/i18n"
 )
 
 type ValidatorFunc func(password string, lang string) string

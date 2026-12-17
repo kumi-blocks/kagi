@@ -20,8 +20,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/casdoor/casdoor/i18n"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/i18n"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // SodConflict is a user holding two or more roles that a separation-of-duty rule keeps apart

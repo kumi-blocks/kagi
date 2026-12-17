@@ -17,8 +17,8 @@ package object
 import (
 	"fmt"
 
-	"github.com/casdoor/casdoor/action"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/action"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // PluginSyncerProvider imports users through an action of kind "syncer" installed from the Marketplace, such as the

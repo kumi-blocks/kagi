@@ -20,7 +20,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/casdoor/casdoor/radius/authenticator"
+	"github.com/kumi-blocks/kagi/radius/authenticator"
 	"layeh.com/radius"
 	"layeh.com/radius/rfc2865"
 )

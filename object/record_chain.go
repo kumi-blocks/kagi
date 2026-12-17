@@ -19,7 +19,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/casdoor/casdoor/gm"
+	"github.com/kumi-blocks/kagi/gm"
 )
 
 // The records of an organization with tamper-proof records form a hash chain: each record keeps the SM3 hash of the

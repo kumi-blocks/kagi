@@ -21,9 +21,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/casdoor/casdoor/conf"
-	"github.com/casdoor/casdoor/util"
 	"github.com/go-sql-driver/mysql"
+	"github.com/kumi-blocks/kagi/conf"
+	"github.com/kumi-blocks/kagi/util"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -227,7 +227,7 @@ func (p *DatabaseSyncerProvider) GetOriginalUsers() ([]*OriginalUser, error) {
 	}
 
 	// Memory leak problem handling
-	// https://github.com/casdoor/casdoor/issues/1256
+	// https://github.com/kumi-blocks/kagi/issues/1256
 	users := p.Syncer.getOriginalUsersFromMap(results)
 	// Clear map contents to help garbage collection
 	for i := range results {

@@ -20,8 +20,8 @@ import (
 	"encoding/pem"
 	"fmt"
 
-	"github.com/casdoor/casdoor/gm"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/kumi-blocks/kagi/gm"
 )
 
 // getJwtSigningKey returns the key of the Kumi key port that signJwtToken signs with: a cert whose private key is in

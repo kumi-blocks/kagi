@@ -20,9 +20,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/casdoor/casdoor/action"
-	"github.com/casdoor/casdoor/edition"
-	"github.com/casdoor/casdoor/idp"
+	"github.com/kumi-blocks/kagi/action"
+	"github.com/kumi-blocks/kagi/edition"
+	"github.com/kumi-blocks/kagi/idp"
 	"golang.org/x/oauth2"
 )
 

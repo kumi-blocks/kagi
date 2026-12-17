@@ -32,10 +32,10 @@ import (
 	"unicode/utf16"
 
 	"github.com/beego/beego/v2/core/logs"
-	"github.com/casdoor/casdoor/edition"
-	"github.com/casdoor/casdoor/util"
 	"github.com/go-ldap/ldap/v3"
 	"github.com/go-sql-driver/mysql"
+	"github.com/kumi-blocks/kagi/edition"
+	"github.com/kumi-blocks/kagi/util"
 	"github.com/lib/pq"
 	"github.com/xorm-io/core"
 	"golang.org/x/crypto/ssh"

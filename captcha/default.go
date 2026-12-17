@@ -14,7 +14,7 @@
 
 package captcha
 
-import "github.com/casdoor/casdoor/object"
+import "github.com/kumi-blocks/kagi/object"
 
 type DefaultCaptchaProvider struct{}
 

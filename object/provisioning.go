@@ -23,8 +23,8 @@ import (
 	"time"
 
 	"github.com/beego/beego/v2/core/logs"
-	"github.com/casdoor/casdoor/edition"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/edition"
+	"github.com/kumi-blocks/kagi/util"
 	"github.com/xorm-io/core"
 )
 

@@ -21,8 +21,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/casdoor/casdoor/edition"
-	"github.com/casdoor/casdoor/i18n"
+	"github.com/kumi-blocks/kagi/edition"
+	"github.com/kumi-blocks/kagi/i18n"
 )
 
 // FormFill is how the browser extension signs users into a legacy system that has no SSO, by filling its sign-in

@@ -18,7 +18,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/casdoor/casdoor/action"
+	"github.com/kumi-blocks/kagi/action"
 )
 
 // getInstalledAction loads an action installed in the organization, checking that it is of the kind the caller runs

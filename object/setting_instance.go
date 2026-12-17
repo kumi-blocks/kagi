@@ -18,9 +18,9 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/casdoor/casdoor/edition"
-	"github.com/casdoor/casdoor/upgrade"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/edition"
+	"github.com/kumi-blocks/kagi/upgrade"
+	"github.com/kumi-blocks/kagi/util"
 	"github.com/xorm-io/core"
 )
 

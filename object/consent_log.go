@@ -15,7 +15,7 @@
 package object
 
 import (
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // ConsentLog is one consent or revocation of a user to an application, kept for organizations whose enterprise

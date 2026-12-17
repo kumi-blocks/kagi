@@ -18,10 +18,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/casdoor/casdoor/email"
-	"github.com/casdoor/casdoor/notification"
-	"github.com/casdoor/casdoor/util"
 	notify "github.com/casdoor/notify2"
+	"github.com/kumi-blocks/kagi/email"
+	"github.com/kumi-blocks/kagi/notification"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // isTenantProvider reports a provider an organization admin manages, as opposed to the global

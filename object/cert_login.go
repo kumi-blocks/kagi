@@ -35,10 +35,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/casdoor/casdoor/action"
-	"github.com/casdoor/casdoor/edition"
-	"github.com/casdoor/casdoor/i18n"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/action"
+	"github.com/kumi-blocks/kagi/edition"
+	"github.com/kumi-blocks/kagi/i18n"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // CertLoginPolicy lets the users of an organization sign in with a digital certificate, usually kept in a UKey: the

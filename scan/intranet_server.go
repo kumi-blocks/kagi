@@ -24,7 +24,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/casdoor/casdoor/mcp"
+	"github.com/kumi-blocks/kagi/mcp"
 )
 
 const (

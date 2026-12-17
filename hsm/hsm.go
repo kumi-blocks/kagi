@@ -30,7 +30,7 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/casdoor/casdoor/conf"
+	"github.com/kumi-blocks/kagi/conf"
 )
 
 const TypePkcs11 = "pkcs11"

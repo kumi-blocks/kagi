@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/casdoor/casdoor/conf"
+	"github.com/kumi-blocks/kagi/conf"
 	"golang.org/x/time/rate"
 )
 

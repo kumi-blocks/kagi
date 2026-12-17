@@ -22,13 +22,13 @@ import (
 	"strings"
 
 	"github.com/beego/beego/v2/server/web/context"
-	"github.com/casdoor/casdoor/action"
-	"github.com/casdoor/casdoor/i18n"
-	"github.com/casdoor/casdoor/idp"
-	"github.com/casdoor/casdoor/idv"
-	"github.com/casdoor/casdoor/log"
-	"github.com/casdoor/casdoor/pp"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/action"
+	"github.com/kumi-blocks/kagi/i18n"
+	"github.com/kumi-blocks/kagi/idp"
+	"github.com/kumi-blocks/kagi/idv"
+	"github.com/kumi-blocks/kagi/log"
+	"github.com/kumi-blocks/kagi/pp"
+	"github.com/kumi-blocks/kagi/util"
 	"github.com/xorm-io/core"
 )
 

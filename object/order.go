@@ -18,7 +18,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/util"
 	"github.com/xorm-io/core"
 )
 

@@ -17,9 +17,9 @@ package object
 import (
 	"encoding/json"
 
-	"github.com/casdoor/casdoor/edition"
-	"github.com/casdoor/casdoor/gm"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/edition"
+	"github.com/kumi-blocks/kagi/gm"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // The settings of paid features are refused when saved without a license, so that they are never kept

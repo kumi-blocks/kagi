@@ -18,10 +18,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/casdoor/casdoor/certificate"
-	"github.com/casdoor/casdoor/gm"
-	"github.com/casdoor/casdoor/i18n"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/certificate"
+	"github.com/kumi-blocks/kagi/gm"
+	"github.com/kumi-blocks/kagi/i18n"
+	"github.com/kumi-blocks/kagi/util"
 	"github.com/xorm-io/core"
 	"golang.org/x/net/publicsuffix"
 )

@@ -18,7 +18,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/casdoor/casdoor/log"
+	"github.com/kumi-blocks/kagi/log"
 )
 
 var (

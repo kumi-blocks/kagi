@@ -19,8 +19,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/casdoor/casdoor/util"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // Identity Assertion JWT Authorization Grant (ID-JAG), as used by MCP Enterprise-Managed Authorization.

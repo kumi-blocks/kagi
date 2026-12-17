@@ -19,8 +19,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/casdoor/casdoor/object"
-	"github.com/casdoor/casdoor/scan"
+	"github.com/kumi-blocks/kagi/object"
+	"github.com/kumi-blocks/kagi/scan"
 )
 
 // Scan

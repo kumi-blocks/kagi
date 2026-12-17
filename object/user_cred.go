@@ -15,8 +15,8 @@
 package object
 
 import (
-	"github.com/casdoor/casdoor/cred"
-	"github.com/casdoor/casdoor/util"
+	"github.com/kumi-blocks/kagi/cred"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 func calculateHash(user *User) (string, error) {

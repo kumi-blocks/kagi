@@ -22,8 +22,8 @@ import (
 	"time"
 
 	"github.com/beego/beego/v2/core/logs"
-	"github.com/casdoor/casdoor/action"
-	"github.com/casdoor/casdoor/i18n"
+	"github.com/kumi-blocks/kagi/action"
+	"github.com/kumi-blocks/kagi/i18n"
 )
 
 // runPasswordChecks runs the organization's password check actions, returning the reason of the first that refuses
