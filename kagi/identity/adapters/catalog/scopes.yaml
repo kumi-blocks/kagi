@@ -69,8 +69,8 @@ modules:
       - {name: "kagi:keys:write", description: "Rotate the access token signing key (platform operators only)"}
 profiles:
   - name: tenant-admin
-    description: Administers the identities of the tenant
-    scopes: ["kagi:users:read", "kagi:users:write", "kagi:users:mfa", "kagi:apps:read", "kagi:apps:write", "kagi:idps:read", "kagi:idps:write", "kagi:audit:read", "kagi:messaging:read", "kagi:messaging:write", "kagi:policies:read", "kagi:policies:write", "kagi:branding:read", "kagi:branding:write"]
+    description: Administers the identities of the tenant and reads its audit trail
+    scopes: ["kagi:users:read", "kagi:users:write", "kagi:users:mfa", "kagi:apps:read", "kagi:apps:write", "kagi:idps:read", "kagi:idps:write", "kagi:audit:read", "kagi:messaging:read", "kagi:messaging:write", "kagi:policies:read", "kagi:policies:write", "kagi:branding:read", "kagi:branding:write", "kiroku:audit:read", "kiroku:audit:verify"]
   - name: platform-operator
     description: Operates the Kumi platform; only meaningful in the platform tenant
     scopes: ["kagi:tenants:write", "kagi:keys:read", "kagi:keys:write", "kanri:tenants:read", "kanri:tenants:write", "kanri:tenants:lifecycle", "kanri:registry:write", "kanri:licenses:read", "kanri:plans:read", "kanri:plans:write"]

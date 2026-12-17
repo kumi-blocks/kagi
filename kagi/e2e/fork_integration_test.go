@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
+	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-events/go/auditfact"
 	"github.com/kumi-blocks/libs/kumi-events/go/cloudevent"
@@ -97,7 +98,11 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	}
 	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/apps", `{"name":"kura client","scopes":["`+kuraScope+`"]}`, http.StatusCreated, &m2m)
 	token := issueToken(t, f.idp, m2m.ClientID, m2m.ClientSecret, kuraScope)
-	checkAuditFact(t, f, tenant, domain.ActionAppCreated, readEventActor(t, f, adminToken))
+	adminActor := readEventActor(t, f, adminToken)
+	if adminActor != (cloudevent.Actor{ID: adminApp.ClientID, Type: cloudevent.ActorApp}) {
+		t.Fatalf("an app acts as %+v, want the app %s", adminActor, adminApp.ClientID)
+	}
+	checkAuditFact(t, f, tenant, domain.ActionAppCreated, adminActor)
 
 	verifier, err := auth.NewVerifier(auth.NewRemoteKeySet(f.idp+"/.well-known/access-token-jwks"), f.idp, m2m.Audiences[0], 30*time.Second)
 	if err != nil {
@@ -107,7 +112,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("kumi-auth refused the fork's token: %v", err)
 	}
-	if claims.TenantID != tenant || len(claims.Scopes) != 1 || claims.Scopes[0] != kuraScope {
+	if claims.TenantID != tenant || len(claims.Scopes) != 1 || claims.Scopes[0] != kuraScope || claims.Subject != m2m.ClientID || claims.ClientID != m2m.ClientID {
 		t.Fatalf("claims = %+v", claims)
 	}
 
@@ -128,9 +133,15 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 		"kagi:messaging:read kagi:messaging:write kagi:policies:read kagi:policies:write kagi:branding:read kagi:branding:write kagi:users:write")
 	checkLoginSettings(t, f, tenant, settingsToken)
 	checkSigningKeys(t, f)
-	checkTokenSecurity(t, f, tenant, adminToken, settingsToken)
+	watched := startWatchedProduct(t, f)
+	checkTokenSecurity(t, f, watched, tenant, adminToken, settingsToken)
 
+	live := issueToken(t, f.idp, m2m.ClientID, m2m.ClientSecret, kuraScope)
+	watched.accept(t, live)
 	applyTenantState(t, f, platformToken, tenant, "suspended", 3, http.StatusOK)
+	checkPublished(t, f, revocation.DefaultTopic, revocation.EventType, tenant)
+	watched.refuseAsRevoked(t, live)
+	verifyAccessTokens(t, f, live)
 	deadline := time.Now().Add(time.Minute)
 	for {
 		status, body := requestToken(t, f.idp, m2m.ClientID, m2m.ClientSecret, kuraScope)

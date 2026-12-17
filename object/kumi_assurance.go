@@ -33,6 +33,15 @@ func readKumiAuthMethods(user *User, methods []string) []string {
 	return methods
 }
 
+// readKumiSubject answers the sub of the tokens of user: the client_id for an application, which acts for no resource
+// owner (RFC 9068 section 2.2), so every reader tells an app from a person by sub == client_id (ADR 25)
+func readKumiSubject(application *Application, user *User) string {
+	if user.Type == "application" {
+		return application.ClientId
+	}
+	return user.Id
+}
+
 // readKumiTokenAuthMethods answers the amr of an access token the fork issued, for its refresh
 func readKumiTokenAuthMethods(accessToken string) []string {
 	claims := jwt.MapClaims{}

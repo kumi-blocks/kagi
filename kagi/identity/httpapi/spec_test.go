@@ -100,3 +100,26 @@ func TestEveryOperationNamesAtMostOneScope(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestEveryRouteOfThePolicyNamesItsOperation keeps the route of the access records: the Kiroku names the action of an
+// access after the operationId (ADR 23, ADR 25).
+func TestEveryRouteOfThePolicyNamesItsOperation(t *testing.T) {
+	policy, err := httpapi.NewRoutePolicy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pattern := range policy.ListPatterns() {
+		route, ok := policy.ReadRoute(pattern)
+		switch {
+		case !ok:
+			t.Errorf("%s: unknown to the policy", pattern)
+		case pattern == "/v1/" && route.OperationID != "":
+			t.Errorf("the catch-all names an operation: %+v", route)
+		case pattern != "/v1/" && route.OperationID == "":
+			t.Errorf("%s has no operationId", pattern)
+		}
+	}
+	if route, _ := policy.ReadRoute("GET /v1/users"); route.OperationID != "listUsers" {
+		t.Fatalf("GET /v1/users = %+v", route)
+	}
+}

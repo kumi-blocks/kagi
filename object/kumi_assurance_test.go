@@ -29,6 +29,16 @@ func TestKumiAuthMethodsAreAlwaysOnAPersonAndNeverOnAnApp(t *testing.T) {
 	}
 }
 
+func TestKumiSubjectOfAnAppIsItsClientId(t *testing.T) {
+	application := &Application{Owner: "admin", Name: "acme-payments", ClientId: "acme.payments"}
+	if got := readKumiSubject(application, &User{Owner: "admin", Id: application.GetId(), Type: "application"}); got != "acme.payments" {
+		t.Fatalf("an app's sub = %q", got)
+	}
+	if got := readKumiSubject(application, &User{Owner: "acme", Id: "6b1f0c1e-person", Type: "normal-user"}); got != "6b1f0c1e-person" {
+		t.Fatalf("a person's sub = %q", got)
+	}
+}
+
 func signKumiTestToken(t *testing.T, claims jwt.MapClaims) string {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

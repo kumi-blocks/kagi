@@ -55,6 +55,29 @@ func TestAuditorOnlyReadsAndVerifiesTheTrail(t *testing.T) {
 	}
 }
 
+// TestTenantAdminReadsTheTrailButNeitherExportsNorConfiguresIt follows ADR 25: verifying is reading, exporting and
+// changing what goes to the trail are granted scope by scope.
+func TestTenantAdminReadsTheTrailButNeitherExportsNorConfiguresIt(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, _ := c.FindProfile(domain.ProfileTenantAdmin)
+	for _, scope := range []string{"kiroku:audit:read", "kiroku:audit:verify"} {
+		if !slices.Contains(admin.Scopes, scope) {
+			t.Errorf("tenant-admin lacks %s", scope)
+		}
+	}
+	for _, scope := range []string{"kiroku:exports:write", "kiroku:settings:write"} {
+		if slices.Contains(admin.Scopes, scope) {
+			t.Errorf("tenant-admin has %s", scope)
+		}
+	}
+	if got := c.ListAudiences(admin.Scopes); !slices.Contains(got, "kiroku") {
+		t.Fatalf("tenant-admin audiences = %v", got)
+	}
+}
+
 func TestParseRejectsBrokenCatalogs(t *testing.T) {
 	cases := map[string]string{
 		"yaml":          "modules: [",
