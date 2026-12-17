@@ -188,4 +188,7 @@ func TestPlatformAdminAppTakesTheSecretFromTheSettings(t *testing.T) {
 	if tenantAdmin.ClientSecret == "from-the-environment" {
 		t.Fatal("another tenant's admin app got the platform secret")
 	}
+	if !slices.Contains(platformAdmin.Scopes, "kagi:tenants:write") || slices.Contains(tenantAdmin.Scopes, "kagi:tenants:write") {
+		t.Fatalf("platform admin scopes = %v, tenant admin scopes = %v", platformAdmin.Scopes, tenantAdmin.Scopes)
+	}
 }

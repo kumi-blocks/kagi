@@ -11,6 +11,9 @@ import (
 // ProfileTenantAdmin is the profile of a tenant's first admin and of the admin apps (ADR-0031 §5).
 const ProfileTenantAdmin = "tenant-admin"
 
+// ProfilePlatformOperator is added to the admin app of the platform tenant, which creates the other tenants' admin apps.
+const ProfilePlatformOperator = "platform-operator"
+
 type ScopeEntry struct {
 	Name        string
 	Description string
