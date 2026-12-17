@@ -266,8 +266,13 @@ type auditEntryBody struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// auditSuccessor is the Kiroku route that replaces GET /v1/audit (ADR 23 section 13).
+const auditSuccessor = "/kiroku/v1/entries?source=kagi"
+
 type auditListOutput struct {
-	Body struct {
+	Deprecation string `header:"Deprecation"`
+	Link        string `header:"Link"`
+	Body        struct {
 		Data []auditEntryBody `json:"data"`
 		Page page.Info        `json:"page"`
 	}
@@ -531,7 +536,9 @@ func (r registrar) registerCatalog() {
 	})
 	register(r, operation{
 		id: "listAudit", method: http.MethodGet, path: "/v1/audit", summary: "List the audit log, newest first", tag: tagCatalog,
-		scope: "kagi:audit:read", surface: surfaceQuery, errors: []errs.Definition{errs.InvalidCursor},
+		description: "Deprecated: the tenant's audit trail is in Kiroku, GET " + auditSuccessor + ", which also proves it was not changed. " +
+			"This route answers until the console reads from Kiroku.",
+		scope: "kagi:audit:read", surface: surfaceQuery, errors: []errs.Definition{errs.InvalidCursor}, deprecated: true,
 	}, func(ctx context.Context, in *pageInput) (*auditListOutput, error) {
 		req, err := in.toRequest()
 		if err != nil {
@@ -541,7 +548,7 @@ func (r registrar) registerCatalog() {
 		if err != nil {
 			return nil, err
 		}
-		out := &auditListOutput{}
+		out := &auditListOutput{Deprecation: "true", Link: "<" + auditSuccessor + `>; rel="successor-version"`}
 		out.Body.Data, out.Body.Page = mapList(result.Items, toAuditEntry), result.Info()
 		return out, nil
 	})
