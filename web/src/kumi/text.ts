@@ -18,6 +18,7 @@ const texts = {
   signedInAs: {en: "You are signed in as", pt: "Você entrou como"},
   closeHint: {en: "You can close this page or go back to the application.", pt: "Você pode fechar esta página ou voltar ao aplicativo."},
   changePassword: {en: "Change password", pt: "Trocar senha"},
+  setUpMfa: {en: "Set up two-factor authentication", pt: "Configurar a verificação em duas etapas"},
   signOut: {en: "Sign out", pt: "Sair"},
   minLength: {en: "The password must have at least {n} characters", pt: "A senha deve ter pelo menos {n} caracteres"},
 };

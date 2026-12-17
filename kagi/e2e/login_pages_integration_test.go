@@ -442,6 +442,11 @@ func (b *browser) expectHome(t *testing.T, name string) {
 	if !strings.Contains(text, name) {
 		t.Fatalf("home = %q, want %q", text, name)
 	}
+	var offersMFA bool
+	b.run(t, chromedp.Evaluate(`document.querySelector('[data-testid="kumi-set-up-mfa"]') !== null`, &offersMFA))
+	if offersMFA {
+		t.Fatal("the home offers to set up MFA to a user who has it")
+	}
 }
 
 func (b *browser) changePassword(t *testing.T, oldPassword, newPassword string) {

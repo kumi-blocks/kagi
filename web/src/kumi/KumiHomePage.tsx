@@ -47,6 +47,8 @@ export default function KumiHomePage() {
     return <Loading className="min-h-screen" />;
   }
 
+  const hasMfa = (account.multiFactorAuths ?? []).some((mfa: any) => mfa.enabled);
+
   return (
     <AuthLayout application={application}>
       <div className="space-y-4 text-center" data-testid="kumi-home">
@@ -56,6 +58,11 @@ export default function KumiHomePage() {
         <Button asChild variant="outline" className="w-full">
           <Link data-testid="kumi-change-password" to={`/update-password/${encodeURIComponent(application?.name ?? "")}`}>{readKumiText("changePassword")}</Link>
         </Button>
+        {!hasMfa && (
+          <Button asChild variant="outline" className="w-full">
+            <Link data-testid="kumi-set-up-mfa" to="/mfa/setup?mfaType=app" state={{from: "/"}}>{readKumiText("setUpMfa")}</Link>
+          </Button>
+        )}
         <Button className="w-full" data-testid="kumi-sign-out" onClick={logout}>
           {readKumiText("signOut")}
         </Button>
