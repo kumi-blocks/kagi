@@ -37,6 +37,7 @@ import (
 
 const (
 	platformSecret = "platform-admin-secret-for-the-e2e"
+	bootstrapAdmin = "root"
 	signingRing    = "kumi-access"
 	cipherKey      = "kagi-cipher"
 	tenantTopic    = "hashira.tenant.v1"
@@ -50,9 +51,11 @@ type fork struct {
 	log      string
 }
 
-// TestForkIssuesAndAdministersTenantsEndToEnd runs the fork's binary against Postgres and Redpanda: Hashira
-// provisions a tenant, the tenant gets an M2M app through /v1, its token passes kumi-auth through the access
-// token JWKS, a federated identity provider is configured through /v1, and a suspension stops the issuance.
+// TestForkIssuesAndAdministersTenantsEndToEnd runs the fork's binary against Postgres and Redpanda. One origin
+// serves /v1 and the protocol, and the identity provider's administration answers 404. The first admin comes from
+// the configuration; Hashira provisions a tenant, the tenant gets an M2M app through /v1, its token passes
+// kumi-auth through the access token JWKS, a federated identity provider is configured through /v1, and a
+// suspension stops the issuance.
 func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	f := startFork(t, ctx)
@@ -63,7 +66,17 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	}
 	defer producer.Close()
 
-	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write kagi:apps:write")
+	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write kagi:users:read")
+	checkOneAPI(t, f.idp)
+	var users struct {
+		Data []struct {
+			Username string `json:"username"`
+		} `json:"data"`
+	}
+	callAPI(t, f.api, platformToken, http.MethodGet, "/v1/users", "", http.StatusOK, &users)
+	if len(users.Data) != 1 || users.Data[0].Username != bootstrapAdmin {
+		t.Fatalf("platform users = %+v", users.Data)
+	}
 
 	tenant := ids.NewV7()
 	provisionTenant(t, producer, broker, f.platform, tenant)
@@ -159,7 +172,7 @@ func startFork(t *testing.T, ctx context.Context) startedFork {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build the fork: %v\n%s", err, out)
 	}
-	idpPort, apiPort, adminPort := freePort(t), freePort(t), freePort(t)
+	idpPort, adminPort := freePort(t), freePort(t)
 	writeConf(t, dir, idpPort)
 	keysDir := writeKeys(t, dir)
 
@@ -183,11 +196,13 @@ func startFork(t *testing.T, ctx context.Context) startedFork {
 		"KAFKA_BROKERS="+strings.Join(broker.Seeds, ","),
 		"KAGI_PLATFORM_ADMIN_SECRET="+platformSecret,
 		"KAGI_KEYS_RECONCILE_EVERY=2s",
+		"KAGI_BOOTSTRAP_ADMIN_USERNAME="+bootstrapAdmin,
+		"KAGI_BOOTSTRAP_ADMIN_EMAIL=root@example.com",
+		"KAGI_BOOTSTRAP_ADMIN_PASSWORD=correct horse battery staple",
 		"AUTH_ISSUER="+idp,
 		"TENANCY_MODE=single",
 		"TENANCY_TENANT_ID="+platform.String(),
 		"TENANCY_SCHEMA=kumi",
-		fmt.Sprintf("HTTP_ADDR=:%d", apiPort),
 		fmt.Sprintf("ADMIN_ADDR=:%d", adminPort),
 	)
 	logPath := filepath.Join(dir, "fork.log")
@@ -208,7 +223,30 @@ func startFork(t *testing.T, ctx context.Context) startedFork {
 			t.Logf("fork log:\n%s", tail(string(out), 8000))
 		}
 	})
-	return startedFork{fork: fork{idp: idp, api: fmt.Sprintf("http://localhost:%d", apiPort), platform: platform, log: logPath}, broker: broker}
+	return startedFork{fork: fork{idp: idp, api: idp, platform: platform, log: logPath}, broker: broker}
+}
+
+// checkOneAPI proves the identity provider's administration is gone for everyone while the protocol stays.
+func checkOneAPI(t *testing.T, idp string) {
+	t.Helper()
+	for _, path := range []string{"/api/get-organizations?owner=admin", "/api/get-users?owner=built-in", "/api/get-certs?owner=admin", "/api/add-application", "/organizations", "/swagger/"} {
+		resp, err := http.Get(idp + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("%s = %d, want 404", path, resp.StatusCode)
+		}
+	}
+	resp, err := http.Get(idp + "/.well-known/openid-configuration")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("discovery = %d", resp.StatusCode)
+	}
 }
 
 func writeConf(t *testing.T, dir string, port int) {
