@@ -22,48 +22,75 @@ import (
 	"github.com/beego/beego/v2/server/web/context"
 )
 
-func runKumiSessionOnlyCheck(t *testing.T, req *http.Request) (bool, int) {
-	t.Helper()
+func runKumiSurfaceFilter(req *http.Request, api http.Handler) *httptest.ResponseRecorder {
 	recorder := httptest.NewRecorder()
 	ctx := context.NewContext()
 	ctx.Reset(recorder, req)
-	refused := refuseKumiNonSessionCredential(ctx)
-	return refused, recorder.Code
+	NewKumiSurfaceFilter(api)(ctx)
+	return recorder
 }
 
-func TestKumiAdministrationRefusesEveryCredentialButTheSession(t *testing.T) {
-	cases := map[string]func(*http.Request){
-		"bearer token":        func(r *http.Request) { r.Header.Set("Authorization", "Bearer eyJ") },
-		"dpop token":          func(r *http.Request) { r.Header.Set("Authorization", "DPoP eyJ") },
-		"basic client secret": func(r *http.Request) { r.SetBasicAuth("client", "secret") },
-		"access key header":   func(r *http.Request) { r.Header.Set("X-Casdoor-Access-Key", "key") },
+func TestKumiSurfaceHidesTheIdentityProviderAdministration(t *testing.T) {
+	paths := []string{
+		"/api/get-users", "/api/add-organization", "/api/update-application", "/api/add-provider", "/api/get-certs",
+		"/api/get-user", "/api/update-user", "/api/grant-consent", "/api/signup", "/api/get-organizations",
+		"/organizations", "/applications/admin/app-built-in", "/", "/signup", "/forget", "/swagger/index.html",
+		"/cas/admin/app/serviceValidate", "/scim/v2/Users", "/.well-known/webfinger", "/.well-known/app/openid-configuration",
+		"/files/x", "/assets/../conf/app.conf",
 	}
-	for name, setCredential := range cases {
-		req := httptest.NewRequest(http.MethodGet, "/api/get-users?owner=built-in", nil)
-		setCredential(req)
-		if refused, status := runKumiSessionOnlyCheck(t, req); !refused || status != http.StatusUnauthorized {
-			t.Errorf("%s: refused = %v, status = %d", name, refused, status)
-		}
-	}
-	for _, query := range []string{"accessToken=t", "access_token=t", "clientId=c&clientSecret=s", "accessKey=k&accessSecret=s", "username=built-in/admin&password=p"} {
-		req := httptest.NewRequest(http.MethodPost, "/api/update-user?"+query, nil)
-		if refused, _ := runKumiSessionOnlyCheck(t, req); !refused {
-			t.Errorf("%s was not refused", query)
+	for _, path := range paths {
+		for _, withSession := range []bool{false, true} {
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			if withSession {
+				req.AddCookie(&http.Cookie{Name: "casdoor_session_id", Value: "s"})
+			}
+			if got := runKumiSurfaceFilter(req, nil).Code; got != http.StatusNotFound {
+				t.Errorf("%s (session %v) = %d, want 404", path, withSession, got)
+			}
 		}
 	}
 }
 
-func TestKumiAdministrationLetsTheSessionAndTheProtocolEndpointsThrough(t *testing.T) {
-	session := httptest.NewRequest(http.MethodGet, "/api/get-users?owner=built-in", nil)
-	session.AddCookie(&http.Cookie{Name: "casdoor_session_id", Value: "s"})
-	if refused, _ := runKumiSessionOnlyCheck(t, session); refused {
-		t.Fatal("a session request was refused")
+func TestKumiSurfaceLetsTheProtocolAndTheLoginPagesThrough(t *testing.T) {
+	paths := []string{
+		"/api/login/oauth/access_token", "/api/userinfo", "/.well-known/openid-configuration", "/.well-known/access-token-jwks",
+		"/api/login", "/api/get-app-login", "/api/set-password", "/api/mfa/setup/initiate",
+		"/login", "/login/oauth/authorize", "/callback", "/update-password/app", "/assets/index.js", "/favicon.ico",
 	}
-	for _, path := range []string{"/api/login/oauth/introspect", "/api/login/oauth/revoke", "/api/login/oauth/refresh_token", "/api/userinfo", "/api/user", "/.well-known/jwks"} {
-		req := httptest.NewRequest(http.MethodPost, path, nil)
+	for _, path := range paths {
+		recorder := runKumiSurfaceFilter(httptest.NewRequest(http.MethodGet, path, nil), nil)
+		if recorder.Code != http.StatusOK || recorder.Body.Len() != 0 {
+			t.Errorf("%s was answered by the filter: %d", path, recorder.Code)
+		}
+	}
+}
+
+func TestKumiSurfaceServesTheKagiAPI(t *testing.T) {
+	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusTeapot) })
+	if got := runKumiSurfaceFilter(httptest.NewRequest(http.MethodGet, "/v1/apps", nil), api).Code; got != http.StatusTeapot {
+		t.Fatalf("/v1/apps = %d", got)
+	}
+	if got := runKumiSurfaceFilter(httptest.NewRequest(http.MethodGet, "/v1/apps", nil), nil).Code; got != http.StatusNotFound {
+		t.Fatalf("/v1/apps without the API = %d", got)
+	}
+}
+
+func TestKumiLoginPagesRefuseTokensAndKeys(t *testing.T) {
+	for _, path := range []string{"/api/get-account", "/api/set-password"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
 		req.Header.Set("Authorization", "Bearer eyJ")
-		if refused, _ := runKumiSessionOnlyCheck(t, req); refused {
-			t.Errorf("%s was refused", path)
+		recorder := httptest.NewRecorder()
+		ctx := context.NewContext()
+		ctx.Reset(recorder, req)
+		if !refuseKumiNonSessionCredential(ctx) || recorder.Code != http.StatusUnauthorized {
+			t.Errorf("%s with a bearer token was not refused", path)
 		}
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/login/oauth/introspect", nil)
+	req.Header.Set("Authorization", "Bearer eyJ")
+	ctx := context.NewContext()
+	ctx.Reset(httptest.NewRecorder(), req)
+	if refuseKumiNonSessionCredential(ctx) {
+		t.Fatal("the protocol endpoint was refused")
 	}
 }

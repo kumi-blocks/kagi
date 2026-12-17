@@ -18,20 +18,74 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/beego/beego/v2/server/web"
 	"github.com/beego/beego/v2/server/web/context"
 )
 
-// The Casdoor administration works only by session (ADR 06): outside the OAuth and OIDC protocol endpoints, a
-// request that brings an access token, a client secret, an access key or a password is refused, never signed in.
-var kumiProtocolPaths = []string{"/api/login/oauth/", "/api/userinfo", "/api/user"}
+// Kagi exposes one API (ADR 06): its own /v1, the OAuth and OIDC protocol, and the login pages with the few /api
+// endpoints they call. Everything else of the identity provider, its administration included, answers 404 to
+// everyone, with or without a session.
+var (
+	kumiProtocolPaths = []string{
+		"/api/login/oauth/access_token", "/api/login/oauth/refresh_token", "/api/login/oauth/introspect", "/api/login/oauth/revoke",
+		"/api/userinfo", "/api/user",
+		"/.well-known/openid-configuration", "/.well-known/oauth-authorization-server", "/.well-known/jwks", "/.well-known/access-token-jwks",
+	}
+	kumiLoginAPIPaths = []string{
+		"/api/get-account", "/api/get-app-login", "/api/get-application", "/api/get-default-application", "/api/get-init-admin-status",
+		"/api/login", "/api/logout", "/api/callback", "/api/set-password",
+		"/api/get-captcha-status", "/api/get-captcha", "/api/verify-captcha", "/api/send-verification-code", "/api/verify-code",
+		"/api/webauthn/signin/begin", "/api/webauthn/signin/finish",
+		"/api/mfa/setup/initiate", "/api/mfa/setup/verify", "/api/mfa/setup/enable", "/api/check-user-password", "/api/get-user-application",
+	}
+	kumiLoginPages      = []string{"/login", "/login/oauth/authorize", "/callback", "/captcha", "/mfa/setup", "/update-password", "/result"}
+	kumiLoginPagePrefix = []string{"/login/", "/update-password/", "/result/", "/assets/"}
+	kumiStaticFiles     = []string{"/favicon.ico", "/favicon.svg", "/manifest.webmanifest", "/robots.txt"}
+)
+
+const kumiAPIPrefix = "/v1/"
 
 func isKumiProtocolPath(urlPath string) bool {
 	for _, path := range kumiProtocolPaths {
-		if urlPath == path || (strings.HasSuffix(path, "/") && strings.HasPrefix(urlPath, path)) {
+		if urlPath == path {
 			return true
 		}
 	}
 	return false
+}
+
+func isKumiPublicPath(urlPath string) bool {
+	if isKumiProtocolPath(urlPath) {
+		return true
+	}
+	for _, list := range [][]string{kumiLoginAPIPaths, kumiLoginPages, kumiStaticFiles} {
+		for _, path := range list {
+			if urlPath == path {
+				return true
+			}
+		}
+	}
+	for _, prefix := range kumiLoginPagePrefix {
+		if strings.HasPrefix(urlPath, prefix) && !strings.Contains(urlPath, "..") {
+			return true
+		}
+	}
+	return false
+}
+
+// NewKumiSurfaceFilter serves Kagi's /v1 with api and answers 404 to every path outside the public surface. It
+// runs before the identity provider's own filters, so none of them sees a request it is not meant to serve.
+func NewKumiSurfaceFilter(api http.Handler) web.FilterFunc {
+	return func(ctx *context.Context) {
+		urlPath := ctx.Request.URL.Path
+		if strings.HasPrefix(urlPath, kumiAPIPrefix) && api != nil {
+			api.ServeHTTP(ctx.ResponseWriter, ctx.Request)
+			return
+		}
+		if !isKumiPublicPath(urlPath) {
+			http.NotFound(ctx.ResponseWriter, ctx.Request)
+		}
+	}
 }
 
 func hasKumiNonSessionCredential(ctx *context.Context) bool {
@@ -46,13 +100,14 @@ func hasKumiNonSessionCredential(ctx *context.Context) bool {
 	return false
 }
 
-// refuseKumiNonSessionCredential answers 401 to an administrative request with a credential other than the session
+// refuseKumiNonSessionCredential answers 401 when a login page endpoint gets a token or a key: a Kumi access
+// token never becomes a user of the identity provider
 func refuseKumiNonSessionCredential(ctx *context.Context) bool {
 	urlPath := ctx.Request.URL.Path
-	if !strings.HasPrefix(urlPath, "/api/") || isKumiProtocolPath(urlPath) || !hasKumiNonSessionCredential(ctx) {
+	if !strings.HasPrefix(urlPath, "/api/") || isKumiProtocolPath(urlPath) || urlPath == "/api/callback" || !hasKumiNonSessionCredential(ctx) {
 		return false
 	}
 	ctx.Output.SetStatus(http.StatusUnauthorized)
-	responseError(ctx, "the Casdoor administration accepts only a session, not a token or a key")
+	responseError(ctx, "the login pages accept only a session, not a token or a key")
 	return true
 }

@@ -25,10 +25,8 @@ import (
 	"github.com/kumi-blocks/kagi/conf"
 	"github.com/kumi-blocks/kagi/kagi/platform/bootstrap"
 	"github.com/kumi-blocks/kagi/kumi"
-	"github.com/kumi-blocks/kagi/ldap"
 	"github.com/kumi-blocks/kagi/object"
 	"github.com/kumi-blocks/kagi/proxy"
-	"github.com/kumi-blocks/kagi/radius"
 	"github.com/kumi-blocks/kagi/routers"
 	"github.com/kumi-blocks/kagi/service"
 	"github.com/kumi-blocks/kagi/tlsserver"
@@ -116,7 +114,8 @@ func runServer() {
 
 	util.SafeGoroutine(func() { object.RunSyncUsersJob() })
 
-	if err := bootstrap.Start(context.Background(), util.Version); err != nil {
+	kagiAPI, err := bootstrap.Start(context.Background(), util.Version)
+	if err != nil {
 		panic(fmt.Sprintf("kagi: could not start: %v", err))
 	}
 
@@ -130,6 +129,7 @@ func runServer() {
 	web.SetStaticPath("/files", "files")
 	// https://studygolang.com/articles/2303
 	web.InsertFilter("*", web.BeforeStatic, routers.TracingFilter)
+	web.InsertFilter("*", web.BeforeStatic, routers.NewKumiSurfaceFilter(kagiAPI))
 	web.InsertFilter("/api/forward-auth", web.BeforeStatic, routers.ForwardAuthFilter)
 	web.InsertFilter("*", web.BeforeStatic, routers.RequestBodyFilter)
 	web.InsertFilter("*", web.BeforeStatic, routers.ContentTypeFilter)
@@ -148,7 +148,7 @@ func runServer() {
 
 	var logAdapter string
 	logConfigMap := make(map[string]interface{})
-	err := json.Unmarshal([]byte(conf.GetConfigString("logConfig")), &logConfigMap)
+	err = json.Unmarshal([]byte(conf.GetConfigString("logConfig")), &logConfigMap)
 	if err != nil {
 		panic(err)
 	}
@@ -175,8 +175,6 @@ func runServer() {
 		panic(err)
 	}
 
-	go ldap.StartLdapServer()
-	go radius.StartRadiusServer()
 	go object.ClearThroughputPerSecond()
 
 	// Start webhook delivery worker

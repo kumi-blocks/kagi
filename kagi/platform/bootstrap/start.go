@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"slices"
 	"time"
@@ -55,48 +56,51 @@ const (
 
 // Start checks the configuration, migrates Kagi's schema and runs Kagi in the background. A missing or invalid
 // setting fails before the identity provider serves anything; Kagi stopping, by a signal or a failure, stops the
-// process.
-func Start(ctx context.Context, version string) error {
+// process. It answers the handler of the /v1 API, which the identity provider's server mounts: Kagi has no HTTP
+// listener of its own besides the admin one, so /v1 and the protocol share one origin. The handler is nil when
+// RUN_MODE runs no API.
+func Start(ctx context.Context, version string) (http.Handler, error) {
 	cfg, err := config.Load[Config]()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err = cfg.Validate(); err != nil {
-		return err
+		return nil, err
 	}
 	platform, err := NewPlatformTenant(cfg.Tenancy)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	a, err := app.New(ctx, app.Options{ServiceName: serviceName, Version: version})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err = migrateSchema(ctx, cfg, a.Logger()); err != nil {
-		return err
+		return nil, err
 	}
 	pool, err := postgres.NewPool(ctx, cfg.Database)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	a.AddReadinessCheck("postgres", postgres.NewReadinessCheck(pool))
 	db := postgres.NewDB(pool, postgres.WithSchemaSuffixes(SchemaSuffix))
 	deps, err := NewDeps(cfg, platform, identitypostgres.NewStore(db), casdoor.NewAdmin(cfg.SigningCert), a.Logger())
 	if err != nil {
 		pool.Close()
-		return err
+		return nil, err
 	}
+	var api http.Handler
 	if a.RunMode().RunsAPI() {
-		if err = addAPI(a, cfg, deps); err != nil {
+		if api, err = addAPI(a, cfg, deps); err != nil {
 			pool.Close()
-			return err
+			return nil, err
 		}
 	}
 	closeWorkers := func() {}
 	if a.RunMode().RunsWorker() {
 		if closeWorkers, err = addWorkers(a, cfg, deps, db, platform); err != nil {
 			pool.Close()
-			return err
+			return nil, err
 		}
 	}
 	go func() {
@@ -109,7 +113,7 @@ func Start(ctx context.Context, version string) error {
 		}
 		os.Exit(0)
 	}()
-	return nil
+	return api, nil
 }
 
 func migrateSchema(ctx context.Context, cfg Config, logger *slog.Logger) error {
@@ -178,7 +182,7 @@ func NewTenantResolver(deps command.Deps) tenancy.Resolver {
 
 // addAPI verifies Kagi's own tokens with kumi-auth, reading the access token keys from the identity provider in
 // the same process, and follows the revocations and the key rotations like every other product.
-func addAPI(a *app.App, cfg Config, deps command.Deps) error {
+func addAPI(a *app.App, cfg Config, deps command.Deps) (http.Handler, error) {
 	keySet := newProcessKeySet(object.GetKumiAccessTokenJsonWebKeySet, clock.System())
 	brokers := cfg.readRevocationBrokers()
 	registry := revocation.NewRegistry(cfg.Revocation.Lookback)
@@ -186,23 +190,22 @@ func addAPI(a *app.App, cfg Config, deps command.Deps) error {
 		Brokers: brokers, Topic: cfg.Revocation.Topic, Lookback: cfg.Revocation.Lookback, Logger: a.Logger(),
 	}, registry)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	rotations, err := rotation.NewWatcher(rotation.WatcherConfig{Brokers: brokers, Logger: a.Logger()}, keySet)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	a.AddAPI(revocations, rotations)
 	verifier, err := auth.NewVerifier(keySet, cfg.Issuer, cfg.Audience, cfg.Leeway, auth.WithRevocations(registry))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	authenticate, err := httpkit.NewAuthentication(verifier, NewTenantResolver(deps), a.Logger())
 	if err != nil {
-		return err
+		return nil, err
 	}
-	a.AddHTTPAPI("http-api", httpkit.NewRouter(a.Logger(), authenticate, NewRoutes(deps, a.Logger())))
-	return nil
+	return httpkit.NewRouter(a.Logger(), authenticate, NewRoutes(deps, a.Logger())), nil
 }
 
 func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, platform tenancy.Tenant) (func(), error) {
@@ -220,6 +223,14 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 		}
 		updated, err := command.NewReconcileProfiles(deps).Execute(ctx)
 		a.Logger().InfoContext(ctx, "profiles reconciled", "users_updated", updated)
+		if err != nil || !cfg.BootstrapAdmin.isSet() {
+			return err
+		}
+		admin := cfg.BootstrapAdmin
+		created, err := command.NewBootstrapAdmin(deps).Execute(ctx, command.BootstrapAdminInput{Username: admin.Username, Email: admin.Email, Password: admin.Password})
+		if created {
+			a.Logger().InfoContext(ctx, "bootstrap admin created", "username", admin.Username)
+		}
 		return err
 	}))
 	closeRelay := func() {}
