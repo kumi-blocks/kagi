@@ -56,7 +56,7 @@ export default function KumiHomePage() {
         <p className="text-lg font-semibold">{account.displayName || account.name}</p>
         <p className="text-sm text-muted-foreground">{readKumiText("closeHint")}</p>
         <Button asChild variant="outline" className="w-full">
-          <Link data-testid="kumi-change-password" to={`/update-password/${encodeURIComponent(application?.name ?? "")}`}>{readKumiText("changePassword")}</Link>
+          <Link data-testid="kumi-change-password" onClick={() => sessionStorage.removeItem("signinUrl")} to={`/update-password/${encodeURIComponent(application?.name ?? "")}`}>{readKumiText("changePassword")}</Link>
         </Button>
         {!hasMfa && (
           <Button asChild variant="outline" className="w-full">
