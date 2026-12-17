@@ -26,7 +26,7 @@ func NewPlatformTenant(cfg tenancy.Config) (tenancy.Tenant, error) {
 }
 
 // registryResolver resolves the tenant of a request: the platform tenant always, any other one only when Kagi
-// provisioned it and Hashira has not suspended it. Every tenant shares Kagi's schema; RLS keeps them apart.
+// provisioned it and the Kanri has it active. Every tenant shares Kagi's schema; RLS keeps them apart.
 type registryResolver struct {
 	platform tenancy.Tenant
 	tenants  domain.TenantRepository
@@ -44,21 +44,4 @@ func (r registryResolver) Resolve(ctx context.Context, id ids.UUID) (tenancy.Ten
 		return tenancy.Tenant{}, err
 	}
 	return tenancy.Tenant{ID: id, Resources: r.platform.Resources}, nil
-}
-
-// platformResolver resolves every event to the platform tenant: Hashira tags its events with the platform tenant,
-// and the use cases bind the managed tenant themselves.
-type platformResolver struct {
-	platform tenancy.Tenant
-}
-
-func (r platformResolver) Resolve(context.Context, ids.UUID) (tenancy.Tenant, error) {
-	return r.platform, nil
-}
-
-// stateDeduper runs every delivery: status changes are guarded by the Hashira version, so no inbox table is needed.
-type stateDeduper struct{}
-
-func (stateDeduper) ProcessOnce(ctx context.Context, _ string, _ ids.UUID, effect func(context.Context) error) (bool, error) {
-	return false, effect(ctx)
 }

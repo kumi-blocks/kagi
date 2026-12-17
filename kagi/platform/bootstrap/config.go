@@ -18,9 +18,7 @@ import (
 // start without it.
 type Config struct {
 	KafkaBrokers []string `env:"KAFKA_BROKERS"`
-	// KafkaGroupSuffix keeps a developer's local run out of the deployed service's consumer groups.
-	KafkaGroupSuffix string   `env:"KAFKA_GROUP_SUFFIX"`
-	Workers          []string `env:"KAGI_WORKERS" envDefault:"relay,provisioner,lifecycle,rotation"`
+	Workers      []string `env:"KAGI_WORKERS" envDefault:"relay,rotation"`
 
 	MinPasswordLength   int           `env:"KAGI_MIN_PASSWORD_LENGTH" envDefault:"12"`
 	LockoutAttempts     int           `env:"KAGI_LOCKOUT_ATTEMPTS" envDefault:"5"`

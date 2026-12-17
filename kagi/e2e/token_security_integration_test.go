@@ -215,7 +215,7 @@ func checkMoneyApp(t *testing.T, f startedFork, product *httptest.Server, adminT
 	if out := postToken(t, f.idp, grant("kura:ledgers:read", "urn:kumi:ledger"), ""); out.Error != "invalid_target" {
 		t.Fatalf("an unknown resource = %+v", out)
 	}
-	if out := postToken(t, f.idp, grant("kura:ledgers:read", "urn:kumi:hashira"), ""); out.Error != "invalid_target" {
+	if out := postToken(t, f.idp, grant("kura:ledgers:read", "urn:kumi:kanri"), ""); out.Error != "invalid_target" {
 		t.Fatalf("a resource without a scope of the client = %+v", out)
 	}
 	wide := postToken(t, f.idp, grant("kura:ledgers:read nagare:deliveries:read", ""), "")

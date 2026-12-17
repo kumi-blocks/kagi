@@ -1,27 +1,28 @@
 package domain
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 )
 
-func TestApplyStatusKeepsTheNewestVersion(t *testing.T) {
-	tenant := Tenant{Status: StatusActive, StatusVersion: 3}
-	if _, changed := tenant.ApplyStatus(StatusSuspended, 2); changed {
-		t.Fatal("older version applied")
+func TestApplyStateKeepsTheNewestVersion(t *testing.T) {
+	tenant := Tenant{Status: StatusActive, Products: []string{"kura"}, Version: 3}
+	_, changed, err := tenant.ApplyState(StatusSuspended, nil, 2)
+	var stale *StaleVersionError
+	if changed || !errors.As(err, &stale) || stale.AppliedVersion != 3 || !errs.HasCode(err, ErrTenantVersionBehind) {
+		t.Fatalf("older version: changed = %v, err = %v", changed, err)
 	}
-	if _, changed := tenant.ApplyStatus(StatusActive, 3); changed {
-		t.Fatal("same status and version is not a change")
+	if next, changed, err := tenant.ApplyState(StatusSuspended, nil, 3); changed || err != nil || next.Status != StatusActive {
+		t.Fatalf("the applied version changes nothing: %+v %v %v", next, changed, err)
 	}
-	next, changed := tenant.ApplyStatus(StatusSuspended, 4)
-	if !changed || next.Status != StatusSuspended || next.StatusVersion != 4 {
-		t.Fatalf("next = %+v", next)
-	}
-	if _, ok := ParseStatus("deleted"); ok {
-		t.Fatal("unknown status parsed")
+	next, changed, err := tenant.ApplyState(StatusClosed, []string{"nagare", "kura", "nagare"}, 4)
+	if !changed || err != nil || next.Status != StatusClosed || next.Version != 4 || !slices.Equal(next.Products, []string{"kura", "nagare"}) {
+		t.Fatalf("next = %+v, %v", next, err)
 	}
 }
 

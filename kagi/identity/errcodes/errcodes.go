@@ -11,6 +11,7 @@ var (
 	RecoveryWithoutProvider = errs.Define("KAGI-0006", "recovery_without_provider", 409, 9, "Password recovery needs an email or SMS provider")
 	KeyProviderCannotRotate = errs.Define("KAGI-0007", "key_provider_cannot_rotate", 409, 9, "The key provider does not rotate")
 	MessagingDeliveryFailed = errs.Define("KAGI-0008", "messaging_delivery_failed", 502, 14, "The messaging provider refused the message")
+	TenantVersionBehind     = errs.Define("KAGI-0009", "tenant_version_behind", 409, 9, "The tenant already has a newer version")
 )
 
 // ListCatalog is every code Kagi answers besides the chain ones; the contract test fails when one of them is not
@@ -18,6 +19,6 @@ var (
 func ListCatalog() []errs.Definition {
 	return []errs.Definition{
 		ScopeNotInCatalog, PasswordPolicyViolation, SelfMfaReset, RecoveryWithoutProvider, KeyProviderCannotRotate,
-		MessagingDeliveryFailed, errs.NotFound, errs.Conflict, errs.InvalidCursor,
+		MessagingDeliveryFailed, TenantVersionBehind, errs.NotFound, errs.Conflict, errs.InvalidCursor,
 	}
 }
