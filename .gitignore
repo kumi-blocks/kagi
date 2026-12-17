@@ -31,7 +31,7 @@ lastupdate.tmp
 commentsRouter*.go
 
 # ignore build result
-casdoor
+/casdoor
 /server
 
 # include helm-chart, but not its packaged output

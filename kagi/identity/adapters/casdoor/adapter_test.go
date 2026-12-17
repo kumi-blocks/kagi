@@ -1,0 +1,95 @@
+package casdoor
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+
+	"github.com/kumi-blocks/kagi/kagi/identity/domain"
+	"github.com/kumi-blocks/kagi/kumi"
+	"github.com/kumi-blocks/kagi/object"
+)
+
+var tenantID = mustParseID("0b5e2f1a-6c1d-4a7e-9f00-2f6b8c3d4e5f")
+
+func TestM2MAppRoundTripsThroughTheCasdoorApplication(t *testing.T) {
+	app := domain.BuildM2MApp(tenantID, "payments", "Payments", "secret", []string{"ledger:write", "ledger:read"})
+	app.CreatedAt = time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+	o := &object.Application{Owner: adminOwner, Name: app.Name(), Organization: tenantID.String(), CreatedTime: formatTime(app.CreatedAt)}
+
+	applyApp(o, app)
+
+	if !slices.Equal(o.GrantTypes, []string{"client_credentials"}) || o.DisableSignin {
+		t.Fatalf("grants = %v, disabled = %v", o.GrantTypes, o.DisableSignin)
+	}
+	if o.TokenAttributes[0].Name != "tid" || o.TokenAttributes[0].Value != tenantID.String() || o.TokenAttributes[1].Name != kumi.ScopesClaim {
+		t.Fatalf("token attributes = %+v %+v", o.TokenAttributes[0], o.TokenAttributes[1])
+	}
+	got, ok := parseApp(tenantID, o)
+	if !ok || got.AppID != "payments" || got.Kind != domain.AppKindM2M || !slices.Equal(got.Scopes, app.Scopes) || !got.Enabled || !got.CreatedAt.Equal(app.CreatedAt) {
+		t.Fatalf("app = %+v, %v", got, ok)
+	}
+}
+
+func TestDisabledAppKeepsItsGrantsAndLosesSignin(t *testing.T) {
+	app := domain.BuildM2MApp(tenantID, "payments", "Payments", "secret", []string{"ledger:read"})
+	app.Enabled = false
+	o := &object.Application{Owner: adminOwner, Name: app.Name(), Organization: tenantID.String()}
+
+	applyApp(o, app)
+
+	if !o.DisableSignin || !slices.Equal(o.GrantTypes, []string{"client_credentials"}) {
+		t.Fatalf("disabled = %v, grants = %v", o.DisableSignin, o.GrantTypes)
+	}
+}
+
+func TestParseAppIgnoresAnotherTenantsApplication(t *testing.T) {
+	other := mustParseID("1c6f3a2b-7d2e-4b8f-a011-3a7c9d4e5f60")
+	o := &object.Application{Name: domain.BuildAppName(other, "payments"), Organization: other.String(), Tags: []string{tagM2M}}
+	if _, ok := parseApp(tenantID, o); ok {
+		t.Fatal("another tenant's app was read")
+	}
+}
+
+func TestOrganizationFollowsTheTenantStatus(t *testing.T) {
+	o := &object.Organization{}
+	applyOrganization(o, domain.Organization{TenantID: tenantID, DisplayName: "acme", MFARequired: true, Enabled: false})
+	if !o.DisableSignin || len(o.MfaItems) != 1 || o.MfaItems[0].Rule != "Required" {
+		t.Fatalf("organization = %+v", o)
+	}
+}
+
+func TestUserAndProviderAreReadOnlyForTheirTenant(t *testing.T) {
+	userID := mustParseID("01990000-0000-7000-8000-000000000009")
+	u := &object.User{Owner: tenantID.String(), Name: "ana", Id: userID.String(), Properties: map[string]string{
+		kumi.ScopesClaim: "ledger:read", propertyProfiles: "tenant-admin", "oauth_Custom_id": "x",
+	}}
+	user, ok := parseUser(tenantID, u)
+	if !ok || user.ID != userID || !slices.Equal(user.EffectiveScopes, []string{"ledger:read"}) || !user.Federated {
+		t.Fatalf("user = %+v, %v", user, ok)
+	}
+	if _, ok = parseUser(mustParseID("1c6f3a2b-7d2e-4b8f-a011-3a7c9d4e5f60"), u); ok {
+		t.Fatal("another tenant's user was read")
+	}
+
+	provider := domain.IdentityProvider{TenantID: tenantID, Name: "okta", Issuer: "https://idp.test", ClientID: "c"}
+	p := &object.Provider{Name: provider.ProviderKey(), ClientSecret: "kept"}
+	applyProvider(p, provider)
+	if p.ClientSecret != "kept" || p.IssuerUrl != "https://idp.test" {
+		t.Fatalf("provider = %+v", p)
+	}
+	got, ok := parseProvider(tenantID, p)
+	if !ok || got.Name != "okta" || got.ClientID != "c" {
+		t.Fatalf("provider = %+v, %v", got, ok)
+	}
+}
+
+func mustParseID(s string) ids.UUID {
+	id, err := ids.Parse(s)
+	if err != nil {
+		panic(err)
+	}
+	return id
+}
