@@ -136,6 +136,21 @@ func TestApplyTokenRuleReadsTheAudienceMapFromTheEnvironment(t *testing.T) {
 	}
 }
 
+func TestApplyTokenRuleSendsTheKirokuScopesToKiroku(t *testing.T) {
+	claims := buildAccessClaims("", "kiroku:audit:read kiroku:audit:verify kagi:users:read")
+
+	if err := ApplyTokenRule(claims); err != nil {
+		t.Fatal(err)
+	}
+
+	if !reflect.DeepEqual(claims["aud"], []string{"kagi", "kiroku"}) {
+		t.Fatalf("aud = %v", claims["aud"])
+	}
+	if audience, err := ReadResourceAudience(ResourcePrefix + "kiroku"); err != nil || audience != "kiroku" {
+		t.Fatalf("kiroku resource = %q, %v", audience, err)
+	}
+}
+
 func TestApplyTokenRuleRefusesAMalformedAudienceMap(t *testing.T) {
 	t.Setenv(audienceEnv, "kura")
 
