@@ -38,6 +38,7 @@ import (
 const (
 	platformSecret = "platform-admin-secret-for-the-e2e"
 	bootstrapAdmin = "root"
+	bootstrapPass  = "correct horse battery staple"
 	signingRing    = "kumi-access"
 	cipherKey      = "kagi-cipher"
 	tenantTopic    = "hashira.tenant.v1"
@@ -155,7 +156,17 @@ type startedFork struct {
 	broker *kafkatest.Broker
 }
 
+type forkOptions struct {
+	webBuild string
+	env      []string
+}
+
 func startFork(t *testing.T, ctx context.Context) startedFork {
+	t.Helper()
+	return startForkWith(t, ctx, forkOptions{})
+}
+
+func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedFork {
 	t.Helper()
 	pg, err := pgtest.Start(ctx)
 	if err != nil {
@@ -190,7 +201,13 @@ func startFork(t *testing.T, ctx context.Context) startedFork {
 	}
 	idpPort, adminPort := freePort(t), freePort(t)
 	writeConf(t, dir, idpPort)
-	writeFile(t, filepath.Join(dir, "web", "build", "index.html"), []byte("<!doctype html><title>login</title>"))
+	if opts.webBuild == "" {
+		writeFile(t, filepath.Join(dir, "web", "build", "index.html"), []byte("<!doctype html><title>login</title>"))
+	} else if err = os.MkdirAll(filepath.Join(dir, "web"), 0o700); err != nil {
+		t.Fatal(err)
+	} else if err = os.Symlink(opts.webBuild, filepath.Join(dir, "web", "build")); err != nil {
+		t.Fatal(err)
+	}
 	keysDir := writeKeys(t, dir)
 
 	platform := ids.NewV7()
@@ -218,13 +235,14 @@ func startFork(t *testing.T, ctx context.Context) startedFork {
 		"KAGI_MESSAGING_PRIVATE_HOSTS=true",
 		"KAGI_BOOTSTRAP_ADMIN_USERNAME="+bootstrapAdmin,
 		"KAGI_BOOTSTRAP_ADMIN_EMAIL=root@example.com",
-		"KAGI_BOOTSTRAP_ADMIN_PASSWORD=correct horse battery staple",
+		"KAGI_BOOTSTRAP_ADMIN_PASSWORD="+bootstrapPass,
 		"AUTH_ISSUER="+idp,
 		"TENANCY_MODE=single",
 		"TENANCY_TENANT_ID="+platform.String(),
 		"TENANCY_SCHEMA=kumi",
 		fmt.Sprintf("ADMIN_ADDR=:%d", adminPort),
 	)
+	cmd.Env = append(cmd.Env, opts.env...)
 	logPath := filepath.Join(dir, "fork.log")
 	logFile, err := os.Create(logPath)
 	if err != nil {
