@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/accessaudit"
 	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
@@ -58,6 +59,8 @@ type Config struct {
 
 	Database   postgres.Config
 	Revocation revocation.Config
+	// AccessAudit picks the reads that go to the audit trail; AUDIT_ACCESS_READS is off by default (ADR 23).
+	AccessAudit accessaudit.Config
 }
 
 type BootstrapAdmin struct {
