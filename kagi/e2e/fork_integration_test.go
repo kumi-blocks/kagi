@@ -49,6 +49,7 @@ type fork struct {
 	api      string
 	platform ids.UUID
 	log      string
+	keysDir  string
 	mailpit  mailpit
 }
 
@@ -132,6 +133,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 		"kagi:messaging:read kagi:messaging:write kagi:policies:read kagi:policies:write kagi:branding:read kagi:branding:write kagi:users:write")
 	checkLoginSettings(t, f, tenant, settingsToken)
 	checkSigningKeys(t, f)
+	checkTokenSecurity(t, f, tenant, adminToken, settingsToken)
 
 	publishTenantEvent(t, producer, f.platform, tenant, "hashira.tenant.suspended.v1", "suspended", 2)
 	deadline := time.Now().Add(time.Minute)
@@ -211,6 +213,8 @@ func startFork(t *testing.T, ctx context.Context) startedFork {
 		"KAFKA_BROKERS="+strings.Join(broker.Seeds, ","),
 		"KAGI_PLATFORM_ADMIN_SECRET="+platformSecret,
 		"KAGI_KEYS_RECONCILE_EVERY=2s",
+		"KAGI_KEYS_ACTIVATION_DELAY=3s",
+		"KAGI_CONSOLE_REDIRECT_URIS="+consoleURI,
 		"KAGI_MESSAGING_PRIVATE_HOSTS=true",
 		"KAGI_BOOTSTRAP_ADMIN_USERNAME="+bootstrapAdmin,
 		"KAGI_BOOTSTRAP_ADMIN_EMAIL=root@example.com",
@@ -239,7 +243,7 @@ func startFork(t *testing.T, ctx context.Context) startedFork {
 			t.Logf("fork log:\n%s", tail(string(out), 8000))
 		}
 	})
-	return startedFork{fork: fork{idp: idp, api: idp, platform: platform, log: logPath, mailpit: mail}, broker: broker}
+	return startedFork{fork: fork{idp: idp, api: idp, platform: platform, log: logPath, keysDir: keysDir, mailpit: mail}, broker: broker}
 }
 
 // checkOneAPI proves the identity provider's administration is gone for everyone while the protocol stays.
