@@ -1,0 +1,83 @@
+package domain
+
+import (
+	"time"
+
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+)
+
+type TargetType string
+
+const (
+	TargetTenant           TargetType = "tenant"
+	TargetUser             TargetType = "user"
+	TargetApp              TargetType = "app"
+	TargetIdentityProvider TargetType = "identity_provider"
+	TargetSigningKey       TargetType = "signing_key"
+)
+
+type Channel string
+
+const (
+	ChannelAPI    Channel = "api"
+	ChannelEvent  Channel = "event"
+	ChannelWorker Channel = "worker"
+)
+
+type Result string
+
+const (
+	ResultSuccess Result = "success"
+	ResultFailure Result = "failure"
+)
+
+const (
+	ActionTenantProvisioned   = "tenant.provisioned"
+	ActionTenantSuspended     = "tenant.suspended"
+	ActionTenantReactivated   = "tenant.reactivated"
+	ActionTenantAdminApp      = "tenant.admin_app_created"
+	ActionUserCreated         = "user.created"
+	ActionUserAccessUpdated   = "user.access_updated"
+	ActionUserScopesRecompute = "user.scopes_recomputed"
+	ActionUserUnlocked        = "user.unlocked"
+	ActionUserDisabled        = "user.disabled"
+	ActionUserMFAReset        = "user.mfa_reset"
+	ActionAppCreated          = "app.created"
+	ActionAppScopesUpdated    = "app.scopes_updated"
+	ActionAppDeleted          = "app.deleted"
+	ActionProviderCreated     = "identity_provider.created"
+	ActionProviderUpdated     = "identity_provider.updated"
+	ActionProviderDeleted     = "identity_provider.deleted"
+	ActionKeyPrepublished     = "signing_key.prepublished"
+	ActionKeyActivated        = "signing_key.activated"
+)
+
+// Actor is who asked for a change: the caller's token, or a system subject for events and workers.
+type Actor struct {
+	Subject  string
+	ClientID string
+	Channel  Channel
+	IP       string
+}
+
+const (
+	SubjectHashira = "hashira"
+	SubjectKagi    = "kagi"
+)
+
+func BuildSystemActor(subject string, channel Channel) Actor {
+	return Actor{Subject: subject, Channel: channel}
+}
+
+// AuditEntry never holds a secret (ADR-0031 §6, KUM-91).
+type AuditEntry struct {
+	ID         ids.UUID
+	TenantID   ids.UUID
+	Actor      Actor
+	Action     string
+	TargetType TargetType
+	TargetID   string
+	Result     Result
+	ErrorCode  string
+	CreatedAt  time.Time
+}

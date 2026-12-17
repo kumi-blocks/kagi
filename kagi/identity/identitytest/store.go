@@ -1,0 +1,180 @@
+package identitytest
+
+import (
+	"context"
+	"slices"
+	"sync"
+
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-core/go/page"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
+
+	"github.com/kumi-blocks/kagi/kagi/identity/domain"
+)
+
+// Store is an in-memory database: a transaction applies its writes only when fn succeeds. Like the real
+// outbox and RLS, writes need a tenant in the context.
+type Store struct {
+	mu          sync.Mutex
+	Tenants     map[ids.UUID]domain.Tenant
+	Audit       []domain.AuditEntry
+	Revocations []domain.Revocation
+	Rotations   []domain.KeyRotation
+	Keys        map[string]domain.SigningKeyState
+	FailWrites  error
+}
+
+var (
+	_ domain.UnitOfWork           = (*Store)(nil)
+	_ domain.TenantRepository     = (*Store)(nil)
+	_ domain.AuditRepository      = (*Store)(nil)
+	_ domain.EventRecorder        = (*Store)(nil)
+	_ domain.SigningKeyRepository = (*Store)(nil)
+)
+
+func NewStore() *Store {
+	return &Store{Tenants: map[ids.UUID]domain.Tenant{}, Keys: map[string]domain.SigningKeyState{}}
+}
+
+type txKey struct{}
+
+type pending struct {
+	writes []func()
+}
+
+func (s *Store) RunInTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	if _, ok := ctx.Value(txKey{}).(*pending); ok {
+		return fn(ctx)
+	}
+	if _, err := tenancy.Require(ctx); err != nil {
+		return err
+	}
+	tx := &pending{}
+	if err := fn(context.WithValue(ctx, txKey{}, tx)); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, w := range tx.writes {
+		w()
+	}
+	return nil
+}
+
+func (s *Store) write(ctx context.Context, apply func()) error {
+	if s.FailWrites != nil {
+		return s.FailWrites
+	}
+	if _, err := tenancy.Require(ctx); err != nil {
+		return err
+	}
+	if tx, ok := ctx.Value(txKey{}).(*pending); ok {
+		tx.writes = append(tx.writes, apply)
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	apply()
+	return nil
+}
+
+func (s *Store) GetTenant(_ context.Context, id ids.UUID) (domain.Tenant, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, ok := s.Tenants[id]
+	if !ok {
+		return domain.Tenant{}, errs.Newf(errs.NotFound, "tenant %s not found", id)
+	}
+	return t, nil
+}
+
+func (s *Store) LockTenant(ctx context.Context, id ids.UUID) (domain.Tenant, error) {
+	return s.GetTenant(ctx, id)
+}
+
+func (s *Store) SaveTenant(ctx context.Context, tenant domain.Tenant) error {
+	return s.write(ctx, func() { s.Tenants[tenant.ID] = tenant })
+}
+
+func (s *Store) ListProvisionedTenants(_ context.Context, after ids.UUID, limit int) ([]domain.Tenant, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var list []domain.Tenant
+	for _, t := range s.Tenants {
+		if t.IsProvisioned() && t.ID.String() > after.String() {
+			list = append(list, t)
+		}
+	}
+	slices.SortFunc(list, func(a, b domain.Tenant) int { return compare(a.ID.String(), b.ID.String()) })
+	if len(list) > limit {
+		list = list[:limit]
+	}
+	return list, nil
+}
+
+func (s *Store) RecordAudit(ctx context.Context, entry domain.AuditEntry) error {
+	return s.write(ctx, func() { s.Audit = append(s.Audit, entry) })
+}
+
+func (s *Store) ListAudit(ctx context.Context, req page.Request) ([]domain.AuditEntry, error) {
+	t, err := tenancy.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var list []domain.AuditEntry
+	for i := len(s.Audit) - 1; i >= 0; i-- {
+		e := s.Audit[i]
+		if e.TenantID == t.ID && (req.After == nil || e.ID.String() < req.After.ID.String()) {
+			list = append(list, e)
+		}
+	}
+	if len(list) > req.FetchLimit() {
+		list = list[:req.FetchLimit()]
+	}
+	return list, nil
+}
+
+func (s *Store) RecordRevocation(ctx context.Context, revocation domain.Revocation) error {
+	return s.write(ctx, func() { s.Revocations = append(s.Revocations, revocation) })
+}
+
+func (s *Store) RecordKeyRotation(ctx context.Context, rotation domain.KeyRotation) error {
+	return s.write(ctx, func() { s.Rotations = append(s.Rotations, rotation) })
+}
+
+func (s *Store) LockSigningRing(context.Context, string) error { return nil }
+
+func (s *Store) FindSigningKey(_ context.Context, ring, kid string) (domain.SigningKeyState, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	state, ok := s.Keys[ring+"/"+kid]
+	return state, ok, nil
+}
+
+func (s *Store) SaveSigningKey(ctx context.Context, state domain.SigningKeyState) error {
+	return s.write(ctx, func() { s.Keys[state.Ring+"/"+state.KID] = state })
+}
+
+// ListActions answers the audited actions with their results, in order.
+func (s *Store) ListActions() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]string, 0, len(s.Audit))
+	for _, e := range s.Audit {
+		out = append(out, e.Action+":"+string(e.Result))
+	}
+	return out
+}
+
+func compare(a, b string) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
+}

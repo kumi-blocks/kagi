@@ -1,0 +1,89 @@
+package domain
+
+import (
+	"context"
+	"time"
+
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-core/go/page"
+)
+
+type UnitOfWork interface {
+	RunInTx(ctx context.Context, fn func(ctx context.Context) error) error
+}
+
+type TenantRepository interface {
+	GetTenant(ctx context.Context, id ids.UUID) (Tenant, error)
+	// SaveTenant inserts the tenant or overwrites its status, status version and provisioning time.
+	SaveTenant(ctx context.Context, tenant Tenant) error
+	// LockTenant reads the tenant for update; a missing tenant is NotFound.
+	LockTenant(ctx context.Context, id ids.UUID) (Tenant, error)
+	// ListProvisionedTenants answers, in id order after the given one, the provisioned tenants.
+	ListProvisionedTenants(ctx context.Context, after ids.UUID, limit int) ([]Tenant, error)
+}
+
+type AuditRepository interface {
+	RecordAudit(ctx context.Context, entry AuditEntry) error
+	// ListAudit answers the tenant's entries, newest first.
+	ListAudit(ctx context.Context, req page.Request) ([]AuditEntry, error)
+}
+
+type EventRecorder interface {
+	RecordRevocation(ctx context.Context, revocation Revocation) error
+	RecordKeyRotation(ctx context.Context, rotation KeyRotation) error
+}
+
+// SigningKeyState is when Kagi published a key version in the JWKS and when it made it sign.
+type SigningKeyState struct {
+	Ring        string
+	KID         string
+	PublishedAt time.Time
+	ActivatedAt *time.Time
+}
+
+type SigningKeyRepository interface {
+	// LockSigningRing serializes the rotation of the ring among the replicas until the transaction ends.
+	LockSigningRing(ctx context.Context, ring string) error
+	FindSigningKey(ctx context.Context, ring, kid string) (SigningKeyState, bool, error)
+	SaveSigningKey(ctx context.Context, state SigningKeyState) error
+}
+
+// SigningCert is the cert of the identity provider that keeps its key in the key port (ADR-0031 §4): KeyReference
+// signs, PreviousKeyID is only published.
+type SigningCert struct {
+	Name          string
+	KeyReference  string
+	PreviousKeyID string
+}
+
+// CasdoorAdmin is the administration of the identity provider (the Casdoor fork); every call is idempotent or
+// says NotFound or Conflict through kumi-core errs.
+type CasdoorAdmin interface {
+	EnsureOrganization(ctx context.Context, org Organization) error
+	SetOrganizationEnabled(ctx context.Context, tenantID ids.UUID, enabled bool) error
+
+	FindApp(ctx context.Context, tenantID ids.UUID, appID string) (App, error)
+	ListApps(ctx context.Context, tenantID ids.UUID) ([]App, error)
+	AddApp(ctx context.Context, app App) error
+	UpdateApp(ctx context.Context, app App) error
+	DeleteApp(ctx context.Context, tenantID ids.UUID, appID string) error
+
+	FindUser(ctx context.Context, tenantID, userID ids.UUID) (User, error)
+	ListUsers(ctx context.Context, tenantID ids.UUID) ([]User, error)
+	AddUser(ctx context.Context, user User) error
+	UpdateUserAccess(ctx context.Context, user User) error
+	UnlockUser(ctx context.Context, user User) error
+	DisableUser(ctx context.Context, user User) error
+	ResetUserMFA(ctx context.Context, user User) error
+
+	FindIdentityProvider(ctx context.Context, tenantID ids.UUID, name string) (IdentityProvider, error)
+	ListIdentityProviders(ctx context.Context, tenantID ids.UUID) ([]IdentityProvider, error)
+	AddIdentityProvider(ctx context.Context, provider IdentityProvider) error
+	// UpdateIdentityProvider keeps the current client secret when the provider has none.
+	UpdateIdentityProvider(ctx context.Context, provider IdentityProvider) error
+	DeleteIdentityProvider(ctx context.Context, tenantID ids.UUID, name string) error
+
+	FindSigningCert(ctx context.Context, name string) (SigningCert, error)
+	AddSigningCert(ctx context.Context, cert SigningCert) error
+	UpdateSigningCert(ctx context.Context, cert SigningCert) error
+}

@@ -1,0 +1,49 @@
+package catalog
+
+import (
+	"testing"
+
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+
+	"github.com/kumi-blocks/kagi/kagi/identity/domain"
+)
+
+func TestLoadEmbeddedCatalog(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, ok := c.FindProfile(domain.ProfileTenantAdmin)
+	if !ok {
+		t.Fatal("tenant-admin profile missing")
+	}
+	for _, s := range admin.Scopes {
+		if s == "kagi:tenants:write" {
+			t.Fatal("tenant-admin must not manage other tenants")
+		}
+	}
+	if err := c.ValidateScopes([]string{"kagi:users:mfa", "kagi:idps:write", "kagi:audit:read", "ledger:ledgers:read"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.ValidateScopes([]string{"kagi:roles:read"}); !errs.HasCode(err, domain.ErrScopeNotInCatalog) {
+		t.Fatalf("dropped scope accepted: %v", err)
+	}
+	if got := c.ListAudiences([]string{"ledger:ledgers:read", "webhooks:deliveries:read", "ledger:holds:read"}); len(got) != 2 || got[0] != "kura" || got[1] != "nagare" {
+		t.Fatalf("audiences = %v", got)
+	}
+}
+
+func TestParseRejectsBrokenCatalogs(t *testing.T) {
+	cases := map[string]string{
+		"yaml":          "modules: [",
+		"no block":      "modules: [{module: a, scopes: [{name: 'a:b:read'}]}]",
+		"duplicate":     "modules: [{module: a, block: a, scopes: [{name: 'a:b:read'}, {name: 'a:b:read'}]}]",
+		"unknown scope": "modules: [{module: a, block: a, scopes: [{name: 'a:b:read'}]}]\nprofiles: [{name: tenant-admin, scopes: ['a:c:read']}]",
+		"no admin":      "modules: [{module: a, block: a, scopes: [{name: 'a:b:read'}]}]\nprofiles: [{name: other, scopes: ['a:b:read']}]",
+	}
+	for name, data := range cases {
+		if _, err := Parse([]byte(data)); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}

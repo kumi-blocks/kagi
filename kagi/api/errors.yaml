@@ -1,0 +1,7 @@
+prefix: KAGI
+errors:
+  - {code: KAGI-0001, name: scope_without_audience, status: 400, grpc: 3, title: "Scope has no target block"}
+  - {code: KAGI-0002, name: grant_type_not_supported, status: 400, grpc: 3, title: "Grant type not supported"}
+  - {code: KAGI-0003, name: scope_not_in_catalog, status: 400, grpc: 3, title: "Scope not in the catalog"}
+  - {code: KAGI-0004, name: password_policy_violation, status: 400, grpc: 3, title: "Password does not meet the login policy"}
+  - {code: KAGI-0005, name: self_mfa_reset, status: 403, grpc: 7, title: "Cannot reset the caller's own MFA"}

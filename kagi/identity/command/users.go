@@ -1,0 +1,192 @@
+package command
+
+import (
+	"context"
+	"unicode/utf8"
+
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+
+	"github.com/kumi-blocks/kagi/kagi/identity/domain"
+)
+
+type CreateUserInput struct {
+	Actor       domain.Actor
+	Username    string
+	DisplayName string
+	Email       string
+	Password    string
+	Profiles    []string
+	Scopes      []string
+}
+
+type CreateUser struct{ d Deps }
+
+func NewCreateUser(d Deps) *CreateUser { return &CreateUser{d: d} }
+
+func (uc *CreateUser) Execute(ctx context.Context, in CreateUserInput) (user domain.User, err error) {
+	ctx, span := startSpan(ctx, "create_user")
+	defer func() { endSpan(span, err) }()
+
+	c := change{actor: in.Actor, action: domain.ActionUserCreated, targetType: domain.TargetUser}
+	user, err = uc.createUser(ctx, in)
+	c.targetID = user.ID.String()
+	return user, uc.d.finish(ctx, c, err, nil)
+}
+
+func (uc *CreateUser) createUser(ctx context.Context, in CreateUserInput) (domain.User, error) {
+	tenantID, err := readTenantID(ctx)
+	if err != nil {
+		return domain.User{}, err
+	}
+	if n := uc.d.Settings.MinPasswordLength; utf8.RuneCountInString(in.Password) < n {
+		return domain.User{}, errs.Newf(domain.ErrPasswordPolicyViolation, "the password must have at least %d characters", n)
+	}
+	profiles, scopes, err := validateAccess(uc.d.Catalog, in.Profiles, in.Scopes)
+	if err != nil {
+		return domain.User{}, err
+	}
+	id, err := uc.d.IDs.NewV7()
+	if err != nil {
+		return domain.User{}, err
+	}
+	user := domain.User{
+		ID:              id,
+		TenantID:        tenantID,
+		Username:        in.Username,
+		DisplayName:     in.DisplayName,
+		Email:           in.Email,
+		Password:        in.Password,
+		Enabled:         true,
+		Profiles:        profiles,
+		Scopes:          scopes,
+		EffectiveScopes: uc.d.Catalog.ComputeEffectiveScopes(profiles, scopes),
+		CreatedAt:       uc.d.Clock.Now(),
+	}
+	if err = uc.d.Casdoor.AddUser(ctx, user); err != nil {
+		return domain.User{ID: id}, err
+	}
+	user.Password = ""
+	return user, nil
+}
+
+type UpdateUserAccessInput struct {
+	Actor    domain.Actor
+	UserID   ids.UUID
+	Profiles []string
+	Scopes   []string
+}
+
+type UpdateUserAccess struct{ d Deps }
+
+func NewUpdateUserAccess(d Deps) *UpdateUserAccess { return &UpdateUserAccess{d: d} }
+
+func (uc *UpdateUserAccess) Execute(ctx context.Context, in UpdateUserAccessInput) (user domain.User, err error) {
+	ctx, span := startSpan(ctx, "update_user_access")
+	defer func() { endSpan(span, err) }()
+
+	c := change{actor: in.Actor, action: domain.ActionUserAccessUpdated, targetType: domain.TargetUser, targetID: in.UserID.String()}
+	user, err = uc.updateAccess(ctx, in)
+	return user, uc.d.finish(ctx, c, err, nil)
+}
+
+func (uc *UpdateUserAccess) updateAccess(ctx context.Context, in UpdateUserAccessInput) (domain.User, error) {
+	profiles, scopes, err := validateAccess(uc.d.Catalog, in.Profiles, in.Scopes)
+	if err != nil {
+		return domain.User{}, err
+	}
+	user, err := findUser(ctx, uc.d, in.UserID)
+	if err != nil {
+		return domain.User{}, err
+	}
+	user.Profiles, user.Scopes = profiles, scopes
+	user.EffectiveScopes = uc.d.Catalog.ComputeEffectiveScopes(profiles, scopes)
+	return user, uc.d.Casdoor.UpdateUserAccess(ctx, user)
+}
+
+type UserActionInput struct {
+	Actor  domain.Actor
+	UserID ids.UUID
+}
+
+type UnlockUser struct{ d Deps }
+
+func NewUnlockUser(d Deps) *UnlockUser { return &UnlockUser{d: d} }
+
+func (uc *UnlockUser) Execute(ctx context.Context, in UserActionInput) (user domain.User, err error) {
+	ctx, span := startSpan(ctx, "unlock_user")
+	defer func() { endSpan(span, err) }()
+
+	c := change{actor: in.Actor, action: domain.ActionUserUnlocked, targetType: domain.TargetUser, targetID: in.UserID.String()}
+	user, err = findUser(ctx, uc.d, in.UserID)
+	if err == nil {
+		err = uc.d.Casdoor.UnlockUser(ctx, user)
+		user.FailedSignins = 0
+	}
+	return user, uc.d.finish(ctx, c, err, nil)
+}
+
+type DisableUser struct{ d Deps }
+
+func NewDisableUser(d Deps) *DisableUser { return &DisableUser{d: d} }
+
+// Execute disables the user in the identity provider, which also ends its sessions there, and revokes the access
+// tokens it already holds.
+func (uc *DisableUser) Execute(ctx context.Context, in UserActionInput) (user domain.User, err error) {
+	ctx, span := startSpan(ctx, "disable_user")
+	defer func() { endSpan(span, err) }()
+
+	c := change{actor: in.Actor, action: domain.ActionUserDisabled, targetType: domain.TargetUser, targetID: in.UserID.String()}
+	user, err = findUser(ctx, uc.d, in.UserID)
+	if err == nil {
+		err = uc.d.Casdoor.DisableUser(ctx, user)
+		user.Enabled = false
+	}
+	return user, uc.d.finish(ctx, c, err, func(ctx context.Context) error {
+		return uc.d.recordRevocation(ctx, user.TenantID, user.ID.String(), "")
+	})
+}
+
+type ResetUserMFA struct{ d Deps }
+
+func NewResetUserMFA(d Deps) *ResetUserMFA { return &ResetUserMFA{d: d} }
+
+// Execute clears the user's second factor so the next sign-in enrols a new one, and revokes its tokens. An admin
+// cannot reset its own MFA: that would let a stolen session replace the factor that protects it.
+func (uc *ResetUserMFA) Execute(ctx context.Context, in UserActionInput) (user domain.User, err error) {
+	ctx, span := startSpan(ctx, "reset_user_mfa")
+	defer func() { endSpan(span, err) }()
+
+	c := change{actor: in.Actor, action: domain.ActionUserMFAReset, targetType: domain.TargetUser, targetID: in.UserID.String()}
+	if in.Actor.Subject == in.UserID.String() {
+		err = errs.New(domain.ErrSelfMfaReset, "an admin cannot reset its own MFA")
+	} else {
+		user, err = findUser(ctx, uc.d, in.UserID)
+	}
+	if err == nil {
+		err = uc.d.Casdoor.ResetUserMFA(ctx, user)
+		user.MFAEnrolled = false
+	}
+	return user, uc.d.finish(ctx, c, err, func(ctx context.Context) error {
+		return uc.d.recordRevocation(ctx, user.TenantID, user.ID.String(), "")
+	})
+}
+
+func findUser(ctx context.Context, d Deps, userID ids.UUID) (domain.User, error) {
+	tenantID, err := readTenantID(ctx)
+	if err != nil {
+		return domain.User{}, err
+	}
+	return d.Casdoor.FindUser(ctx, tenantID, userID)
+}
+
+func validateAccess(catalog *domain.Catalog, profiles, scopes []string) ([]string, []string, error) {
+	profiles, scopes = domain.NormalizeScopes(profiles), domain.NormalizeScopes(scopes)
+	if err := catalog.ValidateProfiles(profiles); err != nil {
+		return nil, nil, err
+	}
+	if err := catalog.ValidateScopes(scopes); err != nil {
+		return nil, nil, err
+	}
+	return profiles, scopes, nil
+}

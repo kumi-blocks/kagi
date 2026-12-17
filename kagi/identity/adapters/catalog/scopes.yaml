@@ -1,0 +1,57 @@
+# Scope catalog (KUM-104) and the profiles built from it (ADR-0031 §5). A scope outside it is refused.
+modules:
+  - module: ledger
+    block: kura
+    scopes:
+      - {name: "ledger:ledgers:read", description: "Read ledgers"}
+      - {name: "ledger:ledgers:write", description: "Create ledgers"}
+      - {name: "ledger:assets:read", description: "Read assets"}
+      - {name: "ledger:assets:write", description: "Create assets"}
+      - {name: "ledger:accounts:read", description: "Read accounts, including the accounts of a holder"}
+      - {name: "ledger:accounts:write", description: "Create and update accounts"}
+      - {name: "ledger:balances:read", description: "Read balances"}
+      - {name: "ledger:balances:write", description: "Set balance limits"}
+      - {name: "ledger:statements:read", description: "Read account statements"}
+      - {name: "ledger:transactions:read", description: "Read transactions"}
+      - {name: "ledger:transactions:write", description: "Post and reverse transactions"}
+      - {name: "ledger:holds:read", description: "Read holds"}
+      - {name: "ledger:holds:write", description: "Create, commit and cancel holds"}
+      - {name: "ledger:holders:read", description: "Read holders"}
+      - {name: "ledger:holders:write", description: "Create and update holders"}
+      - {name: "ledger:routes:read", description: "Read routes"}
+      - {name: "ledger:routes:write", description: "Create, update and delete routes"}
+      - {name: "ledger:fees:read", description: "Read and simulate fees"}
+      - {name: "ledger:fees:write", description: "Set and delete fees"}
+  - module: webhooks
+    block: nagare
+    scopes:
+      - {name: "webhooks:subscriptions:read", description: "Read webhook subscriptions and the event types they can receive"}
+      - {name: "webhooks:subscriptions:write", description: "Create, change, delete webhook subscriptions and rotate their secret"}
+      - {name: "webhooks:deliveries:read", description: "Read webhook deliveries and their attempts"}
+      - {name: "webhooks:deliveries:write", description: "Send a webhook delivery again and replay dead deliveries"}
+  - module: hashira
+    block: hashira
+    scopes:
+      - {name: "hashira:tenants:read", description: "Read tenants"}
+      - {name: "hashira:tenants:write", description: "Create and update tenants"}
+      - {name: "hashira:placement:read", description: "Resolve where a tenant lives"}
+      - {name: "hashira:entitlements:read", description: "Read the modules a tenant contracted"}
+  - module: kagi
+    block: kagi
+    scopes:
+      - {name: "kagi:users:read", description: "Read console users"}
+      - {name: "kagi:users:write", description: "Create console users, set their profiles and scopes, unlock and disable them"}
+      - {name: "kagi:users:mfa", description: "Reset the MFA of console users"}
+      - {name: "kagi:apps:read", description: "Read apps"}
+      - {name: "kagi:apps:write", description: "Create and delete apps and change their scopes"}
+      - {name: "kagi:idps:read", description: "Read the identity providers of the tenant"}
+      - {name: "kagi:idps:write", description: "Add, change and remove the identity providers of the tenant"}
+      - {name: "kagi:audit:read", description: "Read the audit log of the tenant"}
+      - {name: "kagi:tenants:write", description: "Create the first admin app of a tenant (platform operators only)"}
+profiles:
+  - name: tenant-admin
+    description: Administers the identities of the tenant
+    scopes: ["kagi:users:read", "kagi:users:write", "kagi:users:mfa", "kagi:apps:read", "kagi:apps:write", "kagi:idps:read", "kagi:idps:write", "kagi:audit:read"]
+  - name: platform-operator
+    description: Operates the Kumi platform; only meaningful in the platform tenant
+    scopes: ["kagi:tenants:write", "hashira:tenants:read", "hashira:tenants:write", "hashira:placement:read", "hashira:entitlements:read"]

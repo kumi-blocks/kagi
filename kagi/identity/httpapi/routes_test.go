@@ -1,0 +1,271 @@
+package httpapi_test
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
+
+	"github.com/kumi-blocks/kagi/kagi/identity/command"
+	"github.com/kumi-blocks/kagi/kagi/identity/domain"
+	"github.com/kumi-blocks/kagi/kagi/identity/httpapi"
+	"github.com/kumi-blocks/kagi/kagi/identity/identitytest"
+	"github.com/kumi-blocks/kagi/kagi/identity/query"
+	"github.com/kumi-blocks/kagi/kagi/platform/httpkit"
+)
+
+const (
+	issuer   = "https://idp.kumi.test"
+	audience = "kagi"
+)
+
+type server struct {
+	t      *testing.T
+	env    identitytest.Env
+	key    *ecdsa.PrivateKey
+	router http.Handler
+}
+
+type knownTenants struct{}
+
+func (knownTenants) Resolve(_ context.Context, id ids.UUID) (tenancy.Tenant, error) {
+	if id != identitytest.TenantID && id != identitytest.PlatformID {
+		return tenancy.Tenant{}, errs.New(errs.TenantNotResolved, "unknown tenant")
+	}
+	return tenancy.Tenant{ID: id, Resources: tenancy.Resources{Schema: identitytest.Schema}}, nil
+}
+
+func newServer(t *testing.T) *server {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifier, err := auth.NewVerifier(auth.NewStaticKeySet(jose.JSONWebKey{Key: &key.PublicKey, KeyID: "k1", Algorithm: string(jose.ES256), Use: "sig"}), issuer, audience, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.DiscardHandler)
+	authenticate, err := httpkit.NewAuthentication(verifier, knownTenants{}, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := identitytest.NewEnv()
+	d := env.Deps
+	routes := httpapi.NewRoutes(httpapi.UseCases{
+		CreateUser: command.NewCreateUser(d), UpdateUserAccess: command.NewUpdateUserAccess(d), UnlockUser: command.NewUnlockUser(d),
+		DisableUser: command.NewDisableUser(d), ResetUserMFA: command.NewResetUserMFA(d), CreateApp: command.NewCreateApp(d),
+		ReplaceAppScopes: command.NewReplaceAppScopes(d), DeleteApp: command.NewDeleteApp(d), CreateAdminApp: command.NewCreateAdminApp(d),
+		CreateIdentityProvider: command.NewCreateIdentityProvider(d), ReplaceIdentityProvider: command.NewReplaceIdentityProvider(d),
+		DeleteIdentityProvider: command.NewDeleteIdentityProvider(d),
+		Queries:                query.New(d.Casdoor, d.Audit, d.Settings.Lockout, d.Clock), Catalog: d.Catalog,
+	}, logger)
+	if _, err = command.NewProvisionTenant(d).Execute(context.Background(), identitytest.TenantID); err != nil {
+		t.Fatal(err)
+	}
+	return &server{t: t, env: env, key: key, router: httpkit.NewRouter(logger, authenticate, routes)}
+}
+
+func (s *server) sign(tenantID ids.UUID, subject string, scopes ...string) string {
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: jose.JSONWebKey{Key: s.key, KeyID: "k1"}}, (&jose.SignerOptions{}).WithType("JWT"))
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	now := time.Now()
+	raw, err := jwt.Signed(signer).Claims(map[string]any{
+		"iss": issuer, "aud": audience, "sub": subject, "client_id": tenantID.String() + ".console", "tid": tenantID.String(),
+		"iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(), "scope": strings.Join(scopes, " "),
+	}).Serialize()
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return raw
+}
+
+type response struct {
+	status int
+	header http.Header
+	body   map[string]any
+}
+
+func (s *server) call(method, path, body, token string) response {
+	s.t.Helper()
+	var reader io.Reader
+	if body != "" {
+		reader = strings.NewReader(body)
+	}
+	req := httptest.NewRequest(method, path, reader)
+	req.RemoteAddr = "10.1.2.3:5555"
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	rec := httptest.NewRecorder()
+	s.router.ServeHTTP(rec, req)
+	res := response{status: rec.Code, header: rec.Header()}
+	if rec.Body.Len() > 0 {
+		if err := json.Unmarshal(rec.Body.Bytes(), &res.body); err != nil {
+			s.t.Fatalf("%s %s: %s", method, path, rec.Body.String())
+		}
+	}
+	return res
+}
+
+func (r response) expect(t *testing.T, status int, code string) response {
+	t.Helper()
+	if r.status != status || (code != "" && r.body["code"] != code) {
+		t.Fatalf("status %d (want %d), body %v", r.status, status, r.body)
+	}
+	return r
+}
+
+var allScopes = []string{"kagi:users:read", "kagi:users:write", "kagi:users:mfa", "kagi:apps:read", "kagi:apps:write", "kagi:idps:read", "kagi:idps:write", "kagi:audit:read", "kagi:tenants:write"}
+
+func TestUsersAPI(t *testing.T) {
+	s := newServer(t)
+	token := s.sign(identitytest.TenantID, "admin-subject", allScopes...)
+
+	s.call("POST", "/v1/users", `{"username":"maria","password":"short"}`, token).expect(t, 400, "KAGI-0004")
+	s.call("POST", "/v1/users", `{"username":"maria","password":"correct horse battery","scopes":["kagi:roles:read"]}`, token).expect(t, 400, "KAGI-0003")
+	s.call("POST", "/v1/users", `{"username":"bad name","password":"x","extra":1}`, token).expect(t, 400, "KUMI-0001")
+	created := s.call("POST", "/v1/users", `{"username":"maria","display_name":"Maria","email":"maria@acme.test","password":"correct horse battery","profiles":["tenant-admin"]}`, token).expect(t, 201, "")
+	userID := created.body["user_id"].(string)
+	if created.body["enabled"] != true || created.body["locked"] != false || !slices.Contains(toStrings(created.body["effective_scopes"]), "kagi:users:mfa") {
+		t.Fatalf("created = %v", created.body)
+	}
+	if _, ok := created.body["password"]; ok {
+		t.Fatal("password answered")
+	}
+
+	s.call("GET", "/v1/users/"+userID, "", token).expect(t, 200, "")
+	s.call("GET", "/v1/users/not-a-uuid", "", token).expect(t, 400, "KUMI-0001")
+	s.call("GET", "/v1/users/"+ids.NewV7().String(), "", token).expect(t, 404, "KUMI-0005")
+	list := s.call("GET", "/v1/users?limit=10", "", token).expect(t, 200, "")
+	if len(list.body["data"].([]any)) != 1 || list.body["page"].(map[string]any)["has_more"] != false {
+		t.Fatalf("list = %v", list.body)
+	}
+	s.call("GET", "/v1/users?cursor=bogus", "", token).expect(t, 400, "KUMI-0011")
+
+	access := s.call("PUT", "/v1/users/"+userID+"/access", `{"profiles":[],"scopes":["ledger:ledgers:read"]}`, token).expect(t, 200, "")
+	if got := toStrings(access.body["effective_scopes"]); !slices.Equal(got, []string{"ledger:ledgers:read"}) {
+		t.Fatalf("access = %v", got)
+	}
+	s.call("POST", "/v1/users/"+userID+"/unlock", "", token).expect(t, 200, "")
+	selfToken := s.sign(identitytest.TenantID, userID, allScopes...)
+	s.call("POST", "/v1/users/"+userID+"/mfa/reset", "", selfToken).expect(t, 403, "KAGI-0005")
+	s.call("POST", "/v1/users/"+userID+"/mfa/reset", "", token).expect(t, 200, "")
+	disabled := s.call("POST", "/v1/users/"+userID+"/disable", "", token).expect(t, 200, "")
+	if disabled.body["enabled"] != false {
+		t.Fatalf("disabled = %v", disabled.body)
+	}
+
+	audit := s.call("GET", "/v1/audit?limit=50", "", token).expect(t, 200, "")
+	entries := audit.body["data"].([]any)
+	first := entries[0].(map[string]any)
+	if first["action"] != domain.ActionUserDisabled || first["origin"].(map[string]any)["ip"] != "10.1.2.3" || first["actor"].(map[string]any)["subject"] != "admin-subject" {
+		t.Fatalf("newest audit entry = %v", first)
+	}
+}
+
+func TestAppsAPI(t *testing.T) {
+	s := newServer(t)
+	token := s.sign(identitytest.TenantID, "admin-subject", allScopes...)
+
+	created := s.call("POST", "/v1/apps", `{"name":"Ledger sync","scopes":["ledger:ledgers:read","webhooks:deliveries:read"]}`, token).expect(t, 201, "")
+	if created.header.Get("Cache-Control") != "no-store" || created.body["client_secret"] != "secret" {
+		t.Fatalf("created = %v %v", created.header, created.body)
+	}
+	if got := toStrings(created.body["audiences"]); !slices.Equal(got, []string{"kura", "nagare"}) {
+		t.Fatalf("audiences = %v", got)
+	}
+	appID := created.body["app_id"].(string)
+
+	read := s.call("GET", "/v1/apps/"+appID, "", token).expect(t, 200, "")
+	if _, ok := read.body["client_secret"]; ok {
+		t.Fatal("secret answered twice")
+	}
+	s.call("GET", "/v1/apps/console", "", token).expect(t, 400, "KUMI-0001")
+	s.call("GET", "/v1/apps/admin", "", token).expect(t, 200, "")
+	list := s.call("GET", "/v1/apps", "", token).expect(t, 200, "")
+	if len(list.body["data"].([]any)) != 2 {
+		t.Fatalf("apps = %v", list.body)
+	}
+	s.call("PUT", "/v1/apps/"+appID+"/scopes", `{"scopes":["nope:x:y"]}`, token).expect(t, 400, "KAGI-0003")
+	s.call("PUT", "/v1/apps/"+appID+"/scopes", `{"scopes":["ledger:holds:read"]}`, token).expect(t, 200, "")
+	s.call("DELETE", "/v1/apps/"+appID, "", token).expect(t, 204, "")
+	s.call("DELETE", "/v1/apps/"+appID, "", token).expect(t, 404, "KUMI-0005")
+}
+
+func TestIdentityProvidersAPI(t *testing.T) {
+	s := newServer(t)
+	token := s.sign(identitytest.TenantID, "admin-subject", allScopes...)
+	body := `{"name":"okta","issuer":"https://okta.test","client_id":"c","client_secret":"s","authorization_url":"https://okta.test/a","token_url":"https://okta.test/t","userinfo_url":"https://okta.test/u"}`
+
+	s.call("POST", "/v1/identity-providers", strings.Replace(body, `"https://okta.test/t"`, `"ftp://x"`, 1), token).expect(t, 400, "KUMI-0001")
+	created := s.call("POST", "/v1/identity-providers", body, token).expect(t, 201, "")
+	if _, ok := created.body["client_secret"]; ok {
+		t.Fatal("secret answered")
+	}
+	s.call("POST", "/v1/identity-providers", body, token).expect(t, 409, "KUMI-0006")
+	s.call("GET", "/v1/identity-providers/okta", "", token).expect(t, 200, "")
+	s.call("GET", "/v1/identity-providers/Bad_Name", "", token).expect(t, 400, "KUMI-0001")
+	s.call("PUT", "/v1/identity-providers/other", body, token).expect(t, 400, "KUMI-0001")
+	s.call("PUT", "/v1/identity-providers/okta", strings.Replace(body, `,"client_secret":"s"`, "", 1), token).expect(t, 200, "")
+	if len(s.call("GET", "/v1/identity-providers", "", token).expect(t, 200, "").body["data"].([]any)) != 1 {
+		t.Fatal("list")
+	}
+	s.call("DELETE", "/v1/identity-providers/okta", "", token).expect(t, 204, "")
+}
+
+func TestScopesAndAuthorization(t *testing.T) {
+	s := newServer(t)
+	readOnly := s.sign(identitytest.TenantID, "reader", "kagi:users:read")
+
+	catalog := s.call("GET", "/v1/scopes", "", s.sign(identitytest.TenantID, "anyone")).expect(t, 200, "")
+	if len(catalog.body["modules"].([]any)) == 0 || len(catalog.body["profiles"].([]any)) == 0 {
+		t.Fatalf("catalog = %v", catalog.body)
+	}
+	s.call("POST", "/v1/users", `{}`, readOnly).expect(t, 403, "KUMI-0004")
+	s.call("GET", "/v1/users", "", "").expect(t, 401, "KUMI-0002")
+	s.call("GET", "/v1/users", "", s.sign(ids.NewV7(), "x", "kagi:users:read")).expect(t, 401, "KUMI-0013")
+	s.call("GET", "/v1/nothing", "", readOnly).expect(t, 404, "KUMI-0005")
+}
+
+func TestCreateTenantAdminAppAPI(t *testing.T) {
+	s := newServer(t)
+	body := `{"name":"Acme admin"}`
+	path := "/v1/tenants/" + identitytest.TenantID.String() + "/admin-apps"
+
+	s.call("POST", path, body, s.sign(identitytest.TenantID, "x", "kagi:tenants:write")).expect(t, 403, "KUMI-0004")
+	operator := s.sign(identitytest.PlatformID, "operator", "kagi:tenants:write")
+	created := s.call("POST", path, body, operator).expect(t, 201, "")
+	if created.header.Get("Cache-Control") != "no-store" || !slices.Contains(toStrings(created.body["scopes"]), "kagi:apps:write") {
+		t.Fatalf("created = %v", created.body)
+	}
+	s.call("POST", "/v1/tenants/"+ids.NewV7().String()+"/admin-apps", body, operator).expect(t, 404, "KUMI-0005")
+	s.call("POST", path, `{"name":""}`, operator).expect(t, 400, "KUMI-0001")
+}
+
+func toStrings(v any) []string {
+	list, _ := v.([]any)
+	out := make([]string, 0, len(list))
+	for _, item := range list {
+		out = append(out, item.(string))
+	}
+	return out
+}

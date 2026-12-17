@@ -1,0 +1,185 @@
+package query
+
+import (
+	"cmp"
+	"context"
+	"slices"
+
+	"github.com/kumi-blocks/libs/kumi-core/go/clock"
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-core/go/page"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/kumi-blocks/kagi/kagi/identity/domain"
+)
+
+var identityTracer = otel.Tracer("github.com/kumi-blocks/kagi/kagi/identity/query")
+
+// UserView is a user with its lock computed from the tenant's lockout policy.
+type UserView struct {
+	domain.User
+	Locked bool
+}
+
+type Queries struct {
+	casdoor domain.CasdoorAdmin
+	audit   domain.AuditRepository
+	lockout domain.Lockout
+	clock   clock.Clock
+}
+
+func New(casdoor domain.CasdoorAdmin, audit domain.AuditRepository, lockout domain.Lockout, c clock.Clock) *Queries {
+	return &Queries{casdoor: casdoor, audit: audit, lockout: lockout, clock: c}
+}
+
+func (q *Queries) GetUser(ctx context.Context, userID ids.UUID) (view UserView, err error) {
+	ctx, span := startSpan(ctx, "get_user")
+	defer func() { endSpan(span, err) }()
+
+	tenantID, err := readTenantID(ctx)
+	if err != nil {
+		return UserView{}, err
+	}
+	user, err := q.casdoor.FindUser(ctx, tenantID, userID)
+	if err != nil {
+		return UserView{}, err
+	}
+	return q.ToUserView(user), nil
+}
+
+func (q *Queries) ToUserView(user domain.User) UserView {
+	return UserView{User: user, Locked: user.IsLocked(q.lockout, q.clock.Now())}
+}
+
+// ListUsers pages the tenant's users by id; the identity provider has no cursor, so Kagi pages its list.
+func (q *Queries) ListUsers(ctx context.Context, req page.Request) (result page.Page[UserView], err error) {
+	ctx, span := startSpan(ctx, "list_users")
+	defer func() { endSpan(span, err) }()
+
+	tenantID, err := readTenantID(ctx)
+	if err != nil {
+		return page.Page[UserView]{}, err
+	}
+	users, err := q.casdoor.ListUsers(ctx, tenantID)
+	if err != nil {
+		return page.Page[UserView]{}, err
+	}
+	views := make([]UserView, 0, len(users))
+	for _, u := range users {
+		views = append(views, q.ToUserView(u))
+	}
+	return buildPage(views, req, func(v UserView) string { return v.ID.String() }), nil
+}
+
+func (q *Queries) GetApp(ctx context.Context, appID string) (app domain.App, err error) {
+	ctx, span := startSpan(ctx, "get_app")
+	defer func() { endSpan(span, err) }()
+
+	tenantID, err := readTenantID(ctx)
+	if err != nil {
+		return domain.App{}, err
+	}
+	app, err = q.casdoor.FindApp(ctx, tenantID, appID)
+	if err == nil && app.Kind != domain.AppKindM2M {
+		err = errs.Newf(errs.NotFound, "app %s not found", appID)
+	}
+	return app, err
+}
+
+func (q *Queries) ListApps(ctx context.Context, req page.Request) (result page.Page[domain.App], err error) {
+	ctx, span := startSpan(ctx, "list_apps")
+	defer func() { endSpan(span, err) }()
+
+	tenantID, err := readTenantID(ctx)
+	if err != nil {
+		return page.Page[domain.App]{}, err
+	}
+	apps, err := q.casdoor.ListApps(ctx, tenantID)
+	if err != nil {
+		return page.Page[domain.App]{}, err
+	}
+	apps = slices.DeleteFunc(apps, func(a domain.App) bool { return a.Kind != domain.AppKindM2M })
+	return buildPage(apps, req, func(a domain.App) string { return a.AppID }), nil
+}
+
+func (q *Queries) GetIdentityProvider(ctx context.Context, name string) (provider domain.IdentityProvider, err error) {
+	ctx, span := startSpan(ctx, "get_identity_provider")
+	defer func() { endSpan(span, err) }()
+
+	tenantID, err := readTenantID(ctx)
+	if err != nil {
+		return domain.IdentityProvider{}, err
+	}
+	return q.casdoor.FindIdentityProvider(ctx, tenantID, name)
+}
+
+func (q *Queries) ListIdentityProviders(ctx context.Context, req page.Request) (result page.Page[domain.IdentityProvider], err error) {
+	ctx, span := startSpan(ctx, "list_identity_providers")
+	defer func() { endSpan(span, err) }()
+
+	tenantID, err := readTenantID(ctx)
+	if err != nil {
+		return page.Page[domain.IdentityProvider]{}, err
+	}
+	providers, err := q.casdoor.ListIdentityProviders(ctx, tenantID)
+	if err != nil {
+		return page.Page[domain.IdentityProvider]{}, err
+	}
+	return buildPage(providers, req, func(p domain.IdentityProvider) string { return p.Name }), nil
+}
+
+// ListAudit pages the tenant's audit log, newest first.
+func (q *Queries) ListAudit(ctx context.Context, req page.Request) (result page.Page[domain.AuditEntry], err error) {
+	ctx, span := startSpan(ctx, "list_audit")
+	defer func() { endSpan(span, err) }()
+
+	entries, err := q.audit.ListAudit(ctx, req)
+	if err != nil {
+		return page.Page[domain.AuditEntry]{}, err
+	}
+	return page.Build(entries, req, func(e domain.AuditEntry) page.Cursor { return page.Cursor{ID: e.ID} }), nil
+}
+
+// buildPage sorts the items by key and answers the page after the cursor's key.
+func buildPage[T any](items []T, req page.Request, keyOf func(T) string) page.Page[T] {
+	slices.SortFunc(items, func(a, b T) int { return cmp.Compare(keyOf(a), keyOf(b)) })
+	if req.After != nil {
+		start, _ := slices.BinarySearchFunc(items, req.After.Key, func(item T, key string) int { return cmp.Compare(keyOf(item), key) })
+		for start < len(items) && keyOf(items[start]) == req.After.Key {
+			start++
+		}
+		items = items[start:]
+	}
+	if len(items) > req.FetchLimit() {
+		items = items[:req.FetchLimit()]
+	}
+	return page.Build(items, req, func(item T) page.Cursor { return page.Cursor{Key: keyOf(item)} })
+}
+
+func readTenantID(ctx context.Context) (ids.UUID, error) {
+	t, err := tenancy.Require(ctx)
+	if err != nil {
+		return ids.Nil, err
+	}
+	return t.ID, nil
+}
+
+func startSpan(ctx context.Context, useCase string) (context.Context, trace.Span) {
+	return identityTracer.Start(ctx, "query."+useCase)
+}
+
+func endSpan(span trace.Span, err error) {
+	if err != nil {
+		if _, isDomain := errs.As(err); isDomain {
+			span.AddEvent(err.Error())
+		} else {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+	}
+	span.End()
+}
