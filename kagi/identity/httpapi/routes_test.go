@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -38,10 +39,33 @@ const (
 )
 
 type server struct {
-	t      *testing.T
-	env    identitytest.Env
-	key    *ecdsa.PrivateKey
-	router http.Handler
+	t        *testing.T
+	env      identitytest.Env
+	key      *ecdsa.PrivateKey
+	router   http.Handler
+	accesses *accessLog
+}
+
+// accessLog keeps what the middleware hands to the audit trail.
+type accessLog struct {
+	mu       sync.Mutex
+	accesses []auth.Access
+}
+
+func (l *accessLog) RecordAccess(_ context.Context, a auth.Access) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.accesses = append(l.accesses, a)
+}
+
+func (l *accessLog) listRoutes() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	routes := make([]string, 0, len(l.accesses))
+	for _, a := range l.accesses {
+		routes = append(routes, a.Route.OperationID)
+	}
+	return routes
 }
 
 type knownTenants struct{}
@@ -81,8 +105,9 @@ func newServerWith(t *testing.T, signer keys.Signer) *server {
 	env := identitytest.NewEnv()
 	d := env.Deps
 	signingKeys := command.NewSigningKeys(d, signer, env.Store, command.RotationSettings{Ring: keyRing, CertName: "cert-kumi", ActivationDelay: time.Minute})
+	accesses := &accessLog{}
 	router, err := httpapi.NewRouter(httpapi.RouterConfig{
-		Verifier: verifier, Resolver: knownTenants{}, Logger: slog.New(slog.DiscardHandler), DocsMode: httpapi.DocsProtected,
+		Verifier: verifier, Resolver: knownTenants{}, Logger: slog.New(slog.DiscardHandler), DocsMode: httpapi.DocsProtected, AccessRecorder: accesses,
 		UseCases: httpapi.UseCases{
 			CreateUser: command.NewCreateUser(d), UpdateUserAccess: command.NewUpdateUserAccess(d), UnlockUser: command.NewUnlockUser(d),
 			DisableUser: command.NewDisableUser(d), ResetUserMFA: command.NewResetUserMFA(d), CreateApp: command.NewCreateApp(d),
@@ -104,7 +129,7 @@ func newServerWith(t *testing.T, signer keys.Signer) *server {
 			t.Fatal(err)
 		}
 	}
-	return &server{t: t, env: env, key: key, router: recorder.Wrap(router)}
+	return &server{t: t, env: env, key: key, router: recorder.Wrap(router), accesses: accesses}
 }
 
 func (s *server) sign(tenantID ids.UUID, subject string, scopes ...string) string {
@@ -276,6 +301,18 @@ func TestScopesAndAuthorization(t *testing.T) {
 	s.call("GET", "/v1/users", "", "").expect(t, 401, "KUMI-0002")
 	s.call("GET", "/v1/users", "", s.sign(ids.NewV7(), "x", "kagi:users:read")).expect(t, 401, "KUMI-0013")
 	s.call("GET", "/v1/nothing", "", readOnly).expect(t, 404, "KUMI-0005")
+}
+
+// TestAccessRecordsNameTheOperation keeps the route of the access records of Kagi: the Kiroku names the action of an
+// access after it, denials included (ADR 25).
+func TestAccessRecordsNameTheOperation(t *testing.T) {
+	s := newServer(t)
+	readOnly := s.sign(identitytest.TenantID, "reader", "kagi:users:read")
+	s.call("GET", "/v1/users", "", readOnly).expect(t, 200, "")
+	s.call("POST", "/v1/users", `{}`, readOnly).expect(t, 403, "KUMI-0004")
+	if routes := s.accesses.listRoutes(); !slices.Equal(routes, []string{"listUsers", "createUser"}) {
+		t.Fatalf("access routes = %v", routes)
+	}
 }
 
 func TestCreateTenantAdminAppAPI(t *testing.T) {

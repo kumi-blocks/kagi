@@ -120,9 +120,11 @@ func writeProblem(w http.ResponseWriter, r *http.Request, logger *slog.Logger, e
 
 // NewRoutePolicy reads the generated document: an operation with one scope needs it, an operation with an empty
 // scope list needs only a token of a usable tenant. kumi-auth's own reader accepts only the first kind (ADR 14 §0).
+// The policy keeps the operationId of each route, the route of its access records (ADR 25).
 func NewRoutePolicy() (*auth.RoutePolicy, error) {
 	api := NewAPI(http.NewServeMux(), UseCases{}, slog.New(slog.DiscardHandler))
 	permissions := map[string]auth.Permission{}
+	operations := map[string]string{}
 	authenticatedOnly := []string{apiPrefix}
 	for path, item := range api.OpenAPI().Paths {
 		for method, op := range map[string]*huma.Operation{
@@ -132,6 +134,7 @@ func NewRoutePolicy() (*auth.RoutePolicy, error) {
 				continue
 			}
 			pattern := method + " " + path
+			operations[pattern] = op.OperationID
 			scopes := op.Security[0][SecurityScheme]
 			if len(scopes) == 0 {
 				authenticatedOnly = append(authenticatedOnly, pattern)
@@ -144,7 +147,11 @@ func NewRoutePolicy() (*auth.RoutePolicy, error) {
 			permissions[pattern] = permission
 		}
 	}
-	return auth.NewRoutePolicy(permissions, authenticatedOnly...)
+	policy, err := auth.NewRoutePolicy(permissions, authenticatedOnly...)
+	if err != nil {
+		return nil, err
+	}
+	return policy.WithOperations(operations), nil
 }
 
 type peerKey struct{}

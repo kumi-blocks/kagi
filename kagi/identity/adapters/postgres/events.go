@@ -7,6 +7,8 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
+	"github.com/kumi-blocks/libs/kumi-auth/go/rotation"
 	"github.com/kumi-blocks/libs/kumi-events/go/auditfact"
 	"github.com/kumi-blocks/libs/kumi-events/go/cloudevent"
 	"github.com/kumi-blocks/libs/kumi-store/go/outbox"
@@ -15,12 +17,13 @@ import (
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 )
 
-// The event names and topics are the contract kumi-auth watches (KUM-79, ADR-0031 §4).
+// The event names and topics are those the kumi-auth watchers read, taken from them so both sides change together
+// (ADR 03, ADR 25).
 const (
-	AccessTopic         = "kagi.access.v1"
-	AccessRevokedType   = "kagi.access.revoked"
-	KeyTopic            = "kagi.key.v1"
-	KeyRotatedType      = "kagi.key.rotated"
+	AccessTopic         = revocation.DefaultTopic
+	AccessRevokedType   = revocation.EventType
+	KeyTopic            = rotation.DefaultTopic
+	KeyRotatedType      = rotation.EventType
 	aggregateAccess     = "access"
 	aggregateSigningKey = "signing_key"
 )

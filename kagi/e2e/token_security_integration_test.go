@@ -30,6 +30,7 @@ import (
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
+	"github.com/kumi-blocks/libs/kumi-auth/go/rotation"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 	"github.com/pquerna/otp/totp"
@@ -64,13 +65,14 @@ func newDPoPKey(t *testing.T) dpopKey {
 }
 
 // checkTokenSecurity proves ADR 16 against the running fork: the resource binds the audience, money needs a DPoP
-// bound token and, for a user, the second factor, and a key rotation keeps the live tokens verifying.
-func checkTokenSecurity(t *testing.T, f startedFork, tenant ids.UUID, adminToken, usersToken string) {
+// bound token and, for a user, the second factor, and a key rotation keeps the live tokens verifying and reaches a
+// product through kagi.key.rotated.v1.
+func checkTokenSecurity(t *testing.T, f startedFork, watched watchedProduct, tenant ids.UUID, adminToken, usersToken string) {
 	t.Helper()
 	product := startProduct(t, f)
 	appID, appSecret := checkMoneyApp(t, f, product, adminToken)
 	session := checkUserLoginWithMFA(t, f, product, tenant, usersToken)
-	checkRotationKeepsLiveTokens(t, f, appID, appSecret, session)
+	checkRotationKeepsLiveTokens(t, f, watched, appID, appSecret, session)
 }
 
 func (k dpopKey) prove(t *testing.T, method, uri, accessToken string) string {
@@ -405,11 +407,12 @@ func (s userSession) refresh(t *testing.T, f startedFork) tokenResponse {
 
 // checkRotationKeepsLiveTokens adds the next key version of both rings the way an operator does with the local
 // provider. Tokens issued before the switch keep verifying after it, and a third version waits for the retired key.
-func checkRotationKeepsLiveTokens(t *testing.T, f startedFork, appID, appSecret string, session userSession) {
+func checkRotationKeepsLiveTokens(t *testing.T, f startedFork, watched watchedProduct, appID, appSecret string, session userSession) {
 	t.Helper()
 	before := issueToken(t, f.idp, appID, appSecret, "kura:ledgers:read")
 	_, beforeKID := readClaims(t, before)
 	_, beforeIdKID := readClaims(t, session.idToken)
+	watched.accept(t, before)
 
 	writeKeyVersion(t, f.keysDir, signingRing, 2)
 	writeKeyVersion(t, f.keysDir, signingRing+"-id-token", 2)
@@ -427,6 +430,8 @@ func checkRotationKeepsLiveTokens(t *testing.T, f startedFork, appID, appSecret 
 	}
 	_, afterKID := readClaims(t, after)
 	verifyAccessTokens(t, f, before, after)
+	checkPublished(t, f, rotation.DefaultTopic, rotation.EventType, f.platform)
+	watched.accept(t, after)
 
 	writeKeyVersion(t, f.keysDir, signingRing, 3)
 	time.Sleep(3 * 2 * time.Second)

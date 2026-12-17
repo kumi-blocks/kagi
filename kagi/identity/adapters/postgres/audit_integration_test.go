@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
+	"github.com/kumi-blocks/libs/kumi-auth/go/rotation"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-core/go/page"
 	"github.com/kumi-blocks/libs/kumi-events/go/auditfact"
@@ -214,4 +216,59 @@ func TestWorkerFactsActAsTheSystem(t *testing.T) {
 		f.headers[cloudevent.HeaderActorID] != domain.SubjectKagi || f.headers[cloudevent.HeaderActorType] != cloudevent.ActorSystem {
 		t.Fatalf("found %d, fact = %+v, headers = %v", found, f.fact, f.headers)
 	}
+}
+
+// TestEveryOutboxRowIsANameTheRelayPublishes runs what the relay checks on every row the store writes: a type the
+// relay refused would stay in the outbox and never reach the products (ADR 25).
+func TestEveryOutboxRowIsANameTheRelayPublishes(t *testing.T) {
+	h := startHarness(t)
+	ctx := identitytest.WithTenant(context.Background(), identitytest.TenantID)
+	err := h.store.RunInTx(ctx, func(ctx context.Context) error {
+		if err := h.store.RecordRevocation(ctx, domain.Revocation{TenantID: identitytest.TenantID, Subject: "user-1", NotBefore: identitytest.Start}); err != nil {
+			return err
+		}
+		return h.store.RecordKeyRotation(ctx, domain.KeyRotation{TenantID: identitytest.TenantID, KID: "kid-2", PreviousKID: "kid-1", ActivatesAt: identitytest.Start})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := command.NewProvisionTenant(h.env.Deps).Execute(context.Background(), identitytest.TenantID); err != nil {
+		t.Fatal(err)
+	}
+	types := map[string]string{}
+	for eventType, topic := range h.listOutbox(t) {
+		if err := cloudevent.ValidateNames(cloudevent.BuildSource("kagi"), eventType); err != nil {
+			t.Errorf("the relay refuses %s: %v", eventType, err)
+		}
+		types[eventType] = topic
+	}
+	if types[revocation.EventType] != revocation.DefaultTopic || types[rotation.EventType] != rotation.DefaultTopic || types[auditfact.BuildType("kagi")] == "" {
+		t.Fatalf("outbox types = %v", types)
+	}
+}
+
+func (h harness) listOutbox(t *testing.T) map[string]string {
+	t.Helper()
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, h.admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	rows, err := conn.Query(ctx, "SELECT event_type, topic FROM "+migrate.BuildSchemaName(baseSchema, migrate.Groups[0])+".outbox")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := map[string]string{}
+	for rows.Next() {
+		var eventType, topic string
+		if err = rows.Scan(&eventType, &topic); err != nil {
+			t.Fatal(err)
+		}
+		result[eventType] = topic
+	}
+	if err = rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return result
 }

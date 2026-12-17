@@ -713,7 +713,7 @@ func generateJwtTokenWithOptions(application *Application, user *User, provider 
 		SigninMethod: signinMethod,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    issuer,
-			Subject:   user.Id,
+			Subject:   readKumiSubject(application, user),
 			Audience:  []string{application.ClientId},
 			ExpiresAt: jwt.NewNumericDate(expireTime),
 			NotBefore: jwt.NewNumericDate(nowTime),
