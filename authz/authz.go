@@ -127,6 +127,7 @@ p, *, *, GET, /.well-known/oauth-authorization-server, *, *
 p, *, *, GET, /.well-known/oauth-protected-resource, *, *
 p, *, *, GET, /.well-known/webfinger, *, *
 p, *, *, *, /.well-known/jwks, *, *
+p, *, *, GET, /.well-known/access-token-jwks, *, *
 p, *, *, GET, /.well-known/:application/openid-configuration, *, *
 p, *, *, GET, /.well-known/:application/oauth-authorization-server, *, *
 p, *, *, GET, /.well-known/:application/oauth-protected-resource, *, *
