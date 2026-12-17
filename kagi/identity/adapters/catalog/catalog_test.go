@@ -3,6 +3,7 @@ package catalog
 import (
 	"testing"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
@@ -44,6 +45,18 @@ func TestParseRejectsBrokenCatalogs(t *testing.T) {
 	for name, data := range cases {
 		if _, err := Parse([]byte(data)); err == nil {
 			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
+func TestMoneyPermissionsAreInTheCatalog(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range auth.MoneyPermissions {
+		if err := c.ValidateScopes([]string{string(p)}); err != nil {
+			t.Errorf("money permission %s: %v", p, err)
 		}
 	}
 }

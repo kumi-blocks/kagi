@@ -5,8 +5,10 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kumi-blocks/libs/kumi-keys/go/keys"
 	"github.com/kumi-blocks/libs/kumi-keys/go/keys/keystest"
@@ -156,28 +158,56 @@ func TestInitRefusesAMissingOrNonES256Configuration(t *testing.T) {
 	}
 }
 
-func TestListIdTokenKeysAnswersTheNewestKeysOfItsOwnRing(t *testing.T) {
+func TestReadIdTokenKeysSignsWithItsOwnRing(t *testing.T) {
 	useFakePort(t)
-	p, _ := readPort()
-	for range 3 {
-		if _, err := p.keys.Signer().Rotate(context.Background(), p.idTokenRing); err != nil {
-			t.Fatal(err)
-		}
-	}
-	versions, err := p.keys.Signer().ListVersions(context.Background(), p.idTokenRing)
+	got, err := ReadIdTokenKeys()
 	if err != nil {
 		t.Fatal(err)
 	}
+	if got.Signing.KID == readCurrentKid(t) || len(got.Published) != 1 || got.Published[0].KID != got.Signing.KID {
+		t.Fatalf("keys = %+v", got)
+	}
+	ring, err := ReadIdTokenRing()
+	if err != nil || ring == "" {
+		t.Fatalf("ring = %q, %v", ring, err)
+	}
+}
 
-	got, err := ListIdTokenKeys()
-	if err != nil {
-		t.Fatal(err)
+func TestSelectIdTokenKeysPrepublishesByCreationTime(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	delay := 15 * time.Minute
+	version := func(kid string, age time.Duration) keys.SigningKeyVersion {
+		return keys.SigningKeyVersion{KID: kid, Algorithm: keys.ES256, CreatedAt: now.Add(-age)}
 	}
-	if len(got) != publishedIdTokenKeys || got[0].KID != versions[len(versions)-1].KID {
-		t.Fatalf("keys = %v, versions = %v", got, versions)
+	kids := func(vs []keys.SigningKeyVersion) []string {
+		res := []string{}
+		for _, v := range vs {
+			res = append(res, v.KID)
+		}
+		return res
 	}
-	if got[0].KID == readCurrentKid(t) {
-		t.Fatal("the id token key is the access token key")
+	cases := []struct {
+		name      string
+		versions  []keys.SigningKeyVersion
+		signing   string
+		published []string
+	}{
+		{"first start", []keys.SigningKeyVersion{version("v1", 0)}, "v1", []string{"v1"}},
+		{"new version waits", []keys.SigningKeyVersion{version("v2", time.Minute), version("v1", time.Hour)}, "v1", []string{"v1", "v2"}},
+		{"new version signs after the delay", []keys.SigningKeyVersion{version("v1", time.Hour), version("v2", delay)}, "v2", []string{"v1", "v2"}},
+		{"the one before stays, older ones leave", []keys.SigningKeyVersion{version("v1", 3*time.Hour), version("v2", 2*time.Hour), version("v3", time.Hour), version("v4", time.Minute)}, "v3", []string{"v2", "v3", "v4"}},
+		{"another algorithm is skipped", []keys.SigningKeyVersion{{KID: "ed", Algorithm: keys.Algorithm("EdDSA"), CreatedAt: now.Add(-time.Hour)}, version("v1", time.Minute)}, "v1", []string{"v1"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := selectIdTokenKeys(tc.versions, now, delay)
+			if !ok || got.Signing.KID != tc.signing || !slices.Equal(kids(got.Published), tc.published) {
+				t.Fatalf("keys = %s %v", got.Signing.KID, kids(got.Published))
+			}
+		})
+	}
+	if _, ok := selectIdTokenKeys(nil, now, delay); ok {
+		t.Fatal("an empty ring has no key")
 	}
 }
 

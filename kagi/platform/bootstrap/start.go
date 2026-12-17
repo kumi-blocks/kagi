@@ -19,6 +19,7 @@ import (
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-events/go/consumer"
 	"github.com/kumi-blocks/libs/kumi-events/go/relay"
+	"github.com/kumi-blocks/libs/kumi-keys/go/keys"
 	"github.com/kumi-blocks/libs/kumi-runtime/go/app"
 	"github.com/kumi-blocks/libs/kumi-runtime/go/config"
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
@@ -66,6 +67,7 @@ func Start(ctx context.Context, version string) (http.Handler, error) {
 	if err = cfg.Validate(); err != nil {
 		return nil, err
 	}
+	kumi.UseIdTokenActivationDelay(cfg.ActivationDelay)
 	platform, err := NewPlatformTenant(cfg.Tenancy)
 	if err != nil {
 		return nil, err
@@ -208,11 +210,11 @@ func addAPI(a *app.App, cfg Config, deps command.Deps, db *postgres.DB) (http.Ha
 	if err != nil {
 		return nil, err
 	}
-	signer, ring, err := kumi.ReadSigner()
+	signer, settings, err := readKeyPort(cfg)
 	if err != nil {
 		return nil, err
 	}
-	keys := command.NewSigningKeys(deps, signer, identitypostgres.NewStore(db), cfg.readRotationSettings(ring))
+	keys := command.NewSigningKeys(deps, signer, identitypostgres.NewStore(db), settings)
 	return httpapi.NewRouter(httpapi.RouterConfig{
 		Verifier: verifier, Resolver: NewTenantResolver(deps), Logger: a.Logger(), DocsMode: cfg.APIDocs,
 		UseCases: NewUseCases(deps, keys),
@@ -300,13 +302,25 @@ func addEventWorkers(a *app.App, cfg Config, deps command.Deps, platform tenancy
 // addRotation rotates the access token ring of the key port the identity provider already opened, so Kagi
 // and the identity provider share one port and one configuration.
 func addRotation(a *app.App, cfg Config, deps command.Deps, db *postgres.DB) error {
-	signer, ring, err := kumi.ReadSigner()
+	signer, settings, err := readKeyPort(cfg)
 	if err != nil {
 		return err
 	}
-	rotate := command.NewRotateSigningKey(deps, signer, identitypostgres.NewStore(db), cfg.readRotationSettings(ring))
+	rotate := command.NewRotateSigningKey(deps, signer, identitypostgres.NewStore(db), settings)
 	a.AddWorker(app.NewPollingLoop("signing-key-rotation", cfg.RotationEvery, a.Logger(), rotate.Execute))
 	return nil
+}
+
+func readKeyPort(cfg Config) (keys.Signer, command.RotationSettings, error) {
+	signer, ring, err := kumi.ReadSigner()
+	if err != nil {
+		return nil, command.RotationSettings{}, err
+	}
+	idTokenRing, err := kumi.ReadIdTokenRing()
+	if err != nil {
+		return nil, command.RotationSettings{}, err
+	}
+	return signer, cfg.readRotationSettings(ring, idTokenRing), nil
 }
 
 // startupTask runs fn when the worker starts and retries it until it succeeds, then waits for the shutdown.

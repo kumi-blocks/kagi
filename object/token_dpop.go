@@ -25,11 +25,12 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/kumi-blocks/kagi/kumi"
 )
 
 const dpopMaxAgeSeconds = 300
 
-var DPoPSigningAlgs = []string{"RS256", "RS512", "ES256", "ES384", "ES512", "PS256", "PS384", "PS512"}
+var DPoPSigningAlgs = kumi.DPoPAlgorithms
 
 // DPoPProofClaims represents the payload claims of a DPoP proof JWT (RFC 9449).
 type DPoPProofClaims struct {
@@ -78,7 +79,7 @@ func ValidateDPoPProof(proofToken, method, htu, accessToken string) (string, err
 
 	// alg MUST identify an asymmetric digital signature algorithm;
 	// symmetric algorithms (HS*) are explicitly forbidden (RFC 9449 §4.2).
-	if header.Alg == "" || strings.HasPrefix(header.Alg, "HS") {
+	if header.Alg == "" || strings.HasPrefix(header.Alg, "HS") || !kumi.IsDPoPAlgorithmAllowed(header.Alg) {
 		return "", fmt.Errorf("DPoP proof must use an asymmetric algorithm, got %q", header.Alg)
 	}
 

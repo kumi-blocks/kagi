@@ -52,10 +52,20 @@ func ApplyTokenRule(claims map[string]any) error {
 	}
 	delete(claims, ScopesClaim)
 
-	scopes := intersectScopes(splitScopes(readString(claims["scope"])), splitScopes(readString(granted)))
+	scopes := dropUnprovenMoneyScopes(claims, intersectScopes(splitScopes(readString(claims["scope"])), splitScopes(readString(granted))))
 	audiences, err := buildAudiences(scopes)
 	if err != nil {
 		return err
+	}
+	if resource, ok := readResource(claims); ok {
+		audience, err := ReadResourceAudience(resource)
+		if err != nil {
+			return err
+		}
+		if scopes, err = keepAudienceScopes(scopes, audience); err != nil {
+			return err
+		}
+		audiences = []string{audience}
 	}
 	claims["scope"] = strings.Join(scopes, " ")
 	claims["aud"] = audiences

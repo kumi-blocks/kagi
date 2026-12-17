@@ -11,6 +11,7 @@ import (
 
 	"github.com/kumi-blocks/kagi/kagi/identity/command"
 	"github.com/kumi-blocks/kagi/kagi/identity/httpapi"
+	"github.com/kumi-blocks/kagi/kumi"
 )
 
 // Config is Kagi's part of the fork's configuration. Everything without a default is required: the fork does not
@@ -37,6 +38,8 @@ type Config struct {
 	ActivationDelay  time.Duration `env:"KAGI_KEYS_ACTIVATION_DELAY" envDefault:"15m"`
 	RotationInterval time.Duration `env:"KAGI_KEYS_ROTATION_INTERVAL"`
 	RotationEvery    time.Duration `env:"KAGI_KEYS_RECONCILE_EVERY" envDefault:"1m"`
+	// RetireAfter keeps the key that stopped signing in the JWKS: the access token TTL plus the largest product leeway.
+	RetireAfter time.Duration `env:"KAGI_KEYS_RETIRE_AFTER" envDefault:"10m"`
 
 	// Issuer is the iss of the tokens the fork issues, which Kagi's own API checks with the audience kagi.
 	Issuer   string        `env:"AUTH_ISSUER"`
@@ -88,6 +91,9 @@ func (c Config) Validate() error {
 	if c.Leeway < 0 || c.Leeway > maxLeeway {
 		problems = append(problems, errors.New("AUTH_LEEWAY must be between 0 and 5m"))
 	}
+	if c.RetireAfter < kumi.MaxAccessTokenSeconds*time.Second+c.Leeway {
+		problems = append(problems, errors.New("KAGI_KEYS_RETIRE_AFTER must cover the 5m access token and AUTH_LEEWAY"))
+	}
 	return errors.Join(problems...)
 }
 
@@ -105,8 +111,9 @@ func (c Config) readRevocationBrokers() []string {
 	return c.KafkaBrokers
 }
 
-func (c Config) readRotationSettings(ring string) command.RotationSettings {
+func (c Config) readRotationSettings(ring, idTokenRing string) command.RotationSettings {
 	return command.RotationSettings{
 		Ring: ring, CertName: c.SigningCert, ActivationDelay: c.ActivationDelay, Interval: c.RotationInterval,
+		RetireAfter: c.RetireAfter, IdTokenRing: idTokenRing,
 	}
 }
