@@ -23,6 +23,10 @@ type Config struct {
 	ConsoleRedirectURIs []string      `env:"KAGI_CONSOLE_REDIRECT_URIS"`
 	PlatformAdminSecret string        `env:"KAGI_PLATFORM_ADMIN_SECRET"`
 
+	// BootstrapAdmin is the first console admin of the platform tenant, created at the start when missing. The
+	// identity provider has no administration of its own to create it from.
+	BootstrapAdmin BootstrapAdmin
+
 	// SigningCert is the identity provider's cert that signs every tenant's tokens with the key ring KEYS_SIGNING_RING.
 	SigningCert string `env:"KAGI_KEYS_CERT" envDefault:"cert-kumi"`
 	// ActivationDelay must exceed the JWKS cache of every product (AUTH_JWKS_REFRESH_EVERY, 10m by default).
@@ -44,6 +48,14 @@ type Config struct {
 	Tenancy tenancy.Config
 }
 
+type BootstrapAdmin struct {
+	Username string `env:"KAGI_BOOTSTRAP_ADMIN_USERNAME"`
+	Email    string `env:"KAGI_BOOTSTRAP_ADMIN_EMAIL"`
+	Password string `env:"KAGI_BOOTSTRAP_ADMIN_PASSWORD"`
+}
+
+func (b BootstrapAdmin) isSet() bool { return b.Username != "" || b.Email != "" || b.Password != "" }
+
 const maxLeeway = 5 * time.Minute
 
 func (c Config) Validate() error {
@@ -59,6 +71,9 @@ func (c Config) Validate() error {
 	}
 	if c.Issuer == "" {
 		problems = append(problems, errors.New("AUTH_ISSUER is required"))
+	}
+	if c.BootstrapAdmin.isSet() && (c.BootstrapAdmin.Username == "" || c.BootstrapAdmin.Password == "") {
+		problems = append(problems, errors.New("KAGI_BOOTSTRAP_ADMIN_USERNAME and KAGI_BOOTSTRAP_ADMIN_PASSWORD go together"))
 	}
 	if c.Leeway < 0 || c.Leeway > maxLeeway {
 		problems = append(problems, errors.New("AUTH_LEEWAY must be between 0 and 5m"))

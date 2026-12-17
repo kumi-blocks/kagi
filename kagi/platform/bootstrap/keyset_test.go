@@ -60,8 +60,8 @@ func TestProcessKeySetReloadsOnAnUnknownKidAndKeepsTheCacheWhenTheProviderFails(
 }
 
 func TestConfigRefusesToStartWithoutTheRequiredSettings(t *testing.T) {
-	err := Config{Leeway: time.Hour}.Validate()
-	for _, want := range []string{"DATABASE_URL", "KAFKA_BROKERS", "KAGI_PLATFORM_ADMIN_SECRET", "AUTH_ISSUER", "AUTH_LEEWAY"} {
+	err := Config{Leeway: time.Hour, BootstrapAdmin: BootstrapAdmin{Email: "root@example.com"}}.Validate()
+	for _, want := range []string{"DATABASE_URL", "KAFKA_BROKERS", "KAGI_PLATFORM_ADMIN_SECRET", "AUTH_ISSUER", "AUTH_LEEWAY", "KAGI_BOOTSTRAP_ADMIN_PASSWORD"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("missing %s in %v", want, err)
 		}
