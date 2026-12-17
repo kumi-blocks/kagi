@@ -34,7 +34,8 @@ func TestKumiSurfaceHidesTheIdentityProviderAdministration(t *testing.T) {
 	paths := []string{
 		"/api/get-users", "/api/add-organization", "/api/update-application", "/api/add-provider", "/api/get-certs",
 		"/api/get-user", "/api/update-user", "/api/grant-consent", "/api/signup", "/api/get-organizations",
-		"/organizations", "/applications/admin/app-built-in", "/", "/signup", "/forget", "/swagger/index.html",
+		"/organizations", "/applications/admin/app-built-in", "/", "/signup", "/swagger/index.html",
+		"/api/get-email-and-phone", "/api/get-email-and-phone?organization=built-in&username=admin", "/api/get-ldaps", "/api/add-ldap",
 		"/cas/admin/app/serviceValidate", "/scim/v2/Users", "/.well-known/webfinger", "/.well-known/app/openid-configuration",
 		"/files/x", "/assets/../conf/app.conf",
 	}
@@ -56,6 +57,7 @@ func TestKumiSurfaceLetsTheProtocolAndTheLoginPagesThrough(t *testing.T) {
 		"/api/login/oauth/access_token", "/api/userinfo", "/.well-known/openid-configuration", "/.well-known/access-token-jwks",
 		"/api/login", "/api/get-app-login", "/api/set-password", "/api/mfa/setup/initiate",
 		"/login", "/login/oauth/authorize", "/callback", "/update-password/app", "/assets/index.js", "/favicon.ico",
+		"/forget", "/forget/tenant-console",
 	}
 	for _, path := range paths {
 		recorder := runKumiSurfaceFilter(httptest.NewRequest(http.MethodGet, path, nil), nil)
