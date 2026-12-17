@@ -141,3 +141,23 @@ func TestApplyTokenRuleRefusesAMalformedAudienceMap(t *testing.T) {
 		t.Fatal("a malformed audience map was accepted")
 	}
 }
+
+func TestBuildHeaderTypeTypesOnlyTheAccessToken(t *testing.T) {
+	cases := map[string]string{"access-token": "at+jwt", "id-token": "JWT", "refresh-token": "JWT", "": "JWT"}
+	for tokenType, want := range cases {
+		if got := BuildHeaderType(map[string]any{"tokenType": tokenType}); got != want {
+			t.Errorf("%q: typ = %q, want %q", tokenType, got, want)
+		}
+	}
+}
+
+func TestIsGrantAllowedKeepsOnlyTheKumiGrants(t *testing.T) {
+	if got := ListAllowedGrantTypes(); !reflect.DeepEqual(got, []string{"authorization_code", "client_credentials", "refresh_token"}) {
+		t.Fatalf("allowed = %v", got)
+	}
+	for _, grantType := range []string{"password", "token", "id_token", "urn:ietf:params:oauth:grant-type:token-exchange", "urn:ietf:params:oauth:grant-type:jwt-bearer", "urn:ietf:params:oauth:grant-type:device_code"} {
+		if IsGrantAllowed(grantType) {
+			t.Errorf("%s is allowed", grantType)
+		}
+	}
+}

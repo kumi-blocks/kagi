@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"github.com/beego/beego/v2/core/logs"
+	"github.com/go-jose/go-jose/v4"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/kumi-blocks/kagi/kumi"
 )
@@ -72,17 +73,57 @@ func signKumiJwtToken(token *jwt.Token, key *kumiSigningKey) (string, error) {
 		return "", err
 	}
 
+	kid, sign := key.kid, kumi.Sign
+	if kumi.IsIdToken(claims) {
+		idTokenKeys, err := kumi.ListIdTokenKeys()
+		if err != nil {
+			return "", err
+		}
+		kid, sign = idTokenKeys[0].KID, kumi.SignIdToken
+	}
+
 	signed := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims(claims))
-	signed.Header["kid"] = key.kid
+	signed.Header["kid"] = kid
+	signed.Header["typ"] = kumi.BuildHeaderType(claims)
 	signingString, err := signed.SigningString()
 	if err != nil {
 		return "", err
 	}
-	signature, err := kumi.Sign(key.kid, []byte(signingString))
+	signature, err := sign(kid, []byte(signingString))
 	if err != nil {
 		return "", err
 	}
 	return signingString + "." + base64.RawURLEncoding.EncodeToString(signature), nil
+}
+
+// listKumiIdTokenJsonWebKeys answers the keys of the id token ring, which the relying parties verify id tokens with;
+// the access token keys come from the certs
+func listKumiIdTokenJsonWebKeys() ([]jose.JSONWebKey, error) {
+	versions, err := kumi.ListIdTokenKeys()
+	if err != nil {
+		return nil, err
+	}
+	res := []jose.JSONWebKey{}
+	for _, v := range versions {
+		res = append(res, jose.JSONWebKey{Key: v.PublicKey, KeyID: v.KID, Algorithm: jwt.SigningMethodES256.Alg(), Use: "sig"})
+	}
+	return res, nil
+}
+
+// checkKumiTokenIssuance refuses new tokens for a disabled application or organization: suspending a tenant
+// disables its organization in Kagi, and every grant, not only the sign-in pages, must honor it
+func checkKumiTokenIssuance(application *Application) *TokenError {
+	if application.DisableSignin {
+		return &TokenError{Error: InvalidClient, ErrorDescription: fmt.Sprintf("the application: %s is disabled", application.GetId())}
+	}
+	organization, err := getOrganization("admin", application.Organization)
+	if err != nil || organization == nil {
+		return &TokenError{Error: InvalidClient, ErrorDescription: fmt.Sprintf("the organization: %s of the application is not available", application.Organization)}
+	}
+	if organization.DisableSignin {
+		return &TokenError{Error: InvalidClient, ErrorDescription: fmt.Sprintf("the organization: %s is disabled", organization.Name)}
+	}
+	return nil
 }
 
 // readKumiGrantedScope answers the scope the Kumi rule granted, which the access token carries, instead of the

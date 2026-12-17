@@ -14,10 +14,21 @@ const (
 	defaultAudienceSpecs = "ledger=kura,webhooks=nagare,hashira=hashira,kagi=kagi"
 )
 
+const (
+	accessTokenType      = "at+jwt"
+	defaultJwtHeaderType = "JWT"
+)
+
+var allowedGrantTypes = map[string]bool{
+	"authorization_code": true,
+	"client_credentials": true,
+	"refresh_token":      true,
+}
+
 var tenantIdPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 func ApplyTokenRule(claims map[string]any) error {
-	if claims["tokenType"] != "access-token" {
+	if !IsAccessToken(claims) {
 		delete(claims, ScopesClaim)
 		return nil
 	}
@@ -41,6 +52,38 @@ func ApplyTokenRule(claims map[string]any) error {
 	claims["aud"] = audiences
 	claims["client_id"] = readString(claims["azp"])
 	return nil
+}
+
+func IsAccessToken(claims map[string]any) bool {
+	return claims["tokenType"] == "access-token"
+}
+
+func IsIdToken(claims map[string]any) bool {
+	return claims["tokenType"] == "id-token"
+}
+
+// BuildHeaderType answers the typ of the JWT header: at+jwt (RFC 9068) only on the access token, so that an id
+// token, a refresh token or a logout token never passes as one
+func BuildHeaderType(claims map[string]any) string {
+	if IsAccessToken(claims) {
+		return accessTokenType
+	}
+	return defaultJwtHeaderType
+}
+
+// IsGrantAllowed answers whether Kumi issues tokens for the grant; token-exchange, jwt-bearer, device_code,
+// password and the implicit flow are refused for every application
+func IsGrantAllowed(grantType string) bool {
+	return allowedGrantTypes[grantType]
+}
+
+func ListAllowedGrantTypes() []string {
+	res := make([]string, 0, len(allowedGrantTypes))
+	for grantType := range allowedGrantTypes {
+		res = append(res, grantType)
+	}
+	sort.Strings(res)
+	return res
 }
 
 func intersectScopes(requested []string, granted []string) []string {

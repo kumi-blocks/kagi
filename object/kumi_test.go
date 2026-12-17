@@ -27,17 +27,20 @@ import (
 )
 
 const (
-	kumiTestRing   = "kumi-token-signing"
-	kumiTestTenant = "0b5e2f1a-6c1d-4a7e-9f00-2f6b8c3d4e5f"
+	kumiTestRing        = "kumi-token-signing"
+	kumiTestIdTokenRing = "kumi-token-signing-id-token"
+	kumiTestTenant      = "0b5e2f1a-6c1d-4a7e-9f00-2f6b8c3d4e5f"
 )
 
 func useKumiFakePort(t *testing.T) (*keys.Keys, *keystest.Fake) {
 	t.Helper()
 	k, fake := keystest.NewKeys(t, "kagi-totp")
-	if err := k.Signer().EnsureRing(context.Background(), kumiTestRing, keys.ES256); err != nil {
-		t.Fatal(err)
+	for _, ring := range []string{kumiTestRing, kumiTestIdTokenRing} {
+		if err := k.Signer().EnsureRing(context.Background(), ring, keys.ES256); err != nil {
+			t.Fatal(err)
+		}
 	}
-	kumi.Use(k, kumiTestRing)
+	kumi.Use(k, kumiTestRing, kumiTestIdTokenRing)
 	return k, fake
 }
 
@@ -302,5 +305,64 @@ func TestKumiTokenResponseAnswersTheGrantedScope(t *testing.T) {
 	}
 	if got := readKumiGrantedScope("not-a-jwt", "openid"); got != "openid" {
 		t.Fatalf("scope = %q", got)
+	}
+}
+
+func TestKumiAccessTokenIsTypedAndTheIdTokenSignsWithItsOwnKey(t *testing.T) {
+	k, _ := useKumiFakePort(t)
+	cert := buildKumiCert(t, listKumiKids(t, k)[0], "")
+	key, _ := getJwtSigningKey(jwt.SigningMethodES256, cert)
+
+	accessToken, err := signJwtToken(jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
+		"tokenType": "access-token", "tid": kumiTestTenant, "azp": "app", kumi.ScopesClaim: "ledger:read",
+	}), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idToken, err := signJwtToken(jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{"tokenType": "id-token", "sub": "user"}), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	access, _, _ := jwt.NewParser().ParseUnverified(accessToken, jwt.MapClaims{})
+	if access.Header["typ"] != "at+jwt" || access.Header["kid"] != cert.KeyId {
+		t.Fatalf("access token header = %v", access.Header)
+	}
+
+	idKeys, err := listKumiIdTokenJsonWebKeys()
+	if err != nil || len(idKeys) != 1 {
+		t.Fatalf("id token keys = %v, %v", idKeys, err)
+	}
+	parsed, err := jwt.Parse(idToken, func(token *jwt.Token) (any, error) {
+		return idKeys[0].Key, nil
+	}, jwt.WithValidMethods([]string{"ES256"}))
+	if err != nil || !parsed.Valid {
+		t.Fatal(err)
+	}
+	if parsed.Header["typ"] != "JWT" || parsed.Header["kid"] != idKeys[0].KeyID || parsed.Header["kid"] == cert.KeyId {
+		t.Fatalf("id token header = %v", parsed.Header)
+	}
+	if _, err = ParseJwtToken(idToken, cert); err == nil {
+		t.Fatal("the id token verified with the access token key")
+	}
+}
+
+func TestKumiRefusesTheGrantsKumiDoesNotUse(t *testing.T) {
+	everything := []string{"password", "token", "id_token", "client_credentials", "refresh_token", "urn:ietf:params:oauth:grant-type:token-exchange", "urn:ietf:params:oauth:grant-type:jwt-bearer", "urn:ietf:params:oauth:grant-type:device_code"}
+	for _, grantType := range everything {
+		allowed := grantType == "client_credentials" || grantType == "refresh_token"
+		if IsGrantTypeValid(grantType, everything) != allowed {
+			t.Errorf("grant %s valid = %v", grantType, !allowed)
+		}
+	}
+	if !IsGrantTypeValid("authorization_code", nil) {
+		t.Error("authorization_code was refused")
+	}
+}
+
+func TestKumiRefusesTokensForADisabledApplication(t *testing.T) {
+	tokenError := checkKumiTokenIssuance(&Application{Owner: "admin", Name: "console", Organization: kumiTestTenant, DisableSignin: true})
+	if tokenError == nil || tokenError.Error != InvalidClient {
+		t.Fatalf("token error = %+v", tokenError)
 	}
 }

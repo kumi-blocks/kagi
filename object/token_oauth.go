@@ -62,6 +62,10 @@ func GetOAuthToken(grantType string, clientId string, clientSecret string, code 
 		}, nil
 	}
 
+	if tokenError := checkKumiTokenIssuance(application); tokenError != nil {
+		return tokenError, nil
+	}
+
 	// Handle WeChat Mini Program flow separately — it does not use standard OAuth grant types
 	if tag == "wechat_miniprogram" {
 		token, tokenError, err := GetWechatMiniProgramToken(application, code, phoneCode, phoneRequired, host, username, avatar, lang)

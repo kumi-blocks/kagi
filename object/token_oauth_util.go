@@ -27,6 +27,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/kumi-blocks/kagi/i18n"
+	"github.com/kumi-blocks/kagi/kumi"
 	"github.com/kumi-blocks/kagi/util"
 	"github.com/xorm-io/core"
 )
@@ -253,6 +254,9 @@ func pkceChallenge(verifier string) string {
 // IsGrantTypeValid checks if grantType is allowed in the current application.
 // authorization_code is allowed by default.
 func IsGrantTypeValid(method string, grantTypes []string) bool {
+	if !kumi.IsGrantAllowed(method) {
+		return false
+	}
 	if method == "authorization_code" {
 		return true
 	}
@@ -581,6 +585,10 @@ func RefreshToken(application *Application, grantType string, refreshToken strin
 				ErrorDescription: "client_id is invalid",
 			}, nil
 		}
+	}
+
+	if tokenError := checkKumiTokenIssuance(application); tokenError != nil {
+		return tokenError, nil
 	}
 
 	// check whether the refresh token is valid, and has not expired.

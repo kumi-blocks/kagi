@@ -17,10 +17,12 @@ const testRing = "kumi-token-signing"
 func useFakePort(t *testing.T) *keystest.Fake {
 	t.Helper()
 	k, fake := keystest.NewKeys(t, "kagi-totp")
-	if err := k.Signer().EnsureRing(context.Background(), testRing, keys.ES256); err != nil {
-		t.Fatal(err)
+	for _, ring := range []string{testRing, testRing + idTokenRingSuffix} {
+		if err := k.Signer().EnsureRing(context.Background(), ring, keys.ES256); err != nil {
+			t.Fatal(err)
+		}
 	}
-	Use(k, testRing)
+	Use(k, testRing, testRing+idTokenRingSuffix)
 	t.Cleanup(func() {
 		mu.Lock()
 		current = nil
@@ -151,5 +153,41 @@ func TestInitRefusesAMissingOrNonES256Configuration(t *testing.T) {
 	t.Setenv("KEYS_SIGNING_ALGORITHM", "EdDSA")
 	if err := Init(context.Background()); err == nil {
 		t.Fatal("Init accepted EdDSA")
+	}
+}
+
+func TestListIdTokenKeysAnswersTheNewestKeysOfItsOwnRing(t *testing.T) {
+	useFakePort(t)
+	p, _ := readPort()
+	for range 3 {
+		if _, err := p.keys.Signer().Rotate(context.Background(), p.idTokenRing); err != nil {
+			t.Fatal(err)
+		}
+	}
+	versions, err := p.keys.Signer().ListVersions(context.Background(), p.idTokenRing)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := ListIdTokenKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != publishedIdTokenKeys || got[0].KID != versions[len(versions)-1].KID {
+		t.Fatalf("keys = %v, versions = %v", got, versions)
+	}
+	if got[0].KID == readCurrentKid(t) {
+		t.Fatal("the id token key is the access token key")
+	}
+}
+
+func TestReadIdTokenRingDefaultsToASeparateRing(t *testing.T) {
+	t.Setenv(idTokenRingEnv, "")
+	if got := readIdTokenRing("kumi-token-signing"); got != "kumi-token-signing-id-token" {
+		t.Fatalf("ring = %q", got)
+	}
+	t.Setenv(idTokenRingEnv, "custom")
+	if got := readIdTokenRing("kumi-token-signing"); got != "custom" {
+		t.Fatalf("ring = %q", got)
 	}
 }

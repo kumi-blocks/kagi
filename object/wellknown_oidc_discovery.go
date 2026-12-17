@@ -27,6 +27,7 @@ import (
 	"github.com/kumi-blocks/kagi/conf"
 	"github.com/kumi-blocks/kagi/edition"
 	"github.com/kumi-blocks/kagi/gm"
+	"github.com/kumi-blocks/kagi/kumi"
 	"github.com/kumi-blocks/kagi/util"
 )
 
@@ -36,7 +37,7 @@ type OidcDiscovery struct {
 	TokenEndpoint                              string   `json:"token_endpoint"`
 	TokenEndpointAuthMethodsSupported          []string `json:"token_endpoint_auth_methods_supported"`
 	UserinfoEndpoint                           string   `json:"userinfo_endpoint"`
-	DeviceAuthorizationEndpoint                string   `json:"device_authorization_endpoint"`
+	DeviceAuthorizationEndpoint                string   `json:"device_authorization_endpoint,omitempty"`
 	RegistrationEndpoint                       string   `json:"registration_endpoint,omitempty"`
 	JwksUri                                    string   `json:"jwks_uri"`
 	IntrospectionEndpoint                      string   `json:"introspection_endpoint"`
@@ -228,14 +229,13 @@ func GetOidcDiscovery(host string, applicationName string) OidcDiscovery {
 		TokenEndpoint:                              fmt.Sprintf("%s/api/login/oauth/access_token", originBackend),
 		TokenEndpointAuthMethodsSupported:          []string{"client_secret_basic", "client_secret_post", "private_key_jwt", "none"},
 		UserinfoEndpoint:                           fmt.Sprintf("%s/api/userinfo", originBackend),
-		DeviceAuthorizationEndpoint:                fmt.Sprintf("%s/api/device-auth", originBackend),
-		RegistrationEndpoint:                       registrationEndpoint,
+		RegistrationEndpoint:                       "",
 		JwksUri:                                    jwksUri,
 		IntrospectionEndpoint:                      fmt.Sprintf("%s/api/login/oauth/introspect", originBackend),
 		RevocationEndpoint:                         fmt.Sprintf("%s/api/login/oauth/revoke", originBackend),
-		ResponseTypesSupported:                     []string{"code", "token", "id_token", "code token", "code id_token", "token id_token", "code token id_token"},
+		ResponseTypesSupported:                     []string{"code"},
 		ResponseModesSupported:                     []string{"query", "fragment", "form_post"},
-		GrantTypesSupported:                        []string{"authorization_code", "implicit", "password", "client_credentials", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code", "urn:ietf:params:oauth:grant-type:jwt-bearer", "urn:ietf:params:oauth:grant-type:token-exchange", VerificationCodeGrantType, MobileOneClickGrantType},
+		GrantTypesSupported:                        kumi.ListAllowedGrantTypes(),
 		SubjectTypesSupported:                      []string{"public"},
 		IdTokenSigningAlgValuesSupported:           []string{"RS256", "RS512", "ES256", "ES384", "ES512"},
 		ScopesSupported:                            scopes,
@@ -277,7 +277,7 @@ func GetOidcDiscoveryByOrganization(host string, organizationName string) (*Oidc
 
 	oidcDiscovery := GetOidcDiscovery(host, "")
 	oidcDiscovery.Issuer = GetOrganizationIssuer(host, organization.Name)
-	oidcDiscovery.RegistrationEndpoint, oidcDiscovery.AuthorizationEndpoint = getOrganizationEndpoints(oidcDiscovery.RegistrationEndpoint, oidcDiscovery.AuthorizationEndpoint, organization.Name)
+	_, oidcDiscovery.AuthorizationEndpoint = getOrganizationEndpoints(oidcDiscovery.RegistrationEndpoint, oidcDiscovery.AuthorizationEndpoint, organization.Name)
 	oidcDiscovery.ClientIdMetadataDocumentSupported = IsClientIdMetadataDocumentSupported(organization.Name)
 	return &oidcDiscovery, nil
 }
@@ -368,6 +368,12 @@ func GetJsonWebKeySet(applicationName string) (jose.JSONWebKeySet, error) {
 			jwks.Keys = append(jwks.Keys, *jwk)
 		}
 	}
+
+	idTokenKeys, err := listKumiIdTokenJsonWebKeys()
+	if err != nil {
+		return jwks, err
+	}
+	jwks.Keys = append(jwks.Keys, idTokenKeys...)
 
 	return jwks, nil
 }

@@ -7,6 +7,8 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"os"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -26,13 +28,18 @@ const (
 
 	ciphertextPrefix = "kk1."
 	callTimeout      = 10 * time.Second
+
+	idTokenRingEnv       = "KEYS_ID_TOKEN_RING"
+	idTokenRingSuffix    = "-id-token"
+	publishedIdTokenKeys = 2
 )
 
 var ErrNotInitialized = errors.New("kumi: the key port is not initialized")
 
 type port struct {
-	keys *keys.Keys
-	ring string
+	keys        *keys.Keys
+	ring        string
+	idTokenRing string
 }
 
 var (
@@ -55,17 +62,30 @@ func Init(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err = k.Signer().EnsureRing(ctx, cfg.SigningRing, keys.ES256); err != nil {
-		return err
+	idTokenRing := readIdTokenRing(cfg.SigningRing)
+	if idTokenRing == cfg.SigningRing {
+		return keys.Rejectf("%s must differ from KEYS_SIGNING_RING: the id token never signs with the access token key", idTokenRingEnv)
 	}
-	Use(k, cfg.SigningRing)
+	for _, ring := range []string{cfg.SigningRing, idTokenRing} {
+		if err = k.Signer().EnsureRing(ctx, ring, keys.ES256); err != nil {
+			return err
+		}
+	}
+	Use(k, cfg.SigningRing, idTokenRing)
 	return nil
 }
 
-func Use(k *keys.Keys, ring string) {
+func readIdTokenRing(signingRing string) string {
+	if ring := strings.TrimSpace(os.Getenv(idTokenRingEnv)); ring != "" {
+		return ring
+	}
+	return signingRing + idTokenRingSuffix
+}
+
+func Use(k *keys.Keys, ring string, idTokenRing string) {
 	mu.Lock()
 	defer mu.Unlock()
-	current = &port{keys: k, ring: ring}
+	current = &port{keys: k, ring: ring, idTokenRing: idTokenRing}
 }
 
 func readPort() (*port, error) {
@@ -85,6 +105,45 @@ func Sign(kid string, signingInput []byte) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
 	return p.keys.Signer().Sign(ctx, p.ring, kid, signingInput)
+}
+
+func SignIdToken(kid string, signingInput []byte) ([]byte, error) {
+	p, err := readPort()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	return p.keys.Signer().Sign(ctx, p.idTokenRing, kid, signingInput)
+}
+
+// ListIdTokenKeys answers the newest versions of the id token ring, newest first: the first signs, the rest stay
+// published for the id tokens they signed
+func ListIdTokenKeys() ([]keys.SigningKeyVersion, error) {
+	p, err := readPort()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	versions, err := p.keys.Signer().ListVersions(ctx, p.idTokenRing)
+	if err != nil {
+		return nil, err
+	}
+	res := []keys.SigningKeyVersion{}
+	for _, v := range versions {
+		if v.Algorithm == keys.ES256 {
+			res = append(res, v)
+		}
+	}
+	if len(res) == 0 {
+		return nil, fmt.Errorf("kumi: the id token ring %q has no ES256 key", p.idTokenRing)
+	}
+	sort.SliceStable(res, func(i, j int) bool { return res[i].CreatedAt.After(res[j].CreatedAt) })
+	if len(res) > publishedIdTokenKeys {
+		res = res[:publishedIdTokenKeys]
+	}
+	return res, nil
 }
 
 func FindPublicKey(kid string) (crypto.PublicKey, error) {
