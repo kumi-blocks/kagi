@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/security"
 	"github.com/chromedp/chromedp"
@@ -29,7 +30,7 @@ import (
 )
 
 const (
-	browserImage   = "chromedp/headless-shell:latest"
+	browserImage   = "chromedp/headless-shell@sha256:4e0b5aa7371da0f37d5aec4287254ee074753ad220a25206332a11459ae2e0b0"
 	browserHost    = "host.docker.internal"
 	tenantBrand    = "Acme Bank"
 	tenantColor    = "#0f766e"
@@ -40,7 +41,7 @@ const (
 	screenshotsEnv = "KAGI_E2E_SCREENSHOTS"
 )
 
-var acmeLogo = []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="40"><rect width="40" height="40" rx="8" fill="#0f766e"/>` +
+var acmeLogo = []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="180" height="40"><rect width="40" height="40" rx="8" fill="#0f766e"/>` +
 	`<text x="50" y="28" font-family="sans-serif" font-size="22" fill="#0f766e">Acme Bank</text></svg>`)
 
 // TestLoginPagesInABrowser drives the login pages of the fork's real frontend in Chromium, in a container: login,
@@ -84,6 +85,11 @@ func TestLoginPagesInABrowser(t *testing.T) {
 	callAPI(t, f.api, tenantToken, http.MethodPost, "/v1/users", user, http.StatusCreated, nil)
 
 	b.allowHost(logoServer.host)
+	callbackURL, err := url.Parse(callback.url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.allowHost(callbackURL.Host)
 	platformLogin := "/login/" + f.platform.String()
 	tenantLogin := "/login/" + tenant.String()
 
@@ -133,12 +139,15 @@ func TestLoginPagesInABrowser(t *testing.T) {
 		}
 
 		b.open(t, tenantLogin)
+		b.expectHome(t, "Ana")
+		b.expectBrand(t, tenantBrand, logoURL)
+		b.shot(t, "12-tenant-home")
+		b.signOut(t, tenantLogin)
+
 		b.expectBrand(t, tenantBrand, logoURL)
 		b.signIn(t, tenantUser, tenantPassword)
 		b.passMFA(t, secret)
 		b.expectHome(t, "Ana")
-		b.expectBrand(t, tenantBrand, logoURL)
-		b.shot(t, "12-tenant-home")
 
 		changed := "Changed-" + ids.NewV7().String()[:18]
 		b.changePassword(t, tenantPassword, changed)
@@ -179,7 +188,7 @@ func startBrowser(t *testing.T, ctx context.Context, f startedFork) *browser {
 			HostConfigModifier: func(hc *container.HostConfig) {
 				hc.ExtraHosts = append(hc.ExtraHosts, browserHost+":host-gateway")
 			},
-			WaitingFor: wait.ForListeningPort("9222/tcp").WithStartupTimeout(time.Minute),
+			WaitingFor: wait.ForHTTP("/json/version").WithPort("9222/tcp").WithStartupTimeout(time.Minute),
 		},
 		Started: true,
 	})
@@ -380,9 +389,8 @@ func (b *browser) signIn(t *testing.T, username, password string) {
 	t.Helper()
 	b.run(t,
 		chromedp.WaitVisible("#username", chromedp.ByID),
-		chromedp.SetValue("#username", "", chromedp.ByID),
-		chromedp.SendKeys("#username", username, chromedp.ByID),
-		chromedp.SendKeys("#password", password, chromedp.ByID),
+		fill("#username", username),
+		fill("#password", password),
 		chromedp.Click(`button[type="submit"]`, chromedp.ByQuery),
 	)
 }
@@ -431,7 +439,7 @@ func (b *browser) passMFA(t *testing.T, secret string) {
 
 func (b *browser) typeCode(t *testing.T, code string) {
 	t.Helper()
-	b.run(t, chromedp.SendKeys(`input.verification-code-box`, code, chromedp.ByQuery))
+	b.run(t, fill(`input.verification-code-box`, code))
 }
 
 func (b *browser) expectHome(t *testing.T, name string) {
@@ -454,15 +462,14 @@ func (b *browser) changePassword(t *testing.T, oldPassword, newPassword string) 
 	b.run(t, chromedp.Click(`[data-testid="kumi-change-password"]`, chromedp.ByQuery), chromedp.WaitVisible("#newPassword", chromedp.ByID))
 	b.settle(t)
 	b.run(t,
-		chromedp.SendKeys("#oldPassword", oldPassword, chromedp.ByID),
-		chromedp.SendKeys("#newPassword", "short", chromedp.ByID),
+		fill("#oldPassword", oldPassword),
+		fill("#newPassword", "short"),
 	)
 	b.expectMinLengthHint(t)
 	b.shot(t, "04-change-password")
 	b.run(t,
-		chromedp.SetValue("#newPassword", "", chromedp.ByID),
-		chromedp.SendKeys("#newPassword", newPassword, chromedp.ByID),
-		chromedp.SendKeys("#confirmPassword", newPassword, chromedp.ByID),
+		fill("#newPassword", newPassword),
+		fill("#confirmPassword", newPassword),
 		chromedp.Click(`button[type="submit"]`, chromedp.ByQuery),
 	)
 	b.expectHome(t, "")
@@ -490,7 +497,7 @@ func (b *browser) recoverPassword(t *testing.T, m mailpit, username, email, newP
 	b.shot(t, "05-recovery-"+username)
 	sentAfter := time.Now()
 	b.run(t,
-		chromedp.SendKeys("#account", username, chromedp.ByID),
+		fill("#account", username),
 		chromedp.Click(`button[type="submit"]`, chromedp.ByQuery),
 		chromedp.WaitVisible(`//button[normalize-space()="Get Code"]`, chromedp.BySearch),
 		chromedp.Click(`//button[normalize-space()="Get Code"]`, chromedp.BySearch),
@@ -499,12 +506,11 @@ func (b *browser) recoverPassword(t *testing.T, m mailpit, username, email, newP
 	b.typeCode(t, code)
 	b.run(t, chromedp.WaitVisible("#newPassword", chromedp.ByID))
 	b.settle(t)
-	b.run(t, chromedp.SendKeys("#newPassword", "short", chromedp.ByID))
+	b.run(t, fill("#newPassword", "short"))
 	b.expectMinLengthHint(t)
 	b.run(t,
-		chromedp.SetValue("#newPassword", "", chromedp.ByID),
-		chromedp.SendKeys("#newPassword", newPassword, chromedp.ByID),
-		chromedp.SendKeys("#confirmPassword", newPassword, chromedp.ByID),
+		fill("#newPassword", newPassword),
+		fill("#confirmPassword", newPassword),
 		chromedp.Click(`button[type="submit"]`, chromedp.ByQuery),
 	)
 	b.waitPath(t, loginPath)
@@ -649,4 +655,12 @@ func portOf(raw string) string {
 		return ""
 	}
 	return u.Port()
+}
+
+func fill(selector, text string) chromedp.Action {
+	return chromedp.Tasks{
+		chromedp.Focus(selector, chromedp.ByQuery),
+		chromedp.Evaluate(`document.activeElement.select()`, nil),
+		input.InsertText(text),
+	}
 }
