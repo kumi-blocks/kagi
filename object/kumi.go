@@ -96,6 +96,29 @@ func signKumiJwtToken(token *jwt.Token, key *kumiSigningKey) (string, error) {
 	return signingString + "." + base64.RawURLEncoding.EncodeToString(signature), nil
 }
 
+// GetKumiAccessTokenJsonWebKeySet answers the JWKS the products verify with: only the keys of the access token
+// certs, so that a token signed by the id token key never verifies in a product
+func GetKumiAccessTokenJsonWebKeySet() (jose.JSONWebKeySet, error) {
+	certs, err := getJsonWebKeySetCerts("")
+	if err != nil {
+		return jose.JSONWebKeySet{}, err
+	}
+	return buildKumiAccessTokenJsonWebKeySet(certs), nil
+}
+
+func buildKumiAccessTokenJsonWebKeySet(certs []*Cert) jose.JSONWebKeySet {
+	jwks := jose.JSONWebKeySet{Keys: []jose.JSONWebKey{}}
+	for _, cert := range filterKumiCerts(certs) {
+		if jwk := getJsonWebKey(cert); jwk != nil {
+			jwks.Keys = append(jwks.Keys, *jwk)
+		}
+		if jwk := getPreviousJsonWebKey(cert); jwk != nil {
+			jwks.Keys = append(jwks.Keys, *jwk)
+		}
+	}
+	return jwks
+}
+
 // listKumiIdTokenJsonWebKeys answers the keys of the id token ring, which the relying parties verify id tokens with;
 // the access token keys come from the certs
 func listKumiIdTokenJsonWebKeys() ([]jose.JSONWebKey, error) {
@@ -108,6 +131,22 @@ func listKumiIdTokenJsonWebKeys() ([]jose.JSONWebKey, error) {
 		res = append(res, jose.JSONWebKey{Key: v.PublicKey, KeyID: v.KID, Algorithm: jwt.SigningMethodES256.Alg(), Use: "sig"})
 	}
 	return res, nil
+}
+
+// checkKumiTokenTenant refuses an access token whose tid is not the organization that owns the application: a
+// wrong tid attribute, written by Kagi or by the Casdoor administration, never becomes access to another tenant
+func checkKumiTokenTenant(application *Application, token *jwt.Token) error {
+	claims, err := convertClaimsToMap(token.Claims)
+	if err != nil {
+		return err
+	}
+	if !kumi.IsAccessToken(claims) {
+		return nil
+	}
+	if tid, _ := claims["tid"].(string); tid != application.Organization {
+		return fmt.Errorf("kumi: the tid %q of the access token is not the organization %q of the application %s", tid, application.Organization, application.GetId())
+	}
+	return nil
 }
 
 // checkKumiTokenIssuance refuses new tokens for a disabled application or organization: suspending a tenant

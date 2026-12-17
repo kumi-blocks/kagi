@@ -22,6 +22,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/kumi-blocks/kagi/kumi"
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-keys/go/keys"
 	"github.com/kumi-blocks/libs/kumi-keys/go/keys/keystest"
 )
@@ -114,6 +115,7 @@ func TestKumiSignedAccessTokenVerifiesWithThePublishedKey(t *testing.T) {
 
 	claims := jwt.MapClaims{
 		"tokenType":      "access-token",
+		"iat":            jwt.NewNumericDate(time.Now()),
 		"tid":            kumiTestTenant,
 		"azp":            kumiTestTenant + ".payments",
 		"scope":          "",
@@ -154,7 +156,7 @@ func TestKumiSignedResignKeepsTheRuleAndTheCurrentKid(t *testing.T) {
 	cert := buildKumiCert(t, listKumiKids(t, k)[0], "")
 	key, _ := getJwtSigningKey(jwt.SigningMethodES256, cert)
 	tokenString, err := signJwtToken(jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
-		"tokenType": "access-token", "tid": kumiTestTenant, "azp": "app", "scope": "ledger:read", kumi.ScopesClaim: "ledger:read ledger:write",
+		"tokenType": "access-token", "iat": time.Now().Unix(), "tid": kumiTestTenant, "azp": "app", "scope": "ledger:read", kumi.ScopesClaim: "ledger:read ledger:write",
 	}), key)
 	if err != nil {
 		t.Fatal(err)
@@ -294,7 +296,7 @@ func TestKumiTokenResponseAnswersTheGrantedScope(t *testing.T) {
 	cert := buildKumiCert(t, listKumiKids(t, k)[0], "")
 	key, _ := getJwtSigningKey(jwt.SigningMethodES256, cert)
 	accessToken, err := signJwtToken(jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
-		"tokenType": "access-token", "tid": kumiTestTenant, "azp": "app", "scope": "openid ledger:read ledger:write", kumi.ScopesClaim: "ledger:read",
+		"tokenType": "access-token", "iat": time.Now().Unix(), "tid": kumiTestTenant, "azp": "app", "scope": "openid ledger:read ledger:write", kumi.ScopesClaim: "ledger:read",
 	}), key)
 	if err != nil {
 		t.Fatal(err)
@@ -314,7 +316,7 @@ func TestKumiAccessTokenIsTypedAndTheIdTokenSignsWithItsOwnKey(t *testing.T) {
 	key, _ := getJwtSigningKey(jwt.SigningMethodES256, cert)
 
 	accessToken, err := signJwtToken(jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
-		"tokenType": "access-token", "tid": kumiTestTenant, "azp": "app", kumi.ScopesClaim: "ledger:read",
+		"tokenType": "access-token", "iat": time.Now().Unix(), "tid": kumiTestTenant, "azp": "app", kumi.ScopesClaim: "ledger:read",
 	}), key)
 	if err != nil {
 		t.Fatal(err)
@@ -364,5 +366,101 @@ func TestKumiRefusesTokensForADisabledApplication(t *testing.T) {
 	tokenError := checkKumiTokenIssuance(&Application{Owner: "admin", Name: "console", Organization: kumiTestTenant, DisableSignin: true})
 	if tokenError == nil || tokenError.Error != InvalidClient {
 		t.Fatalf("token error = %+v", tokenError)
+	}
+}
+
+func TestKumiRefusesAnAccessTokenForAnotherTenant(t *testing.T) {
+	application := &Application{Owner: "admin", Name: "payments", Organization: kumiTestTenant}
+	other := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{"tokenType": "access-token", "tid": "1c6f3a2b-7d2e-4b8f-a011-3a7c9d4e5f60"})
+	if err := checkKumiTokenTenant(application, other); err == nil {
+		t.Fatal("an access token for another tenant was accepted")
+	}
+	own := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{"tokenType": "access-token", "tid": kumiTestTenant})
+	if err := checkKumiTokenTenant(application, own); err != nil {
+		t.Fatal(err)
+	}
+	idToken := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{"tokenType": "id-token"})
+	if err := checkKumiTokenTenant(application, idToken); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestKumiApplicationLoadsWithTheCappedLifetime(t *testing.T) {
+	useKumiFakePort(t)
+	application := &Application{Owner: "admin", Name: "payments", Organization: kumiTestTenant, ExpireInHours: 168}
+	application.AfterLoad()
+	if application.ExpireInHours != kumi.MaxAccessTokenHours {
+		t.Fatalf("expire in hours = %v", application.ExpireInHours)
+	}
+}
+
+func TestKumiAccessTokenJwksLeavesTheIdTokenKeyOut(t *testing.T) {
+	k, _ := useKumiFakePort(t)
+	kids := listKumiKids(t, k)
+	if _, err := k.Signer().Rotate(context.Background(), kumiTestRing); err != nil {
+		t.Fatal(err)
+	}
+	cert := buildKumiCert(t, listKumiKids(t, k)[1], kids[0])
+	idKeys, err := listKumiIdTokenJsonWebKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	jwks := buildKumiAccessTokenJsonWebKeySet([]*Cert{cert, {Owner: "admin", Name: "cert-built-in", Type: "x509", PrivateKey: "key"}})
+
+	got := []string{}
+	for _, key := range jwks.Keys {
+		got = append(got, key.KeyID)
+	}
+	if strings.Join(got, ",") != cert.KeyId+","+kids[0] {
+		t.Fatalf("kids = %v", got)
+	}
+	if len(jwks.Key(idKeys[0].KeyID)) != 0 {
+		t.Fatal("the id token key is in the products JWKS")
+	}
+}
+
+func TestKumiAccessTokenPassesTheProductVerifierAndTheOtherTokensDoNot(t *testing.T) {
+	k, _ := useKumiFakePort(t)
+	cert := buildKumiCert(t, listKumiKids(t, k)[0], "")
+	key, _ := getJwtSigningKey(jwt.SigningMethodES256, cert)
+	const issuer = "https://auth.kumi.test"
+	now := time.Now()
+	sign := func(claims jwt.MapClaims) string {
+		t.Helper()
+		raw, err := signJwtToken(jwt.NewWithClaims(jwt.SigningMethodES256, claims), key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	verifier, err := auth.NewVerifier(auth.NewStaticKeySet(buildKumiAccessTokenJsonWebKeySet([]*Cert{cert}).Keys...), issuer, "kura", 30*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	accessToken := sign(jwt.MapClaims{
+		"tokenType": "access-token", "iss": issuer, "sub": "payments", "azp": kumiTestTenant + ".payments", "tid": kumiTestTenant,
+		"scope": "", kumi.ScopesClaim: "ledger:read ledger:write", "iat": now.Unix(), "exp": now.Add(time.Hour).Unix(),
+	})
+	claims, err := verifier.Verify(context.Background(), accessToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claims.TenantID.String() != kumiTestTenant || claims.ClientID != kumiTestTenant+".payments" || strings.Join(claims.Scopes, " ") != "ledger:read ledger:write" {
+		t.Fatalf("claims = %+v", claims)
+	}
+	if lifetime := claims.ExpiresAt.Sub(claims.IssuedAt); lifetime > 5*time.Minute {
+		t.Fatalf("lifetime = %v", lifetime)
+	}
+
+	for name, tokenType := range map[string]string{"id token": "id-token", "refresh token": "refresh-token"} {
+		other := sign(jwt.MapClaims{
+			"tokenType": tokenType, "iss": issuer, "sub": "payments", "aud": "kura", "tid": kumiTestTenant, "client_id": "x",
+			"scope": "ledger:read", "iat": now.Unix(), "exp": now.Add(time.Minute).Unix(),
+		})
+		if _, err = verifier.Verify(context.Background(), other); err == nil {
+			t.Fatalf("the %s passed as an access token", name)
+		}
 	}
 }
