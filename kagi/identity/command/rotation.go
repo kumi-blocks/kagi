@@ -18,6 +18,11 @@ type RotationSettings struct {
 	ActivationDelay time.Duration
 	// Interval asks the key port for a new version this long after the current one started signing; zero never asks.
 	Interval time.Duration
+	// RetireAfter keeps the key that stopped signing published this long after the switch, so every token it signed
+	// expires before it leaves the JWKS: the access token TTL plus the largest leeway of a product (ADR 16 D5).
+	RetireAfter time.Duration
+	// IdTokenRing is the ring of the id token, which the worker rotates on the same Interval; empty leaves it alone.
+	IdTokenRing string
 }
 
 type RotateSigningKey struct {
@@ -47,7 +52,10 @@ func (uc *RotateSigningKey) Execute(ctx context.Context) (err error) {
 		if err := uc.keyRepo.LockSigningRing(ctx, uc.settings.Ring); err != nil {
 			return err
 		}
-		return uc.reconcile(ctx)
+		if err := uc.reconcile(ctx); err != nil {
+			return err
+		}
+		return uc.rotateIdTokenRingWhenDue(ctx)
 	})
 }
 
@@ -69,7 +77,7 @@ func (uc *RotateSigningKey) reconcile(ctx context.Context) error {
 	case cert.KeyReference == newest:
 		return uc.rotateWhenDue(ctx, newest)
 	case cert.PreviousKeyID != newest:
-		return uc.prepublish(ctx, cert, newest)
+		return uc.prepublishWhenRetired(ctx, cert, newest)
 	default:
 		return uc.activateWhenDue(ctx, cert, newest)
 	}
@@ -85,6 +93,23 @@ func (uc *RotateSigningKey) createCert(ctx context.Context, kid string) error {
 	}
 	uc.d.Logger.InfoContext(ctx, "signing cert created", "kid", kid)
 	return uc.recordKeyAudit(ctx, domain.ActionKeyActivated, kid)
+}
+
+// prepublishWhenRetired waits for the previous key to retire before kid takes its place in the JWKS: that key
+// signed until the current one was activated, and its tokens still live for RetireAfter.
+func (uc *RotateSigningKey) prepublishWhenRetired(ctx context.Context, cert domain.SigningCert, kid string) error {
+	if cert.PreviousKeyID == "" {
+		return uc.prepublish(ctx, cert, kid)
+	}
+	current, found, err := uc.keyRepo.FindSigningKey(ctx, uc.settings.Ring, cert.KeyReference)
+	if err != nil {
+		return err
+	}
+	if found && current.ActivatedAt != nil && uc.d.Clock.Now().Before(current.ActivatedAt.Add(uc.settings.RetireAfter)) {
+		uc.d.Logger.DebugContext(ctx, "signing key waits for the previous key to retire", "kid", kid, "previous_kid", cert.PreviousKeyID)
+		return nil
+	}
+	return uc.prepublish(ctx, cert, kid)
 }
 
 func (uc *RotateSigningKey) prepublish(ctx context.Context, cert domain.SigningCert, kid string) error {
@@ -160,6 +185,37 @@ func (uc *RotateSigningKey) rotateWhenDue(ctx context.Context, kid string) error
 		return err
 	}
 	uc.d.Logger.InfoContext(ctx, "signing key version created", "kid", created.KID)
+	return nil
+}
+
+// rotateIdTokenRingWhenDue asks the key port for a new id token version Interval after the newest one was created;
+// the identity provider pre-publishes it by its creation time.
+func (uc *RotateSigningKey) rotateIdTokenRingWhenDue(ctx context.Context) error {
+	if uc.settings.Interval <= 0 || uc.settings.IdTokenRing == "" {
+		return nil
+	}
+	versions, err := uc.signer.ListVersions(ctx, uc.settings.IdTokenRing)
+	if err != nil {
+		return err
+	}
+	var newest time.Time
+	for _, v := range versions {
+		if v.CreatedAt.After(newest) {
+			newest = v.CreatedAt
+		}
+	}
+	if uc.d.Clock.Now().Before(newest.Add(uc.settings.Interval)) {
+		return nil
+	}
+	created, err := uc.signer.Rotate(ctx, uc.settings.IdTokenRing)
+	if errors.Is(err, keys.ErrRejected) {
+		uc.d.Logger.WarnContext(ctx, "key provider does not rotate; add the next id token key version", "ring", uc.settings.IdTokenRing, "error", err)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	uc.d.Logger.InfoContext(ctx, "id token key version created", "kid", created.KID)
 	return nil
 }
 

@@ -1,0 +1,100 @@
+// Copyright 2026 The Kumi Authors. All Rights Reserved.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package object
+
+import (
+	"errors"
+
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/kumi-blocks/kagi/kumi"
+)
+
+// readKumiAuthMethods answers the amr of the tokens of user: nil for an application, which has no person behind
+// it, and never nil for a person, so a person's token always carries amr (ADR 16 D4)
+func readKumiAuthMethods(user *User, methods []string) []string {
+	if user == nil || user.Type == "application" {
+		return nil
+	}
+	if methods == nil {
+		return []string{}
+	}
+	return methods
+}
+
+// readKumiTokenAuthMethods answers the amr of an access token the fork issued, for its refresh
+func readKumiTokenAuthMethods(accessToken string) []string {
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(accessToken, claims); err != nil {
+		return nil
+	}
+	return kumi.ReadAuthMethods(claims)
+}
+
+func checkKumiResource(resource string) *TokenError {
+	if _, err := kumi.ReadResourceAudience(resource); err != nil {
+		return &TokenError{Error: InvalidTarget, ErrorDescription: err.Error()}
+	}
+	return nil
+}
+
+// checkKumiIssuedToken refuses the access token the fork is about to hand out when it carries a money scope without
+// a DPoP binding, or no scope for the resource asked; the refused token is deleted
+func checkKumiIssuedToken(token *Token, resource string) (*TokenError, error) {
+	tokenError := buildKumiIssuedTokenError(token.AccessToken, resource)
+	if tokenError == nil {
+		return nil, nil
+	}
+	if _, err := DeleteToken(token); err != nil {
+		return nil, err
+	}
+	return tokenError, nil
+}
+
+func checkKumiRefreshedToken(result interface{}, resource string) (interface{}, error) {
+	wrapper, ok := result.(*TokenWrapper)
+	if !ok {
+		return result, nil
+	}
+	tokenError := buildKumiIssuedTokenError(wrapper.AccessToken, resource)
+	if tokenError == nil {
+		return result, nil
+	}
+	token, err := GetTokenByAccessToken(wrapper.AccessToken)
+	if err != nil {
+		return nil, err
+	}
+	if token != nil {
+		if _, err = DeleteToken(token); err != nil {
+			return nil, err
+		}
+	}
+	return tokenError, nil
+}
+
+func buildKumiIssuedTokenError(accessToken string, resource string) *TokenError {
+	claims := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(accessToken, claims); err != nil {
+		return &TokenError{Error: EndpointError, ErrorDescription: "the issued access token is unreadable"}
+	}
+	err := kumi.CheckIssuedToken(claims, resource)
+	switch {
+	case errors.Is(err, kumi.ErrInvalidTarget):
+		return &TokenError{Error: InvalidTarget, ErrorDescription: err.Error()}
+	case err != nil:
+		return &TokenError{Error: InvalidRequest, ErrorDescription: err.Error()}
+	default:
+		return nil
+	}
+}

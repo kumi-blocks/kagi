@@ -1,0 +1,119 @@
+package object
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/go-jose/go-jose/v4"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/kumi-blocks/kagi/kumi"
+)
+
+func TestKumiAuthMethodsAreAlwaysOnAPersonAndNeverOnAnApp(t *testing.T) {
+	if readKumiAuthMethods(&User{Type: "application"}, []string{"pwd"}) != nil {
+		t.Fatal("an app's token has no amr")
+	}
+	if got := readKumiAuthMethods(&User{Type: "normal-user"}, nil); got == nil || len(got) != 0 {
+		t.Fatalf("a person's token always has amr: %v", got)
+	}
+	if got := readKumiAuthMethods(&User{Type: "normal-user"}, []string{"pwd", "otp", "mfa"}); !slices.Equal(got, []string{"pwd", "otp", "mfa"}) {
+		t.Fatalf("amr = %v", got)
+	}
+	claims := getClaimsCustom(Claims{User: &User{}, Amr: []string{}, RegisteredClaims: jwt.RegisteredClaims{}}, nil, nil)
+	if amr, ok := claims["amr"]; !ok || len(amr.([]string)) != 0 {
+		t.Fatalf("an empty amr must still reach the token: %v", claims)
+	}
+}
+
+func signKumiTestToken(t *testing.T, claims jwt.MapClaims) string {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := jwt.NewWithClaims(jwt.SigningMethodES256, claims).SignedString(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func TestKumiIssuedTokenRefusesUnboundMoneyAndAResourceWithoutScope(t *testing.T) {
+	cases := []struct {
+		name     string
+		claims   jwt.MapClaims
+		resource string
+		want     string
+	}{
+		{"unbound money", jwt.MapClaims{"scope": "kura:transactions:write"}, "", InvalidRequest},
+		{"bound money", jwt.MapClaims{"scope": "kura:transactions:write", "cnf": map[string]any{"jkt": "x"}}, "", ""},
+		{"resource without scope", jwt.MapClaims{"scope": ""}, "urn:kumi:nagare", InvalidTarget},
+		{"read without binding", jwt.MapClaims{"scope": "kura:ledgers:read", "amr": []string{"pwd"}}, "urn:kumi:kura", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := buildKumiIssuedTokenError(signKumiTestToken(t, tc.claims), tc.resource)
+			if (got == nil && tc.want != "") || (got != nil && got.Error != tc.want) {
+				t.Fatalf("token error = %+v, want %q", got, tc.want)
+			}
+		})
+	}
+	if got := buildKumiIssuedTokenError("not a token", ""); got == nil || got.Error != EndpointError {
+		t.Fatalf("token error = %+v", got)
+	}
+	if refreshed, err := checkKumiRefreshedToken(&TokenError{Error: InvalidGrant}, ""); err != nil || refreshed.(*TokenError).Error != InvalidGrant {
+		t.Fatal("a refresh error passes through")
+	}
+	bound := &TokenWrapper{AccessToken: signKumiTestToken(t, jwt.MapClaims{"scope": "kura:holds:write", "cnf": map[string]any{"jkt": "x"}})}
+	if refreshed, err := checkKumiRefreshedToken(bound, ""); err != nil || refreshed != bound {
+		t.Fatalf("refreshed = %v, %v", refreshed, err)
+	}
+}
+
+func TestKumiResourceMustNameAProduct(t *testing.T) {
+	if checkKumiResource("") != nil || checkKumiResource("urn:kumi:kura") != nil {
+		t.Fatal("a known resource or none is accepted")
+	}
+	if got := checkKumiResource("https://kura.example"); got == nil || got.Error != InvalidTarget {
+		t.Fatalf("token error = %+v", got)
+	}
+}
+
+func TestKumiRefreshKeepsTheAuthMethodsOfTheGrant(t *testing.T) {
+	raw := signKumiTestToken(t, jwt.MapClaims{"amr": []string{"fed", "otp", "mfa"}})
+	if got := readKumiTokenAuthMethods(raw); !slices.Equal(got, []string{"fed", "otp", "mfa"}) {
+		t.Fatalf("amr = %v", got)
+	}
+	if readKumiTokenAuthMethods(signKumiTestToken(t, jwt.MapClaims{})) != nil || readKumiTokenAuthMethods("garbage") != nil {
+		t.Fatal("an app's token and garbage have no amr")
+	}
+}
+
+func TestKumiDPoPProofTakesOnlyES256(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES384, Key: key}, (&jose.SignerOptions{EmbedJWK: true}).WithType("dpop+jwt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	object, err := signer.Sign([]byte(`{"jti":"1","htm":"POST","htu":"https://kagi.test/api/login/oauth/access_token","iat":` + jwt.NewNumericDate(time.Now()).String() + `}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, err := object.CompactSerialize()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = ValidateDPoPProof(proof, "POST", "https://kagi.test/api/login/oauth/access_token", ""); err == nil {
+		t.Fatal("an ES384 proof was accepted")
+	}
+	if !slices.Equal(DPoPSigningAlgs, kumi.DPoPAlgorithms) {
+		t.Fatalf("discovery announces %v", DPoPSigningAlgs)
+	}
+}

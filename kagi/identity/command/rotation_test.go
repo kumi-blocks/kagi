@@ -19,6 +19,9 @@ const (
 	ring     = "kumi-token-signing"
 	certName = "cert-kumi"
 	delay    = 15 * time.Minute
+	retire   = 10 * time.Minute
+
+	idTokenRing = "kumi-token-signing-id-token"
 )
 
 type rotationEnv struct {
@@ -32,7 +35,10 @@ func newRotationEnv(t *testing.T, interval time.Duration) rotationEnv {
 	env := identitytest.NewEnv()
 	fake := keystest.New()
 	fake.SetNow(env.Clock.Now)
-	rotate := command.NewRotateSigningKey(env.Deps, fake, env.Store, command.RotationSettings{Ring: ring, CertName: certName, ActivationDelay: delay, Interval: interval})
+	if err := fake.EnsureRing(context.Background(), idTokenRing, keys.ES256); err != nil {
+		t.Fatal(err)
+	}
+	rotate := command.NewRotateSigningKey(env.Deps, fake, env.Store, command.RotationSettings{Ring: ring, CertName: certName, ActivationDelay: delay, Interval: interval, RetireAfter: retire, IdTokenRing: idTokenRing})
 	return rotationEnv{Env: env, fake: fake, rotate: rotate}
 }
 
@@ -171,4 +177,70 @@ func TestRotationRecordsAPrepublicationThatDidNotCommit(t *testing.T) {
 		t.Fatalf("the next run announces it: %+v", e.Store.Rotations)
 	}
 	e.expectSwapAfterDelay(t, e.listKIDs(t)[0], created.KID)
+}
+
+func TestRotationKeepsTheRetiringKeyPublishedUntilItsTokensExpire(t *testing.T) {
+	e := newRotationEnv(t, 0)
+	v1 := e.run(t).KeyReference
+	v2, err := e.fake.Rotate(context.Background(), ring)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.run(t)
+	e.Clock.Advance(delay)
+	if cert := e.run(t); cert.KeyReference != v2.KID || cert.PreviousKeyID != v1 {
+		t.Fatalf("activated cert = %+v", cert)
+	}
+
+	v3, err := e.fake.Rotate(context.Background(), ring)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Clock.Advance(retire - time.Second)
+	if cert := e.run(t); cert.PreviousKeyID != v1 {
+		t.Fatalf("v1 left the JWKS while its tokens still live: %+v", cert)
+	}
+	e.Clock.Advance(time.Second)
+	if cert := e.run(t); cert.KeyReference != v2.KID || cert.PreviousKeyID != v3.KID {
+		t.Fatalf("v3 is pre-published once v1 retired: %+v", cert)
+	}
+}
+
+func TestRotationRotatesTheIdTokenRingOnTheInterval(t *testing.T) {
+	e := newRotationEnv(t, time.Hour)
+	countIdTokenKeys := func() int {
+		versions, err := e.fake.ListVersions(context.Background(), idTokenRing)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(versions)
+	}
+	e.run(t)
+	e.Clock.Advance(59 * time.Minute)
+	e.run(t)
+	if n := countIdTokenKeys(); n != 1 {
+		t.Fatalf("rotated early: %d versions", n)
+	}
+	e.Clock.Advance(time.Minute)
+	e.run(t)
+	if n := countIdTokenKeys(); n != 2 {
+		t.Fatalf("want a new id token version, got %d", n)
+	}
+}
+
+func TestRotationOfTheIdTokenRingWaitsForTheOperatorOfALocalKey(t *testing.T) {
+	env := identitytest.NewEnv()
+	fake := keystest.New()
+	fake.SetNow(env.Clock.Now)
+	if err := fake.EnsureRing(context.Background(), idTokenRing, keys.ES256); err != nil {
+		t.Fatal(err)
+	}
+	rotate := command.NewRotateSigningKey(env.Deps, rejectingSigner{fake}, env.Store, command.RotationSettings{Ring: ring, CertName: certName, ActivationDelay: delay, Interval: time.Minute, RetireAfter: retire, IdTokenRing: idTokenRing})
+	if err := rotate.Execute(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	env.Clock.Advance(time.Hour)
+	if err := rotate.Execute(context.Background()); err != nil {
+		t.Fatalf("a provider that does not rotate must not fail the worker: %v", err)
+	}
 }

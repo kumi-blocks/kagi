@@ -65,6 +65,9 @@ func GetOAuthToken(grantType string, clientId string, clientSecret string, code 
 	if tokenError := checkKumiTokenIssuance(application); tokenError != nil {
 		return tokenError, nil
 	}
+	if tokenError := checkKumiResource(resource); tokenError != nil {
+		return tokenError, nil
+	}
 
 	// Kumi issues tokens only by the standard grants: a tag flow such as wechat_miniprogram is refused
 	if tag != "" {
@@ -150,7 +153,7 @@ func GetOAuthToken(grantType string, clientId string, clientSecret string, code 
 		if err != nil {
 			return nil, err
 		}
-		return refreshToken2, nil
+		return checkKumiRefreshedToken(refreshToken2, resource)
 	}
 
 	if err != nil {
@@ -165,6 +168,9 @@ func GetOAuthToken(grantType string, clientId string, clientSecret string, code 
 		if err = bindTokenToDPoPKey(application, token, dpopJkt); err != nil {
 			return nil, err
 		}
+	}
+	if tokenError, err = checkKumiIssuedToken(token, resource); tokenError != nil || err != nil {
+		return tokenError, err
 	}
 
 	token.CodeIsUsed = true

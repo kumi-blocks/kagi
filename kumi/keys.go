@@ -29,9 +29,10 @@ const (
 	ciphertextPrefix = "kk1."
 	callTimeout      = 10 * time.Second
 
-	idTokenRingEnv       = "KEYS_ID_TOKEN_RING"
-	idTokenRingSuffix    = "-id-token"
-	publishedIdTokenKeys = 2
+	idTokenRingEnv    = "KEYS_ID_TOKEN_RING"
+	idTokenRingSuffix = "-id-token"
+
+	defaultIdTokenActivationDelay = 15 * time.Minute
 )
 
 var ErrNotInitialized = errors.New("kumi: the key port is not initialized")
@@ -43,8 +44,9 @@ type port struct {
 }
 
 var (
-	mu      sync.RWMutex
-	current *port
+	mu                     sync.RWMutex
+	current                *port
+	idTokenActivationDelay = defaultIdTokenActivationDelay
 )
 
 func Init(ctx context.Context) error {
@@ -127,33 +129,69 @@ func SignIdToken(kid string, signingInput []byte) ([]byte, error) {
 	return p.keys.Signer().Sign(ctx, p.idTokenRing, kid, signingInput)
 }
 
-// ListIdTokenKeys answers the newest versions of the id token ring, newest first: the first signs, the rest stay
-// published for the id tokens they signed
-func ListIdTokenKeys() ([]keys.SigningKeyVersion, error) {
+// IdTokenKeys are the versions of the id token ring: Signing signs, Published are in the jwks_uri
+type IdTokenKeys struct {
+	Signing   keys.SigningKeyVersion
+	Published []keys.SigningKeyVersion
+}
+
+// UseIdTokenActivationDelay sets how long a new id token key is only published before it signs, so every relying
+// party has it in its JWKS cache (ADR 16 D5); Kagi passes KAGI_KEYS_ACTIVATION_DELAY
+func UseIdTokenActivationDelay(delay time.Duration) {
+	mu.Lock()
+	defer mu.Unlock()
+	idTokenActivationDelay = delay
+}
+
+func ReadIdTokenRing() (string, error) {
 	p, err := readPort()
 	if err != nil {
-		return nil, err
+		return "", err
 	}
+	return p.idTokenRing, nil
+}
+
+func ReadIdTokenKeys() (IdTokenKeys, error) {
+	p, err := readPort()
+	if err != nil {
+		return IdTokenKeys{}, err
+	}
+	mu.RLock()
+	delay := idTokenActivationDelay
+	mu.RUnlock()
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
 	versions, err := p.keys.Signer().ListVersions(ctx, p.idTokenRing)
 	if err != nil {
-		return nil, err
+		return IdTokenKeys{}, err
 	}
-	res := []keys.SigningKeyVersion{}
-	for _, v := range versions {
-		if v.Algorithm == keys.ES256 {
-			res = append(res, v)
-		}
-	}
-	if len(res) == 0 {
-		return nil, fmt.Errorf("kumi: the id token ring %q has no ES256 key", p.idTokenRing)
-	}
-	sort.SliceStable(res, func(i, j int) bool { return res[i].CreatedAt.After(res[j].CreatedAt) })
-	if len(res) > publishedIdTokenKeys {
-		res = res[:publishedIdTokenKeys]
+	res, ok := selectIdTokenKeys(versions, time.Now(), delay)
+	if !ok {
+		return IdTokenKeys{}, fmt.Errorf("kumi: the id token ring %q has no ES256 key", p.idTokenRing)
 	}
 	return res, nil
+}
+
+// selectIdTokenKeys signs with the newest version created at least delay ago, or the oldest when all are newer, and
+// publishes it with the one before it and every newer version, without state: the creation time pre-publishes
+func selectIdTokenKeys(versions []keys.SigningKeyVersion, now time.Time, delay time.Duration) (IdTokenKeys, bool) {
+	usable := []keys.SigningKeyVersion{}
+	for _, v := range versions {
+		if v.Algorithm == keys.ES256 {
+			usable = append(usable, v)
+		}
+	}
+	if len(usable) == 0 {
+		return IdTokenKeys{}, false
+	}
+	sort.SliceStable(usable, func(i, j int) bool { return usable[i].CreatedAt.Before(usable[j].CreatedAt) })
+	signing := 0
+	for i, v := range usable {
+		if !v.CreatedAt.After(now.Add(-delay)) {
+			signing = i
+		}
+	}
+	return IdTokenKeys{Signing: usable[signing], Published: usable[max(signing-1, 0):]}, true
 }
 
 func FindPublicKey(kid string) (crypto.PublicKey, error) {

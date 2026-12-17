@@ -255,7 +255,7 @@ func (c *ApiController) HandleLoggedIn(application *object.Application, user *ob
 		if consentRequired {
 			resp = &Response{Status: "ok", Data: map[string]bool{"required": true}}
 		} else {
-			code, err := object.GetOAuthCode(userId, clientId, form.Provider, form.SigninMethod, form.Type, redirectUri, scope, state, nonce, codeChallenge, resource, c.Ctx.Input.CruSession.SessionID(context.Background()), authTime, c.Ctx.Request.Host, c.GetAcceptLanguage())
+			code, err := object.GetOAuthCode(userId, clientId, form.Provider, form.SigninMethod, form.Type, redirectUri, scope, state, nonce, codeChallenge, resource, c.Ctx.Input.CruSession.SessionID(context.Background()), authTime, c.Ctx.Request.Host, c.GetAcceptLanguage(), c.readKumiAuthMethods(userId, form)...)
 			if err != nil {
 				c.ResponseError(err.Error(), nil)
 				return
@@ -1582,6 +1582,7 @@ func (c *ApiController) Login() {
 			return
 		}
 
+		c.markKumiSecondFactor()
 		if c.promptMfaSetupAfterMfa(user) {
 			return
 		}

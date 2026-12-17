@@ -61,6 +61,8 @@ type Claims struct {
 	Act      *ActClaim `json:"act,omitempty"`
 	// the RFC 9449 "cnf" claim of an access token bound to a DPoP key
 	Cnf *DPoPConfirmation `json:"cnf,omitempty"`
+	// the RFC 8176 "amr" claim of a person's token
+	Amr []string `json:"amr,omitempty"`
 
 	SigninMethod string `json:"signinMethod,omitempty"`
 	OidcIdTokenClaims
@@ -477,6 +479,9 @@ func getClaimsCustom(claims Claims, tokenField []string, tokenAttributes []*JwtI
 	if claims.Cnf != nil {
 		res["cnf"] = claims.Cnf
 	}
+	if claims.Amr != nil {
+		res["amr"] = claims.Amr
+	}
 
 	// Always include nonce and scope as they are built-in OAuth/OIDC fields (even if empty)
 	res["nonce"] = claims.Nonce
@@ -648,6 +653,8 @@ type jwtTokenOptions struct {
 	Actor *ActClaim
 	// DPoPJkt is the thumbprint of the DPoP key the access token is bound to, its RFC 9449 "cnf" claim
 	DPoPJkt string
+	// AuthMethods is the RFC 8176 "amr" claim of a person's tokens
+	AuthMethods []string
 }
 
 // getOidcHash returns the left-most half of the hash of value, base64url encoded, using the hash
@@ -718,6 +725,7 @@ func generateJwtTokenWithOptions(application *Application, user *User, provider 
 	if options.AuthTime > 0 {
 		claims.AuthTime = jwt.NewNumericDate(time.Unix(options.AuthTime, 0))
 	}
+	claims.Amr = readKumiAuthMethods(user, options.AuthMethods)
 
 	// a URL client_id is kept as it is, the client checks it
 	if application.IsShared && !IsClientIdMetadataUrl(application.ClientId) {

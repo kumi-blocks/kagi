@@ -449,7 +449,7 @@ func checkOAuthCodeUser(user *User, application *Application, lang string) (stri
 	return "", nil
 }
 
-func GetOAuthCode(userId string, clientId string, provider string, signinMethod string, responseType string, redirectUri string, scope string, state string, nonce string, challenge string, resource string, sessionId string, authTime int64, host string, lang string) (*Code, error) {
+func GetOAuthCode(userId string, clientId string, provider string, signinMethod string, responseType string, redirectUri string, scope string, state string, nonce string, challenge string, resource string, sessionId string, authTime int64, host string, lang string, authMethods ...string) (*Code, error) {
 	user, err := GetUser(userId)
 	if err != nil {
 		return nil, err
@@ -519,7 +519,7 @@ func GetOAuthCode(userId string, clientId string, provider string, signinMethod 
 	// the code is generated first: an ID token returned together with it carries its c_hash
 	rt, _ := ParseResponseType(responseType)
 	code := util.GenerateAuthorizationCode()
-	options := jwtTokenOptions{AuthTime: authTime, WithAtHash: rt.IsCodeOnly() || rt.Token, SessionId: sessionId}
+	options := jwtTokenOptions{AuthTime: authTime, WithAtHash: rt.IsCodeOnly() || rt.Token, SessionId: sessionId, AuthMethods: authMethods}
 	if rt.IdToken {
 		options.Code = code
 	}
@@ -625,13 +625,18 @@ func RefreshToken(application *Application, grantType string, refreshToken strin
 
 	// RFC 8707: the refreshed token must keep the audience of the original grant.
 	// The client MAY repeat the resource parameter; when it does, it has to match.
-	if resource != "" && resource != token.Resource {
+	// Kumi (ADR 16 D2): a grant without a resource refreshes into a token for one resource, and the family stays
+	// without one
+	if resource != "" && resource != token.Resource && token.Resource != "" {
 		return &TokenError{
 			Error:            InvalidGrant,
 			ErrorDescription: fmt.Sprintf("resource parameter does not match the original grant, expected: [%s], got: [%s]", token.Resource, resource),
 		}, nil
 	}
-	resource = token.Resource
+	grantResource := token.Resource
+	if resource == "" {
+		resource = token.Resource
+	}
 
 	dpopJkt, tokenError := getRefreshDPoPJkt(token, dpopProof, host, dpopPath)
 	if tokenError != nil {
@@ -731,7 +736,7 @@ func RefreshToken(application *Application, grantType string, refreshToken strin
 		return nil, err
 	}
 
-	newAccessToken, newRefreshToken, newIdToken, tokenName, err := generateJwtTokenWithOptions(application, user, "", "", "", scope, resource, host, jwtTokenOptions{RefreshScope: oldTokenScope, SessionId: token.SessionId, Actor: token.GetActor(), DPoPJkt: dpopJkt})
+	newAccessToken, newRefreshToken, newIdToken, tokenName, err := generateJwtTokenWithOptions(application, user, "", "", "", scope, resource, host, jwtTokenOptions{RefreshScope: oldTokenScope, SessionId: token.SessionId, Actor: token.GetActor(), DPoPJkt: dpopJkt, AuthMethods: readKumiTokenAuthMethods(token.AccessToken)})
 	if err != nil {
 		return &TokenError{
 			Error:            EndpointError,
@@ -759,7 +764,7 @@ func RefreshToken(application *Application, grantType string, refreshToken strin
 		ExpiresIn:    int(application.ExpireInHours * float64(hourSeconds)),
 		Scope:        scope,
 		TokenType:    "Bearer",
-		Resource:     resource,
+		Resource:     grantResource,
 		GrantType:    token.GrantType,
 		// the refreshed token of a public client can be refreshed again without the client secret
 		CodeChallenge: token.CodeChallenge,
