@@ -83,14 +83,14 @@ func TestNamesInTheIdentityProvider(t *testing.T) {
 
 func TestCatalogComputesEffectiveScopesAndAudiences(t *testing.T) {
 	c, err := NewCatalog(
-		[]Module{{Name: "ledger", Block: "kura", Scopes: []ScopeEntry{{Name: "ledger:a:read"}, {Name: "ledger:b:read"}}}, {Name: "kagi", Block: "kagi", Scopes: []ScopeEntry{{Name: "kagi:users:read"}}}},
+		[]Module{{Name: "kura", Block: "kura", Scopes: []ScopeEntry{{Name: "kura:a:read"}, {Name: "kura:b:read"}}}, {Name: "kagi", Block: "kagi", Scopes: []ScopeEntry{{Name: "kagi:users:read"}}}},
 		[]Profile{{Name: ProfileTenantAdmin, Scopes: []string{"kagi:users:read"}}},
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := c.ComputeEffectiveScopes([]string{ProfileTenantAdmin, "gone"}, []string{"ledger:b:read", " ", "ledger:a:read"})
-	if !slices.Equal(got, []string{"kagi:users:read", "ledger:a:read", "ledger:b:read"}) {
+	got := c.ComputeEffectiveScopes([]string{ProfileTenantAdmin, "gone"}, []string{"kura:b:read", " ", "kura:a:read"})
+	if !slices.Equal(got, []string{"kagi:users:read", "kura:a:read", "kura:b:read"}) {
 		t.Fatalf("effective = %v", got)
 	}
 	if aud := c.ListAudiences(got); !slices.Equal(aud, []string{"kagi", "kura"}) {

@@ -22,13 +22,13 @@ func TestLoadEmbeddedCatalog(t *testing.T) {
 			t.Fatal("tenant-admin must not manage other tenants")
 		}
 	}
-	if err := c.ValidateScopes([]string{"kagi:users:mfa", "kagi:idps:write", "kagi:audit:read", "ledger:ledgers:read"}); err != nil {
+	if err := c.ValidateScopes([]string{"kagi:users:mfa", "kagi:idps:write", "kagi:audit:read", "kura:ledgers:read"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.ValidateScopes([]string{"kagi:roles:read"}); !errs.HasCode(err, domain.ErrScopeNotInCatalog) {
 		t.Fatalf("dropped scope accepted: %v", err)
 	}
-	if got := c.ListAudiences([]string{"ledger:ledgers:read", "webhooks:deliveries:read", "ledger:holds:read"}); len(got) != 2 || got[0] != "kura" || got[1] != "nagare" {
+	if got := c.ListAudiences([]string{"kura:ledgers:read", "nagare:deliveries:read", "kura:holds:read"}); len(got) != 2 || got[0] != "kura" || got[1] != "nagare" {
 		t.Fatalf("audiences = %v", got)
 	}
 }

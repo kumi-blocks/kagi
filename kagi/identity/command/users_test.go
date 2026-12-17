@@ -23,7 +23,7 @@ func tenantCtx() context.Context {
 func createUser(t *testing.T, env identitytest.Env) domain.User {
 	t.Helper()
 	user, err := command.NewCreateUser(env.Deps).Execute(tenantCtx(), command.CreateUserInput{
-		Actor: admin, Username: "maria", Password: "correct horse battery", Profiles: []string{domain.ProfileTenantAdmin}, Scopes: []string{"ledger:ledgers:read"},
+		Actor: admin, Username: "maria", Password: "correct horse battery", Profiles: []string{domain.ProfileTenantAdmin}, Scopes: []string{"kura:ledgers:read"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -36,7 +36,7 @@ func TestCreateUserStoresEffectiveScopesAndAudits(t *testing.T) {
 	user := createUser(t, env)
 
 	stored := env.Casdoor.Users[user.ID]
-	if !slices.Contains(stored.EffectiveScopes, "kagi:users:mfa") || !slices.Contains(stored.EffectiveScopes, "ledger:ledgers:read") {
+	if !slices.Contains(stored.EffectiveScopes, "kagi:users:mfa") || !slices.Contains(stored.EffectiveScopes, "kura:ledgers:read") {
 		t.Fatalf("effective scopes = %v", stored.EffectiveScopes)
 	}
 	if slices.Contains(stored.EffectiveScopes, "kagi:tenants:write") {
@@ -95,12 +95,12 @@ func TestUpdateUserAccessRecomputesScopes(t *testing.T) {
 	env := identitytest.NewEnv()
 	user := createUser(t, env)
 	updated, err := command.NewUpdateUserAccess(env.Deps).Execute(tenantCtx(), command.UpdateUserAccessInput{
-		Actor: admin, UserID: user.ID, Profiles: nil, Scopes: []string{"webhooks:deliveries:read", "ledger:holds:read", "ledger:holds:read"},
+		Actor: admin, UserID: user.ID, Profiles: nil, Scopes: []string{"nagare:deliveries:read", "kura:holds:read", "kura:holds:read"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"ledger:holds:read", "webhooks:deliveries:read"}
+	want := []string{"kura:holds:read", "nagare:deliveries:read"}
 	if !slices.Equal(updated.EffectiveScopes, want) || !slices.Equal(env.Casdoor.Users[user.ID].EffectiveScopes, want) {
 		t.Fatalf("scopes = %v / %v", updated.EffectiveScopes, env.Casdoor.Users[user.ID].EffectiveScopes)
 	}

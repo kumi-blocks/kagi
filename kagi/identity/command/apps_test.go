@@ -15,7 +15,7 @@ import (
 
 func TestCreateAppAnswersTheSecretOnce(t *testing.T) {
 	env := identitytest.NewEnv()
-	app, err := command.NewCreateApp(env.Deps).Execute(tenantCtx(), command.CreateAppInput{Actor: admin, Name: "Ledger sync", Scopes: []string{"ledger:ledgers:read"}})
+	app, err := command.NewCreateApp(env.Deps).Execute(tenantCtx(), command.CreateAppInput{Actor: admin, Name: "Ledger sync", Scopes: []string{"kura:ledgers:read"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestCreateAppAnswersTheSecretOnce(t *testing.T) {
 
 func TestCreateAppRefusesScopesOutsideTheCatalog(t *testing.T) {
 	env := identitytest.NewEnv()
-	_, err := command.NewCreateApp(env.Deps).Execute(tenantCtx(), command.CreateAppInput{Actor: admin, Name: "x", Scopes: []string{"ledger:everything"}})
+	_, err := command.NewCreateApp(env.Deps).Execute(tenantCtx(), command.CreateAppInput{Actor: admin, Name: "x", Scopes: []string{"kura:everything"}})
 	if !errs.HasCode(err, domain.ErrScopeNotInCatalog) || len(env.Casdoor.Apps) != 0 {
 		t.Fatalf("err = %v, apps = %d", err, len(env.Casdoor.Apps))
 	}
@@ -41,12 +41,12 @@ func TestCreateAppRefusesScopesOutsideTheCatalog(t *testing.T) {
 
 func TestReplaceAppScopesAndDeleteApp(t *testing.T) {
 	env := identitytest.NewEnv()
-	app, err := command.NewCreateApp(env.Deps).Execute(tenantCtx(), command.CreateAppInput{Actor: admin, Name: "x", Scopes: []string{"ledger:ledgers:read"}})
+	app, err := command.NewCreateApp(env.Deps).Execute(tenantCtx(), command.CreateAppInput{Actor: admin, Name: "x", Scopes: []string{"kura:ledgers:read"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	updated, err := command.NewReplaceAppScopes(env.Deps).Execute(tenantCtx(), command.ReplaceAppScopesInput{Actor: admin, AppID: app.AppID, Scopes: []string{"webhooks:deliveries:read"}})
-	if err != nil || !slices.Equal(updated.Scopes, []string{"webhooks:deliveries:read"}) {
+	updated, err := command.NewReplaceAppScopes(env.Deps).Execute(tenantCtx(), command.ReplaceAppScopesInput{Actor: admin, AppID: app.AppID, Scopes: []string{"nagare:deliveries:read"}})
+	if err != nil || !slices.Equal(updated.Scopes, []string{"nagare:deliveries:read"}) {
 		t.Fatalf("updated = %+v, %v", updated, err)
 	}
 	if err = command.NewDeleteApp(env.Deps).Execute(tenantCtx(), command.DeleteAppInput{Actor: admin, AppID: app.AppID}); err != nil {

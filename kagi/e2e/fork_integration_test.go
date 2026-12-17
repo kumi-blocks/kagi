@@ -41,7 +41,7 @@ const (
 	signingRing    = "kumi-access"
 	cipherKey      = "kagi-cipher"
 	tenantTopic    = "hashira.tenant.v1"
-	ledgerScope    = "ledger:ledgers:read"
+	kuraScope    = "kura:ledgers:read"
 )
 
 type fork struct {
@@ -93,8 +93,8 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 		ClientSecret string   `json:"client_secret"`
 		Audiences    []string `json:"audiences"`
 	}
-	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/apps", `{"name":"ledger client","scopes":["`+ledgerScope+`"]}`, http.StatusCreated, &m2m)
-	token := issueToken(t, f.idp, m2m.ClientID, m2m.ClientSecret, ledgerScope)
+	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/apps", `{"name":"kura client","scopes":["`+kuraScope+`"]}`, http.StatusCreated, &m2m)
+	token := issueToken(t, f.idp, m2m.ClientID, m2m.ClientSecret, kuraScope)
 
 	verifier, err := auth.NewVerifier(auth.NewRemoteKeySet(f.idp+"/.well-known/access-token-jwks"), f.idp, m2m.Audiences[0], 30*time.Second)
 	if err != nil {
@@ -104,7 +104,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("kumi-auth refused the fork's token: %v", err)
 	}
-	if claims.TenantID != tenant || len(claims.Scopes) != 1 || claims.Scopes[0] != ledgerScope {
+	if claims.TenantID != tenant || len(claims.Scopes) != 1 || claims.Scopes[0] != kuraScope {
 		t.Fatalf("claims = %+v", claims)
 	}
 
@@ -124,7 +124,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	publishTenantEvent(t, producer, f.platform, tenant, "hashira.tenant.suspended.v1", "suspended", 2)
 	deadline := time.Now().Add(time.Minute)
 	for {
-		status, body := requestToken(t, f.idp, m2m.ClientID, m2m.ClientSecret, ledgerScope)
+		status, body := requestToken(t, f.idp, m2m.ClientID, m2m.ClientSecret, kuraScope)
 		if status != http.StatusOK || strings.Contains(body, `"error"`) {
 			t.Logf("issuance after the suspension: %d %s", status, body)
 			break

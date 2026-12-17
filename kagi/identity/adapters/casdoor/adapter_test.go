@@ -15,7 +15,7 @@ import (
 var tenantID = mustParseID("0b5e2f1a-6c1d-4a7e-9f00-2f6b8c3d4e5f")
 
 func TestM2MAppRoundTripsThroughTheCasdoorApplication(t *testing.T) {
-	app := domain.BuildM2MApp(tenantID, "payments", "Payments", "secret", []string{"ledger:write", "ledger:read"})
+	app := domain.BuildM2MApp(tenantID, "payments", "Payments", "secret", []string{"kura:write", "kura:read"})
 	app.CreatedAt = time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
 	o := &object.Application{Owner: adminOwner, Name: app.Name(), Organization: tenantID.String(), CreatedTime: formatTime(app.CreatedAt)}
 
@@ -34,7 +34,7 @@ func TestM2MAppRoundTripsThroughTheCasdoorApplication(t *testing.T) {
 }
 
 func TestDisabledAppKeepsItsGrantsAndLosesSignin(t *testing.T) {
-	app := domain.BuildM2MApp(tenantID, "payments", "Payments", "secret", []string{"ledger:read"})
+	app := domain.BuildM2MApp(tenantID, "payments", "Payments", "secret", []string{"kura:read"})
 	app.Enabled = false
 	o := &object.Application{Owner: adminOwner, Name: app.Name(), Organization: tenantID.String()}
 
@@ -64,10 +64,10 @@ func TestOrganizationFollowsTheTenantStatus(t *testing.T) {
 func TestUserAndProviderAreReadOnlyForTheirTenant(t *testing.T) {
 	userID := mustParseID("01990000-0000-7000-8000-000000000009")
 	u := &object.User{Owner: tenantID.String(), Name: "ana", Id: userID.String(), Properties: map[string]string{
-		kumi.ScopesClaim: "ledger:read", propertyProfiles: "tenant-admin", "oauth_Custom_id": "x",
+		kumi.ScopesClaim: "kura:read", propertyProfiles: "tenant-admin", "oauth_Custom_id": "x",
 	}}
 	user, ok := parseUser(tenantID, u)
-	if !ok || user.ID != userID || !slices.Equal(user.EffectiveScopes, []string{"ledger:read"}) || !user.Federated {
+	if !ok || user.ID != userID || !slices.Equal(user.EffectiveScopes, []string{"kura:read"}) || !user.Federated {
 		t.Fatalf("user = %+v, %v", user, ok)
 	}
 	if _, ok = parseUser(mustParseID("1c6f3a2b-7d2e-4b8f-a011-3a7c9d4e5f60"), u); ok {

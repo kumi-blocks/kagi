@@ -1,34 +1,34 @@
 # Scope catalog (KUM-104) and the profiles built from it (ADR-0031 §5). A scope outside it is refused.
 modules:
-  - module: ledger
+  - module: kura
     block: kura
     scopes:
-      - {name: "ledger:ledgers:read", description: "Read ledgers"}
-      - {name: "ledger:ledgers:write", description: "Create ledgers"}
-      - {name: "ledger:assets:read", description: "Read assets"}
-      - {name: "ledger:assets:write", description: "Create assets"}
-      - {name: "ledger:accounts:read", description: "Read accounts, including the accounts of a holder"}
-      - {name: "ledger:accounts:write", description: "Create and update accounts"}
-      - {name: "ledger:balances:read", description: "Read balances"}
-      - {name: "ledger:balances:write", description: "Set balance limits"}
-      - {name: "ledger:statements:read", description: "Read account statements"}
-      - {name: "ledger:transactions:read", description: "Read transactions"}
-      - {name: "ledger:transactions:write", description: "Post and reverse transactions"}
-      - {name: "ledger:holds:read", description: "Read holds"}
-      - {name: "ledger:holds:write", description: "Create, commit and cancel holds"}
-      - {name: "ledger:holders:read", description: "Read holders"}
-      - {name: "ledger:holders:write", description: "Create and update holders"}
-      - {name: "ledger:routes:read", description: "Read routes"}
-      - {name: "ledger:routes:write", description: "Create, update and delete routes"}
-      - {name: "ledger:fees:read", description: "Read and simulate fees"}
-      - {name: "ledger:fees:write", description: "Set and delete fees"}
-  - module: webhooks
+      - {name: "kura:ledgers:read", description: "Read ledgers"}
+      - {name: "kura:ledgers:write", description: "Create ledgers"}
+      - {name: "kura:assets:read", description: "Read assets"}
+      - {name: "kura:assets:write", description: "Create assets"}
+      - {name: "kura:accounts:read", description: "Read accounts, including the accounts of a holder"}
+      - {name: "kura:accounts:write", description: "Create and update accounts"}
+      - {name: "kura:balances:read", description: "Read balances"}
+      - {name: "kura:balances:write", description: "Set balance limits"}
+      - {name: "kura:statements:read", description: "Read account statements"}
+      - {name: "kura:transactions:read", description: "Read transactions"}
+      - {name: "kura:transactions:write", description: "Post and reverse transactions"}
+      - {name: "kura:holds:read", description: "Read holds"}
+      - {name: "kura:holds:write", description: "Create, commit and cancel holds"}
+      - {name: "kura:holders:read", description: "Read holders"}
+      - {name: "kura:holders:write", description: "Create and update holders"}
+      - {name: "kura:routes:read", description: "Read routes"}
+      - {name: "kura:routes:write", description: "Create, update and delete routes"}
+      - {name: "kura:fees:read", description: "Read and simulate fees"}
+      - {name: "kura:fees:write", description: "Set and delete fees"}
+  - module: nagare
     block: nagare
     scopes:
-      - {name: "webhooks:subscriptions:read", description: "Read webhook subscriptions and the event types they can receive"}
-      - {name: "webhooks:subscriptions:write", description: "Create, change, delete webhook subscriptions and rotate their secret"}
-      - {name: "webhooks:deliveries:read", description: "Read webhook deliveries and their attempts"}
-      - {name: "webhooks:deliveries:write", description: "Send a webhook delivery again and replay dead deliveries"}
+      - {name: "nagare:subscriptions:read", description: "Read webhook subscriptions and the event types they can receive"}
+      - {name: "nagare:subscriptions:write", description: "Create, change, delete webhook subscriptions and rotate their secret"}
+      - {name: "nagare:deliveries:read", description: "Read webhook deliveries and their attempts"}
+      - {name: "nagare:deliveries:write", description: "Send a webhook delivery again and replay dead deliveries"}
   - module: hashira
     block: hashira
     scopes:

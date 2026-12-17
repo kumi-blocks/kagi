@@ -161,8 +161,8 @@ func TestUsersAPI(t *testing.T) {
 	}
 	s.call("GET", "/v1/users?cursor=bogus", "", token).expect(t, 400, "KUMI-0011")
 
-	access := s.call("PUT", "/v1/users/"+userID+"/access", `{"profiles":[],"scopes":["ledger:ledgers:read"]}`, token).expect(t, 200, "")
-	if got := toStrings(access.body["effective_scopes"]); !slices.Equal(got, []string{"ledger:ledgers:read"}) {
+	access := s.call("PUT", "/v1/users/"+userID+"/access", `{"profiles":[],"scopes":["kura:ledgers:read"]}`, token).expect(t, 200, "")
+	if got := toStrings(access.body["effective_scopes"]); !slices.Equal(got, []string{"kura:ledgers:read"}) {
 		t.Fatalf("access = %v", got)
 	}
 	s.call("POST", "/v1/users/"+userID+"/unlock", "", token).expect(t, 200, "")
@@ -186,7 +186,7 @@ func TestAppsAPI(t *testing.T) {
 	s := newServer(t)
 	token := s.sign(identitytest.TenantID, "admin-subject", allScopes...)
 
-	created := s.call("POST", "/v1/apps", `{"name":"Ledger sync","scopes":["ledger:ledgers:read","webhooks:deliveries:read"]}`, token).expect(t, 201, "")
+	created := s.call("POST", "/v1/apps", `{"name":"Ledger sync","scopes":["kura:ledgers:read","nagare:deliveries:read"]}`, token).expect(t, 201, "")
 	if created.header.Get("Cache-Control") != "no-store" || created.body["client_secret"] != "secret" {
 		t.Fatalf("created = %v %v", created.header, created.body)
 	}
@@ -206,7 +206,7 @@ func TestAppsAPI(t *testing.T) {
 		t.Fatalf("apps = %v", list.body)
 	}
 	s.call("PUT", "/v1/apps/"+appID+"/scopes", `{"scopes":["nope:x:y"]}`, token).expect(t, 400, "KAGI-0003")
-	s.call("PUT", "/v1/apps/"+appID+"/scopes", `{"scopes":["ledger:holds:read"]}`, token).expect(t, 200, "")
+	s.call("PUT", "/v1/apps/"+appID+"/scopes", `{"scopes":["kura:holds:read"]}`, token).expect(t, 200, "")
 	s.call("DELETE", "/v1/apps/"+appID, "", token).expect(t, 204, "")
 	s.call("DELETE", "/v1/apps/"+appID, "", token).expect(t, 404, "KUMI-0005")
 }

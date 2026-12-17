@@ -68,7 +68,7 @@ paths:
             schema: {$ref: "#/components/schemas/CreateUserRequest"}
             examples:
               operator:
-                value: {username: maria, display_name: Maria Silva, email: maria@acme.example, password: "correct horse battery", profiles: [tenant-admin], scopes: [ledger:ledgers:read]}
+                value: {username: maria, display_name: Maria Silva, email: maria@acme.example, password: "correct horse battery", profiles: [tenant-admin], scopes: [kura:ledgers:read]}
       responses:
         "201":
           description: User created
@@ -229,7 +229,7 @@ paths:
             schema: {$ref: "#/components/schemas/CreateAppRequest"}
             examples:
               ledger:
-                value: {name: Ledger sync, scopes: [ledger:ledgers:read, ledger:transactions:write]}
+                value: {name: Ledger sync, scopes: [kura:ledgers:read, kura:transactions:write]}
       responses:
         "201": {$ref: "#/components/responses/AppCreated"}
         "400": {$ref: "#/components/responses/ScopeBadRequest"}
@@ -256,7 +256,7 @@ paths:
                 page:
                   value:
                     data:
-                      - {app_id: 01937e1a-9c00-7d10-8a5e-1f6a2b3c4e20, name: Ledger sync, client_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4e01.01937e1a-9c00-7d10-8a5e-1f6a2b3c4e20, scopes: ["ledger:ledgers:read"], audiences: [kura], created_at: "2026-12-16T12:00:00.000Z"}
+                      - {app_id: 01937e1a-9c00-7d10-8a5e-1f6a2b3c4e20, name: Ledger sync, client_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4e01.01937e1a-9c00-7d10-8a5e-1f6a2b3c4e20, scopes: ["kura:ledgers:read"], audiences: [kura], created_at: "2026-12-16T12:00:00.000Z"}
                     page: {has_more: false}
         "400": {$ref: "#/components/responses/ListBadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
@@ -313,7 +313,7 @@ paths:
             schema: {$ref: "#/components/schemas/ReplaceAppScopesRequest"}
             examples:
               read_only:
-                value: {scopes: [ledger:ledgers:read]}
+                value: {scopes: [kura:ledgers:read]}
       responses:
         "200": {$ref: "#/components/responses/AppOk"}
         "400": {$ref: "#/components/responses/ScopeBadRequest"}
@@ -453,7 +453,7 @@ paths:
               examples:
                 catalog:
                   value:
-                    modules: [{module: ledger, block: kura, scopes: [{name: "ledger:ledgers:read", description: Read ledgers}]}]
+                    modules: [{module: kura, block: kura, scopes: [{name: "kura:ledgers:read", description: Read ledgers}]}]
                     profiles: [{name: tenant-admin, description: Administers the identities of the tenant, scopes: ["kagi:users:read"]}]
         "401": {$ref: "#/components/responses/Unauthorized"}
         "500": {$ref: "#/components/responses/InternalError"}
@@ -640,7 +640,7 @@ components:
                 app_id: 01937e1a-9c00-7d10-8a5e-1f6a2b3c4e20
                 name: Ledger sync
                 client_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4e01.01937e1a-9c00-7d10-8a5e-1f6a2b3c4e20
-                scopes: ["ledger:ledgers:read"]
+                scopes: ["kura:ledgers:read"]
                 audiences: [kura]
                 created_at: "2026-12-16T12:00:00.000Z"
                 client_secret: "kXr0bB4b2rj3x0vY5WbA1Q8fM2nZ7tPq"
@@ -1054,15 +1054,15 @@ components:
         mfa_enrolled: true
         federated: false
         profiles: [tenant-admin]
-        scopes: ["ledger:ledgers:read"]
-        effective_scopes: ["kagi:apps:read", "ledger:ledgers:read"]
+        scopes: ["kura:ledgers:read"]
+        effective_scopes: ["kagi:apps:read", "kura:ledgers:read"]
         created_at: "2026-12-16T12:00:00.000Z"
     App:
       value:
         app_id: 01937e1a-9c00-7d10-8a5e-1f6a2b3c4e20
         name: Ledger sync
         client_id: 01937e1a-7b20-7c10-8a5e-1f6a2b3c4e01.01937e1a-9c00-7d10-8a5e-1f6a2b3c4e20
-        scopes: ["ledger:ledgers:read"]
+        scopes: ["kura:ledgers:read"]
         audiences: [kura]
         created_at: "2026-12-16T12:00:00.000Z"
     IdentityProvider:
@@ -1078,7 +1078,7 @@ components:
     ValidationFailed:
       value: {type: "https://kumi.dev/errors/KUMI-0001", title: Validation failed, status: 400, code: KUMI-0001, errors: [{field: username, code: KUMI-0010}]}
     ScopeNotInCatalog:
-      value: {type: "https://kumi.dev/errors/KAGI-0003", title: Scope not in the catalog, status: 400, code: KAGI-0003, detail: "scope ledger:unknown:read is not in the catalog"}
+      value: {type: "https://kumi.dev/errors/KAGI-0003", title: Scope not in the catalog, status: 400, code: KAGI-0003, detail: "scope kura:unknown:read is not in the catalog"}
     PasswordPolicyViolation:
       value: {type: "https://kumi.dev/errors/KAGI-0004", title: Password does not meet the login policy, status: 400, code: KAGI-0004, detail: "the password must have at least 12 characters"}
     SelfMfaReset:

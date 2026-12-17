@@ -24,13 +24,13 @@ func buildAccessClaims(scope string, granted any) map[string]any {
 }
 
 func TestApplyTokenRuleGrantsAllScopesWhenNoneRequested(t *testing.T) {
-	claims := buildAccessClaims("openid profile", "webhooks:read ledger:write ledger:read")
+	claims := buildAccessClaims("openid profile", "nagare:read kura:write kura:read")
 
 	if err := ApplyTokenRule(claims); err != nil {
 		t.Fatal(err)
 	}
 
-	if claims["scope"] != "ledger:read ledger:write webhooks:read" {
+	if claims["scope"] != "kura:read kura:write nagare:read" {
 		t.Fatalf("scope = %q", claims["scope"])
 	}
 	if !reflect.DeepEqual(claims["aud"], []string{"kura", "nagare"}) {
@@ -45,13 +45,13 @@ func TestApplyTokenRuleGrantsAllScopesWhenNoneRequested(t *testing.T) {
 }
 
 func TestApplyTokenRuleKeepsOnlyTheGrantedPartOfTheRequest(t *testing.T) {
-	claims := buildAccessClaims("openid ledger:read kagi:users:write", []string{"ledger:read", "ledger:write"})
+	claims := buildAccessClaims("openid kura:read kagi:users:write", []string{"kura:read", "kura:write"})
 
 	if err := ApplyTokenRule(claims); err != nil {
 		t.Fatal(err)
 	}
 
-	if claims["scope"] != "ledger:read" {
+	if claims["scope"] != "kura:read" {
 		t.Fatalf("scope = %q", claims["scope"])
 	}
 	if !reflect.DeepEqual(claims["aud"], []string{"kura"}) {
@@ -60,7 +60,7 @@ func TestApplyTokenRuleKeepsOnlyTheGrantedPartOfTheRequest(t *testing.T) {
 }
 
 func TestApplyTokenRuleGrantsNothingWhenTheRequestIsOutsideTheGrant(t *testing.T) {
-	claims := buildAccessClaims("kagi:users:write", "ledger:read")
+	claims := buildAccessClaims("kagi:users:write", "kura:read")
 
 	if err := ApplyTokenRule(claims); err != nil {
 		t.Fatal(err)
@@ -76,7 +76,7 @@ func TestApplyTokenRuleGrantsNothingWhenTheRequestIsOutsideTheGrant(t *testing.T
 
 func TestApplyTokenRuleRefusesATokenWithoutTenant(t *testing.T) {
 	for _, tid := range []any{nil, "", "acme", []string{"a", "b"}} {
-		claims := buildAccessClaims("", "ledger:read")
+		claims := buildAccessClaims("", "kura:read")
 		claims["tid"] = tid
 
 		if err := ApplyTokenRule(claims); err == nil {
@@ -86,7 +86,7 @@ func TestApplyTokenRuleRefusesATokenWithoutTenant(t *testing.T) {
 }
 
 func TestApplyTokenRuleGrantsNothingToASubjectWithoutScopes(t *testing.T) {
-	claims := buildAccessClaims("ledger:read", nil)
+	claims := buildAccessClaims("kura:read", nil)
 
 	if err := ApplyTokenRule(claims); err != nil {
 		t.Fatal(err)
@@ -98,7 +98,7 @@ func TestApplyTokenRuleGrantsNothingToASubjectWithoutScopes(t *testing.T) {
 }
 
 func TestApplyTokenRuleLeavesAnAlreadySignedTokenAsItIs(t *testing.T) {
-	claims := buildAccessClaims("ledger:read", nil)
+	claims := buildAccessClaims("kura:read", nil)
 	claims["client_id"] = testTenant + ".console"
 	claims["aud"] = []any{"kura"}
 
@@ -106,13 +106,13 @@ func TestApplyTokenRuleLeavesAnAlreadySignedTokenAsItIs(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if claims["scope"] != "ledger:read" || !reflect.DeepEqual(claims["aud"], []any{"kura"}) {
+	if claims["scope"] != "kura:read" || !reflect.DeepEqual(claims["aud"], []any{"kura"}) {
 		t.Fatalf("claims changed: %v", claims)
 	}
 }
 
 func TestApplyTokenRuleOnlyDropsTheScopesOfOtherTokens(t *testing.T) {
-	claims := map[string]any{"tokenType": "id-token", ScopesClaim: "ledger:read", "scope": "openid"}
+	claims := map[string]any{"tokenType": "id-token", ScopesClaim: "kura:read", "scope": "openid"}
 
 	if err := ApplyTokenRule(claims); err != nil {
 		t.Fatal(err)
@@ -124,22 +124,22 @@ func TestApplyTokenRuleOnlyDropsTheScopesOfOtherTokens(t *testing.T) {
 }
 
 func TestApplyTokenRuleReadsTheAudienceMapFromTheEnvironment(t *testing.T) {
-	t.Setenv(audienceEnv, "ledger=ledger-api")
-	claims := buildAccessClaims("", "ledger:read webhooks:read")
+	t.Setenv(audienceEnv, "kura=kura-api")
+	claims := buildAccessClaims("", "kura:read nagare:read")
 
 	if err := ApplyTokenRule(claims); err != nil {
 		t.Fatal(err)
 	}
 
-	if !reflect.DeepEqual(claims["aud"], []string{"ledger-api"}) {
+	if !reflect.DeepEqual(claims["aud"], []string{"kura-api"}) {
 		t.Fatalf("aud = %v", claims["aud"])
 	}
 }
 
 func TestApplyTokenRuleRefusesAMalformedAudienceMap(t *testing.T) {
-	t.Setenv(audienceEnv, "ledger")
+	t.Setenv(audienceEnv, "kura")
 
-	if err := ApplyTokenRule(buildAccessClaims("", "ledger:read")); err == nil {
+	if err := ApplyTokenRule(buildAccessClaims("", "kura:read")); err == nil {
 		t.Fatal("a malformed audience map was accepted")
 	}
 }
@@ -165,7 +165,7 @@ func TestIsGrantAllowedKeepsOnlyTheKumiGrants(t *testing.T) {
 }
 
 func TestApplyTokenRuleCapsTheAccessTokenLifetime(t *testing.T) {
-	claims := buildAccessClaims("", "ledger:read")
+	claims := buildAccessClaims("", "kura:read")
 	claims["exp"] = json.Number("1800003600")
 	if err := ApplyTokenRule(claims); err != nil {
 		t.Fatal(err)
@@ -174,13 +174,13 @@ func TestApplyTokenRuleCapsTheAccessTokenLifetime(t *testing.T) {
 		t.Fatalf("exp = %v", claims["exp"])
 	}
 
-	claims = buildAccessClaims("", "ledger:read")
+	claims = buildAccessClaims("", "kura:read")
 	claims["exp"] = json.Number("1800000060")
 	if err := ApplyTokenRule(claims); err != nil || claims["exp"] != json.Number("1800000060") {
 		t.Fatalf("exp = %v, %v", claims["exp"], err)
 	}
 
-	claims = buildAccessClaims("", "ledger:read")
+	claims = buildAccessClaims("", "kura:read")
 	delete(claims, "iat")
 	if err := ApplyTokenRule(claims); err == nil {
 		t.Fatal("an access token without iat was accepted")
