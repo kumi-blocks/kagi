@@ -67,4 +67,3 @@ func TestConfigRefusesToStartWithoutTheRequiredSettings(t *testing.T) {
 		}
 	}
 }
-
