@@ -812,6 +812,9 @@ func generateJwtTokenWithOptions(application *Application, user *User, provider 
 	if err != nil {
 		return "", "", "", "", err
 	}
+	if err = checkKumiTokenTenant(application, token); err != nil {
+		return "", "", "", "", err
+	}
 
 	token.Header["kid"] = cert.GetKeyId()
 	tokenString, err = signJwtToken(token, key)

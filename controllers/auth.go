@@ -34,6 +34,7 @@ import (
 	"github.com/kumi-blocks/kagi/form"
 	"github.com/kumi-blocks/kagi/i18n"
 	"github.com/kumi-blocks/kagi/idp"
+	"github.com/kumi-blocks/kagi/kumi"
 	"github.com/kumi-blocks/kagi/object"
 	"github.com/kumi-blocks/kagi/proxy"
 	"github.com/kumi-blocks/kagi/tracing"
@@ -294,6 +295,9 @@ func (c *ApiController) HandleLoggedIn(application *object.Application, user *ob
 				}
 			}
 		}
+	} else if form.Type == ResponseTypeDevice && !kumi.IsGrantAllowed(kumi.DeviceCodeGrantType) {
+		c.ResponseError("the device flow is not supported")
+		return
 	} else if form.Type == ResponseTypeDevice {
 		authCache, ok := object.DeviceAuthMap.LoadAndDelete(form.UserCode)
 		if !ok {

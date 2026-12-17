@@ -66,16 +66,12 @@ func GetOAuthToken(grantType string, clientId string, clientSecret string, code 
 		return tokenError, nil
 	}
 
-	// Handle WeChat Mini Program flow separately — it does not use standard OAuth grant types
-	if tag == "wechat_miniprogram" {
-		token, tokenError, err := GetWechatMiniProgramToken(application, code, phoneCode, phoneRequired, host, username, avatar, lang)
-		if err != nil {
-			return nil, err
-		}
-		if tokenError != nil {
-			return tokenError, nil
-		}
-		return token, nil
+	// Kumi issues tokens only by the standard grants: a tag flow such as wechat_miniprogram is refused
+	if tag != "" {
+		return &TokenError{
+			Error:            UnsupportedGrantType,
+			ErrorDescription: fmt.Sprintf("tag: %s is not supported", tag),
+		}, nil
 	}
 
 	// Check if grantType is allowed in the current application

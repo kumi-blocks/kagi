@@ -22,6 +22,7 @@ import "github.com/kumi-blocks/kagi/kumi"
 func (application *Application) transformKumiSecrets(transform func(purpose string, tenantId string, value string) string) {
 	tenant := chooseKumiTenant(application.Organization, application.Owner)
 	application.ClientSecret = transform(kumi.PurposeAppSecret, tenant, application.ClientSecret)
+	application.ExpireInHours = kumi.CapAccessTokenHours(application.ExpireInHours)
 }
 
 func (application *Application) BeforeInsert() {

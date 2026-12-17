@@ -1,6 +1,7 @@
 package kumi
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"regexp"
@@ -14,9 +15,14 @@ const (
 	defaultAudienceSpecs = "ledger=kura,webhooks=nagare,hashira=hashira,kagi=kagi"
 )
 
+const DeviceCodeGrantType = "urn:ietf:params:oauth:grant-type:device_code"
+
 const (
 	accessTokenType      = "at+jwt"
 	defaultJwtHeaderType = "JWT"
+
+	MaxAccessTokenSeconds = 300
+	MaxAccessTokenHours   = float64(MaxAccessTokenSeconds) / 3600
 )
 
 var allowedGrantTypes = map[string]bool{
@@ -36,6 +42,9 @@ func ApplyTokenRule(claims map[string]any) error {
 	if !tenantIdPattern.MatchString(readString(claims["tid"])) {
 		return fmt.Errorf("kumi: the access token has no valid tid, set the tid attribute of the application")
 	}
+	if err := capExpiration(claims); err != nil {
+		return err
+	}
 
 	granted, ok := claims[ScopesClaim]
 	if _, signed := claims["client_id"]; !ok && signed {
@@ -52,6 +61,43 @@ func ApplyTokenRule(claims map[string]any) error {
 	claims["aud"] = audiences
 	claims["client_id"] = readString(claims["azp"])
 	return nil
+}
+
+// CapAccessTokenHours keeps the access token lifetime of an application at most 5 minutes (ADR 03): a revoked
+// credential or a stale decision lives no longer than that without the revocation event
+func CapAccessTokenHours(hours float64) float64 {
+	if hours <= 0 || hours > MaxAccessTokenHours {
+		return MaxAccessTokenHours
+	}
+	return hours
+}
+
+func capExpiration(claims map[string]any) error {
+	issuedAt, ok := readSeconds(claims["iat"])
+	if !ok {
+		return fmt.Errorf("kumi: the access token has no iat")
+	}
+	expiresAt, ok := readSeconds(claims["exp"])
+	if !ok || expiresAt-issuedAt > MaxAccessTokenSeconds {
+		claims["exp"] = issuedAt + MaxAccessTokenSeconds
+	}
+	return nil
+}
+
+func readSeconds(value any) (int64, bool) {
+	switch v := value.(type) {
+	case json.Number:
+		f, err := v.Float64()
+		return int64(f), err == nil
+	case float64:
+		return int64(v), true
+	case int64:
+		return v, true
+	case int:
+		return int64(v), true
+	default:
+		return 0, false
+	}
 }
 
 func IsAccessToken(claims map[string]any) bool {

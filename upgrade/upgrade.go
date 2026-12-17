@@ -116,12 +116,13 @@ var (
 	status      = &UpgradeStatus{}
 )
 
+// The Kumi fork upgrades by a new image, never by downloading a Casdoor release in place
 func isCheckDisabled() bool {
-	return conf.GetConfigBool("disableVersionCheck")
+	return true
 }
 
 func isUpgradeDisabled() bool {
-	return conf.GetConfigBool("disableUpgrade") || conf.IsDemoMode()
+	return true
 }
 
 func isVendorUpgradeAllowed() bool {

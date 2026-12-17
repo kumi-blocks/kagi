@@ -1,6 +1,7 @@
 package kumi
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 )
@@ -14,6 +15,7 @@ func buildAccessClaims(scope string, granted any) map[string]any {
 		"azp":       testTenant + ".console",
 		"scope":     scope,
 		"aud":       []string{"casdoor-client"},
+		"iat":       int64(1_800_000_000),
 	}
 	if granted != nil {
 		claims[ScopesClaim] = granted
@@ -158,6 +160,38 @@ func TestIsGrantAllowedKeepsOnlyTheKumiGrants(t *testing.T) {
 	for _, grantType := range []string{"password", "token", "id_token", "urn:ietf:params:oauth:grant-type:token-exchange", "urn:ietf:params:oauth:grant-type:jwt-bearer", "urn:ietf:params:oauth:grant-type:device_code"} {
 		if IsGrantAllowed(grantType) {
 			t.Errorf("%s is allowed", grantType)
+		}
+	}
+}
+
+func TestApplyTokenRuleCapsTheAccessTokenLifetime(t *testing.T) {
+	claims := buildAccessClaims("", "ledger:read")
+	claims["exp"] = json.Number("1800003600")
+	if err := ApplyTokenRule(claims); err != nil {
+		t.Fatal(err)
+	}
+	if claims["exp"] != int64(1_800_000_300) {
+		t.Fatalf("exp = %v", claims["exp"])
+	}
+
+	claims = buildAccessClaims("", "ledger:read")
+	claims["exp"] = json.Number("1800000060")
+	if err := ApplyTokenRule(claims); err != nil || claims["exp"] != json.Number("1800000060") {
+		t.Fatalf("exp = %v, %v", claims["exp"], err)
+	}
+
+	claims = buildAccessClaims("", "ledger:read")
+	delete(claims, "iat")
+	if err := ApplyTokenRule(claims); err == nil {
+		t.Fatal("an access token without iat was accepted")
+	}
+}
+
+func TestCapAccessTokenHoursKeepsFiveMinutesAtMost(t *testing.T) {
+	cases := map[float64]float64{168: MaxAccessTokenHours, 0: MaxAccessTokenHours, -1: MaxAccessTokenHours, 0.05: 0.05}
+	for hours, want := range cases {
+		if got := CapAccessTokenHours(hours); got != want {
+			t.Errorf("%v: got %v, want %v", hours, got, want)
 		}
 	}
 }
