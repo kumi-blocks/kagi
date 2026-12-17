@@ -48,10 +48,18 @@ modules:
       - {name: "kagi:idps:write", description: "Add, change and remove the identity providers of the tenant"}
       - {name: "kagi:audit:read", description: "Read the audit log of the tenant"}
       - {name: "kagi:tenants:write", description: "Create the first admin app of a tenant (platform operators only)"}
+      - {name: "kagi:messaging:read", description: "Read the email and SMS providers of the login pages"}
+      - {name: "kagi:messaging:write", description: "Set, test and remove the email and SMS providers of the login pages"}
+      - {name: "kagi:policies:read", description: "Read the password policy and the password recovery"}
+      - {name: "kagi:policies:write", description: "Change the password policy and turn the password recovery on or off"}
+      - {name: "kagi:branding:read", description: "Read the branding of the login pages"}
+      - {name: "kagi:branding:write", description: "Change the branding of the login pages"}
+      - {name: "kagi:keys:read", description: "List the access token signing keys (platform operators only)"}
+      - {name: "kagi:keys:write", description: "Rotate the access token signing key (platform operators only)"}
 profiles:
   - name: tenant-admin
     description: Administers the identities of the tenant
-    scopes: ["kagi:users:read", "kagi:users:write", "kagi:users:mfa", "kagi:apps:read", "kagi:apps:write", "kagi:idps:read", "kagi:idps:write", "kagi:audit:read"]
+    scopes: ["kagi:users:read", "kagi:users:write", "kagi:users:mfa", "kagi:apps:read", "kagi:apps:write", "kagi:idps:read", "kagi:idps:write", "kagi:audit:read", "kagi:messaging:read", "kagi:messaging:write", "kagi:policies:read", "kagi:policies:write", "kagi:branding:read", "kagi:branding:write"]
   - name: platform-operator
     description: Operates the Kumi platform; only meaningful in the platform tenant
-    scopes: ["kagi:tenants:write", "hashira:tenants:read", "hashira:tenants:write", "hashira:placement:read", "hashira:entitlements:read"]
+    scopes: ["kagi:tenants:write", "kagi:keys:read", "kagi:keys:write", "hashira:tenants:read", "hashira:tenants:write", "hashira:placement:read", "hashira:entitlements:read"]

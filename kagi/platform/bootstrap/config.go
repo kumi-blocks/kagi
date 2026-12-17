@@ -2,11 +2,15 @@ package bootstrap
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
+
+	"github.com/kumi-blocks/kagi/kagi/identity/command"
+	"github.com/kumi-blocks/kagi/kagi/identity/httpapi"
 )
 
 // Config is Kagi's part of the fork's configuration. Everything without a default is required: the fork does not
@@ -38,6 +42,9 @@ type Config struct {
 	Issuer   string        `env:"AUTH_ISSUER"`
 	Audience string        `env:"AUTH_AUDIENCE" envDefault:"kagi"`
 	Leeway   time.Duration `env:"AUTH_LEEWAY" envDefault:"30s"`
+
+	// APIDocs serves the /v1 docs page and document: public, protected (any token of a usable tenant) or off.
+	APIDocs string `env:"KAGI_API_DOCS" envDefault:"protected"`
 
 	MigrationDatabaseURL string `env:"DATABASE_MIGRATION_URL"`
 	AppRole              string `env:"DATABASE_APP_ROLE"`
@@ -75,6 +82,9 @@ func (c Config) Validate() error {
 	if c.BootstrapAdmin.isSet() && (c.BootstrapAdmin.Username == "" || c.BootstrapAdmin.Password == "") {
 		problems = append(problems, errors.New("KAGI_BOOTSTRAP_ADMIN_USERNAME and KAGI_BOOTSTRAP_ADMIN_PASSWORD go together"))
 	}
+	if !slices.Contains([]string{httpapi.DocsPublic, httpapi.DocsProtected, httpapi.DocsOff}, c.APIDocs) {
+		problems = append(problems, errors.New("KAGI_API_DOCS must be public, protected or off"))
+	}
 	if c.Leeway < 0 || c.Leeway > maxLeeway {
 		problems = append(problems, errors.New("AUTH_LEEWAY must be between 0 and 5m"))
 	}
@@ -93,4 +103,10 @@ func (c Config) readRevocationBrokers() []string {
 		return c.Revocation.Brokers
 	}
 	return c.KafkaBrokers
+}
+
+func (c Config) readRotationSettings(ring string) command.RotationSettings {
+	return command.RotationSettings{
+		Ring: ring, CertName: c.SigningCert, ActivationDelay: c.ActivationDelay, Interval: c.RotationInterval,
+	}
 }

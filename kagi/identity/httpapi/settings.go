@@ -1,0 +1,376 @@
+package httpapi
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+
+	"github.com/kumi-blocks/kagi/kagi/identity/command"
+	"github.com/kumi-blocks/kagi/kagi/identity/domain"
+	"github.com/kumi-blocks/kagi/kagi/identity/errcodes"
+)
+
+type emailProviderBody struct {
+	Host        string    `json:"host" minLength:"1" maxLength:"200" doc:"SMTP server; a private address needs KAGI_MESSAGING_PRIVATE_HOSTS"`
+	Port        int       `json:"port" minimum:"1" maximum:"65535"`
+	Username    string    `json:"username,omitempty" maxLength:"100"`
+	FromAddress string    `json:"from_address" format:"email" maxLength:"100"`
+	FromName    string    `json:"from_name,omitempty" maxLength:"100"`
+	TLS         string    `json:"tls" enum:"starttls,tls" doc:"starttls upgrades the connection; tls opens it over TLS (port 465)"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type emailProviderOutput struct {
+	Body emailProviderBody
+}
+
+type saveEmailProviderInput struct {
+	Body struct {
+		Host        string `json:"host" minLength:"1" maxLength:"200" doc:"SMTP server; a private address needs KAGI_MESSAGING_PRIVATE_HOSTS"`
+		Port        int    `json:"port" minimum:"1" maximum:"65535"`
+		Username    string `json:"username,omitempty" maxLength:"100"`
+		Password    string `json:"password,omitempty" maxLength:"200" doc:"Write only; left out, the stored one stays"`
+		FromAddress string `json:"from_address" format:"email" maxLength:"100"`
+		FromName    string `json:"from_name,omitempty" maxLength:"100"`
+		TLS         string `json:"tls" enum:"starttls,tls"`
+	}
+}
+
+type smsProviderBody struct {
+	Endpoint        string    `json:"endpoint" doc:"The gateway URL; a private address needs KAGI_MESSAGING_PRIVATE_HOSTS"`
+	Method          string    `json:"method" enum:"POST,PUT,GET"`
+	ContentType     string    `json:"content_type,omitempty"`
+	MessageTemplate string    `json:"message_template" doc:"The text sent, with %s where the code goes"`
+	BodyTemplate    string    `json:"body_template,omitempty" doc:"The request body, with {phoneNumber}, {phoneNumberNoPlus}, {code} and {content}"`
+	AuthHeaderName  string    `json:"auth_header_name,omitempty" doc:"The header that carries the gateway credential; its value is never answered"`
+	UpdatedAt       time.Time `json:"updated_at"`
+}
+
+type smsProviderOutput struct {
+	Body smsProviderBody
+}
+
+type saveSMSProviderInput struct {
+	Body struct {
+		Endpoint        string `json:"endpoint" maxLength:"200" pattern:"^https?://[^\\s]+$"`
+		Method          string `json:"method" enum:"POST,PUT,GET"`
+		ContentType     string `json:"content_type,omitempty" enum:"application/json,application/x-www-form-urlencoded,text/plain"`
+		MessageTemplate string `json:"message_template" minLength:"1" maxLength:"200" pattern:"%s" doc:"The text sent, with %s where the code goes"`
+		BodyTemplate    string `json:"body_template,omitempty" maxLength:"500"`
+		AuthHeaderName  string `json:"auth_header_name,omitempty" maxLength:"100" pattern:"^[A-Za-z0-9-]+$"`
+		AuthHeaderValue string `json:"auth_header_value,omitempty" maxLength:"200" doc:"Write only; left out, the stored one stays"`
+	}
+}
+
+type testMessageInput struct {
+	Body struct {
+		To string `json:"to" minLength:"1" maxLength:"100" doc:"An email address or a phone number in E.164, by channel"`
+	}
+}
+
+type passwordRecoveryBody struct {
+	Enabled bool `json:"enabled" doc:"Shows \"Forgot password?\" on the login page; the code goes by the channel of what the user types"`
+}
+
+type passwordRecoveryOutput struct {
+	Body passwordRecoveryBody
+}
+
+type updatePasswordRecoveryInput struct {
+	Body passwordRecoveryBody
+}
+
+type brandingBody struct {
+	DisplayName   string `json:"display_name,omitempty" maxLength:"100" doc:"The title of the login page"`
+	LogoURL       string `json:"logo_url,omitempty" maxLength:"200" pattern:"^https://[^\\s]+$"`
+	LogoDarkURL   string `json:"logo_dark_url,omitempty" maxLength:"200" pattern:"^https://[^\\s]+$"`
+	FaviconURL    string `json:"favicon_url,omitempty" maxLength:"200" pattern:"^https://[^\\s]+$"`
+	BackgroundURL string `json:"background_url,omitempty" maxLength:"200" pattern:"^https://[^\\s]+$"`
+	PrimaryColor  string `json:"primary_color,omitempty" pattern:"^#[0-9a-fA-F]{6}$"`
+}
+
+type brandingOutput struct {
+	Body brandingBody
+}
+
+type updateBrandingInput struct {
+	Body brandingBody
+}
+
+type passwordPolicyBody struct {
+	MinLength                int  `json:"min_length" minimum:"1" maximum:"128" doc:"Never below the installation floor, KAGI_MIN_PASSWORD_LENGTH"`
+	RequireMixedCaseAndDigit bool `json:"require_mixed_case_and_digit"`
+	RequireSpecial           bool `json:"require_special"`
+	ForbidRepeatedCharacters bool `json:"forbid_repeated_characters"`
+	MaxAgeDays               int  `json:"max_age_days" minimum:"0" maximum:"365" doc:"0 never expires"`
+}
+
+type passwordPolicyOutput struct {
+	Body passwordPolicyBody
+}
+
+type updatePasswordPolicyInput struct {
+	Body passwordPolicyBody
+}
+
+type signingKeyBody struct {
+	KID         string     `json:"kid"`
+	Status      string     `json:"status" enum:"signing,previous,pending,retired"`
+	PublishedAt *time.Time `json:"published_at,omitempty"`
+	ActivatedAt *time.Time `json:"activated_at,omitempty"`
+}
+
+type signingKeyListOutput struct {
+	Body struct {
+		Data []signingKeyBody `json:"data"`
+	}
+}
+
+type rotationOutput struct {
+	Body struct {
+		KID string `json:"kid" doc:"The new version; it signs after the activation delay"`
+	}
+}
+
+func (r registrar) registerMessaging() {
+	register(r, operation{
+		id: "getEmailProvider", method: http.MethodGet, path: "/v1/messaging/email", summary: "Get the email provider", tag: tagMessaging,
+		scope: "kagi:messaging:read", surface: surfaceQuery, errors: []errs.Definition{errs.NotFound},
+	}, func(ctx context.Context, _ *struct{}) (*emailProviderOutput, error) {
+		provider, err := r.uc.Queries.GetMessagingProvider(ctx, domain.ChannelEmail)
+		if err != nil {
+			return nil, err
+		}
+		return &emailProviderOutput{Body: toEmailProvider(provider)}, nil
+	})
+	register(r, operation{
+		id: "saveEmailProvider", method: http.MethodPut, path: "/v1/messaging/email", summary: "Create or replace the email provider",
+		description: "An SMTP server. The host must resolve to a public address unless the installation allows private ones.",
+		tag:         tagMessaging, scope: "kagi:messaging:write", surface: surfaceWrite,
+	}, func(ctx context.Context, in *saveEmailProviderInput) (*emailProviderOutput, error) {
+		b := in.Body
+		provider, err := r.uc.SaveMessagingProvider.Execute(ctx, command.SaveMessagingProviderInput{
+			Actor: readActor(ctx), Provider: domain.MessagingProvider{Channel: domain.ChannelEmail, Email: domain.EmailSettings{
+				Host: b.Host, Port: b.Port, Username: b.Username, Password: b.Password, FromAddress: b.FromAddress, FromName: b.FromName, TLS: b.TLS,
+			}},
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &emailProviderOutput{Body: toEmailProvider(provider)}, nil
+	})
+	register(r, operation{
+		id: "getSmsProvider", method: http.MethodGet, path: "/v1/messaging/sms", summary: "Get the SMS provider", tag: tagMessaging,
+		scope: "kagi:messaging:read", surface: surfaceQuery, errors: []errs.Definition{errs.NotFound},
+	}, func(ctx context.Context, _ *struct{}) (*smsProviderOutput, error) {
+		provider, err := r.uc.Queries.GetMessagingProvider(ctx, domain.ChannelSMS)
+		if err != nil {
+			return nil, err
+		}
+		return &smsProviderOutput{Body: toSMSProvider(provider)}, nil
+	})
+	register(r, operation{
+		id: "saveSmsProvider", method: http.MethodPut, path: "/v1/messaging/sms", summary: "Create or replace the SMS provider",
+		description: "An HTTP gateway. The endpoint must resolve to a public address unless the installation allows private ones.",
+		tag:         tagMessaging, scope: "kagi:messaging:write", surface: surfaceWrite,
+	}, func(ctx context.Context, in *saveSMSProviderInput) (*smsProviderOutput, error) {
+		b := in.Body
+		if b.AuthHeaderValue != "" && b.AuthHeaderName == "" {
+			return nil, invalidField("body.auth_header_name", "is required with auth_header_value")
+		}
+		var headers map[string]string
+		if b.AuthHeaderName != "" && b.AuthHeaderValue != "" {
+			headers = map[string]string{b.AuthHeaderName: b.AuthHeaderValue}
+		}
+		provider, err := r.uc.SaveMessagingProvider.Execute(ctx, command.SaveMessagingProviderInput{
+			Actor: readActor(ctx), Provider: domain.MessagingProvider{Channel: domain.ChannelSMS, SMS: domain.SMSSettings{
+				Endpoint: b.Endpoint, Method: b.Method, ContentType: b.ContentType, MessageTemplate: b.MessageTemplate,
+				BodyTemplate: b.BodyTemplate, Headers: headers,
+			}},
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &smsProviderOutput{Body: toSMSProvider(provider)}, nil
+	})
+	for _, channel := range []domain.MessagingChannel{domain.ChannelEmail, domain.ChannelSMS} {
+		r.registerMessagingChannel(channel)
+	}
+}
+
+func (r registrar) registerMessagingChannel(channel domain.MessagingChannel) {
+	name, title := "Email", "email"
+	if channel == domain.ChannelSMS {
+		name, title = "Sms", "SMS"
+	}
+	path := "/v1/messaging/" + string(channel)
+	register(r, operation{
+		id: "delete" + name + "Provider", method: http.MethodDelete, path: path, summary: "Remove the " + title + " provider",
+		description: "Refused while password recovery is on and this is the tenant's last provider.",
+		tag:         tagMessaging, scope: "kagi:messaging:write", surface: surfaceWrite, status: http.StatusNoContent,
+		errors: []errs.Definition{errs.NotFound, errcodes.RecoveryWithoutProvider},
+	}, func(ctx context.Context, _ *struct{}) (*noContent, error) {
+		return nil, r.uc.DeleteMessagingProvider.Execute(ctx, command.MessagingChannelInput{Actor: readActor(ctx), Channel: channel})
+	})
+	register(r, operation{
+		id: "test" + name + "Provider", method: http.MethodPost, path: path + "/test", summary: "Send a test message through the " + title + " provider",
+		tag: tagMessaging, scope: "kagi:messaging:write", surface: surfaceWrite, status: http.StatusNoContent,
+		errors: []errs.Definition{errs.NotFound, errcodes.MessagingDeliveryFailed},
+	}, func(ctx context.Context, in *testMessageInput) (*noContent, error) {
+		return nil, r.uc.TestMessagingProvider.Execute(ctx, command.TestMessagingProviderInput{Actor: readActor(ctx), Channel: channel, To: in.Body.To})
+	})
+}
+
+func (r registrar) registerLoginSettings() {
+	register(r, operation{
+		id: "getPasswordRecovery", method: http.MethodGet, path: "/v1/password-recovery", summary: "Get the password recovery of the login pages",
+		tag: tagLogin, scope: "kagi:policies:read", surface: surfaceQuery,
+	}, func(ctx context.Context, _ *struct{}) (*passwordRecoveryOutput, error) {
+		recovery, err := r.uc.Queries.GetPasswordRecovery(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return &passwordRecoveryOutput{Body: passwordRecoveryBody{Enabled: recovery.Enabled}}, nil
+	})
+	register(r, operation{
+		id: "updatePasswordRecovery", method: http.MethodPut, path: "/v1/password-recovery", summary: "Turn the password recovery on or off",
+		description: "Turning it on needs an email or SMS provider.", tag: tagLogin, scope: "kagi:policies:write", surface: surfaceWrite,
+		errors: []errs.Definition{errcodes.RecoveryWithoutProvider},
+	}, func(ctx context.Context, in *updatePasswordRecoveryInput) (*passwordRecoveryOutput, error) {
+		recovery, err := r.uc.UpdatePasswordRecovery.Execute(ctx, command.UpdatePasswordRecoveryInput{
+			Actor: readActor(ctx), Recovery: domain.PasswordRecovery{Enabled: in.Body.Enabled},
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &passwordRecoveryOutput{Body: passwordRecoveryBody{Enabled: recovery.Enabled}}, nil
+	})
+	register(r, operation{
+		id: "getPasswordPolicy", method: http.MethodGet, path: "/v1/password-policy", summary: "Get the password policy",
+		tag: tagLogin, scope: "kagi:policies:read", surface: surfaceQuery,
+	}, func(ctx context.Context, _ *struct{}) (*passwordPolicyOutput, error) {
+		policy, err := r.uc.Queries.GetPasswordPolicy(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return &passwordPolicyOutput{Body: toPasswordPolicy(policy)}, nil
+	})
+	register(r, operation{
+		id: "updatePasswordPolicy", method: http.MethodPut, path: "/v1/password-policy", summary: "Replace the password policy",
+		description: "The same rule applies to the API and to the login pages; it is checked when a password is set.",
+		tag:         tagLogin, scope: "kagi:policies:write", surface: surfaceWrite,
+	}, func(ctx context.Context, in *updatePasswordPolicyInput) (*passwordPolicyOutput, error) {
+		b := in.Body
+		policy, err := r.uc.UpdatePasswordPolicy.Execute(ctx, command.UpdatePasswordPolicyInput{Actor: readActor(ctx), Policy: domain.PasswordPolicy{
+			MinLength: b.MinLength, RequireMixedCaseAndDigit: b.RequireMixedCaseAndDigit, RequireSpecial: b.RequireSpecial,
+			ForbidRepeatedCharacters: b.ForbidRepeatedCharacters, MaxAgeDays: b.MaxAgeDays,
+		}})
+		if err != nil {
+			return nil, err
+		}
+		return &passwordPolicyOutput{Body: toPasswordPolicy(policy)}, nil
+	})
+	register(r, operation{
+		id: "getBranding", method: http.MethodGet, path: "/v1/branding", summary: "Get the branding of the login pages",
+		tag: tagLogin, scope: "kagi:branding:read", surface: surfaceQuery,
+	}, func(ctx context.Context, _ *struct{}) (*brandingOutput, error) {
+		branding, err := r.uc.Queries.GetBranding(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return &brandingOutput{Body: toBranding(branding)}, nil
+	})
+	register(r, operation{
+		id: "updateBranding", method: http.MethodPut, path: "/v1/branding", summary: "Replace the branding of the login pages",
+		description: "Empty fields fall back to the defaults.", tag: tagLogin, scope: "kagi:branding:write", surface: surfaceWrite,
+	}, func(ctx context.Context, in *updateBrandingInput) (*brandingOutput, error) {
+		b := in.Body
+		branding, err := r.uc.UpdateBranding.Execute(ctx, command.UpdateBrandingInput{Actor: readActor(ctx), Branding: domain.Branding{
+			DisplayName: b.DisplayName, LogoURL: b.LogoURL, LogoDarkURL: b.LogoDarkURL, FaviconURL: b.FaviconURL,
+			BackgroundURL: b.BackgroundURL, PrimaryColor: b.PrimaryColor,
+		}})
+		if err != nil {
+			return nil, err
+		}
+		return &brandingOutput{Body: toBranding(branding)}, nil
+	})
+}
+
+func (r registrar) registerKeys() {
+	register(r, operation{
+		id: "listSigningKeys", method: http.MethodGet, path: "/v1/keys", summary: "List the access token signing keys",
+		description: "Platform tenant only.", tag: tagKeys, scope: "kagi:keys:read", surface: surfaceQuery,
+	}, func(ctx context.Context, _ *struct{}) (*signingKeyListOutput, error) {
+		list, err := r.uc.SigningKeys.List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out := &signingKeyListOutput{}
+		out.Body.Data = mapList(list, toSigningKey)
+		return out, nil
+	})
+	register(r, operation{
+		id: "rotateSigningKey", method: http.MethodPost, path: "/v1/keys/rotate", summary: "Rotate the signing key now",
+		description: "Platform tenant only. The new version is published at once and signs after the activation delay; " +
+			"a key provider that does not rotate answers 409.",
+		tag: tagKeys, scope: "kagi:keys:write", surface: surfaceWrite, status: http.StatusAccepted,
+		errors: []errs.Definition{errcodes.KeyProviderCannotRotate},
+	}, func(ctx context.Context, _ *struct{}) (*rotationOutput, error) {
+		kid, err := r.uc.SigningKeys.Rotate(ctx, command.RotateSigningKeyInput{Actor: readActor(ctx)})
+		if err != nil {
+			return nil, err
+		}
+		out := &rotationOutput{}
+		out.Body.KID = kid
+		return out, nil
+	})
+}
+
+func toEmailProvider(p domain.MessagingProvider) emailProviderBody {
+	e := p.Email
+	return emailProviderBody{
+		Host: e.Host, Port: e.Port, Username: e.Username, FromAddress: e.FromAddress, FromName: e.FromName, TLS: e.TLS,
+		UpdatedAt: toTimestamp(p.UpdatedAt),
+	}
+}
+
+func toSMSProvider(p domain.MessagingProvider) smsProviderBody {
+	s := p.SMS
+	out := smsProviderBody{
+		Endpoint: s.Endpoint, Method: s.Method, ContentType: s.ContentType, MessageTemplate: s.MessageTemplate,
+		BodyTemplate: s.BodyTemplate, UpdatedAt: toTimestamp(p.UpdatedAt),
+	}
+	for name := range s.Headers {
+		out.AuthHeaderName = name
+	}
+	return out
+}
+
+func toPasswordPolicy(p domain.PasswordPolicy) passwordPolicyBody {
+	return passwordPolicyBody{
+		MinLength: p.MinLength, RequireMixedCaseAndDigit: p.RequireMixedCaseAndDigit, RequireSpecial: p.RequireSpecial,
+		ForbidRepeatedCharacters: p.ForbidRepeatedCharacters, MaxAgeDays: p.MaxAgeDays,
+	}
+}
+
+func toBranding(b domain.Branding) brandingBody {
+	return brandingBody{
+		DisplayName: b.DisplayName, LogoURL: b.LogoURL, LogoDarkURL: b.LogoDarkURL, FaviconURL: b.FaviconURL,
+		BackgroundURL: b.BackgroundURL, PrimaryColor: b.PrimaryColor,
+	}
+}
+
+func toSigningKey(k domain.SigningKey) signingKeyBody {
+	out := signingKeyBody{KID: k.KID, Status: string(k.Status)}
+	if k.PublishedAt != nil {
+		t := toTimestamp(*k.PublishedAt)
+		out.PublishedAt = &t
+	}
+	if k.ActivatedAt != nil {
+		t := toTimestamp(*k.ActivatedAt)
+		out.ActivatedAt = &t
+	}
+	return out
+}

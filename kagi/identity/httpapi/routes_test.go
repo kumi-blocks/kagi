@@ -20,6 +20,8 @@ import (
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-keys/go/keys"
+	"github.com/kumi-blocks/libs/kumi-keys/go/keys/keystest"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/command"
@@ -27,12 +29,12 @@ import (
 	"github.com/kumi-blocks/kagi/kagi/identity/httpapi"
 	"github.com/kumi-blocks/kagi/kagi/identity/identitytest"
 	"github.com/kumi-blocks/kagi/kagi/identity/query"
-	"github.com/kumi-blocks/kagi/kagi/platform/httpkit"
 )
 
 const (
 	issuer   = "https://idp.kumi.test"
 	audience = "kagi"
+	keyRing  = "kumi-token-signing"
 )
 
 type server struct {
@@ -51,7 +53,22 @@ func (knownTenants) Resolve(_ context.Context, id ids.UUID) (tenancy.Tenant, err
 	return tenancy.Tenant{ID: id, Resources: tenancy.Resources{Schema: identitytest.Schema}}, nil
 }
 
+type rejectingSigner struct{ *keystest.Fake }
+
+func (rejectingSigner) Rotate(context.Context, string) (keys.SigningKeyVersion, error) {
+	return keys.SigningKeyVersion{}, keys.ErrRejected
+}
+
 func newServer(t *testing.T) *server {
+	t.Helper()
+	fake := keystest.New()
+	if err := fake.EnsureRing(context.Background(), keyRing, keys.ES256); err != nil {
+		t.Fatal(err)
+	}
+	return newServerWith(t, fake)
+}
+
+func newServerWith(t *testing.T, signer keys.Signer) *server {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -61,25 +78,32 @@ func newServer(t *testing.T) *server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	logger := slog.New(slog.DiscardHandler)
-	authenticate, err := httpkit.NewAuthentication(verifier, knownTenants{}, logger)
+	env := identitytest.NewEnv()
+	d := env.Deps
+	signingKeys := command.NewSigningKeys(d, signer, env.Store, command.RotationSettings{Ring: keyRing, CertName: "cert-kumi", ActivationDelay: time.Minute})
+	router, err := httpapi.NewRouter(httpapi.RouterConfig{
+		Verifier: verifier, Resolver: knownTenants{}, Logger: slog.New(slog.DiscardHandler), DocsMode: httpapi.DocsProtected,
+		UseCases: httpapi.UseCases{
+			CreateUser: command.NewCreateUser(d), UpdateUserAccess: command.NewUpdateUserAccess(d), UnlockUser: command.NewUnlockUser(d),
+			DisableUser: command.NewDisableUser(d), ResetUserMFA: command.NewResetUserMFA(d), CreateApp: command.NewCreateApp(d),
+			ReplaceAppScopes: command.NewReplaceAppScopes(d), DeleteApp: command.NewDeleteApp(d), CreateAdminApp: command.NewCreateAdminApp(d),
+			CreateIdentityProvider: command.NewCreateIdentityProvider(d), ReplaceIdentityProvider: command.NewReplaceIdentityProvider(d),
+			DeleteIdentityProvider: command.NewDeleteIdentityProvider(d), SaveMessagingProvider: command.NewSaveMessagingProvider(d),
+			DeleteMessagingProvider: command.NewDeleteMessagingProvider(d), TestMessagingProvider: command.NewTestMessagingProvider(d),
+			UpdatePasswordRecovery: command.NewUpdatePasswordRecovery(d), UpdateBranding: command.NewUpdateBranding(d),
+			UpdatePasswordPolicy: command.NewUpdatePasswordPolicy(d), SigningKeys: signingKeys,
+			Queries: query.New(d.Casdoor, d.Audit, d.Settings.Lockout, d.Clock), Catalog: d.Catalog,
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	env := identitytest.NewEnv()
-	d := env.Deps
-	routes := httpapi.NewRoutes(httpapi.UseCases{
-		CreateUser: command.NewCreateUser(d), UpdateUserAccess: command.NewUpdateUserAccess(d), UnlockUser: command.NewUnlockUser(d),
-		DisableUser: command.NewDisableUser(d), ResetUserMFA: command.NewResetUserMFA(d), CreateApp: command.NewCreateApp(d),
-		ReplaceAppScopes: command.NewReplaceAppScopes(d), DeleteApp: command.NewDeleteApp(d), CreateAdminApp: command.NewCreateAdminApp(d),
-		CreateIdentityProvider: command.NewCreateIdentityProvider(d), ReplaceIdentityProvider: command.NewReplaceIdentityProvider(d),
-		DeleteIdentityProvider: command.NewDeleteIdentityProvider(d),
-		Queries:                query.New(d.Casdoor, d.Audit, d.Settings.Lockout, d.Clock), Catalog: d.Catalog,
-	}, logger)
-	if _, err = command.NewProvisionTenant(d).Execute(context.Background(), identitytest.TenantID); err != nil {
-		t.Fatal(err)
+	for _, tenantID := range []ids.UUID{identitytest.TenantID, identitytest.PlatformID} {
+		if _, err = command.NewProvisionTenant(d).Execute(context.Background(), tenantID); err != nil {
+			t.Fatal(err)
+		}
 	}
-	return &server{t: t, env: env, key: key, router: httpkit.NewRouter(logger, authenticate, routes)}
+	return &server{t: t, env: env, key: key, router: recorder.Wrap(router)}
 }
 
 func (s *server) sign(tenantID ids.UUID, subject string, scopes ...string) string {
@@ -134,7 +158,11 @@ func (r response) expect(t *testing.T, status int, code string) response {
 	return r
 }
 
-var allScopes = []string{"kagi:users:read", "kagi:users:write", "kagi:users:mfa", "kagi:apps:read", "kagi:apps:write", "kagi:idps:read", "kagi:idps:write", "kagi:audit:read", "kagi:tenants:write"}
+var allScopes = []string{
+	"kagi:users:read", "kagi:users:write", "kagi:users:mfa", "kagi:apps:read", "kagi:apps:write", "kagi:idps:read", "kagi:idps:write",
+	"kagi:audit:read", "kagi:tenants:write", "kagi:messaging:read", "kagi:messaging:write", "kagi:policies:read", "kagi:policies:write",
+	"kagi:branding:read", "kagi:branding:write", "kagi:keys:read", "kagi:keys:write",
+}
 
 func TestUsersAPI(t *testing.T) {
 	s := newServer(t)

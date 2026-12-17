@@ -34,7 +34,6 @@ import (
 	"github.com/kumi-blocks/kagi/kagi/identity/httpapi"
 	"github.com/kumi-blocks/kagi/kagi/identity/query"
 	"github.com/kumi-blocks/kagi/kagi/migrations"
-	"github.com/kumi-blocks/kagi/kagi/platform/httpkit"
 	"github.com/kumi-blocks/kagi/kagi/platform/migrate"
 	"github.com/kumi-blocks/kagi/kumi"
 	"github.com/kumi-blocks/kagi/object"
@@ -91,7 +90,7 @@ func Start(ctx context.Context, version string) (http.Handler, error) {
 	}
 	var api http.Handler
 	if a.RunMode().RunsAPI() {
-		if api, err = addAPI(a, cfg, deps); err != nil {
+		if api, err = addAPI(a, cfg, deps, db); err != nil {
 			pool.Close()
 			return nil, err
 		}
@@ -153,8 +152,9 @@ func NewDeps(cfg Config, platform tenancy.Tenant, store *identitypostgres.Store,
 	}, nil
 }
 
-func NewRoutes(deps command.Deps, logger *slog.Logger) *httpapi.Routes {
-	return httpapi.NewRoutes(httpapi.UseCases{
+// NewUseCases is what /v1 calls; keys is nil where the key port is not open, as in the tests of the other routes.
+func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases {
+	return httpapi.UseCases{
 		CreateUser:              command.NewCreateUser(deps),
 		UpdateUserAccess:        command.NewUpdateUserAccess(deps),
 		UnlockUser:              command.NewUnlockUser(deps),
@@ -167,9 +167,16 @@ func NewRoutes(deps command.Deps, logger *slog.Logger) *httpapi.Routes {
 		CreateIdentityProvider:  command.NewCreateIdentityProvider(deps),
 		ReplaceIdentityProvider: command.NewReplaceIdentityProvider(deps),
 		DeleteIdentityProvider:  command.NewDeleteIdentityProvider(deps),
+		SaveMessagingProvider:   command.NewSaveMessagingProvider(deps),
+		DeleteMessagingProvider: command.NewDeleteMessagingProvider(deps),
+		TestMessagingProvider:   command.NewTestMessagingProvider(deps),
+		UpdatePasswordRecovery:  command.NewUpdatePasswordRecovery(deps),
+		UpdateBranding:          command.NewUpdateBranding(deps),
+		UpdatePasswordPolicy:    command.NewUpdatePasswordPolicy(deps),
+		SigningKeys:             keys,
 		Queries:                 query.New(deps.Casdoor, deps.Audit, deps.Settings.Lockout, deps.Clock),
 		Catalog:                 deps.Catalog,
-	}, logger)
+	}
 }
 
 // NewTenantResolver is the request tenant resolver of the API.
@@ -182,7 +189,7 @@ func NewTenantResolver(deps command.Deps) tenancy.Resolver {
 
 // addAPI verifies Kagi's own tokens with kumi-auth, reading the access token keys from the identity provider in
 // the same process, and follows the revocations and the key rotations like every other product.
-func addAPI(a *app.App, cfg Config, deps command.Deps) (http.Handler, error) {
+func addAPI(a *app.App, cfg Config, deps command.Deps, db *postgres.DB) (http.Handler, error) {
 	keySet := newProcessKeySet(object.GetKumiAccessTokenJsonWebKeySet, clock.System())
 	brokers := cfg.readRevocationBrokers()
 	registry := revocation.NewRegistry(cfg.Revocation.Lookback)
@@ -201,11 +208,15 @@ func addAPI(a *app.App, cfg Config, deps command.Deps) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	authenticate, err := httpkit.NewAuthentication(verifier, NewTenantResolver(deps), a.Logger())
+	signer, ring, err := kumi.ReadSigner()
 	if err != nil {
 		return nil, err
 	}
-	return httpkit.NewRouter(a.Logger(), authenticate, NewRoutes(deps, a.Logger())), nil
+	keys := command.NewSigningKeys(deps, signer, identitypostgres.NewStore(db), cfg.readRotationSettings(ring))
+	return httpapi.NewRouter(httpapi.RouterConfig{
+		Verifier: verifier, Resolver: NewTenantResolver(deps), Logger: a.Logger(), DocsMode: cfg.APIDocs,
+		UseCases: NewUseCases(deps, keys),
+	})
 }
 
 func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, platform tenancy.Tenant) (func(), error) {
@@ -293,9 +304,7 @@ func addRotation(a *app.App, cfg Config, deps command.Deps, db *postgres.DB) err
 	if err != nil {
 		return err
 	}
-	rotate := command.NewRotateSigningKey(deps, signer, identitypostgres.NewStore(db), command.RotationSettings{
-		Ring: ring, CertName: cfg.SigningCert, ActivationDelay: cfg.ActivationDelay, Interval: cfg.RotationInterval,
-	})
+	rotate := command.NewRotateSigningKey(deps, signer, identitypostgres.NewStore(db), cfg.readRotationSettings(ring))
 	a.AddWorker(app.NewPollingLoop("signing-key-rotation", cfg.RotationEvery, a.Logger(), rotate.Execute))
 	return nil
 }
