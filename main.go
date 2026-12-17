@@ -114,6 +114,10 @@ func runServer() {
 
 	util.SafeGoroutine(func() { object.RunSyncUsersJob() })
 
+	if err := object.CloseKumiBuiltIn(); err != nil {
+		panic(fmt.Sprintf("kumi: the built-in organization could not be closed: %v", err))
+	}
+
 	kagiAPI, err := bootstrap.Start(context.Background(), util.Version)
 	if err != nil {
 		panic(fmt.Sprintf("kagi: could not start: %v", err))

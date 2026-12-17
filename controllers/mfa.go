@@ -70,14 +70,8 @@ func (c *ApiController) MfaSetupInitiate() {
 		return
 	}
 
-	issuer := ""
-	if organization != nil && organization.DisplayName != "" {
-		issuer = organization.DisplayName
-	} else if organization != nil {
-		issuer = organization.Name
-	}
-
-	mfaProps, err := MfaUtil.Initiate(user.GetId(), issuer)
+	issuer, account := object.ReadKumiTotpLabel(organization, user)
+	mfaProps, err := MfaUtil.Initiate(account, issuer)
 	if err != nil {
 		c.ResponseError(err.Error())
 		return
