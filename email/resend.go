@@ -30,7 +30,7 @@ func NewResendEmailProvider(apiKey string) *ResendEmailProvider {
 	return &ResendEmailProvider{Client: client}
 }
 
-func (s *ResendEmailProvider) Send(fromAddress string, fromName string, toAddresses []string, subject string, content string) error {
+func (s *ResendEmailProvider) Send(fromAddress string, fromName string, toAddresses []string, subject string, content string, _ string) error {
 	from := fromAddress
 	if fromName != "" {
 		from = fmt.Sprintf("%s <%s>", fromName, fromAddress)

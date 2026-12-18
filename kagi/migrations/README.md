@@ -5,7 +5,7 @@ Kagi runs on one Postgres database with two schemas (ADR 31, decision 2.1):
 | Schema | Tables | Owner of the schema | Who changes it |
 |---|---|---|---|
 | `casdoor` | the identity engine's (`user`, `organization`, `application`, `token`...) | the engine's role, `kagi_engine` | the engine at its start, from the xorm tags of its structs |
-| `kumi_identity` (`DATABASE_SCHEMA` plus `_identity`) | Kagi's (`tenants`, `audit_log`, `outbox`, `signing_keys`, `initial_credentials`, `sign_in_flows`, `sign_in_attempts`) | the migration role | the goose migrations in `identity/`, applied at the start |
+| `kumi_identity` (`DATABASE_SCHEMA` plus `_identity`) | Kagi's (`tenants`, `audit_log`, `outbox`, `signing_keys`, `initial_credentials`, `sign_in_flows`, `sign_in_attempts`, `password_resets`) | the migration role | the goose migrations in `identity/`, applied at the start |
 
 ## Settings
 

@@ -239,7 +239,7 @@ func SendMagicLinkToEmail(organization *Organization, user *User, provider *Prov
 	}
 
 	content := getMagicLinkEmailContent(provider, getMagicLinkUrl(origin, signinPath, application, token), user)
-	err = SendEmail(provider, title, content, []string{dest}, organization.DisplayName)
+	err = SendEmail(provider, title, content, "", []string{dest}, organization.DisplayName)
 	if err != nil {
 		return err
 	}

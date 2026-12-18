@@ -42,7 +42,7 @@ func categoryOf(channel domain.MessagingChannel) string {
 	return categoryEmail
 }
 
-func (d *Directory) findMessaging(tenantID ids.UUID, channel domain.MessagingChannel) (*object.Provider, error) {
+func findMessaging(tenantID ids.UUID, channel domain.MessagingChannel) (*object.Provider, error) {
 	provider, err := object.GetProvider(buildID(domain.BuildMessagingKey(tenantID, channel)))
 	if err != nil {
 		return nil, err
@@ -54,7 +54,7 @@ func (d *Directory) findMessaging(tenantID ids.UUID, channel domain.MessagingCha
 }
 
 func (d *Directory) FindMessagingProvider(_ context.Context, tenantID ids.UUID, channel domain.MessagingChannel) (domain.MessagingProvider, error) {
-	provider, err := d.findMessaging(tenantID, channel)
+	provider, err := findMessaging(tenantID, channel)
 	if err != nil {
 		return domain.MessagingProvider{}, err
 	}
@@ -90,7 +90,7 @@ func (d *Directory) SaveMessagingProvider(_ context.Context, p domain.MessagingP
 }
 
 func (d *Directory) DeleteMessagingProvider(_ context.Context, tenantID ids.UUID, channel domain.MessagingChannel) error {
-	provider, err := d.findMessaging(tenantID, channel)
+	provider, err := findMessaging(tenantID, channel)
 	if err != nil {
 		return err
 	}
@@ -105,14 +105,14 @@ func (d *Directory) DeleteMessagingProvider(_ context.Context, tenantID ids.UUID
 }
 
 func (d *Directory) SendTestMessage(_ context.Context, tenantID ids.UUID, channel domain.MessagingChannel, to string) error {
-	provider, err := d.findMessaging(tenantID, channel)
+	provider, err := findMessaging(tenantID, channel)
 	if err != nil {
 		return err
 	}
 	if channel == domain.ChannelSMS {
 		return object.SendSms(provider, testCode, to)
 	}
-	return object.SendEmail(provider, testSubject, testContent, []string{to}, provider.ClientSecret2)
+	return object.SendEmail(provider, testSubject, testContent, "", []string{to}, provider.ClientSecret2)
 }
 
 func checkMessagingHost(p domain.MessagingProvider) error {

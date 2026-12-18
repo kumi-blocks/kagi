@@ -48,9 +48,9 @@ func startMailpit(t *testing.T, ctx context.Context) mailpit {
 	return mailpit{host: host, smtpPort: int(smtpPort.Num()), api: "http://" + host + ":" + apiPort.Port()}
 }
 
-// checkLoginSettings configures the tenant's login pages through /v1 and checks them where Casdoor serves them: the
-// email provider delivers to Mailpit, the recovery opens the lookup of the "forgot password" page, the policy
-// refuses a short password and the branding reaches the application the login page reads.
+// checkLoginSettings configures the tenant's login settings through /v1 and checks them where the engine keeps them:
+// the email provider delivers to Mailpit, the recovery needs the installation's provider whatever the tenant's own,
+// the policy refuses a short password and the branding reaches the tenant's console application.
 func checkLoginSettings(t *testing.T, f startedFork, tenant ids.UUID, token string) {
 	t.Helper()
 	lookup := "/api/get-email-and-phone?organization=" + tenant.String() + "&username=nobody"
@@ -62,11 +62,7 @@ func checkLoginSettings(t *testing.T, f startedFork, tenant ids.UUID, token stri
 	callAPI(t, f.api, token, http.MethodPost, "/v1/messaging/email/test", `{"to":"ops@acme.test"}`, http.StatusNoContent, nil)
 	waitForMail(t, f.mailpit, "ops@acme.test")
 
-	callAPI(t, f.api, token, http.MethodPut, "/v1/password-recovery", `{"enabled":true}`, http.StatusOK, nil)
-	expectStatus(t, f.idp+lookup, http.StatusOK)
-	expectStatus(t, f.idp+"/api/get-email-and-phone?organization="+f.platform.String()+"&username="+bootstrapAdmin, http.StatusNotFound)
-	expectStatus(t, f.idp+"/forget", http.StatusOK)
-	callAPI(t, f.api, token, http.MethodDelete, "/v1/messaging/email", "", http.StatusConflict, nil)
+	callAPI(t, f.api, token, http.MethodPut, "/v1/password-recovery", `{"enabled":true}`, http.StatusConflict, nil)
 
 	policy := `{"min_length":16,"require_mixed_case_and_digit":true,"require_special":false,"forbid_repeated_characters":false,"max_age_days":90}`
 	callAPI(t, f.api, token, http.MethodPut, "/v1/password-policy", policy, http.StatusOK, nil)

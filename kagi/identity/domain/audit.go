@@ -80,6 +80,8 @@ const (
 	ActionSignInPassword      = "signin.password_changed"
 	ActionSignInMFAEnrolled   = "signin.mfa_enrolled"
 	ActionSignInAmbiguous     = "signin.ambiguous_email"
+	ActionPasswordResetAsked  = "signin.password_reset_requested"
+	ActionPasswordReset       = "signin.password_reset"
 )
 
 // Actor is who asked for a change: the caller's token, or a system subject for events and workers.

@@ -32,6 +32,7 @@ var (
 	ErrIPNotAllowed            = errcodes.IPNotAllowed
 	ErrAllowlistLocksOut       = errcodes.AllowlistLocksOut
 	ErrIssuerDiscovery         = errcodes.IssuerDiscoveryFailed
+	ErrResetLinkExpired        = errcodes.ResetLinkExpired
 )
 
 // ProfileInUseError refuses to delete a profile people have; the caller gets how many.

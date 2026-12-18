@@ -56,7 +56,7 @@ func (c *HttpEmailProvider) SetHttpClient(httpClient *http.Client) {
 	c.httpClient = httpClient
 }
 
-func (c *HttpEmailProvider) Send(fromAddress string, fromName string, toAddress []string, subject string, content string) error {
+func (c *HttpEmailProvider) Send(fromAddress string, fromName string, toAddress []string, subject string, content string, _ string) error {
 	var req *http.Request
 	var err error
 

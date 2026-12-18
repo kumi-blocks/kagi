@@ -14,8 +14,10 @@
 
 package email
 
+// EmailProvider sends content as HTML; text, when not empty, is the plain-text alternative of the providers that send
+// one (SMTP and Microsoft 365), and the others send only the HTML.
 type EmailProvider interface {
-	Send(fromAddress string, fromName string, toAddress []string, subject string, content string) error
+	Send(fromAddress string, fromName string, toAddress []string, subject string, content string, text string) error
 }
 
 func GetEmailProvider(typ string, clientId string, clientSecret string, host string, port int, sslMode string, endpoint string, method string, httpHeaders map[string]string, bodyMapping map[string]string, contentType string, enableProxy bool, tokenUrl string, scopes string) EmailProvider {

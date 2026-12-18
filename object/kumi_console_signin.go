@@ -93,6 +93,22 @@ func CheckKumiConsolePassword(email string, password string, lang string) ([]*Us
 // ChangeKumiConsolePassword replaces the password the person just proved with a new one the organization's policy
 // accepts, and completes a temporary password. It answers why the policy refuses the new one, or "".
 func ChangeKumiConsolePassword(user *User, newPassword string, lang string) (string, error) {
+	return setKumiConsolePassword(user, newPassword, lang, nil)
+}
+
+// ResetKumiConsolePassword sets the password of a person who proved the email of the account by the reset link
+// (ADR 30 phase B), with the same policy, and then ends what the old password opened: the person's tokens expire,
+// so no refresh token goes on, and the count of wrong passwords starts again.
+func ResetKumiConsolePassword(user *User, newPassword string, lang string) (string, error) {
+	return setKumiConsolePassword(user, newPassword, lang, func() error {
+		if _, err := ExpireTokenByUser(user.Owner, user.Name); err != nil {
+			return err
+		}
+		return resetUserSigninErrorTimes(user)
+	})
+}
+
+func setKumiConsolePassword(user *User, newPassword string, lang string, after func() error) (string, error) {
 	organization, err := GetOrganizationByUser(user)
 	if err != nil {
 		return "", err
@@ -115,8 +131,13 @@ func ChangeKumiConsolePassword(user *User, newPassword string, lang string) (str
 	user.NeedUpdatePassword = false
 	user.LastChangePasswordTime = util.GetCurrentTime()
 	columns := []string{"password", "password_salt", "need_update_password", "password_type", "last_change_password_time"}
-	_, err = UpdateUser(user.GetId(), user, append(columns, CompleteKumiTemporaryPassword(user)...), false)
-	return "", err
+	if _, err = UpdateUser(user.GetId(), user, append(columns, CompleteKumiTemporaryPassword(user)...), false); err != nil {
+		return "", err
+	}
+	if after != nil {
+		return "", after()
+	}
+	return "", nil
 }
 
 // InitiateKumiTotp draws the TOTP secret of an enrolment, labelled with the tenant's console.

@@ -8,7 +8,7 @@ var (
 	ScopeNotInCatalog       = errs.Define("KAGI-0003", "scope_not_in_catalog", 400, 3, "Scope not in the catalog")
 	PasswordPolicyViolation = errs.Define("KAGI-0004", "password_policy_violation", 400, 3, "Password does not meet the login policy")
 	SelfMfaReset            = errs.Define("KAGI-0005", "self_mfa_reset", 403, 7, "Cannot reset the caller's own MFA")
-	RecoveryWithoutProvider = errs.Define("KAGI-0006", "recovery_without_provider", 409, 9, "Password recovery needs an email or SMS provider")
+	RecoveryWithoutProvider = errs.Define("KAGI-0006", "recovery_without_provider", 409, 9, "Password recovery needs the installation's email provider")
 	KeyProviderCannotRotate = errs.Define("KAGI-0007", "key_provider_cannot_rotate", 409, 9, "The key provider does not rotate")
 	MessagingDeliveryFailed = errs.Define("KAGI-0008", "messaging_delivery_failed", 502, 14, "The messaging provider refused the message")
 	TenantVersionBehind     = errs.Define("KAGI-0009", "tenant_version_behind", 409, 9, "The tenant already has a newer version")
@@ -29,6 +29,7 @@ var (
 	IPNotAllowed            = errs.Define("KAGI-0024", "ip_not_allowed", 403, 7, "The IP is not in the tenant's allowlist")
 	AllowlistLocksOut       = errs.Define("KAGI-0025", "allowlist_locks_out", 409, 9, "The allowlist leaves out the caller's own IP")
 	IssuerDiscoveryFailed   = errs.Define("KAGI-0026", "issuer_discovery_failed", 400, 3, "The issuer does not answer a valid OpenID discovery document")
+	ResetLinkExpired        = errs.Define("KAGI-0027", "reset_link_expired", 401, 16, "The reset link expired or was already used; ask for a new one")
 )
 
 // ListCatalog is every code Kagi answers besides the chain ones; the contract test fails when one of them is not
@@ -37,6 +38,6 @@ func ListCatalog() []errs.Definition {
 	return []errs.Definition{
 		ScopeNotInCatalog, PasswordPolicyViolation, SelfMfaReset, RecoveryWithoutProvider, KeyProviderCannotRotate,
 		MessagingDeliveryFailed, TenantVersionBehind, ScopePlatformOnly, ScopeNotHeld, MFARequired, OnboardingClosed,
-		SignInFailed, TemporaryPasswordExpiry, SignInLocked, MfaFailed, FlowExpired, TenantUnavailable, EmailUnavailable, LastTenantAdmin, ProfileInUse, MFAPolicyLocked, IPNotAllowed, AllowlistLocksOut, IssuerDiscoveryFailed, errs.NotFound, errs.Conflict, errs.InvalidCursor,
+		SignInFailed, TemporaryPasswordExpiry, SignInLocked, MfaFailed, FlowExpired, TenantUnavailable, EmailUnavailable, LastTenantAdmin, ProfileInUse, MFAPolicyLocked, IPNotAllowed, AllowlistLocksOut, IssuerDiscoveryFailed, ResetLinkExpired, errs.NotFound, errs.Conflict, errs.InvalidCursor,
 	}
 }

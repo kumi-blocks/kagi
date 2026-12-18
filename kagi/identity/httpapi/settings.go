@@ -121,7 +121,7 @@ type updateMFAPolicyInput struct {
 }
 
 type passwordRecoveryBody struct {
-	Enabled bool `json:"enabled" doc:"Shows \"Forgot password?\" on the login page; the code goes by the channel of what the user types"`
+	Enabled bool `json:"enabled" doc:"Lets the tenant's people ask the console for a reset link, which the installation's email provider sends"`
 }
 
 type passwordRecoveryOutput struct {
@@ -258,9 +258,8 @@ func (r registrar) registerMessagingChannel(channel domain.MessagingChannel) {
 	path := "/v1/messaging/" + string(channel)
 	register(r, operation{
 		id: "delete" + name + "Provider", method: http.MethodDelete, path: path, summary: "Remove the " + title + " provider",
-		description: "Refused while password recovery is on and this is the tenant's last provider.",
-		tag:         tagMessaging, scope: "kagi:messaging:write", surface: surfaceWrite, status: http.StatusNoContent,
-		errors: []errs.Definition{errs.NotFound, errcodes.RecoveryWithoutProvider},
+		tag: tagMessaging, scope: "kagi:messaging:write", surface: surfaceWrite, status: http.StatusNoContent,
+		errors: []errs.Definition{errs.NotFound},
 	}, func(ctx context.Context, _ *struct{}) (*noContent, error) {
 		return nil, r.uc.DeleteMessagingProvider.Execute(ctx, command.MessagingChannelInput{Actor: readActor(ctx), Channel: channel})
 	})
@@ -275,7 +274,7 @@ func (r registrar) registerMessagingChannel(channel domain.MessagingChannel) {
 
 func (r registrar) registerLoginSettings() {
 	register(r, operation{
-		id: "getPasswordRecovery", method: http.MethodGet, path: "/v1/password-recovery", summary: "Get the password recovery of the login pages",
+		id: "getPasswordRecovery", method: http.MethodGet, path: "/v1/password-recovery", summary: "Get the password recovery of the console",
 		tag: tagLogin, scope: "kagi:policies:read", surface: surfaceQuery,
 	}, func(ctx context.Context, _ *struct{}) (*passwordRecoveryOutput, error) {
 		recovery, err := r.uc.Queries.GetPasswordRecovery(ctx)
@@ -286,7 +285,7 @@ func (r registrar) registerLoginSettings() {
 	})
 	register(r, operation{
 		id: "updatePasswordRecovery", method: http.MethodPut, path: "/v1/password-recovery", summary: "Turn the password recovery on or off",
-		description: "Turning it on needs an email or SMS provider.", tag: tagLogin, scope: "kagi:policies:write", surface: surfaceWrite,
+		description: "Turning it on needs the installation's email provider (KAGI_PASSWORD_RESET_EMAIL); a tenant's own provider does not send reset links.", tag: tagLogin, scope: "kagi:policies:write", surface: surfaceWrite,
 		errors: []errs.Definition{errcodes.RecoveryWithoutProvider},
 	}, func(ctx context.Context, in *updatePasswordRecoveryInput) (*passwordRecoveryOutput, error) {
 		recovery, err := r.uc.UpdatePasswordRecovery.Execute(ctx, command.UpdatePasswordRecoveryInput{

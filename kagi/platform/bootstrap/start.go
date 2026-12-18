@@ -82,6 +82,7 @@ func Start(ctx context.Context, version string) (http.Handler, error) {
 	db := postgres.NewDB(pool, postgres.WithSchema(cfg.Schema, SchemaSuffix))
 	deps, err := NewDeps(cfg, platform, identitypostgres.NewStore(db), directory.NewDirectory(cfg.SigningCert), a.Logger())
 	deps.SignIn = directory.NewSignIn(cfg.readIssuerHost())
+	deps.Mailer = directory.NewPasswordResetMailer(cfg.PasswordReset.Email, cfg.PasswordReset.toEmailSettings(), platform, a.Logger())
 	if err != nil {
 		pool.Close()
 		return nil, err
@@ -146,6 +147,7 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 			PlatformAdminSecret:  cfg.PlatformAdminSecret,
 			TemporaryPasswordTTL: cfg.TemporaryPasswordTTL,
 			SignIn:               cfg.SignIn.toLimits(),
+			PasswordReset:        cfg.PasswordReset.toSettings(),
 			ProviderRedirectURI:  cfg.readProviderRedirectURI(),
 		},
 	}, nil
@@ -179,6 +181,8 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		StartMfaSetup:            command.NewStartMfaSetup(deps),
 		ConfirmMfaSetup:          command.NewConfirmMfaSetup(deps),
 		VerifySignInMfa:          command.NewVerifySignInMfa(deps),
+		RequestPasswordReset:     command.NewRequestPasswordReset(deps),
+		ConfirmPasswordReset:     command.NewConfirmPasswordReset(deps),
 		ApplyTenantState:         command.NewApplyTenantState(deps),
 		CreateIdentityProvider:   command.NewCreateIdentityProvider(deps),
 		ReplaceIdentityProvider:  command.NewReplaceIdentityProvider(deps),

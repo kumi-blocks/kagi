@@ -170,7 +170,7 @@ func sendOrganizationEmail(organization *Organization, title string, content str
 	if sender == "" {
 		sender = organization.Name
 	}
-	return SendEmail(provider, title, content, dest, sender)
+	return SendEmail(provider, title, content, "", dest, sender)
 }
 
 // SendSecurityAlert emails the organization's alert addresses

@@ -56,14 +56,17 @@ func TestPasswordRecoveryAPI(t *testing.T) {
 	if s.call("GET", "/v1/password-recovery", "", token).expect(t, 200, "").body["enabled"] != false {
 		t.Fatal("recovery starts on")
 	}
-	s.call("PUT", "/v1/password-recovery", `{"enabled":true}`, token).expect(t, 409, "KAGI-0006")
 	s.call("PUT", "/v1/messaging/email", emailBody, token).expect(t, 200, "")
+	s.call("PUT", "/v1/password-recovery", `{"enabled":true}`, token).expect(t, 409, "KAGI-0006")
+	s.env.Mailer.Sends = true
 	if s.call("PUT", "/v1/password-recovery", `{"enabled":true}`, token).expect(t, 200, "").body["enabled"] != true {
 		t.Fatal("recovery not on")
 	}
-	s.call("DELETE", "/v1/messaging/email", "", token).expect(t, 409, "KAGI-0006")
-	s.call("PUT", "/v1/password-recovery", `{"enabled":false}`, token).expect(t, 200, "")
 	s.call("DELETE", "/v1/messaging/email", "", token).expect(t, 204, "")
+	if s.call("GET", "/v1/password-recovery", "", token).expect(t, 200, "").body["enabled"] != true {
+		t.Fatal("the tenant's own provider turned the recovery off")
+	}
+	s.call("PUT", "/v1/password-recovery", `{"enabled":false}`, token).expect(t, 200, "")
 }
 
 func TestPasswordPolicyAPI(t *testing.T) {
@@ -125,6 +128,7 @@ func TestLoginSettingsStayInTheirTenant(t *testing.T) {
 	s := newServer(t)
 	tenant := s.sign(identitytest.TenantID, adminSubject, allScopes...)
 	other := s.sign(identitytest.PlatformID, operatorSubject, allScopes...)
+	s.env.Mailer.Sends = true
 
 	s.call("PUT", "/v1/messaging/email", emailBody, tenant).expect(t, 200, "")
 	s.call("PUT", "/v1/messaging/sms", smsBody, tenant).expect(t, 200, "")
@@ -145,7 +149,6 @@ func TestLoginSettingsStayInTheirTenant(t *testing.T) {
 	if s.call("GET", "/v1/password-policy", "", other).expect(t, 200, "").body["min_length"] != float64(12) {
 		t.Fatal("policy leaked")
 	}
-	s.call("PUT", "/v1/password-recovery", `{"enabled":true}`, other).expect(t, 409, "KAGI-0006")
 	if len(s.env.Directory.Sent) != 0 {
 		t.Fatalf("sent = %v", s.env.Directory.Sent)
 	}
