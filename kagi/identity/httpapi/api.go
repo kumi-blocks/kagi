@@ -10,6 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-openapi/go/apierr"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
@@ -62,6 +63,8 @@ type UseCases struct {
 	SigningKeys             *command.SigningKeys
 	Queries                 *query.Queries
 	Catalog                 *domain.Catalog
+	// PlatformTenantID is the tenant that sees the platform-only scopes and profiles of the catalog.
+	PlatformTenantID ids.UUID
 }
 
 // NewConfig is the huma configuration of Kagi: OpenAPI 3.1, no docs, spec or schema routes of huma (apidocs serves

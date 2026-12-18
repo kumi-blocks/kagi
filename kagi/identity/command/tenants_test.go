@@ -55,7 +55,7 @@ func checkEnabled(t *testing.T, env identitytest.Env, enabled bool) {
 }
 
 func TestProvisionTenantIsIdempotent(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	provision(t, env, identitytest.TenantID)
 	provision(t, env, identitytest.TenantID)
 
@@ -84,7 +84,7 @@ func TestProvisionTenantIsIdempotent(t *testing.T) {
 }
 
 func TestProvisionTenantRetriesAfterAFailure(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	env.Casdoor.Fail("AddApp", errors.New("casdoor down"))
 	if err := command.NewProvisionTenant(env.Deps).Execute(context.Background(), identitytest.TenantID); err == nil {
 		t.Fatal("want the identity provider error")
@@ -96,7 +96,7 @@ func TestProvisionTenantRetriesAfterAFailure(t *testing.T) {
 }
 
 func TestApplyTenantStateCreatesTheTenantDisabledUntilActive(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	tenant := mustApplyState(t, env, domain.StatusProvisioning, 1, "nagare", "kura")
 
 	if tenant.Version != 1 || !slices.Equal(tenant.Products, []string{"kura", "nagare"}) || tenant.IsUsable() {
@@ -127,7 +127,7 @@ func TestApplyTenantStateCreatesTheTenantDisabledUntilActive(t *testing.T) {
 }
 
 func TestApplyTenantStateRevokesWhenTheTenantLeavesActive(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	mustApplyState(t, env, domain.StatusActive, 1)
 	mustApplyState(t, env, domain.StatusSuspended, 2)
 
@@ -148,7 +148,7 @@ func TestApplyTenantStateRevokesWhenTheTenantLeavesActive(t *testing.T) {
 }
 
 func TestApplyTenantStateIsIdempotentByVersion(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	mustApplyState(t, env, domain.StatusActive, 2, "kura")
 	calls, audited := len(env.Casdoor.Calls), len(env.Store.Audit)
 
@@ -167,7 +167,7 @@ func TestApplyTenantStateIsIdempotentByVersion(t *testing.T) {
 }
 
 func TestApplyTenantStateOnlyFromThePlatformToAnotherTenant(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	uc := command.NewApplyTenantState(env.Deps)
 	in := command.ApplyTenantStateInput{Actor: kanri, TenantID: identitytest.TenantID, Status: domain.StatusActive, Version: 1}
 	if _, err := uc.Execute(tenantCtx(), in); !errs.HasCode(err, errs.InsufficientScope) {
@@ -183,7 +183,7 @@ func TestApplyTenantStateOnlyFromThePlatformToAnotherTenant(t *testing.T) {
 }
 
 func TestApplyTenantStateLeavesTheRegistryBehindWhenTheIdentityProviderFails(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	mustApplyState(t, env, domain.StatusActive, 1)
 	env.Casdoor.Fail("UpdateApp", errors.New("casdoor down"))
 	if _, err := applyState(env, domain.StatusSuspended, 2); err == nil {
@@ -197,7 +197,7 @@ func TestApplyTenantStateLeavesTheRegistryBehindWhenTheIdentityProviderFails(t *
 }
 
 func TestReconcileProfilesUpdatesOnlyStaleUsers(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	provision(t, env, identitytest.TenantID)
 	current := createUser(t, env)
 	stale := ids.NewV7()
@@ -221,7 +221,7 @@ func TestReconcileProfilesUpdatesOnlyStaleUsers(t *testing.T) {
 }
 
 func TestReconcileProfilesSkipsAFailingTenant(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	provision(t, env, identitytest.TenantID)
 	env.Casdoor.Fail("ListUsers", errors.New("casdoor down"))
 	if _, err := command.NewReconcileProfiles(env.Deps).Execute(context.Background()); err != nil {
@@ -230,7 +230,7 @@ func TestReconcileProfilesSkipsAFailingTenant(t *testing.T) {
 }
 
 func TestPlatformAdminAppTakesTheSecretFromTheSettings(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	env.Deps.Settings.PlatformAdminSecret = "from-the-environment"
 	provision(t, env, identitytest.PlatformID)
 	provision(t, env, identitytest.TenantID)

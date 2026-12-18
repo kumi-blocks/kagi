@@ -2,6 +2,7 @@ package command
 
 import (
 	"context"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
@@ -53,6 +54,9 @@ func (uc *CreateUser) createUser(ctx context.Context, in CreateUserInput) (domai
 	if err != nil {
 		return domain.User{}, err
 	}
+	if err = uc.d.checkGrant(ctx, tenantID, in.Actor, uc.d.Catalog.ExpandScopes(profiles, scopes)); err != nil {
+		return domain.User{}, err
+	}
 	id, err := uc.d.IDs.NewV7()
 	if err != nil {
 		return domain.User{}, err
@@ -67,7 +71,7 @@ func (uc *CreateUser) createUser(ctx context.Context, in CreateUserInput) (domai
 		Enabled:         true,
 		Profiles:        profiles,
 		Scopes:          scopes,
-		EffectiveScopes: uc.d.Catalog.ComputeEffectiveScopes(profiles, scopes),
+		EffectiveScopes: uc.d.Catalog.ComputeEffectiveScopes(profiles, scopes, uc.d.isPlatform(tenantID)),
 		CreatedAt:       uc.d.Clock.Now(),
 	}
 	if err = uc.d.Casdoor.AddUser(ctx, user); err != nil {
@@ -106,8 +110,12 @@ func (uc *UpdateUserAccess) updateAccess(ctx context.Context, in UpdateUserAcces
 	if err != nil {
 		return domain.User{}, err
 	}
+	added := listAdded(uc.d.Catalog.ExpandScopes(profiles, scopes), uc.d.Catalog.ExpandScopes(user.Profiles, user.Scopes))
+	if err = uc.d.checkGrant(ctx, user.TenantID, in.Actor, added); err != nil {
+		return domain.User{}, err
+	}
 	user.Profiles, user.Scopes = profiles, scopes
-	user.EffectiveScopes = uc.d.Catalog.ComputeEffectiveScopes(profiles, scopes)
+	user.EffectiveScopes = uc.d.Catalog.ComputeEffectiveScopes(profiles, scopes, uc.d.isPlatform(user.TenantID))
 	return user, uc.d.Casdoor.UpdateUserAccess(ctx, user)
 }
 
@@ -185,6 +193,11 @@ func findUser(ctx context.Context, d Deps, userID ids.UUID) (domain.User, error)
 		return domain.User{}, err
 	}
 	return d.Casdoor.FindUser(ctx, tenantID, userID)
+}
+
+// listAdded answers the scopes of next that current lacks: keeping a scope the target has is not granting it.
+func listAdded(next, current []string) []string {
+	return slices.DeleteFunc(slices.Clone(next), func(s string) bool { return slices.Contains(current, s) })
 }
 
 func validateAccess(catalog *domain.Catalog, profiles, scopes []string) ([]string, []string, error) {

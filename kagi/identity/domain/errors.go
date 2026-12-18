@@ -15,6 +15,8 @@ var (
 	ErrKeyProviderCannotRotate = errcodes.KeyProviderCannotRotate
 	ErrMessagingDelivery       = errcodes.MessagingDeliveryFailed
 	ErrTenantVersionBehind     = errcodes.TenantVersionBehind
+	ErrScopePlatformOnly       = errcodes.ScopePlatformOnly
+	ErrScopeNotHeld            = errcodes.ScopeNotHeld
 )
 
 // StaleVersionError refuses a tenant state older than the one Kagi applied; the caller gets AppliedVersion back.

@@ -432,6 +432,9 @@ components:
           type: string
         name:
           type: string
+        platform_only:
+          description: Has a platform-only scope, so it is granted only in the platform tenant
+          type: boolean
         scopes:
           items:
             type: string
@@ -442,6 +445,7 @@ components:
         - name
         - description
         - scopes
+        - platform_only
       type: object
     ProviderBody:
       additionalProperties: false
@@ -637,9 +641,13 @@ components:
           type: string
         name:
           type: string
+        platform_only:
+          description: Granted only in the platform tenant; a customer tenant never sees it
+          type: boolean
       required:
         - name
         - description
+        - platform_only
       type: object
     ScopeCatalogOutputBody:
       additionalProperties: false
@@ -1148,6 +1156,20 @@ paths:
           content:
             application/problem+json:
               examples:
+                KAGI-0010:
+                  summary: Scope or profile only for the platform tenant
+                  value:
+                    code: KAGI-0010
+                    status: 403
+                    title: Scope or profile only for the platform tenant
+                    type: https://kumi.dev/errors/KAGI-0010
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
+                  value:
+                    code: KAGI-0011
+                    status: 403
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -1168,6 +1190,8 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KAGI-0010
+                          - KAGI-0011
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -1244,6 +1268,8 @@ paths:
         - Apps
       x-kumi-error-codes:
         - KAGI-0003
+        - KAGI-0010
+        - KAGI-0011
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -1733,6 +1759,20 @@ paths:
           content:
             application/problem+json:
               examples:
+                KAGI-0010:
+                  summary: Scope or profile only for the platform tenant
+                  value:
+                    code: KAGI-0010
+                    status: 403
+                    title: Scope or profile only for the platform tenant
+                    type: https://kumi.dev/errors/KAGI-0010
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
+                  value:
+                    code: KAGI-0011
+                    status: 403
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -1753,6 +1793,8 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KAGI-0010
+                          - KAGI-0011
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -1850,6 +1892,8 @@ paths:
         - Apps
       x-kumi-error-codes:
         - KAGI-0003
+        - KAGI-0010
+        - KAGI-0011
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -6027,7 +6071,7 @@ paths:
       x-kumi-surface: write
   /v1/scopes:
     get:
-      description: Any token of a usable tenant may read it.
+      description: Any token of a usable tenant may read it. A customer tenant does not see the platform-only scopes and profiles.
       operationId: getScopeCatalog
       responses:
         "200":
@@ -6498,6 +6542,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
+                  value:
+                    code: KAGI-0011
+                    status: 403
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -6518,6 +6569,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KAGI-0011
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -6614,6 +6666,7 @@ paths:
       tags:
         - Tenants
       x-kumi-error-codes:
+        - KAGI-0011
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -6901,6 +6954,20 @@ paths:
           content:
             application/problem+json:
               examples:
+                KAGI-0010:
+                  summary: Scope or profile only for the platform tenant
+                  value:
+                    code: KAGI-0010
+                    status: 403
+                    title: Scope or profile only for the platform tenant
+                    type: https://kumi.dev/errors/KAGI-0010
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
+                  value:
+                    code: KAGI-0011
+                    status: 403
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -6921,6 +6988,8 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KAGI-0010
+                          - KAGI-0011
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -7019,6 +7088,8 @@ paths:
       x-kumi-error-codes:
         - KAGI-0003
         - KAGI-0004
+        - KAGI-0010
+        - KAGI-0011
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -7315,6 +7386,20 @@ paths:
           content:
             application/problem+json:
               examples:
+                KAGI-0010:
+                  summary: Scope or profile only for the platform tenant
+                  value:
+                    code: KAGI-0010
+                    status: 403
+                    title: Scope or profile only for the platform tenant
+                    type: https://kumi.dev/errors/KAGI-0010
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
+                  value:
+                    code: KAGI-0011
+                    status: 403
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -7335,6 +7420,8 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KAGI-0010
+                          - KAGI-0011
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -7432,6 +7519,8 @@ paths:
         - Users
       x-kumi-error-codes:
         - KAGI-0003
+        - KAGI-0010
+        - KAGI-0011
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -8097,6 +8186,14 @@ x-kumi-errors:
     name: tenant_version_behind
     status: 409
     title: The tenant already has a newer version
+  - code: KAGI-0010
+    name: scope_platform_only
+    status: 403
+    title: Scope or profile only for the platform tenant
+  - code: KAGI-0011
+    name: scope_not_held
+    status: 403
+    title: Scope or profile the caller does not hold
   - code: KUMI-0001
     name: validation_failed
     status: 400

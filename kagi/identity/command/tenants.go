@@ -256,7 +256,8 @@ type ReconcileProfiles struct{ d Deps }
 func NewReconcileProfiles(d Deps) *ReconcileProfiles { return &ReconcileProfiles{d: d} }
 
 // Execute recomputes the effective scopes of every user of every provisioned tenant from the catalog this binary
-// carries, so a profile changed in the catalog reaches the users that have it (KUM-94). It answers how many users
+// carries, so a profile changed in the catalog reaches the users that have it (KUM-94), and a customer tenant's user
+// loses the platform-only scopes (ADR 26). It answers how many users
 // changed. A tenant that fails is logged and skipped; the next start tries again.
 func (uc *ReconcileProfiles) Execute(ctx context.Context) (updated int, err error) {
 	ctx, span := startSpan(ctx, "reconcile_profiles")
@@ -290,7 +291,7 @@ func (uc *ReconcileProfiles) reconcileTenant(ctx context.Context, tenantID ids.U
 	}
 	updated := 0
 	for _, user := range users {
-		effective := uc.d.Catalog.ComputeEffectiveScopes(user.Profiles, user.Scopes)
+		effective := uc.d.Catalog.ComputeEffectiveScopes(user.Profiles, user.Scopes, uc.d.isPlatform(tenantID))
 		if slices.Equal(effective, user.EffectiveScopes) {
 			continue
 		}

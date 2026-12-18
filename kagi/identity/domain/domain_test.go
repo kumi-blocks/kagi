@@ -90,7 +90,7 @@ func TestCatalogComputesEffectiveScopesAndAudiences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := c.ComputeEffectiveScopes([]string{ProfileTenantAdmin, "gone"}, []string{"kura:b:read", " ", "kura:a:read"})
+	got := c.ComputeEffectiveScopes([]string{ProfileTenantAdmin, "gone"}, []string{"kura:b:read", " ", "kura:a:read"}, false)
 	if !slices.Equal(got, []string{"kagi:users:read", "kura:a:read", "kura:b:read"}) {
 		t.Fatalf("effective = %v", got)
 	}
@@ -100,7 +100,7 @@ func TestCatalogComputesEffectiveScopesAndAudiences(t *testing.T) {
 	if err = c.ValidateProfiles([]string{"gone"}); err == nil {
 		t.Fatal("unknown profile accepted")
 	}
-	if len(c.ListModules()) != 2 || len(c.ListProfiles()) != 1 {
+	if len(c.ListModules(false)) != 2 || len(c.ListProfiles(false)) != 1 {
 		t.Fatal("lists")
 	}
 }

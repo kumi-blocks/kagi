@@ -17,8 +17,9 @@ type file struct {
 		Module string `yaml:"module"`
 		Block  string `yaml:"block"`
 		Scopes []struct {
-			Name        string `yaml:"name"`
-			Description string `yaml:"description"`
+			Name         string `yaml:"name"`
+			Description  string `yaml:"description"`
+			PlatformOnly bool   `yaml:"platform_only"`
 		} `yaml:"scopes"`
 	} `yaml:"modules"`
 	Profiles []struct {
@@ -40,7 +41,7 @@ func Parse(data []byte) (*domain.Catalog, error) {
 	for _, m := range f.Modules {
 		module := domain.Module{Name: m.Module, Block: m.Block}
 		for _, s := range m.Scopes {
-			module.Scopes = append(module.Scopes, domain.ScopeEntry{Name: s.Name, Description: s.Description})
+			module.Scopes = append(module.Scopes, domain.ScopeEntry{Name: s.Name, Description: s.Description, PlatformOnly: s.PlatformOnly})
 		}
 		modules = append(modules, module)
 	}

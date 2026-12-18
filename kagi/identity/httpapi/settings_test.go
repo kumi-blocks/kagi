@@ -16,7 +16,7 @@ const (
 
 func TestMessagingAPI(t *testing.T) {
 	s := newServer(t)
-	token := s.sign(identitytest.TenantID, "admin-subject", allScopes...)
+	token := s.sign(identitytest.TenantID, adminSubject, allScopes...)
 
 	s.call("GET", "/v1/messaging/email", "", token).expect(t, 404, "KUMI-0005")
 	s.call("PUT", "/v1/messaging/email", `{"host":"smtp.acme.test","port":0,"from_address":"x","tls":"none"}`, token).expect(t, 400, "KUMI-0001")
@@ -51,7 +51,7 @@ func TestMessagingAPI(t *testing.T) {
 
 func TestPasswordRecoveryAPI(t *testing.T) {
 	s := newServer(t)
-	token := s.sign(identitytest.TenantID, "admin-subject", allScopes...)
+	token := s.sign(identitytest.TenantID, adminSubject, allScopes...)
 
 	if s.call("GET", "/v1/password-recovery", "", token).expect(t, 200, "").body["enabled"] != false {
 		t.Fatal("recovery starts on")
@@ -68,7 +68,7 @@ func TestPasswordRecoveryAPI(t *testing.T) {
 
 func TestPasswordPolicyAPI(t *testing.T) {
 	s := newServer(t)
-	token := s.sign(identitytest.TenantID, "admin-subject", allScopes...)
+	token := s.sign(identitytest.TenantID, adminSubject, allScopes...)
 
 	if got := s.call("GET", "/v1/password-policy", "", token).expect(t, 200, "").body["min_length"]; got != float64(12) {
 		t.Fatalf("min_length = %v", got)
@@ -85,7 +85,7 @@ func TestPasswordPolicyAPI(t *testing.T) {
 
 func TestBrandingAPI(t *testing.T) {
 	s := newServer(t)
-	token := s.sign(identitytest.TenantID, "admin-subject", allScopes...)
+	token := s.sign(identitytest.TenantID, adminSubject, allScopes...)
 
 	s.call("PUT", "/v1/branding", `{"logo_url":"http://acme.test/logo.png"}`, token).expect(t, 400, "KUMI-0001")
 	s.call("PUT", "/v1/branding", `{"primary_color":"red"}`, token).expect(t, 400, "KUMI-0001")
@@ -100,8 +100,8 @@ func TestBrandingAPI(t *testing.T) {
 
 func TestLoginSettingsStayInTheirTenant(t *testing.T) {
 	s := newServer(t)
-	tenant := s.sign(identitytest.TenantID, "admin-subject", allScopes...)
-	other := s.sign(identitytest.PlatformID, "operator", allScopes...)
+	tenant := s.sign(identitytest.TenantID, adminSubject, allScopes...)
+	other := s.sign(identitytest.PlatformID, operatorSubject, allScopes...)
 
 	s.call("PUT", "/v1/messaging/email", emailBody, tenant).expect(t, 200, "")
 	s.call("PUT", "/v1/messaging/sms", smsBody, tenant).expect(t, 200, "")
@@ -130,8 +130,8 @@ func TestLoginSettingsStayInTheirTenant(t *testing.T) {
 
 func TestSigningKeysAPI(t *testing.T) {
 	s := newServer(t)
-	operator := s.sign(identitytest.PlatformID, "operator", "kagi:keys:read", "kagi:keys:write")
-	tenantAdmin := s.sign(identitytest.TenantID, "admin-subject", allScopes...)
+	operator := s.sign(identitytest.PlatformID, operatorSubject, "kagi:keys:read", "kagi:keys:write")
+	tenantAdmin := s.sign(identitytest.TenantID, adminSubject, allScopes...)
 
 	before := s.call("GET", "/v1/keys", "", operator).expect(t, 200, "").body["data"].([]any)
 	rotated := s.call("POST", "/v1/keys/rotate", "", operator).expect(t, 202, "")
@@ -142,13 +142,13 @@ func TestSigningKeysAPI(t *testing.T) {
 	}
 	s.call("GET", "/v1/keys", "", tenantAdmin).expect(t, 403, "KUMI-0004")
 	s.call("POST", "/v1/keys/rotate", "", tenantAdmin).expect(t, 403, "KUMI-0004")
-	s.call("POST", "/v1/keys/rotate", "", s.sign(identitytest.PlatformID, "operator", "kagi:keys:read")).expect(t, 403, "KUMI-0004")
+	s.call("POST", "/v1/keys/rotate", "", s.sign(identitytest.PlatformID, operatorSubject, "kagi:keys:read")).expect(t, 403, "KUMI-0004")
 }
 
 func TestRotatingALocalKeyProviderIsRefused(t *testing.T) {
 	fake := keystest.New()
 	s := newServerWith(t, rejectingSigner{Fake: fake})
-	operator := s.sign(identitytest.PlatformID, "operator", "kagi:keys:write")
+	operator := s.sign(identitytest.PlatformID, operatorSubject, "kagi:keys:write")
 
 	s.call("POST", "/v1/keys/rotate", "", operator).expect(t, 409, "KAGI-0007")
 }

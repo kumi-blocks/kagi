@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/kumi-blocks/libs/kumi-core/go/clock"
@@ -74,6 +75,47 @@ func endSpan(span trace.Span, err error) {
 // WithTenant answers ctx bound to the tenant, as the database and the outbox need.
 func (d Deps) WithTenant(ctx context.Context, tenantID ids.UUID) context.Context {
 	return tenancy.WithTenant(ctx, tenancy.Tenant{ID: tenantID})
+}
+
+func (d Deps) isPlatform(tenantID ids.UUID) bool { return tenantID == d.Settings.PlatformTenantID }
+
+// checkGrant refuses to grant, in the tenant, a platform-only scope outside the platform tenant or a scope the actor
+// does not hold (ADR 26). added are the scopes the change gives that the target did not have; a worker or an event
+// acts for Kagi and holds every scope.
+func (d Deps) checkGrant(ctx context.Context, tenantID ids.UUID, actor domain.Actor, added []string) error {
+	if err := d.Catalog.CheckGrantable(added, d.isPlatform(tenantID)); err != nil || len(added) == 0 || actor.Channel != domain.ChannelAPI {
+		return err
+	}
+	held, err := d.readHeldScopes(ctx, tenantID, actor)
+	if err != nil {
+		return err
+	}
+	return d.Catalog.CheckHeld(added, held)
+}
+
+// readHeldScopes answers what the actor holds in the identity provider, not what its token carries: a token sent to
+// Kagi has only Kagi's scopes. An app's subject is its client id (ADR 25); a caller Kagi no longer finds holds nothing.
+func (d Deps) readHeldScopes(ctx context.Context, tenantID ids.UUID, actor domain.Actor) ([]string, error) {
+	if actor.Subject == actor.ClientID {
+		appID, ok := strings.CutPrefix(actor.ClientID, tenantID.String()+".")
+		if !ok {
+			return nil, nil
+		}
+		app, err := d.Casdoor.FindApp(ctx, tenantID, appID)
+		if errs.HasCode(err, errs.NotFound) {
+			return nil, nil
+		}
+		return app.Scopes, err
+	}
+	userID, err := ids.Parse(actor.Subject)
+	if err != nil {
+		return nil, nil
+	}
+	user, err := d.Casdoor.FindUser(ctx, tenantID, userID)
+	if errs.HasCode(err, errs.NotFound) {
+		return nil, nil
+	}
+	return user.EffectiveScopes, err
 }
 
 func readTenantID(ctx context.Context) (ids.UUID, error) {

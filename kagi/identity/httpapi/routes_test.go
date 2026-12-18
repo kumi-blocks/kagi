@@ -119,6 +119,7 @@ func newServerWith(t *testing.T, signer keys.Signer) *server {
 			UpdatePasswordRecovery: command.NewUpdatePasswordRecovery(d), UpdateBranding: command.NewUpdateBranding(d),
 			UpdatePasswordPolicy: command.NewUpdatePasswordPolicy(d), SigningKeys: signingKeys,
 			Queries: query.New(d.Casdoor, d.Audit, d.Settings.Lockout, d.Clock), Catalog: d.Catalog,
+			PlatformTenantID: d.Settings.PlatformTenantID,
 		},
 	})
 	if err != nil {
@@ -129,7 +130,30 @@ func newServerWith(t *testing.T, signer keys.Signer) *server {
 			t.Fatal(err)
 		}
 	}
+	seedCallers(env)
 	return &server{t: t, env: env, key: key, router: recorder.Wrap(router), accesses: accesses}
+}
+
+const (
+	adminSubject    = "01990000-0000-7000-8000-00000000ad01"
+	operatorSubject = "01990000-0000-7000-8000-00000000ad02"
+)
+
+// seedCallers makes the test callers hold what they grant: the admin every scope of a customer tenant, the operator
+// every scope of the platform.
+func seedCallers(env identitytest.Env) {
+	var all []string
+	for _, m := range env.Deps.Catalog.ListModules(true) {
+		for _, s := range m.Scopes {
+			all = append(all, s.Name)
+		}
+	}
+	tenant := env.Deps.Catalog.ComputeEffectiveScopes(nil, all, false)
+	adminID, _ := ids.Parse(adminSubject)
+	operatorID, _ := ids.Parse(operatorSubject)
+	env.Casdoor.Users[adminID] = domain.User{ID: adminID, TenantID: identitytest.TenantID, Username: "admin", Scopes: tenant, EffectiveScopes: tenant}
+	platform := domain.NormalizeScopes(all)
+	env.Casdoor.Users[operatorID] = domain.User{ID: operatorID, TenantID: identitytest.PlatformID, Username: "operator", Scopes: platform, EffectiveScopes: platform}
 }
 
 func (s *server) sign(tenantID ids.UUID, subject string, scopes ...string) string {
@@ -192,7 +216,7 @@ var allScopes = []string{
 
 func TestUsersAPI(t *testing.T) {
 	s := newServer(t)
-	token := s.sign(identitytest.TenantID, "admin-subject", allScopes...)
+	token := s.sign(identitytest.TenantID, adminSubject, allScopes...)
 
 	s.call("POST", "/v1/users", `{"username":"maria","password":"short"}`, token).expect(t, 400, "KAGI-0004")
 	s.call("POST", "/v1/users", `{"username":"maria","password":"correct horse battery","scopes":["kagi:roles:read"]}`, token).expect(t, 400, "KAGI-0003")
@@ -210,7 +234,7 @@ func TestUsersAPI(t *testing.T) {
 	s.call("GET", "/v1/users/not-a-uuid", "", token).expect(t, 400, "KUMI-0001")
 	s.call("GET", "/v1/users/"+ids.NewV7().String(), "", token).expect(t, 404, "KUMI-0005")
 	list := s.call("GET", "/v1/users?limit=10", "", token).expect(t, 200, "")
-	if len(list.body["data"].([]any)) != 1 || list.body["page"].(map[string]any)["has_more"] != false {
+	if len(list.body["data"].([]any)) != 2 || list.body["page"].(map[string]any)["has_more"] != false {
 		t.Fatalf("list = %v", list.body)
 	}
 	s.call("GET", "/v1/users?cursor=bogus", "", token).expect(t, 400, "KUMI-0011")
@@ -231,7 +255,7 @@ func TestUsersAPI(t *testing.T) {
 	audit := s.call("GET", "/v1/audit?limit=50", "", token).expect(t, 200, "")
 	entries := audit.body["data"].([]any)
 	first := entries[0].(map[string]any)
-	if first["action"] != domain.ActionUserDisabled || first["origin"].(map[string]any)["ip"] != "10.1.2.3" || first["actor"].(map[string]any)["subject"] != "admin-subject" {
+	if first["action"] != domain.ActionUserDisabled || first["origin"].(map[string]any)["ip"] != "10.1.2.3" || first["actor"].(map[string]any)["subject"] != adminSubject {
 		t.Fatalf("newest audit entry = %v", first)
 	}
 	if audit.header.Get("Deprecation") != "true" || audit.header.Get("Link") != `</kiroku/v1/entries?source=kagi>; rel="successor-version"` {
@@ -241,7 +265,7 @@ func TestUsersAPI(t *testing.T) {
 
 func TestAppsAPI(t *testing.T) {
 	s := newServer(t)
-	token := s.sign(identitytest.TenantID, "admin-subject", allScopes...)
+	token := s.sign(identitytest.TenantID, adminSubject, allScopes...)
 
 	created := s.call("POST", "/v1/apps", `{"name":"Ledger sync","scopes":["kura:ledgers:read","nagare:deliveries:read"]}`, token).expect(t, 201, "")
 	if created.header.Get("Cache-Control") != "no-store" || created.body["client_secret"] != "secret" {
@@ -270,7 +294,7 @@ func TestAppsAPI(t *testing.T) {
 
 func TestIdentityProvidersAPI(t *testing.T) {
 	s := newServer(t)
-	token := s.sign(identitytest.TenantID, "admin-subject", allScopes...)
+	token := s.sign(identitytest.TenantID, adminSubject, allScopes...)
 	body := `{"name":"okta","issuer":"https://okta.test","client_id":"c","client_secret":"s","authorization_url":"https://okta.test/a","token_url":"https://okta.test/t","userinfo_url":"https://okta.test/u"}`
 
 	s.call("POST", "/v1/identity-providers", strings.Replace(body, `"https://okta.test/t"`, `"ftp://x"`, 1), token).expect(t, 400, "KUMI-0001")
@@ -321,7 +345,7 @@ func TestCreateTenantAdminAppAPI(t *testing.T) {
 	path := "/v1/tenants/" + identitytest.TenantID.String() + "/admin-apps"
 
 	s.call("POST", path, body, s.sign(identitytest.TenantID, "x", "kagi:tenants:write")).expect(t, 403, "KUMI-0004")
-	operator := s.sign(identitytest.PlatformID, "operator", "kagi:tenants:write")
+	operator := s.sign(identitytest.PlatformID, operatorSubject, "kagi:tenants:write")
 	created := s.call("POST", path, body, operator).expect(t, 201, "")
 	if created.header.Get("Cache-Control") != "no-store" || !slices.Contains(toStrings(created.body["scopes"]), "kagi:apps:write") {
 		t.Fatalf("created = %v", created.body)

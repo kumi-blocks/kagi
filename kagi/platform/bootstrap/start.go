@@ -168,6 +168,7 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		SigningKeys:             keys,
 		Queries:                 query.New(deps.Casdoor, deps.Audit, deps.Settings.Lockout, deps.Clock),
 		Catalog:                 deps.Catalog,
+		PlatformTenantID:        deps.Settings.PlatformTenantID,
 	}
 }
 

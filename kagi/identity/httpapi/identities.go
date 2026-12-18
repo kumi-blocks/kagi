@@ -12,6 +12,7 @@ import (
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-core/go/page"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/command"
@@ -223,8 +224,9 @@ func (p *staleVersionProblem) GetStatus() int            { return p.Status }
 func (p *staleVersionProblem) ContentType(string) string { return errs.ProblemContentType }
 
 type scopeBody struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	PlatformOnly bool   `json:"platform_only" doc:"Granted only in the platform tenant; a customer tenant never sees it"`
 }
 
 type moduleBody struct {
@@ -234,9 +236,10 @@ type moduleBody struct {
 }
 
 type profileBody struct {
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Scopes      []string `json:"scopes"`
+	Name         string   `json:"name"`
+	Description  string   `json:"description"`
+	Scopes       []string `json:"scopes"`
+	PlatformOnly bool     `json:"platform_only" doc:"Has a platform-only scope, so it is granted only in the platform tenant"`
 }
 
 type scopeCatalogOutput struct {
@@ -284,7 +287,7 @@ func (r registrar) registerUsers() {
 	register(r, operation{
 		id: "createUser", method: http.MethodPost, path: "/v1/users", summary: "Create a console user", tag: tagUsers,
 		scope: "kagi:users:write", surface: surfaceWrite, status: http.StatusCreated,
-		errors: []errs.Definition{errcodes.PasswordPolicyViolation, errcodes.ScopeNotInCatalog, errs.Conflict},
+		errors: []errs.Definition{errcodes.PasswordPolicyViolation, errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld, errs.Conflict},
 	}, func(ctx context.Context, in *createUserInput) (*userOutput, error) {
 		b := in.Body
 		user, err := r.uc.CreateUser.Execute(ctx, command.CreateUserInput{
@@ -325,7 +328,7 @@ func (r registrar) registerUsers() {
 	register(r, operation{
 		id: "updateUserAccess", method: http.MethodPut, path: "/v1/users/{user_id}/access", summary: "Replace the profiles and scopes of a user",
 		tag: tagUsers, scope: "kagi:users:write", surface: surfaceWrite,
-		errors: []errs.Definition{errcodes.ScopeNotInCatalog, errs.NotFound},
+		errors: []errs.Definition{errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld, errs.NotFound},
 	}, func(ctx context.Context, in *updateUserAccessInput) (*userOutput, error) {
 		user, err := r.uc.UpdateUserAccess.Execute(ctx, command.UpdateUserAccessInput{
 			Actor: readActor(ctx), UserID: parseID(in.UserID), Profiles: orEmpty(in.Body.Profiles), Scopes: orEmpty(in.Body.Scopes),
@@ -358,7 +361,8 @@ func (r registrar) registerUserAction(id, path, summary, scope string, action fu
 func (r registrar) registerApps() {
 	register(r, operation{
 		id: "createApp", method: http.MethodPost, path: "/v1/apps", summary: "Create an M2M app", tag: tagApps,
-		scope: "kagi:apps:write", surface: surfaceWrite, status: http.StatusCreated, errors: []errs.Definition{errcodes.ScopeNotInCatalog},
+		scope: "kagi:apps:write", surface: surfaceWrite, status: http.StatusCreated,
+		errors: []errs.Definition{errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld},
 	}, func(ctx context.Context, in *createAppInput) (*appWithSecretOutput, error) {
 		app, err := r.uc.CreateApp.Execute(ctx, command.CreateAppInput{Actor: readActor(ctx), Name: in.Body.Name, Scopes: orEmpty(in.Body.Scopes)})
 		if err != nil {
@@ -394,7 +398,8 @@ func (r registrar) registerApps() {
 	})
 	register(r, operation{
 		id: "replaceAppScopes", method: http.MethodPut, path: "/v1/apps/{app_id}/scopes", summary: "Replace the scopes of an app", tag: tagApps,
-		scope: "kagi:apps:write", surface: surfaceWrite, errors: []errs.Definition{errcodes.ScopeNotInCatalog, errs.NotFound},
+		scope: "kagi:apps:write", surface: surfaceWrite,
+		errors: []errs.Definition{errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld, errs.NotFound},
 	}, func(ctx context.Context, in *replaceAppScopesInput) (*appOutput, error) {
 		app, err := r.uc.ReplaceAppScopes.Execute(ctx, command.ReplaceAppScopesInput{Actor: readActor(ctx), AppID: in.AppID, Scopes: orEmpty(in.Body.Scopes)})
 		if err != nil {
@@ -472,7 +477,8 @@ func (r registrar) registerTenants() {
 	register(r, operation{
 		id: "createTenantAdminApp", method: http.MethodPost, path: "/v1/tenants/{tenant_id}/admin-apps", summary: "Create the first admin app of a tenant",
 		description: "Platform tenant only: the app gets the tenant-admin profile of the target tenant.",
-		tag:         tagTenants, scope: "kagi:tenants:write", surface: surfaceWrite, status: http.StatusCreated, errors: []errs.Definition{errs.NotFound},
+		tag:         tagTenants, scope: "kagi:tenants:write", surface: surfaceWrite, status: http.StatusCreated,
+		errors: []errs.Definition{errcodes.ScopeNotHeld, errs.NotFound},
 	}, func(ctx context.Context, in *createAdminAppInput) (*appWithSecretOutput, error) {
 		app, err := r.uc.CreateAdminApp.Execute(ctx, command.CreateAdminAppInput{Actor: readActor(ctx), TenantID: parseID(in.TenantID), Name: in.Body.Name})
 		if err != nil {
@@ -530,9 +536,14 @@ func documentAppliedVersion(op *huma.Operation) {
 func (r registrar) registerCatalog() {
 	register(r, operation{
 		id: "getScopeCatalog", method: http.MethodGet, path: "/v1/scopes", summary: "Get the scope catalog and the profiles",
-		description: "Any token of a usable tenant may read it.", tag: tagCatalog, surface: surfaceQuery,
-	}, func(context.Context, *struct{}) (*scopeCatalogOutput, error) {
-		return r.toScopeCatalog(), nil
+		description: "Any token of a usable tenant may read it. A customer tenant does not see the platform-only scopes and profiles.",
+		tag:         tagCatalog, surface: surfaceQuery,
+	}, func(ctx context.Context, _ *struct{}) (*scopeCatalogOutput, error) {
+		tenant, err := tenancy.Require(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return r.toScopeCatalog(tenant.ID == r.uc.PlatformTenantID), nil
 	})
 	register(r, operation{
 		id: "listAudit", method: http.MethodGet, path: "/v1/audit", summary: "List the audit log, newest first", tag: tagCatalog,
@@ -590,14 +601,16 @@ func toAuditEntry(e domain.AuditEntry) auditEntryBody {
 	return out
 }
 
-func (r registrar) toScopeCatalog() *scopeCatalogOutput {
+func (r registrar) toScopeCatalog(platform bool) *scopeCatalogOutput {
 	out := &scopeCatalogOutput{}
-	out.Body.Modules = mapList(r.uc.Catalog.ListModules(), func(m domain.Module) moduleBody {
-		scopes := mapList(m.Scopes, func(s domain.ScopeEntry) scopeBody { return scopeBody{Name: s.Name, Description: s.Description} })
+	out.Body.Modules = mapList(r.uc.Catalog.ListModules(platform), func(m domain.Module) moduleBody {
+		scopes := mapList(m.Scopes, func(s domain.ScopeEntry) scopeBody {
+			return scopeBody{Name: s.Name, Description: s.Description, PlatformOnly: s.PlatformOnly}
+		})
 		return moduleBody{Module: m.Name, Block: m.Block, Scopes: scopes}
 	})
-	out.Body.Profiles = mapList(r.uc.Catalog.ListProfiles(), func(p domain.Profile) profileBody {
-		return profileBody{Name: p.Name, Description: p.Description, Scopes: orEmpty(p.Scopes)}
+	out.Body.Profiles = mapList(r.uc.Catalog.ListProfiles(platform), func(p domain.Profile) profileBody {
+		return profileBody{Name: p.Name, Description: p.Description, Scopes: orEmpty(p.Scopes), PlatformOnly: p.PlatformOnly}
 	})
 	return out
 }

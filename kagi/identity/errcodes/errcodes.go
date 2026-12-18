@@ -12,6 +12,8 @@ var (
 	KeyProviderCannotRotate = errs.Define("KAGI-0007", "key_provider_cannot_rotate", 409, 9, "The key provider does not rotate")
 	MessagingDeliveryFailed = errs.Define("KAGI-0008", "messaging_delivery_failed", 502, 14, "The messaging provider refused the message")
 	TenantVersionBehind     = errs.Define("KAGI-0009", "tenant_version_behind", 409, 9, "The tenant already has a newer version")
+	ScopePlatformOnly       = errs.Define("KAGI-0010", "scope_platform_only", 403, 7, "Scope or profile only for the platform tenant")
+	ScopeNotHeld            = errs.Define("KAGI-0011", "scope_not_held", 403, 7, "Scope or profile the caller does not hold")
 )
 
 // ListCatalog is every code Kagi answers besides the chain ones; the contract test fails when one of them is not
@@ -19,6 +21,6 @@ var (
 func ListCatalog() []errs.Definition {
 	return []errs.Definition{
 		ScopeNotInCatalog, PasswordPolicyViolation, SelfMfaReset, RecoveryWithoutProvider, KeyProviderCannotRotate,
-		MessagingDeliveryFailed, TenantVersionBehind, errs.NotFound, errs.Conflict, errs.InvalidCursor,
+		MessagingDeliveryFailed, TenantVersionBehind, ScopePlatformOnly, ScopeNotHeld, errs.NotFound, errs.Conflict, errs.InvalidCursor,
 	}
 }

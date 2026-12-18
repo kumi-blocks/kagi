@@ -30,6 +30,9 @@ func (uc *CreateApp) Execute(ctx context.Context, in CreateAppInput) (app domain
 		err = uc.d.Catalog.ValidateScopes(in.Scopes)
 	}
 	if err == nil {
+		err = uc.d.checkGrant(ctx, tenantID, in.Actor, domain.NormalizeScopes(in.Scopes))
+	}
+	if err == nil {
 		app, err = addM2MApp(ctx, uc.d, tenantID, in.Name, in.Scopes)
 		c.targetID = app.AppID
 	}
@@ -56,8 +59,12 @@ func (uc *ReplaceAppScopes) Execute(ctx context.Context, in ReplaceAppScopesInpu
 	if err == nil {
 		app, err = findM2MApp(ctx, uc.d, in.AppID)
 	}
+	scopes := domain.NormalizeScopes(in.Scopes)
 	if err == nil {
-		app.Scopes = domain.NormalizeScopes(in.Scopes)
+		err = uc.d.checkGrant(ctx, app.TenantID, in.Actor, listAdded(scopes, app.Scopes))
+	}
+	if err == nil {
+		app.Scopes = scopes
 		err = uc.d.Casdoor.UpdateApp(ctx, app)
 	}
 	return app, uc.d.finish(ctx, c, err, nil)
@@ -117,9 +124,12 @@ func (uc *CreateAdminApp) Execute(ctx context.Context, in CreateAdminAppInput) (
 	if err != nil {
 		return domain.App{}, err
 	}
+	admin, _ := uc.d.Catalog.FindProfile(domain.ProfileTenantAdmin)
+	if err = uc.d.checkGrant(ctx, caller, in.Actor, admin.Scopes); err != nil {
+		return domain.App{}, err
+	}
 	ctx = uc.d.WithTenant(ctx, in.TenantID)
 	c := change{actor: in.Actor, action: domain.ActionTenantAdminApp, targetType: domain.TargetApp}
-	admin, _ := uc.d.Catalog.FindProfile(domain.ProfileTenantAdmin)
 	app, err = addM2MApp(ctx, uc.d, in.TenantID, in.Name, admin.Scopes)
 	c.targetID = app.AppID
 	return app, uc.d.finish(ctx, c, err, nil)

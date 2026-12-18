@@ -13,7 +13,7 @@ import (
 )
 
 func TestCreateAppAnswersTheSecretOnce(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	app, err := command.NewCreateApp(env.Deps).Execute(tenantCtx(), command.CreateAppInput{Actor: admin, Name: "Ledger sync", Scopes: []string{"kura:ledgers:read"}})
 	if err != nil {
 		t.Fatal(err)
@@ -31,7 +31,7 @@ func TestCreateAppAnswersTheSecretOnce(t *testing.T) {
 }
 
 func TestCreateAppRefusesScopesOutsideTheCatalog(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	_, err := command.NewCreateApp(env.Deps).Execute(tenantCtx(), command.CreateAppInput{Actor: admin, Name: "x", Scopes: []string{"kura:everything"}})
 	if !errs.HasCode(err, domain.ErrScopeNotInCatalog) || len(env.Casdoor.Apps) != 0 {
 		t.Fatalf("err = %v, apps = %d", err, len(env.Casdoor.Apps))
@@ -39,7 +39,7 @@ func TestCreateAppRefusesScopesOutsideTheCatalog(t *testing.T) {
 }
 
 func TestReplaceAppScopesAndDeleteApp(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	app, err := command.NewCreateApp(env.Deps).Execute(tenantCtx(), command.CreateAppInput{Actor: admin, Name: "x", Scopes: []string{"kura:ledgers:read"}})
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +64,7 @@ func TestReplaceAppScopesAndDeleteApp(t *testing.T) {
 }
 
 func TestTheConsoleIsNotAnApp(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	provision(t, env, identitytest.TenantID)
 	err := command.NewDeleteApp(env.Deps).Execute(tenantCtx(), command.DeleteAppInput{Actor: admin, AppID: domain.ConsoleAppID})
 	if !errs.HasCode(err, errs.NotFound) {
@@ -73,9 +73,9 @@ func TestTheConsoleIsNotAnApp(t *testing.T) {
 }
 
 func TestCreateAdminApp(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	uc := command.NewCreateAdminApp(env.Deps)
-	in := command.CreateAdminAppInput{Actor: admin, TenantID: identitytest.TenantID, Name: "Acme admin"}
+	in := command.CreateAdminAppInput{Actor: operator, TenantID: identitytest.TenantID, Name: "Acme admin"}
 
 	if _, err := uc.Execute(tenantCtx(), in); !errs.HasCode(err, errs.InsufficientScope) {
 		t.Fatalf("from a tenant: %v", err)
@@ -112,7 +112,7 @@ func suspend(t *testing.T, env identitytest.Env, tenantID ids.UUID, version int6
 }
 
 func TestIdentityProvidersAreAttachedToTheConsole(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	provision(t, env, identitytest.TenantID)
 	provider := domain.IdentityProvider{Name: "okta", Issuer: "https://okta.test", ClientID: "c", ClientSecret: "s", AuthorizationURL: "https://okta.test/a", TokenURL: "https://okta.test/t", UserinfoURL: "https://okta.test/u"}
 

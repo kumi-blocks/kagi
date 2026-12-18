@@ -14,7 +14,29 @@ import (
 	"github.com/kumi-blocks/kagi/kagi/identity/identitytest"
 )
 
-var admin = domain.Actor{Subject: "admin-subject", ClientID: "tid.console", Channel: domain.ChannelAPI, IP: "10.0.0.1"}
+var (
+	adminID  = ids.UUID{0x01, 0x99, 0, 0, 0, 0, 0x70, 0, 0x80, 0, 0, 0, 0, 0, 0xad, 0x01}
+	admin    = domain.Actor{Subject: adminID.String(), ClientID: "tid.console", Channel: domain.ChannelAPI, IP: "10.0.0.1"}
+	operator = domain.Actor{Subject: operatorID.String(), ClientID: "platform.console", Channel: domain.ChannelAPI, IP: "10.0.0.3"}
+
+	operatorID = ids.UUID{0x01, 0x99, 0, 0, 0, 0, 0x70, 0, 0x80, 0, 0, 0, 0, 0, 0xad, 0x02}
+)
+
+// newEnv seeds the callers: admin holds every scope a customer tenant may hold, operator every scope of the platform.
+func newEnv() identitytest.Env {
+	env := identitytest.NewEnv()
+	var all []string
+	for _, m := range env.Deps.Catalog.ListModules(true) {
+		for _, s := range m.Scopes {
+			all = append(all, s.Name)
+		}
+	}
+	tenant := env.Deps.Catalog.ComputeEffectiveScopes(nil, all, false)
+	env.Casdoor.Users[adminID] = domain.User{ID: adminID, TenantID: identitytest.TenantID, Username: "admin", Scopes: tenant, EffectiveScopes: tenant}
+	platform := domain.NormalizeScopes(all)
+	env.Casdoor.Users[operatorID] = domain.User{ID: operatorID, TenantID: identitytest.PlatformID, Username: "operator", Scopes: platform, EffectiveScopes: platform}
+	return env
+}
 
 func tenantCtx() context.Context {
 	return identitytest.WithTenant(context.Background(), identitytest.TenantID)
@@ -32,7 +54,7 @@ func createUser(t *testing.T, env identitytest.Env) domain.User {
 }
 
 func TestCreateUserStoresEffectiveScopesAndAudits(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	user := createUser(t, env)
 
 	stored := env.Casdoor.Users[user.ID]
@@ -52,7 +74,7 @@ func TestCreateUserStoresEffectiveScopesAndAudits(t *testing.T) {
 }
 
 func TestCreateUserRefusesWeakPasswordAndUnknownScopes(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	uc := command.NewCreateUser(env.Deps)
 
 	_, err := uc.Execute(tenantCtx(), command.CreateUserInput{Actor: admin, Username: "a", Password: "short"})
@@ -67,7 +89,7 @@ func TestCreateUserRefusesWeakPasswordAndUnknownScopes(t *testing.T) {
 	if !errs.HasCode(err, errs.ValidationFailed) {
 		t.Fatalf("unknown profile: %v", err)
 	}
-	if len(env.Casdoor.Users) != 0 {
+	if len(env.Casdoor.Users) != 2 {
 		t.Fatal("no user must be created")
 	}
 	want := []string{"user.created:failure", "user.created:failure", "user.created:failure"}
@@ -80,7 +102,7 @@ func TestCreateUserRefusesWeakPasswordAndUnknownScopes(t *testing.T) {
 }
 
 func TestCreateUserAuditsConflictFromIdentityProvider(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	createUser(t, env)
 	_, err := command.NewCreateUser(env.Deps).Execute(tenantCtx(), command.CreateUserInput{Actor: admin, Username: "maria", Password: "correct horse battery"})
 	if !errs.HasCode(err, errs.Conflict) {
@@ -92,7 +114,7 @@ func TestCreateUserAuditsConflictFromIdentityProvider(t *testing.T) {
 }
 
 func TestUpdateUserAccessRecomputesScopes(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	user := createUser(t, env)
 	updated, err := command.NewUpdateUserAccess(env.Deps).Execute(tenantCtx(), command.UpdateUserAccessInput{
 		Actor: admin, UserID: user.ID, Profiles: nil, Scopes: []string{"nagare:deliveries:read", "kura:holds:read", "kura:holds:read"},
@@ -107,7 +129,7 @@ func TestUpdateUserAccessRecomputesScopes(t *testing.T) {
 }
 
 func TestUserActionsOnMissingUserAreNotFound(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	missing := ids.NewV7()
 	_, err := command.NewUnlockUser(env.Deps).Execute(tenantCtx(), command.UserActionInput{Actor: admin, UserID: missing})
 	if !errs.HasCode(err, errs.NotFound) {
@@ -123,7 +145,7 @@ func TestUserActionsOnMissingUserAreNotFound(t *testing.T) {
 }
 
 func TestDisableUserRevokesItsTokens(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	user := createUser(t, env)
 	env.Clock.Set(identitytest.Start.Add(1500e6))
 	disabled, err := command.NewDisableUser(env.Deps).Execute(tenantCtx(), command.UserActionInput{Actor: admin, UserID: user.ID})
@@ -143,7 +165,7 @@ func TestDisableUserRevokesItsTokens(t *testing.T) {
 }
 
 func TestUnlockUserClearsFailedSignins(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	user := createUser(t, env)
 	stored := env.Casdoor.Users[user.ID]
 	stored.FailedSignins = 5
@@ -157,7 +179,7 @@ func TestUnlockUserClearsFailedSignins(t *testing.T) {
 }
 
 func TestResetUserMFA(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	user := createUser(t, env)
 	stored := env.Casdoor.Users[user.ID]
 	stored.MFAEnrolled = true
@@ -190,7 +212,7 @@ func TestResetUserMFA(t *testing.T) {
 }
 
 func TestChangeIsNotRecordedWhenTheTransactionFails(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	user := createUser(t, env)
 	env.Store.FailWrites = errors.New("database down")
 	_, err := command.NewDisableUser(env.Deps).Execute(tenantCtx(), command.UserActionInput{Actor: admin, UserID: user.ID})
@@ -203,7 +225,7 @@ func TestChangeIsNotRecordedWhenTheTransactionFails(t *testing.T) {
 }
 
 func TestUseCasesNeedATenant(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	_, err := command.NewCreateApp(env.Deps).Execute(context.Background(), command.CreateAppInput{Actor: admin, Name: "x"})
 	if !errs.HasCode(err, errs.TenantNotResolved) {
 		t.Fatalf("err = %v", err)

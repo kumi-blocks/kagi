@@ -1,4 +1,5 @@
-# Scope catalog (KUM-104) and the profiles built from it (ADR-0031 §5). A scope outside it is refused.
+# Scope catalog (KUM-104) and the profiles built from it (ADR-0031 §5). A scope outside it is refused. A
+# platform_only scope, and every profile with one, is granted only in the platform tenant (ADR 26 part B).
 modules:
   - module: kura
     block: kura
@@ -32,14 +33,14 @@ modules:
   - module: kanri
     block: kanri
     scopes:
-      - {name: "kanri:tenants:read", description: "Read tenants (platform operators only)"}
-      - {name: "kanri:tenants:write", description: "Create tenants and change their contract (platform operators only)"}
-      - {name: "kanri:tenants:lifecycle", description: "Suspend, reactivate and close tenants (platform operators only)"}
-      - {name: "kanri:registry:write", description: "Publish the tenant registry again (platform operators only)"}
-      - {name: "kanri:licenses:read", description: "Read the registry file of a tenant (platform operators only)"}
+      - {name: "kanri:tenants:read", description: "Read tenants (platform operators only)", platform_only: true}
+      - {name: "kanri:tenants:write", description: "Create tenants and change their contract (platform operators only)", platform_only: true}
+      - {name: "kanri:tenants:lifecycle", description: "Suspend, reactivate and close tenants (platform operators only)", platform_only: true}
+      - {name: "kanri:registry:write", description: "Publish the tenant registry again (platform operators only)", platform_only: true}
+      - {name: "kanri:licenses:read", description: "Read the registry file of a tenant (platform operators only)", platform_only: true}
       - {name: "kanri:tenant:read", description: "Read the caller's own tenant"}
-      - {name: "kanri:plans:read", description: "Read plans (platform operators only)"}
-      - {name: "kanri:plans:write", description: "Create plans and plan versions (platform operators only)"}
+      - {name: "kanri:plans:read", description: "Read plans (platform operators only)", platform_only: true}
+      - {name: "kanri:plans:write", description: "Create plans and plan versions (platform operators only)", platform_only: true}
   - module: kiroku
     block: kiroku
     scopes:
@@ -58,15 +59,15 @@ modules:
       - {name: "kagi:idps:read", description: "Read the identity providers of the tenant"}
       - {name: "kagi:idps:write", description: "Add, change and remove the identity providers of the tenant"}
       - {name: "kagi:audit:read", description: "Read the audit log of the tenant"}
-      - {name: "kagi:tenants:write", description: "Apply the state of a tenant from the Kanri and create its first admin app (platform operators only)"}
+      - {name: "kagi:tenants:write", description: "Apply the state of a tenant from the Kanri and create its first admin app (platform operators only)", platform_only: true}
       - {name: "kagi:messaging:read", description: "Read the email and SMS providers of the login pages"}
       - {name: "kagi:messaging:write", description: "Set, test and remove the email and SMS providers of the login pages"}
       - {name: "kagi:policies:read", description: "Read the password policy and the password recovery"}
       - {name: "kagi:policies:write", description: "Change the password policy and turn the password recovery on or off"}
       - {name: "kagi:branding:read", description: "Read the branding of the login pages"}
       - {name: "kagi:branding:write", description: "Change the branding of the login pages"}
-      - {name: "kagi:keys:read", description: "List the access token signing keys (platform operators only)"}
-      - {name: "kagi:keys:write", description: "Rotate the access token signing key (platform operators only)"}
+      - {name: "kagi:keys:read", description: "List the access token signing keys (platform operators only)", platform_only: true}
+      - {name: "kagi:keys:write", description: "Rotate the access token signing key (platform operators only)", platform_only: true}
 profiles:
   - name: tenant-admin
     description: Administers the identities of the tenant and reads its audit trail

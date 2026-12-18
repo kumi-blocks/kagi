@@ -32,7 +32,7 @@ type rotationEnv struct {
 
 func newRotationEnv(t *testing.T, interval time.Duration) rotationEnv {
 	t.Helper()
-	env := identitytest.NewEnv()
+	env := newEnv()
 	fake := keystest.New()
 	fake.SetNow(env.Clock.Now)
 	if err := fake.EnsureRing(context.Background(), idTokenRing, keys.ES256); err != nil {
@@ -229,7 +229,7 @@ func TestRotationRotatesTheIdTokenRingOnTheInterval(t *testing.T) {
 }
 
 func TestRotationOfTheIdTokenRingWaitsForTheOperatorOfALocalKey(t *testing.T) {
-	env := identitytest.NewEnv()
+	env := newEnv()
 	fake := keystest.New()
 	fake.SetNow(env.Clock.Now)
 	if err := fake.EnsureRing(context.Background(), idTokenRing, keys.ES256); err != nil {
