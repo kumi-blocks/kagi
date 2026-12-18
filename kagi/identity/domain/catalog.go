@@ -17,6 +17,9 @@ const ProfilePlatformOperator = "platform-operator"
 // IdentityBlock is the block of Kagi's own scopes: who holds them administers the tenant's identities.
 const IdentityBlock = "kagi"
 
+// ControlPlaneBlock is the Kanri's block, present in every tenant.
+const ControlPlaneBlock = "kanri"
+
 // The marks a scope declares in the catalog (ADR 32 section 2.1).
 const (
 	MarkPlatformOnly = "platform_only"

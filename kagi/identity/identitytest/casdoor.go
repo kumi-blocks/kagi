@@ -3,7 +3,9 @@ package identitytest
 
 import (
 	"context"
+	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,6 +27,8 @@ type Casdoor struct {
 	Calls     []string
 	failures  map[string]error
 	settings  map[ids.UUID]*tenantSettings
+	// Profiles are the tenants' own profiles by tenant and name.
+	Profiles map[ids.UUID]map[string]domain.TenantProfile
 	// ScopesVersions are the catalog versions the tenants' grants were migrated to.
 	ScopesVersions map[ids.UUID]int
 }
@@ -35,7 +39,7 @@ func NewCasdoor() *Casdoor {
 	return &Casdoor{
 		Orgs: map[ids.UUID]domain.Organization{}, Apps: map[string]domain.App{}, Users: map[ids.UUID]domain.User{},
 		Providers: map[string]domain.IdentityProvider{}, Certs: map[string]domain.SigningCert{}, failures: map[string]error{},
-		ScopesVersions: map[ids.UUID]int{},
+		ScopesVersions: map[ids.UUID]int{}, Profiles: map[ids.UUID]map[string]domain.TenantProfile{},
 	}
 }
 
@@ -95,6 +99,74 @@ func (c *Casdoor) SaveScopesVersion(_ context.Context, tenantID ids.UUID, versio
 		return err
 	}
 	c.ScopesVersions[tenantID] = version
+	return nil
+}
+
+func (c *Casdoor) ListProfiles(_ context.Context, tenantID ids.UUID) ([]domain.TenantProfile, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.record("ListProfiles"); err != nil {
+		return nil, err
+	}
+	profiles := slices.Collect(maps.Values(c.Profiles[tenantID]))
+	slices.SortFunc(profiles, func(x, y domain.TenantProfile) int { return strings.Compare(x.Name, y.Name) })
+	return profiles, nil
+}
+
+func (c *Casdoor) FindProfile(_ context.Context, tenantID ids.UUID, name string) (domain.TenantProfile, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.record("FindProfile"); err != nil {
+		return domain.TenantProfile{}, err
+	}
+	p, ok := c.Profiles[tenantID][name]
+	if !ok {
+		return domain.TenantProfile{}, errs.Newf(errs.NotFound, "profile %s not found", name)
+	}
+	return p, nil
+}
+
+func (c *Casdoor) AddProfile(_ context.Context, tenantID ids.UUID, profile domain.TenantProfile) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.record("AddProfile"); err != nil {
+		return err
+	}
+	if _, ok := c.Profiles[tenantID][profile.Name]; ok {
+		return errs.Newf(errs.Conflict, "profile %s exists", profile.Name)
+	}
+	if c.Profiles[tenantID] == nil {
+		c.Profiles[tenantID] = map[string]domain.TenantProfile{}
+	}
+	c.Profiles[tenantID][profile.Name] = profile
+	return nil
+}
+
+func (c *Casdoor) UpdateProfile(_ context.Context, tenantID ids.UUID, profile domain.TenantProfile) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.record("UpdateProfile"); err != nil {
+		return err
+	}
+	current, ok := c.Profiles[tenantID][profile.Name]
+	if !ok {
+		return errs.Newf(errs.NotFound, "profile %s not found", profile.Name)
+	}
+	profile.CreatedAt = current.CreatedAt
+	c.Profiles[tenantID][profile.Name] = profile
+	return nil
+}
+
+func (c *Casdoor) DeleteProfile(_ context.Context, tenantID ids.UUID, name string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.record("DeleteProfile"); err != nil {
+		return err
+	}
+	if _, ok := c.Profiles[tenantID][name]; !ok {
+		return errs.Newf(errs.NotFound, "profile %s not found", name)
+	}
+	delete(c.Profiles[tenantID], name)
 	return nil
 }
 

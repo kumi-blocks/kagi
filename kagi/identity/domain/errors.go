@@ -26,7 +26,21 @@ var (
 	ErrFlowExpired             = errcodes.FlowExpired
 	ErrTenantUnavailable       = errcodes.TenantUnavailable
 	ErrEmailUnavailable        = errcodes.EmailUnavailable
+	ErrLastTenantAdmin         = errcodes.LastTenantAdmin
+	ErrProfileInUse            = errcodes.ProfileInUse
 )
+
+// ProfileInUseError refuses to delete a profile people have; the caller gets how many.
+type ProfileInUseError struct {
+	Name       string
+	UsersCount int
+}
+
+func (e *ProfileInUseError) Error() string { return e.Unwrap().Error() }
+
+func (e *ProfileInUseError) Unwrap() error {
+	return errs.Newf(ErrProfileInUse, "%d people have the profile %s", e.UsersCount, e.Name)
+}
 
 // StaleVersionError refuses a tenant state older than the one Kagi applied; the caller gets AppliedVersion back.
 type StaleVersionError struct {

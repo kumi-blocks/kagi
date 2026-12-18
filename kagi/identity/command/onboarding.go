@@ -117,14 +117,15 @@ func (uc *CreateOnboardingPerson) createPerson(ctx context.Context, in CreateOnb
 	if !domain.IsOnboardingProfile(in.Profile) {
 		return domain.User{}, errs.Newf(errs.ValidationFailed, "profile %s is not given by onboarding", in.Profile)
 	}
-	profiles, scopes, err := validateAccess(uc.d.Catalog, []string{in.Profile}, nil)
+	set := domain.NewProfileSet(uc.d.Catalog, nil)
+	profiles, scopes, err := validateAccess(uc.d.Catalog, set, []string{in.Profile}, nil)
 	if err != nil {
 		return domain.User{}, err
 	}
-	if err = uc.d.Catalog.CheckGrantable(uc.d.Catalog.ExpandScopes(profiles, scopes), false); err != nil {
+	if err = uc.d.Catalog.CheckGrantable(set.ExpandScopes(profiles, scopes), false); err != nil {
 		return domain.User{}, err
 	}
-	return addUser(ctx, uc.d, in.TenantID, CreateUserInput{
+	return addUser(ctx, uc.d, set, in.TenantID, CreateUserInput{
 		Actor: in.Actor, Username: in.Username, DisplayName: in.DisplayName, Email: in.Email, Profiles: profiles, Scopes: scopes,
 	})
 }

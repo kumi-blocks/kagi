@@ -227,3 +227,34 @@ func (q *Queries) GetPasswordPolicy(ctx context.Context) (policy domain.Password
 	}
 	return q.casdoor.FindPasswordPolicy(ctx, tenantID)
 }
+
+// ProfilesView are the tenant's own profiles, by name, and how many people have each profile, system ones included.
+type ProfilesView struct {
+	Custom     []domain.TenantProfile
+	UsersCount map[string]int
+}
+
+func (q *Queries) ListProfiles(ctx context.Context) (view ProfilesView, err error) {
+	ctx, span := startSpan(ctx, "list_profiles")
+	defer func() { endSpan(span, err) }()
+
+	tenantID, err := readTenantID(ctx)
+	if err != nil {
+		return ProfilesView{}, err
+	}
+	custom, err := q.casdoor.ListProfiles(ctx, tenantID)
+	if err != nil {
+		return ProfilesView{}, err
+	}
+	users, err := q.casdoor.ListUsers(ctx, tenantID)
+	if err != nil {
+		return ProfilesView{}, err
+	}
+	counts := map[string]int{}
+	for _, u := range users {
+		for _, p := range u.Profiles {
+			counts[p]++
+		}
+	}
+	return ProfilesView{Custom: custom, UsersCount: counts}, nil
+}

@@ -54,15 +54,19 @@ func (uc *CreateUser) createUser(ctx context.Context, in CreateUserInput) (domai
 			return domain.User{}, err
 		}
 	}
-	profiles, scopes, err := validateAccess(uc.d.Catalog, in.Profiles, in.Scopes)
+	set, err := uc.d.loadProfiles(ctx, tenantID)
 	if err != nil {
 		return domain.User{}, err
 	}
-	if err = uc.d.checkGrant(ctx, tenantID, in.Actor, uc.d.Catalog.ExpandScopes(profiles, scopes)); err != nil {
+	profiles, scopes, err := validateAccess(uc.d.Catalog, set, in.Profiles, in.Scopes)
+	if err != nil {
+		return domain.User{}, err
+	}
+	if err = uc.d.checkGrant(ctx, tenantID, in.Actor, set.ExpandScopes(profiles, scopes)); err != nil {
 		return domain.User{}, err
 	}
 	in.Profiles, in.Scopes = profiles, scopes
-	return addUser(ctx, uc.d, tenantID, in)
+	return addUser(ctx, uc.d, set, tenantID, in)
 }
 
 func (uc *CreateUser) checkPassword(ctx context.Context, tenantID ids.UUID, in CreateUserInput) error {
@@ -80,7 +84,7 @@ func (uc *CreateUser) checkPassword(ctx context.Context, tenantID ids.UUID, in C
 }
 
 // addUser adds the user with validated access; without a password it issues a temporary one and answers it.
-func addUser(ctx context.Context, d Deps, tenantID ids.UUID, in CreateUserInput) (domain.User, error) {
+func addUser(ctx context.Context, d Deps, set domain.ProfileSet, tenantID ids.UUID, in CreateUserInput) (domain.User, error) {
 	id, err := d.IDs.NewV7()
 	if err != nil {
 		return domain.User{}, err
@@ -95,7 +99,7 @@ func addUser(ctx context.Context, d Deps, tenantID ids.UUID, in CreateUserInput)
 		Enabled:         true,
 		Profiles:        in.Profiles,
 		Scopes:          in.Scopes,
-		EffectiveScopes: d.Catalog.ComputeEffectiveScopes(in.Profiles, in.Scopes, d.isPlatform(tenantID)),
+		EffectiveScopes: set.ComputeEffectiveScopes(in.Profiles, in.Scopes, d.isPlatform(tenantID)),
 		CreatedAt:       d.Clock.Now(),
 	}
 	if in.Password == "" {
@@ -135,20 +139,29 @@ func (uc *UpdateUserAccess) Execute(ctx context.Context, in UpdateUserAccessInpu
 }
 
 func (uc *UpdateUserAccess) updateAccess(ctx context.Context, in UpdateUserAccessInput) (domain.User, error) {
-	profiles, scopes, err := validateAccess(uc.d.Catalog, in.Profiles, in.Scopes)
-	if err != nil {
-		return domain.User{}, err
-	}
 	user, err := findUser(ctx, uc.d, in.UserID)
 	if err != nil {
 		return domain.User{}, err
 	}
-	added := listAdded(uc.d.Catalog.ExpandScopes(profiles, scopes), uc.d.Catalog.ExpandScopes(user.Profiles, user.Scopes))
+	set, err := uc.d.loadProfiles(ctx, user.TenantID)
+	if err != nil {
+		return domain.User{}, err
+	}
+	profiles, scopes, err := validateAccess(uc.d.Catalog, set, in.Profiles, in.Scopes)
+	if err != nil {
+		return domain.User{}, err
+	}
+	added := listAdded(set.ExpandScopes(profiles, scopes), set.ExpandScopes(user.Profiles, user.Scopes))
 	if err = uc.d.checkGrant(ctx, user.TenantID, in.Actor, added); err != nil {
 		return domain.User{}, err
 	}
+	if !slices.Contains(profiles, domain.ProfileTenantAdmin) {
+		if err = checkNotLastTenantAdmin(ctx, uc.d, user); err != nil {
+			return domain.User{}, err
+		}
+	}
 	user.Profiles, user.Scopes = profiles, scopes
-	user.EffectiveScopes = uc.d.Catalog.ComputeEffectiveScopes(profiles, scopes, uc.d.isPlatform(user.TenantID))
+	user.EffectiveScopes = set.ComputeEffectiveScopes(profiles, scopes, uc.d.isPlatform(user.TenantID))
 	return user, uc.d.Casdoor.UpdateUserAccess(ctx, user)
 }
 
@@ -186,6 +199,9 @@ func (uc *DisableUser) Execute(ctx context.Context, in UserActionInput) (user do
 
 	c := change{actor: in.Actor, action: domain.ActionUserDisabled, targetType: domain.TargetUser, targetID: in.UserID.String()}
 	user, err = findUser(ctx, uc.d, in.UserID)
+	if err == nil {
+		err = checkNotLastTenantAdmin(ctx, uc.d, user)
+	}
 	if err == nil {
 		err = uc.d.Casdoor.DisableUser(ctx, user)
 		user.Enabled = false
@@ -251,9 +267,27 @@ func listAdded(next, current []string) []string {
 	return slices.DeleteFunc(slices.Clone(next), func(s string) bool { return slices.Contains(current, s) })
 }
 
-func validateAccess(catalog *domain.Catalog, profiles, scopes []string) ([]string, []string, error) {
+// checkNotLastTenantAdmin refuses to take the tenant-admin from, or disable, the last enabled person who has it (ADR 32
+// point 4): the tenant would have no one to administer it.
+func checkNotLastTenantAdmin(ctx context.Context, d Deps, user domain.User) error {
+	if !user.Enabled || !slices.Contains(user.Profiles, domain.ProfileTenantAdmin) {
+		return nil
+	}
+	users, err := d.Casdoor.ListUsers(ctx, user.TenantID)
+	if err != nil {
+		return err
+	}
+	for _, u := range users {
+		if u.ID != user.ID && u.Enabled && slices.Contains(u.Profiles, domain.ProfileTenantAdmin) {
+			return nil
+		}
+	}
+	return errs.New(domain.ErrLastTenantAdmin, "the person is the last enabled tenant-admin of the tenant")
+}
+
+func validateAccess(catalog *domain.Catalog, set domain.ProfileSet, profiles, scopes []string) ([]string, []string, error) {
 	profiles, scopes = domain.NormalizeScopes(profiles), domain.NormalizeScopes(scopes)
-	if err := catalog.ValidateProfiles(profiles); err != nil {
+	if err := set.ValidateProfiles(profiles); err != nil {
 		return nil, nil, err
 	}
 	if err := catalog.ValidateScopes(scopes); err != nil {

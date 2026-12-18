@@ -95,6 +95,13 @@ type CasdoorAdmin interface {
 	EnableUser(ctx context.Context, user User) error
 	ResetUserMFA(ctx context.Context, user User) error
 
+	ListProfiles(ctx context.Context, tenantID ids.UUID) ([]TenantProfile, error)
+	FindProfile(ctx context.Context, tenantID ids.UUID, name string) (TenantProfile, error)
+	// AddProfile answers Conflict for a name the tenant already has.
+	AddProfile(ctx context.Context, tenantID ids.UUID, profile TenantProfile) error
+	UpdateProfile(ctx context.Context, tenantID ids.UUID, profile TenantProfile) error
+	DeleteProfile(ctx context.Context, tenantID ids.UUID, name string) error
+
 	FindIdentityProvider(ctx context.Context, tenantID ids.UUID, name string) (IdentityProvider, error)
 	ListIdentityProviders(ctx context.Context, tenantID ids.UUID) ([]IdentityProvider, error)
 	AddIdentityProvider(ctx context.Context, provider IdentityProvider) error

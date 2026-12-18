@@ -16,6 +16,7 @@ const (
 	TargetSigningKey       TargetType = "signing_key"
 	TargetMessaging        TargetType = "messaging_provider"
 	TargetLoginSettings    TargetType = "login_settings"
+	TargetProfile          TargetType = "profile"
 )
 
 type Channel string
@@ -48,6 +49,9 @@ const (
 	ActionUserDisabled        = "user.disabled"
 	ActionUserEnabled         = "user.enabled"
 	ActionUserMFAReset        = "user.mfa_reset"
+	ActionProfileCreated      = "profile.created"
+	ActionProfileUpdated      = "profile.updated"
+	ActionProfileDeleted      = "profile.deleted"
 	ActionAppCreated          = "app.created"
 	ActionAppScopesUpdated    = "app.scopes_updated"
 	ActionAppScopesRecompute  = "app.scopes_recomputed"

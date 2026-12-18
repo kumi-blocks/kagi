@@ -327,6 +327,10 @@ func (uc *ReconcileProfiles) reconcileTenant(ctx context.Context, tenantID ids.U
 }
 
 func (uc *ReconcileProfiles) reconcileUsers(ctx context.Context, tenantID ids.UUID, migrate bool) (int, error) {
+	set, err := uc.d.loadProfiles(ctx, tenantID)
+	if err != nil {
+		return 0, err
+	}
 	users, err := uc.d.Casdoor.ListUsers(ctx, tenantID)
 	if err != nil {
 		return 0, err
@@ -337,7 +341,7 @@ func (uc *ReconcileProfiles) reconcileUsers(ctx context.Context, tenantID ids.UU
 		if migrate {
 			scopes = uc.d.Catalog.MigrateScopes(user.Scopes)
 		}
-		effective := uc.d.Catalog.ComputeEffectiveScopes(user.Profiles, scopes, uc.d.isPlatform(tenantID))
+		effective := set.ComputeEffectiveScopes(user.Profiles, scopes, uc.d.isPlatform(tenantID))
 		if slices.Equal(effective, user.EffectiveScopes) && slices.Equal(scopes, domain.NormalizeScopes(user.Scopes)) {
 			continue
 		}

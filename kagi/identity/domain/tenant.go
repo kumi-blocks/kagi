@@ -30,6 +30,12 @@ func (t Tenant) IsProvisioned() bool { return t.ProvisionedAt != nil }
 
 func (t Tenant) IsActive() bool { return t.Status == StatusActive }
 
+// AllowsBlock says a scope of the block may be given in the tenant: Kagi and the Kanri are always there, and a product
+// only when contracted, once Kagi knows the products (version above 0: the state came from the Kanri).
+func (t Tenant) AllowsBlock(block string) bool {
+	return t.Version == 0 || block == IdentityBlock || block == ControlPlaneBlock || slices.Contains(t.Products, block)
+}
+
 func (t Tenant) IsUsable() bool { return t.IsProvisioned() && t.IsActive() }
 
 // ApplyState answers the tenant with the state of version and whether it changed: the version Kagi already applied

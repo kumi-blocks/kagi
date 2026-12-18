@@ -40,6 +40,7 @@ const (
 	tagLogin     = "Login settings"
 	tagKeys      = "Signing keys"
 	tagSignIn    = "Sign-in"
+	tagProfiles  = "Profiles"
 )
 
 var identityTracer = otel.Tracer("github.com/kumi-blocks/kagi/kagi/identity/httpapi")
@@ -50,6 +51,9 @@ type UseCases struct {
 	UnlockUser               *command.UnlockUser
 	DisableUser              *command.DisableUser
 	EnableUser               *command.EnableUser
+	CreateProfile            *command.CreateProfile
+	ReplaceProfile           *command.ReplaceProfile
+	DeleteProfile            *command.DeleteProfile
 	ResetUserMFA             *command.ResetUserMFA
 	CreateApp                *command.CreateApp
 	ReplaceAppScopes         *command.ReplaceAppScopes
@@ -128,6 +132,7 @@ func NewAPI(mux humago.Mux, uc UseCases, logger *slog.Logger) huma.API {
 	r.registerTenants()
 	r.registerOnboarding()
 	r.registerCatalog()
+	r.registerProfiles()
 	r.registerMessaging()
 	r.registerLoginSettings()
 	r.registerKeys()

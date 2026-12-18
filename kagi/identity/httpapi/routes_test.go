@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -110,7 +111,7 @@ func newServerWith(t *testing.T, signer keys.Signer) *server {
 		Verifier: verifier, Resolver: knownTenants{}, Logger: slog.New(slog.DiscardHandler), DocsMode: httpapi.DocsProtected, AccessRecorder: accesses,
 		UseCases: httpapi.UseCases{
 			CreateUser: command.NewCreateUser(d), UpdateUserAccess: command.NewUpdateUserAccess(d), UnlockUser: command.NewUnlockUser(d),
-			DisableUser: command.NewDisableUser(d), EnableUser: command.NewEnableUser(d), ResetUserMFA: command.NewResetUserMFA(d), CreateApp: command.NewCreateApp(d),
+			DisableUser: command.NewDisableUser(d), EnableUser: command.NewEnableUser(d), CreateProfile: command.NewCreateProfile(d), ReplaceProfile: command.NewReplaceProfile(d), DeleteProfile: command.NewDeleteProfile(d), ResetUserMFA: command.NewResetUserMFA(d), CreateApp: command.NewCreateApp(d),
 			ReplaceAppScopes: command.NewReplaceAppScopes(d), DeleteApp: command.NewDeleteApp(d), CreateAdminApp: command.NewCreateAdminApp(d),
 			ApplyTenantState:       command.NewApplyTenantState(d),
 			CreateIdentityProvider: command.NewCreateIdentityProvider(d), ReplaceIdentityProvider: command.NewReplaceIdentityProvider(d),
@@ -151,21 +152,32 @@ func seedCallers(env identitytest.Env) {
 	tenant := env.Deps.Catalog.ComputeEffectiveScopes(nil, all, false)
 	adminID, _ := ids.Parse(adminSubject)
 	operatorID, _ := ids.Parse(operatorSubject)
-	env.Casdoor.Users[adminID] = domain.User{ID: adminID, TenantID: identitytest.TenantID, Username: "admin", Scopes: tenant, EffectiveScopes: tenant}
+	env.Casdoor.Users[adminID] = domain.User{ID: adminID, TenantID: identitytest.TenantID, Username: "admin", Enabled: true, Profiles: []string{domain.ProfileTenantAdmin}, Scopes: tenant, EffectiveScopes: tenant}
 	platform := domain.NormalizeScopes(all)
 	env.Casdoor.Users[operatorID] = domain.User{ID: operatorID, TenantID: identitytest.PlatformID, Username: "operator", Scopes: platform, EffectiveScopes: platform}
 }
 
 func (s *server) sign(tenantID ids.UUID, subject string, scopes ...string) string {
+	return s.signWith(tenantID, subject, nil, scopes...)
+}
+
+// signMFA signs a token that proves the second factor (amr mfa).
+func (s *server) signMFA(tenantID ids.UUID, subject string, scopes ...string) string {
+	return s.signWith(tenantID, subject, map[string]any{"amr": []string{"pwd", "mfa"}}, scopes...)
+}
+
+func (s *server) signWith(tenantID ids.UUID, subject string, extra map[string]any, scopes ...string) string {
 	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: jose.JSONWebKey{Key: s.key, KeyID: "k1"}}, (&jose.SignerOptions{}).WithType("at+jwt"))
 	if err != nil {
 		s.t.Fatal(err)
 	}
 	now := time.Now()
-	raw, err := jwt.Signed(signer).Claims(map[string]any{
+	claims := map[string]any{
 		"iss": issuer, "aud": audience, "sub": subject, "client_id": tenantID.String() + ".console", "tid": tenantID.String(),
 		"iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(), "scope": strings.Join(scopes, " "),
-	}).Serialize()
+	}
+	maps.Copy(claims, extra)
+	raw, err := jwt.Signed(signer).Claims(claims).Serialize()
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -426,4 +438,43 @@ func TestDocsSendRequestsToTheServingInstance(t *testing.T) {
 	if page := string(read("/v1/docs/")); !strings.Contains(page, `data-try-it-out="true"`) {
 		t.Fatalf("the docs page does not send requests: %.300s", page)
 	}
+}
+
+func TestProfilesAPI(t *testing.T) {
+	s := newServer(t)
+	token := s.signMFA(identitytest.TenantID, adminSubject, "kagi:profiles:read", "kagi:profiles:write", "kagi:users:write")
+
+	list := s.call("GET", "/v1/profiles", "", token).expect(t, 200, "")
+	var names []string
+	for _, p := range list.body["data"].([]any) {
+		names = append(names, p.(map[string]any)["name"].(string))
+	}
+	if !slices.Contains(names, "tenant-admin") || !slices.Contains(names, "viewer") || slices.Contains(names, "platform-operator") {
+		t.Fatalf("profiles = %v", names)
+	}
+
+	s.call("POST", "/v1/profiles", `{"name":"ops","scopes":["kura:ledgers:read"]}`, s.sign(identitytest.TenantID, adminSubject, "kagi:profiles:write")).expect(t, 403, "KAGI-0012")
+	s.call("POST", "/v1/profiles", `{"name":"viewer","scopes":["kura:ledgers:read"]}`, token).expect(t, 409, "KUMI-0006")
+	s.call("POST", "/v1/profiles", `{"name":"ops","scopes":["kanri:tenants:read"]}`, token).expect(t, 403, "KAGI-0010")
+	created := s.call("POST", "/v1/profiles", `{"name":"ops","description":"Operations","scopes":["kura:ledgers:read"]}`, token).expect(t, 201, "")
+	if created.body["kind"] != "custom" || created.body["users_count"] != float64(0) {
+		t.Fatalf("created = %v", created.body)
+	}
+	s.call("POST", "/v1/users", `{"username":"ana","email":"ana@acme.test","password":"correct horse battery","profiles":["ops"]}`, token).expect(t, 201, "")
+
+	replaced := s.call("PUT", "/v1/profiles/ops", `{"scopes":["kura:accounts:read"]}`, token).expect(t, 200, "")
+	if replaced.body["users_count"] != float64(1) || replaced.body["recompute_pending"] != false {
+		t.Fatalf("replaced = %v", replaced.body)
+	}
+	got := s.call("GET", "/v1/profiles/ops", "", token).expect(t, 200, "")
+	if toStrings(got.body["scopes"])[0] != "kura:accounts:read" {
+		t.Fatalf("profile = %v", got.body)
+	}
+	s.call("GET", "/v1/profiles/platform-operator", "", token).expect(t, 404, "KUMI-0005")
+
+	inUse := s.call("DELETE", "/v1/profiles/ops", "", token).expect(t, 409, "KAGI-0022")
+	if inUse.body["users_count"] != float64(1) {
+		t.Fatalf("in use = %v", inUse.body)
+	}
+	s.call("DELETE", "/v1/profiles/tenant-admin", "", token).expect(t, 409, "KUMI-0006")
 }

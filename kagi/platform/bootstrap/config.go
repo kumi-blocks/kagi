@@ -25,10 +25,14 @@ type Config struct {
 	KafkaBrokers []string `env:"KAFKA_BROKERS"`
 	Workers      []string `env:"KAGI_WORKERS" envDefault:"relay,rotation"`
 
-	MinPasswordLength   int           `env:"KAGI_MIN_PASSWORD_LENGTH" envDefault:"12"`
-	LockoutAttempts     int           `env:"KAGI_LOCKOUT_ATTEMPTS" envDefault:"5"`
-	LockoutDuration     time.Duration `env:"KAGI_LOCKOUT_DURATION" envDefault:"15m"`
-	ConsoleRedirectURIs []string      `env:"KAGI_CONSOLE_REDIRECT_URIS"`
+	MinPasswordLength int `env:"KAGI_MIN_PASSWORD_LENGTH" envDefault:"12"`
+	LockoutAttempts   int `env:"KAGI_LOCKOUT_ATTEMPTS" envDefault:"5"`
+	// MaxProfiles is how many profiles of its own a tenant may have (ADR 32 point 4).
+	MaxProfiles int `env:"KAGI_MAX_PROFILES" envDefault:"50"`
+	// ProfileRecomputeEvery is how often the people of a profile whose change left them behind are recomputed.
+	ProfileRecomputeEvery time.Duration `env:"KAGI_PROFILE_RECOMPUTE_EVERY" envDefault:"1m"`
+	LockoutDuration       time.Duration `env:"KAGI_LOCKOUT_DURATION" envDefault:"15m"`
+	ConsoleRedirectURIs   []string      `env:"KAGI_CONSOLE_REDIRECT_URIS"`
 	// ConsoleJWKSURI is where the console publishes the keys of its private_key_jwt (ADR 29 point C); empty keeps
 	// the console's client secret.
 	ConsoleJWKSURI      string `env:"KAGI_CONSOLE_JWKS_URI"`

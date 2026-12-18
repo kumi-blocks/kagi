@@ -138,6 +138,7 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 		Settings: command.Settings{
 			PlatformTenantID:     platform,
 			MinPasswordLength:    cfg.MinPasswordLength,
+			MaxProfiles:          cfg.MaxProfiles,
 			Lockout:              domain.Lockout{MaxFailedSignins: cfg.LockoutAttempts, Duration: cfg.LockoutDuration},
 			ConsoleRedirectURIs:  cfg.ConsoleRedirectURIs,
 			ConsoleJWKSURI:       cfg.ConsoleJWKSURI,
@@ -156,6 +157,9 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		UnlockUser:               command.NewUnlockUser(deps),
 		DisableUser:              command.NewDisableUser(deps),
 		EnableUser:               command.NewEnableUser(deps),
+		CreateProfile:            command.NewCreateProfile(deps),
+		ReplaceProfile:           command.NewReplaceProfile(deps),
+		DeleteProfile:            command.NewDeleteProfile(deps),
 		ResetUserMFA:             command.NewResetUserMFA(deps),
 		CreateApp:                command.NewCreateApp(deps),
 		ReplaceAppScopes:         command.NewReplaceAppScopes(deps),
@@ -280,6 +284,7 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 	a.AddWorker(newStartupTask("sign-in-emails", a.Logger(), func(ctx context.Context) error {
 		return backfillSignInEmails(ctx, a.Logger())
 	}))
+	a.AddWorker(app.NewPollingLoop("profile-recompute", cfg.ProfileRecomputeEvery, a.Logger(), command.NewRecomputePendingProfiles(deps).Execute))
 	a.AddWorker(app.NewPollingLoop("sign-in-purge", cfg.SignIn.PurgeEvery, a.Logger(), command.NewPurgeSignIns(deps).Execute))
 	closeRelay := func() {}
 	if slices.Contains(cfg.Workers, workerRelay) {

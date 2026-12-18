@@ -36,6 +36,8 @@ type Settings struct {
 	TemporaryPasswordTTL time.Duration
 	// SignIn are the times and limits of the console's sign-in (ADR 30).
 	SignIn domain.SignInLimits
+	// MaxProfiles is how many profiles of its own a tenant may have (ADR 32 point 4).
+	MaxProfiles int
 }
 
 // Deps are the ports shared by the use cases.
@@ -100,6 +102,24 @@ func (d Deps) checkGrant(ctx context.Context, tenantID ids.UUID, actor domain.Ac
 		return err
 	}
 	return d.Catalog.CheckHeld(added, held)
+}
+
+// loadProfiles answers the profiles the tenant can give: the catalog's and its own.
+func (d Deps) loadProfiles(ctx context.Context, tenantID ids.UUID) (domain.ProfileSet, error) {
+	custom, err := d.Casdoor.ListProfiles(ctx, tenantID)
+	if err != nil {
+		return domain.ProfileSet{}, err
+	}
+	return domain.NewProfileSet(d.Catalog, custom), nil
+}
+
+// checkStepUp refuses a person's call that needs the second factor when its token does not prove one (ADR 32
+// section 2.3). An app has no second factor, and a worker or an event acts for Kagi.
+func (d Deps) checkStepUp(_ context.Context, _ ids.UUID, actor domain.Actor) error {
+	if actor.Channel != domain.ChannelAPI || actor.Subject == actor.ClientID || actor.MFA {
+		return nil
+	}
+	return errs.New(domain.ErrMFARequired, "the call needs a token that proves the second factor (amr mfa)")
 }
 
 // readHeldScopes answers what the actor holds in the identity provider, not what its token carries: a token sent to

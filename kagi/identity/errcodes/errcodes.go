@@ -23,6 +23,8 @@ var (
 	FlowExpired             = errs.Define("KAGI-0018", "flow_expired", 401, 16, "The sign-in expired; start again")
 	TenantUnavailable       = errs.Define("KAGI-0019", "tenant_unavailable", 403, 7, "The organization is not available")
 	EmailUnavailable        = errs.Define("KAGI-0020", "email_unavailable", 409, 9, "The email is not available")
+	LastTenantAdmin         = errs.Define("KAGI-0021", "last_tenant_admin", 409, 9, "The last active tenant-admin keeps the profile")
+	ProfileInUse            = errs.Define("KAGI-0022", "profile_in_use", 409, 9, "People have the profile")
 )
 
 // ListCatalog is every code Kagi answers besides the chain ones; the contract test fails when one of them is not
@@ -31,6 +33,6 @@ func ListCatalog() []errs.Definition {
 	return []errs.Definition{
 		ScopeNotInCatalog, PasswordPolicyViolation, SelfMfaReset, RecoveryWithoutProvider, KeyProviderCannotRotate,
 		MessagingDeliveryFailed, TenantVersionBehind, ScopePlatformOnly, ScopeNotHeld, MFARequired, OnboardingClosed,
-		SignInFailed, TemporaryPasswordExpiry, SignInLocked, MfaFailed, FlowExpired, TenantUnavailable, EmailUnavailable, errs.NotFound, errs.Conflict, errs.InvalidCursor,
+		SignInFailed, TemporaryPasswordExpiry, SignInLocked, MfaFailed, FlowExpired, TenantUnavailable, EmailUnavailable, LastTenantAdmin, ProfileInUse, errs.NotFound, errs.Conflict, errs.InvalidCursor,
 	}
 }

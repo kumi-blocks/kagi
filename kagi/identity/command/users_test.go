@@ -32,7 +32,7 @@ func newEnv() identitytest.Env {
 		}
 	}
 	tenant := env.Deps.Catalog.ComputeEffectiveScopes(nil, all, false)
-	env.Casdoor.Users[adminID] = domain.User{ID: adminID, TenantID: identitytest.TenantID, Username: "admin", Scopes: tenant, EffectiveScopes: tenant}
+	env.Casdoor.Users[adminID] = domain.User{ID: adminID, TenantID: identitytest.TenantID, Username: "admin", Enabled: true, Profiles: []string{domain.ProfileTenantAdmin}, Scopes: tenant, EffectiveScopes: tenant}
 	platform := domain.NormalizeScopes(all)
 	env.Casdoor.Users[operatorID] = domain.User{ID: operatorID, TenantID: identitytest.PlatformID, Username: "operator", Scopes: platform, EffectiveScopes: platform}
 	return env

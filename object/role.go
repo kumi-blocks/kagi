@@ -39,6 +39,12 @@ type Role struct {
 	Domains   []string `xorm:"mediumtext" json:"domains"`
 	IsEnabled bool     `json:"isEnabled"`
 
+	// Scopes make the role a profile of a Kagi tenant (ADR 26 part A): the catalog scopes its people get.
+	Scopes      []string `xorm:"mediumtext" json:"scopes"`
+	UpdatedTime string   `xorm:"varchar(100)" json:"updatedTime"`
+	// RecomputePending says the people with the profile still have the effective scopes of before its last change.
+	RecomputePending bool `xorm:"bool" json:"recomputePending"`
+
 	// SourceGroups is only set when the role is resolved for a user, empty means it was assigned directly
 	SourceGroups []string `xorm:"-" json:"sourceGroups,omitempty"`
 }

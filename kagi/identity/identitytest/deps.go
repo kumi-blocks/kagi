@@ -44,7 +44,7 @@ func NewEnv() Env {
 			IDs: ids.NewGenerator(clk), Clock: clk, Logger: slog.New(slog.DiscardHandler),
 			GenerateSecret: func() (string, error) { return "secret", nil },
 			Settings: command.Settings{
-				PlatformTenantID: PlatformID, MinPasswordLength: 12,
+				PlatformTenantID: PlatformID, MinPasswordLength: 12, MaxProfiles: 50,
 				Lockout:              domain.Lockout{MaxFailedSignins: 5, Duration: 15 * time.Minute},
 				ConsoleRedirectURIs:  []string{"https://console.kumi.test/callback"},
 				TemporaryPasswordTTL: 72 * time.Hour,

@@ -352,8 +352,9 @@ func (r registrar) registerUsers() {
 	})
 	register(r, operation{
 		id: "updateUserAccess", method: http.MethodPut, path: "/v1/users/{user_id}/access", summary: "Replace the profiles and scopes of a user",
-		tag: tagUsers, scope: "kagi:users:write", surface: surfaceWrite,
-		errors: []errs.Definition{errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld, errs.NotFound},
+		description: "Taking the tenant-admin from the last enabled person who has it answers 409.",
+		tag:         tagUsers, scope: "kagi:users:write", surface: surfaceWrite,
+		errors: []errs.Definition{errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld, errcodes.LastTenantAdmin, errs.NotFound},
 	}, func(ctx context.Context, in *updateUserAccessInput) (*userOutput, error) {
 		user, err := r.uc.UpdateUserAccess.Execute(ctx, command.UpdateUserAccessInput{
 			Actor: readActor(ctx), UserID: parseID(in.UserID), Profiles: orEmpty(in.Body.Profiles), Scopes: orEmpty(in.Body.Scopes),
@@ -364,7 +365,7 @@ func (r registrar) registerUsers() {
 		return &userOutput{Body: toUser(r.uc.Queries.ToUserView(user))}, nil
 	})
 	r.registerUserAction("unlockUser", "/v1/users/{user_id}/unlock", "Unlock a user", "kagi:users:status", func() userAction { return r.uc.UnlockUser.Execute })
-	r.registerUserAction("disableUser", "/v1/users/{user_id}/disable", "Disable a user", "kagi:users:status", func() userAction { return r.uc.DisableUser.Execute })
+	r.registerUserAction("disableUser", "/v1/users/{user_id}/disable", "Disable a user", "kagi:users:status", func() userAction { return r.uc.DisableUser.Execute }, errcodes.LastTenantAdmin)
 	r.registerUserAction("enableUser", "/v1/users/{user_id}/enable", "Enable a disabled user", "kagi:users:status", func() userAction { return r.uc.EnableUser.Execute })
 	r.registerUserAction("resetUserMfa", "/v1/users/{user_id}/mfa/reset", "Reset the MFA of a user", "kagi:users:mfa", func() userAction { return r.uc.ResetUserMFA.Execute }, errcodes.SelfMfaReset)
 }
@@ -544,11 +545,14 @@ func (r registrar) registerApplyTenantState() {
 }
 
 func buildStaleVersionProblem(ctx context.Context, instance string, stale *domain.StaleVersionError) error {
-	traceID := ""
+	return &staleVersionProblem{Problem: errs.ToProblem(stale, instance, readTraceID(ctx)), AppliedVersion: stale.AppliedVersion}
+}
+
+func readTraceID(ctx context.Context) string {
 	if sc := trace.SpanContextFromContext(ctx); sc.HasTraceID() {
-		traceID = sc.TraceID().String()
+		return sc.TraceID().String()
 	}
-	return &staleVersionProblem{Problem: errs.ToProblem(stale, instance, traceID), AppliedVersion: stale.AppliedVersion}
+	return ""
 }
 
 // documentAppliedVersion adds applied_version to the 409 problem the catalog documents for the operation.
