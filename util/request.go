@@ -40,9 +40,11 @@ func isTrustedProxy(ip string) bool {
 		return false
 	}
 
+	// Kumi (ADR 32): an empty trustedProxies trusts nobody, so a caller on a private network cannot pick its IP
+	// for the allowlist and the sign-in limits with X-Forwarded-For
 	trustedProxies := strings.TrimSpace(conf.GetConfigString("trustedProxies"))
 	if trustedProxies == "" {
-		return parsedIp.IsLoopback() || parsedIp.IsPrivate()
+		return false
 	}
 
 	for _, proxy := range strings.Split(trustedProxies, ",") {
