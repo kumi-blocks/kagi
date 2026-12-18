@@ -1,0 +1,742 @@
+{
+  "modules": [
+    {
+      "block": "kura",
+      "module": "kura",
+      "scopes": [
+        {
+          "baseline": false,
+          "description": "Read ledgers",
+          "money": false,
+          "name": "kura:ledgers:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Create ledgers",
+          "money": false,
+          "name": "kura:ledgers:write",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Read assets",
+          "money": false,
+          "name": "kura:assets:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Create assets",
+          "money": false,
+          "name": "kura:assets:write",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Read accounts, including the accounts of a holder",
+          "money": false,
+          "name": "kura:accounts:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Create and update accounts",
+          "money": false,
+          "name": "kura:accounts:write",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Read holders",
+          "money": false,
+          "name": "kura:holders:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Create and update holders",
+          "money": false,
+          "name": "kura:holders:write",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Read balances",
+          "money": false,
+          "name": "kura:balances:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Set the overdraft limit of an account",
+          "money": false,
+          "name": "kura:limits:write",
+          "platform_only": false,
+          "separated": false,
+          "step_up": true
+        },
+        {
+          "baseline": false,
+          "description": "Read account statements and daily closings",
+          "money": false,
+          "name": "kura:statements:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Read transactions and scheduled transactions",
+          "money": false,
+          "name": "kura:transactions:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Post transactions, and schedule and cancel scheduled transactions",
+          "money": true,
+          "name": "kura:transactions:write",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Reverse transactions",
+          "money": true,
+          "name": "kura:transactions:reverse",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Read holds",
+          "money": false,
+          "name": "kura:holds:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Create, commit and cancel holds",
+          "money": true,
+          "name": "kura:holds:write",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Read routes",
+          "money": false,
+          "name": "kura:routes:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Create, update and delete routes",
+          "money": false,
+          "name": "kura:routes:write",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Read and simulate fees",
+          "money": false,
+          "name": "kura:fees:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Set and delete fees",
+          "money": false,
+          "name": "kura:fees:write",
+          "platform_only": false,
+          "separated": false,
+          "step_up": true
+        }
+      ]
+    },
+    {
+      "block": "nagare",
+      "module": "nagare",
+      "scopes": [
+        {
+          "baseline": false,
+          "description": "Read webhook subscriptions and the event types they can receive",
+          "money": false,
+          "name": "nagare:subscriptions:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Create, change, delete webhook subscriptions and rotate their secret",
+          "money": false,
+          "name": "nagare:subscriptions:write",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Read webhook deliveries and their attempts",
+          "money": false,
+          "name": "nagare:deliveries:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Send a webhook delivery again and replay dead deliveries",
+          "money": false,
+          "name": "nagare:deliveries:write",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Read the event stream of the tenant and its retained events",
+          "money": false,
+          "name": "nagare:events:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        }
+      ]
+    },
+    {
+      "block": "kanri",
+      "module": "kanri",
+      "scopes": [
+        {
+          "baseline": true,
+          "description": "Read the caller's own tenant: its contract, plan and products",
+          "money": false,
+          "name": "kanri:tenant:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Read tenants (platform operators only)",
+          "money": false,
+          "name": "kanri:tenants:read",
+          "platform_only": true,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Create tenants and change their contract (platform operators only)",
+          "money": false,
+          "name": "kanri:tenants:write",
+          "platform_only": true,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Suspend, reactivate and close tenants (platform operators only)",
+          "money": false,
+          "name": "kanri:tenants:lifecycle",
+          "platform_only": true,
+          "separated": false,
+          "step_up": true
+        },
+        {
+          "baseline": false,
+          "description": "Publish the tenant registry again (platform operators only)",
+          "money": false,
+          "name": "kanri:registry:write",
+          "platform_only": true,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Read the registry file of a tenant (platform operators only)",
+          "money": false,
+          "name": "kanri:licenses:read",
+          "platform_only": true,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Read plans (platform operators only)",
+          "money": false,
+          "name": "kanri:plans:read",
+          "platform_only": true,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Create plans and plan versions (platform operators only)",
+          "money": false,
+          "name": "kanri:plans:write",
+          "platform_only": true,
+          "separated": false,
+          "step_up": false
+        }
+      ]
+    },
+    {
+      "block": "kiroku",
+      "module": "kiroku",
+      "scopes": [
+        {
+          "baseline": false,
+          "description": "Read the audit trail of the tenant, its exports and its settings",
+          "money": false,
+          "name": "kiroku:audit:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Verify the audit trail of the tenant and read its signed checkpoints",
+          "money": false,
+          "name": "kiroku:audit:verify",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Export the audit trail of the tenant",
+          "money": false,
+          "name": "kiroku:exports:write",
+          "platform_only": false,
+          "separated": false,
+          "step_up": true
+        },
+        {
+          "baseline": false,
+          "description": "Change which reads go to the audit trail, its retention and its stream",
+          "money": false,
+          "name": "kiroku:settings:write",
+          "platform_only": false,
+          "separated": false,
+          "step_up": true
+        }
+      ]
+    },
+    {
+      "block": "kagi",
+      "module": "kagi",
+      "scopes": [
+        {
+          "baseline": false,
+          "description": "Read the people of the tenant",
+          "money": false,
+          "name": "kagi:users:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Create people and change their profiles and scopes",
+          "money": false,
+          "name": "kagi:users:write",
+          "platform_only": false,
+          "separated": false,
+          "step_up": true
+        },
+        {
+          "baseline": false,
+          "description": "Disable, enable and unlock people",
+          "money": false,
+          "name": "kagi:users:status",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Reset the second factor of other people",
+          "money": false,
+          "name": "kagi:users:mfa",
+          "platform_only": false,
+          "separated": false,
+          "step_up": true
+        },
+        {
+          "baseline": false,
+          "description": "Read the profiles of the tenant",
+          "money": false,
+          "name": "kagi:profiles:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Create, change and delete the profiles of the tenant",
+          "money": false,
+          "name": "kagi:profiles:write",
+          "platform_only": false,
+          "separated": false,
+          "step_up": true
+        },
+        {
+          "baseline": false,
+          "description": "Read apps",
+          "money": false,
+          "name": "kagi:apps:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Create and delete apps and change their scopes",
+          "money": false,
+          "name": "kagi:apps:write",
+          "platform_only": false,
+          "separated": false,
+          "step_up": true
+        },
+        {
+          "baseline": false,
+          "description": "Read the identity providers of the tenant",
+          "money": false,
+          "name": "kagi:idps:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Add, change and remove the identity providers of the tenant",
+          "money": false,
+          "name": "kagi:idps:write",
+          "platform_only": false,
+          "separated": false,
+          "step_up": true
+        },
+        {
+          "baseline": false,
+          "description": "Read the sign-in policy: password, recovery, second factor and system settings",
+          "money": false,
+          "name": "kagi:policies:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Change the sign-in policy: password, recovery, second factor and system settings",
+          "money": false,
+          "name": "kagi:policies:write",
+          "platform_only": false,
+          "separated": false,
+          "step_up": true
+        },
+        {
+          "baseline": false,
+          "description": "Read the IP allowlist of the tenant",
+          "money": false,
+          "name": "kagi:allowlist:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Change the IP allowlist of the tenant",
+          "money": false,
+          "name": "kagi:allowlist:write",
+          "platform_only": false,
+          "separated": false,
+          "step_up": true
+        },
+        {
+          "baseline": false,
+          "description": "Read the email and SMS providers of the tenant",
+          "money": false,
+          "name": "kagi:messaging:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Set, test and remove the email and SMS providers of the tenant",
+          "money": false,
+          "name": "kagi:messaging:write",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Read the branding of the tenant",
+          "money": false,
+          "name": "kagi:branding:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Change the branding of the tenant",
+          "money": false,
+          "name": "kagi:branding:write",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Read the audit log of the tenant",
+          "money": false,
+          "name": "kagi:audit:read",
+          "platform_only": false,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Apply the state of a tenant from the Kanri and create its first admin app (platform operators only)",
+          "money": false,
+          "name": "kagi:tenants:write",
+          "platform_only": true,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Onboard the first people of a customer tenant and follow their first sign-in (platform operators only)",
+          "money": false,
+          "name": "kagi:tenants:onboard",
+          "platform_only": true,
+          "separated": false,
+          "step_up": true
+        },
+        {
+          "baseline": false,
+          "description": "List the access token signing keys (platform operators only)",
+          "money": false,
+          "name": "kagi:keys:read",
+          "platform_only": true,
+          "separated": false,
+          "step_up": false
+        },
+        {
+          "baseline": false,
+          "description": "Rotate the access token signing key (platform operators only)",
+          "money": false,
+          "name": "kagi:keys:write",
+          "platform_only": true,
+          "separated": false,
+          "step_up": true
+        }
+      ]
+    }
+  ],
+  "profiles": [
+    {
+      "description": "Administers the tenant and uses every product it contracts",
+      "name": "tenant-admin",
+      "platform_only": false,
+      "rule": {
+        "actions": [
+          "*"
+        ],
+        "exclude_marks": [
+          "platform_only",
+          "separated"
+        ],
+        "marks": [],
+        "modules": [
+          "*"
+        ]
+      },
+      "scopes": [
+        "kagi:allowlist:read",
+        "kagi:allowlist:write",
+        "kagi:apps:read",
+        "kagi:apps:write",
+        "kagi:audit:read",
+        "kagi:branding:read",
+        "kagi:branding:write",
+        "kagi:idps:read",
+        "kagi:idps:write",
+        "kagi:messaging:read",
+        "kagi:messaging:write",
+        "kagi:policies:read",
+        "kagi:policies:write",
+        "kagi:profiles:read",
+        "kagi:profiles:write",
+        "kagi:users:mfa",
+        "kagi:users:read",
+        "kagi:users:status",
+        "kagi:users:write",
+        "kiroku:audit:read",
+        "kiroku:audit:verify",
+        "kiroku:exports:write",
+        "kiroku:settings:write",
+        "kura:accounts:read",
+        "kura:accounts:write",
+        "kura:assets:read",
+        "kura:assets:write",
+        "kura:balances:read",
+        "kura:fees:read",
+        "kura:fees:write",
+        "kura:holders:read",
+        "kura:holders:write",
+        "kura:holds:read",
+        "kura:holds:write",
+        "kura:ledgers:read",
+        "kura:ledgers:write",
+        "kura:limits:write",
+        "kura:routes:read",
+        "kura:routes:write",
+        "kura:statements:read",
+        "kura:transactions:read",
+        "kura:transactions:reverse",
+        "kura:transactions:write",
+        "nagare:deliveries:read",
+        "nagare:deliveries:write",
+        "nagare:events:read",
+        "nagare:subscriptions:read",
+        "nagare:subscriptions:write"
+      ]
+    },
+    {
+      "description": "Reads everything of the tenant and changes nothing",
+      "name": "viewer",
+      "platform_only": false,
+      "rule": {
+        "actions": [
+          "read"
+        ],
+        "exclude_marks": [
+          "platform_only"
+        ],
+        "marks": [],
+        "modules": [
+          "*"
+        ]
+      },
+      "scopes": [
+        "kagi:allowlist:read",
+        "kagi:apps:read",
+        "kagi:audit:read",
+        "kagi:branding:read",
+        "kagi:idps:read",
+        "kagi:messaging:read",
+        "kagi:policies:read",
+        "kagi:profiles:read",
+        "kagi:users:read",
+        "kiroku:audit:read",
+        "kura:accounts:read",
+        "kura:assets:read",
+        "kura:balances:read",
+        "kura:fees:read",
+        "kura:holders:read",
+        "kura:holds:read",
+        "kura:ledgers:read",
+        "kura:routes:read",
+        "kura:statements:read",
+        "kura:transactions:read",
+        "nagare:deliveries:read",
+        "nagare:events:read",
+        "nagare:subscriptions:read"
+      ]
+    },
+    {
+      "description": "Reads and verifies the audit trail of the tenant",
+      "name": "auditor",
+      "platform_only": false,
+      "scopes": [
+        "kiroku:audit:read",
+        "kiroku:audit:verify"
+      ]
+    },
+    {
+      "description": "Operates the Kumi platform; only meaningful in the platform tenant",
+      "name": "platform-operator",
+      "platform_only": true,
+      "rule": {
+        "actions": [],
+        "exclude_marks": [],
+        "marks": [
+          "platform_only"
+        ],
+        "modules": []
+      },
+      "scopes": [
+        "kagi:keys:read",
+        "kagi:keys:write",
+        "kagi:tenants:onboard",
+        "kagi:tenants:write",
+        "kanri:licenses:read",
+        "kanri:plans:read",
+        "kanri:plans:write",
+        "kanri:registry:write",
+        "kanri:tenants:lifecycle",
+        "kanri:tenants:read",
+        "kanri:tenants:write"
+      ]
+    },
+    {
+      "description": "Reads the tenants, plans, registry files and signing keys of the platform; only meaningful in the platform tenant",
+      "name": "platform-viewer",
+      "platform_only": true,
+      "rule": {
+        "actions": [
+          "read"
+        ],
+        "exclude_marks": [],
+        "marks": [
+          "platform_only"
+        ],
+        "modules": []
+      },
+      "scopes": [
+        "kagi:keys:read",
+        "kanri:licenses:read",
+        "kanri:plans:read",
+        "kanri:tenants:read"
+      ]
+    }
+  ]
+}

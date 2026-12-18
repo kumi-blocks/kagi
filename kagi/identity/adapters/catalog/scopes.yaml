@@ -1,58 +1,15 @@
 # Scope catalog (KUM-104, ADR 32 point 2) and the system profiles built from it (ADR 32 point 3). A scope outside it
-# is refused. The marks of a scope: platform_only is granted only in the platform tenant (ADR 26 part B); money moves
-# money (DPoP and amr mfa in the products); step_up asks the second factor before the console sends it; separated stays
-# out of every system profile; baseline is held by every person of a tenant, whatever their profiles, so no profile
-# lists it and no write grants or revokes it.
+# is refused. The scopes of a product come from the x-kumi-scopes block of its contract, generated into
+# products/<contract>.yaml by make contracts; Kagi's own scopes, the baseline and the profiles are kept here. The marks
+# of a scope: platform_only is granted only in the platform tenant (ADR 26 part B); money moves money (DPoP and amr mfa
+# in the products); step_up asks the second factor before the console sends it; separated stays out of every system
+# profile. A baseline scope is held by every person of a tenant, whatever their profiles, so no profile lists it and no
+# write grants or revokes it.
 modules:
-  - module: kura
-    block: kura
-    scopes:
-      - {name: "kura:ledgers:read", description: "Read ledgers"}
-      - {name: "kura:ledgers:write", description: "Create ledgers"}
-      - {name: "kura:assets:read", description: "Read assets"}
-      - {name: "kura:assets:write", description: "Create assets"}
-      - {name: "kura:accounts:read", description: "Read accounts, including the accounts of a holder"}
-      - {name: "kura:accounts:write", description: "Create and update accounts"}
-      - {name: "kura:holders:read", description: "Read holders"}
-      - {name: "kura:holders:write", description: "Create and update holders"}
-      - {name: "kura:balances:read", description: "Read balances"}
-      - {name: "kura:limits:write", description: "Set the overdraft limit of an account", step_up: true}
-      - {name: "kura:statements:read", description: "Read account statements and daily closings"}
-      - {name: "kura:transactions:read", description: "Read transactions and scheduled transactions"}
-      - {name: "kura:transactions:write", description: "Post transactions, and schedule and cancel scheduled transactions", money: true}
-      - {name: "kura:transactions:reverse", description: "Reverse transactions", money: true}
-      - {name: "kura:holds:read", description: "Read holds"}
-      - {name: "kura:holds:write", description: "Create, commit and cancel holds", money: true}
-      - {name: "kura:routes:read", description: "Read routes"}
-      - {name: "kura:routes:write", description: "Create, update and delete routes"}
-      - {name: "kura:fees:read", description: "Read and simulate fees"}
-      - {name: "kura:fees:write", description: "Set and delete fees", step_up: true}
-  - module: nagare
-    block: nagare
-    scopes:
-      - {name: "nagare:subscriptions:read", description: "Read webhook subscriptions and the event types they can receive"}
-      - {name: "nagare:subscriptions:write", description: "Create, change, delete webhook subscriptions and rotate their secret"}
-      - {name: "nagare:deliveries:read", description: "Read webhook deliveries and their attempts"}
-      - {name: "nagare:deliveries:write", description: "Send a webhook delivery again and replay dead deliveries"}
-      - {name: "nagare:events:read", description: "Read the event stream of the tenant and its retained events"}
-  - module: kanri
-    block: kanri
-    scopes:
-      - {name: "kanri:tenant:read", description: "Read the caller's own tenant: its contract, plan and products", baseline: true}
-      - {name: "kanri:tenants:read", description: "Read tenants (platform operators only)", platform_only: true}
-      - {name: "kanri:tenants:write", description: "Create tenants and change their contract (platform operators only)", platform_only: true}
-      - {name: "kanri:tenants:lifecycle", description: "Suspend, reactivate and close tenants (platform operators only)", platform_only: true, step_up: true}
-      - {name: "kanri:registry:write", description: "Publish the tenant registry again (platform operators only)", platform_only: true}
-      - {name: "kanri:licenses:read", description: "Read the registry file of a tenant (platform operators only)", platform_only: true}
-      - {name: "kanri:plans:read", description: "Read plans (platform operators only)", platform_only: true}
-      - {name: "kanri:plans:write", description: "Create plans and plan versions (platform operators only)", platform_only: true}
-  - module: kiroku
-    block: kiroku
-    scopes:
-      - {name: "kiroku:audit:read", description: "Read the audit trail of the tenant, its exports and its settings"}
-      - {name: "kiroku:audit:verify", description: "Verify the audit trail of the tenant and read its signed checkpoints"}
-      - {name: "kiroku:exports:write", description: "Export the audit trail of the tenant", step_up: true}
-      - {name: "kiroku:settings:write", description: "Change which reads go to the audit trail, its retention and its stream", step_up: true}
+  - {module: kura, block: kura, contract: kura}
+  - {module: nagare, block: nagare, contract: nagare}
+  - {module: kanri, block: kanri, contract: kanri}
+  - {module: kiroku, block: kiroku, contract: kiroku}
   - module: kagi
     block: kagi
     scopes:
@@ -79,6 +36,7 @@ modules:
       - {name: "kagi:tenants:onboard", description: "Onboard the first people of a customer tenant and follow their first sign-in (platform operators only)", platform_only: true, step_up: true}
       - {name: "kagi:keys:read", description: "List the access token signing keys (platform operators only)", platform_only: true}
       - {name: "kagi:keys:write", description: "Rotate the access token signing key (platform operators only)", platform_only: true, step_up: true}
+baseline: ["kanri:tenant:read"]
 profiles:
   - name: tenant-admin
     description: Administers the tenant and uses every product it contracts

@@ -1,13 +1,22 @@
 package catalog
 
 import (
+	"bytes"
+	"cmp"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"go.yaml.in/yaml/v3"
 
+	"github.com/kumi-blocks/kagi/kagi/identity/adapters/catalog/contract"
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 )
 
@@ -177,12 +186,127 @@ func TestParseRejectsBrokenCatalogs(t *testing.T) {
 		"unknown scope": "modules: [{module: a, block: a, scopes: [{name: 'a:b:read'}]}]\nprofiles: [{name: tenant-admin, scopes: ['a:c:read']}]",
 		"no admin":      "modules: [{module: a, block: a, scopes: [{name: 'a:b:read'}]}]\nprofiles: [{name: other, scopes: ['a:b:read']}]",
 		"empty rule":    "modules: [{module: a, block: a, scopes: [{name: 'a:b:read'}]}]\nprofiles: [{name: tenant-admin, include: {modules: [z]}}]",
-		"listed base":   "modules: [{module: a, block: a, scopes: [{name: 'a:b:read', baseline: true}, {name: 'a:c:read'}]}]\nprofiles: [{name: tenant-admin, scopes: ['a:b:read', 'a:c:read']}]",
-		"platform base": "modules: [{module: a, block: a, scopes: [{name: 'a:b:read', baseline: true, platform_only: true}, {name: 'a:c:read'}]}]\nprofiles: [{name: tenant-admin, scopes: ['a:c:read']}]",
+		"listed base":   "modules: [{module: a, block: a, scopes: [{name: 'a:b:read'}, {name: 'a:c:read'}]}]\nbaseline: ['a:b:read']\nprofiles: [{name: tenant-admin, scopes: ['a:b:read', 'a:c:read']}]",
+		"platform base": "modules: [{module: a, block: a, scopes: [{name: 'a:b:read', platform_only: true}, {name: 'a:c:read'}]}]\nbaseline: ['a:b:read']\nprofiles: [{name: tenant-admin, scopes: ['a:c:read']}]",
+		"unknown base":  "modules: [{module: a, block: a, scopes: [{name: 'a:b:read'}]}]\nbaseline: ['a:z:read']\nprofiles: [{name: tenant-admin, scopes: ['a:b:read']}]",
 	}
 	for name, data := range cases {
-		if _, err := Parse([]byte(data)); err == nil {
+		if _, err := Parse([]byte(data), nil); err == nil {
 			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
+const handCatalog = "modules: [{module: p, block: p, contract: p}, {module: a, block: a, scopes: [{name: 'a:b:read'}]}]\n" +
+	"baseline: ['p:own:read']\nprofiles: [{name: tenant-admin, include: {modules: ['*'], actions: ['*']}, exclude: {marks: [platform_only]}}]"
+
+const productP = "module: p\nscopes:\n" +
+	"  - {name: 'p:own:read', description: Read your own thing, label: {en: Own, pt: Próprio}}\n" +
+	"  - {name: 'p:things:write', description: Change things, label: {en: Things, pt: Coisas}, marks: [money]}\n" +
+	"  - {name: 'p:all:read', description: Read everything, label: {en: All, pt: Tudo}, marks: [platform_only, step_up]}\n"
+
+func TestParseJoinsTheProductFilesWithTheHandCatalog(t *testing.T) {
+	c, err := Parse([]byte(handCatalog), fstest.MapFS{"p.yaml": {Data: []byte(productP)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	modules := c.ListModules(true)
+	if len(modules) != 2 || modules[0].Name != "p" || modules[1].Name != "a" {
+		t.Fatalf("modules = %+v", modules)
+	}
+	want := []domain.ScopeEntry{
+		{Name: "p:own:read", Description: "Read your own thing", Baseline: true},
+		{Name: "p:things:write", Description: "Change things", Money: true},
+		{Name: "p:all:read", Description: "Read everything", PlatformOnly: true, StepUp: true},
+	}
+	if !slices.Equal(modules[0].Scopes, want) {
+		t.Fatalf("scopes of the product = %+v", modules[0].Scopes)
+	}
+	admin, _ := c.FindProfile(domain.ProfileTenantAdmin)
+	if !slices.Equal(admin.Scopes, []string{"a:b:read", "p:things:write"}) {
+		t.Fatalf("tenant-admin = %v", admin.Scopes)
+	}
+}
+
+func TestParseRejectsProductFilesThatDoNotFitTheHandCatalog(t *testing.T) {
+	product := fstest.MapFS{"p.yaml": {Data: []byte(productP)}}
+	cases := map[string]struct {
+		catalog  string
+		products fstest.MapFS
+	}{
+		"no product file":  {handCatalog, fstest.MapFS{}},
+		"no products":      {handCatalog, nil},
+		"other module":     {strings.Replace(handCatalog, "{module: p, block: p, contract: p}", "{module: q, block: q, contract: p}", 1), product},
+		"scopes and file":  {strings.Replace(handCatalog, "contract: p}", "contract: p, scopes: [{name: 'p:x:read'}]}", 1), product},
+		"unread file":      {handCatalog, fstest.MapFS{"p.yaml": product["p.yaml"], "z.yaml": {Data: []byte(strings.ReplaceAll(productP, "p:", "z:"))}}},
+		"broken file":      {handCatalog, fstest.MapFS{"p.yaml": {Data: []byte("module: p\nscopes: [{name: 'p:own:read'}]")}}},
+		"scope of another": {handCatalog, fstest.MapFS{"p.yaml": {Data: []byte(strings.Replace(productP, "p:things:write", "a:b:read", 1))}}},
+	}
+	for name, tc := range cases {
+		var products fs.FS
+		if tc.products != nil {
+			products = tc.products
+		}
+		if _, err := Parse([]byte(tc.catalog), products); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
+// TestProductFilesAreGenerated refuses a product file edited by hand: each is exactly what the generator writes.
+func TestProductFilesAreGenerated(t *testing.T) {
+	entries, err := productFiles.ReadDir(productsDir)
+	if err != nil || len(entries) == 0 {
+		t.Fatalf("product files = %d, %v", len(entries), err)
+	}
+	for _, entry := range entries {
+		data, err := productFiles.ReadFile(productsDir + "/" + entry.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var block yaml.Node
+		if err = yaml.Unmarshal(data, &block); err != nil {
+			t.Fatal(err)
+		}
+		document, err := yaml.Marshal(map[string]*yaml.Node{contract.Extension: block.Content[0]})
+		if err != nil {
+			t.Fatal(err)
+		}
+		generated, err := contract.Extract(document)
+		if err != nil {
+			t.Fatalf("%s: %v", entry.Name(), err)
+		}
+		if !bytes.Equal(generated, data) {
+			t.Errorf("%s was edited by hand: run make contracts", entry.Name())
+		}
+	}
+}
+
+// TestProductFilesMatchTheContracts is the drift check of make contracts-check for a checkout that has the products
+// next to it, as the development tree does.
+func TestProductFilesMatchTheContracts(t *testing.T) {
+	root := cmp.Or(os.Getenv("PRODUCTS_DIR"), "../../../../..")
+	entries, err := productFiles.ReadDir(productsDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		product := strings.TrimSuffix(entry.Name(), ".yaml")
+		source := filepath.Join(root, product, "api", "openapi", product+".v1.yaml")
+		document, err := os.ReadFile(source)
+		if errors.Is(err, fs.ErrNotExist) {
+			t.Skipf("%s is not next to this checkout", source)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		generated, err := contract.Extract(document)
+		if err != nil {
+			t.Fatalf("%s: %v", source, err)
+		}
+		current, _ := productFiles.ReadFile(productsDir + "/" + entry.Name())
+		if !bytes.Equal(generated, current) {
+			t.Errorf("products/%s differs from %s: run make contracts", entry.Name(), source)
 		}
 	}
 }

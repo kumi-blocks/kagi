@@ -114,3 +114,17 @@ dry-run: ## Dry run for helm install
 .PHONY: undeploy
 undeploy: ## Undeploy controller from the K8s cluster specified in ~/.kube/config. Call with ignore-not-found=true to ignore resource not found errors during deletion.
 	helm delete ${APP} -n ${NAMESPACE}
+
+##@ Contracts
+
+PRODUCTS_DIR ?= ..
+SCOPE_CONTRACTS := kura=$(PRODUCTS_DIR)/kura/api/openapi/kura.v1.yaml nagare=$(PRODUCTS_DIR)/nagare/api/openapi/nagare.v1.yaml kanri=$(PRODUCTS_DIR)/kanri/api/openapi/kanri.v1.yaml kiroku=$(PRODUCTS_DIR)/kiroku/api/openapi/kiroku.v1.yaml
+SCOPE_GEN := go run -tags kumi ./kagi/identity/adapters/catalog/gen
+
+.PHONY: contracts
+contracts: ## Generate the product files of the scope catalog from the x-kumi-scopes block of each product's contract (ADR 32).
+	$(SCOPE_GEN) $(SCOPE_CONTRACTS)
+
+.PHONY: contracts-check
+contracts-check: ## Fail when a product file of the scope catalog differs from the product's contract.
+	$(SCOPE_GEN) -check $(SCOPE_CONTRACTS)

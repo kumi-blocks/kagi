@@ -1,0 +1,151 @@
+package httpapi_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"reflect"
+	"testing"
+
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+
+	"github.com/kumi-blocks/kagi/kagi/identity/adapters/catalog/contract"
+	"github.com/kumi-blocks/kagi/kagi/identity/identitytest"
+)
+
+// TestScopeCatalogAnswersWhatItAnsweredBeforeTheContracts compares GET /v1/scopes with the answers recorded while the
+// whole catalog was written by hand in Kagi (testdata/scopes_before_*.json). Every module, scope, mark, profile and
+// rule of before is there with the same value; the answer may only have more. The one value that changed owner is the
+// description of a product's scope, which is now the text of the product's contract.
+func TestScopeCatalogAnswersWhatItAnsweredBeforeTheContracts(t *testing.T) {
+	s := newServer(t)
+	descriptions := readContractDescriptions(t)
+	for name, tenantID := range map[string]ids.UUID{"tenant": identitytest.TenantID, "platform": identitytest.PlatformID} {
+		data, err := os.ReadFile("testdata/scopes_before_" + name + ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var before map[string]any
+		if err = json.Unmarshal(data, &before); err != nil {
+			t.Fatal(err)
+		}
+		now := s.call("GET", "/v1/scopes", "", s.sign(tenantID, "anyone")).expect(t, 200, "").body
+
+		for _, module := range before["modules"].([]any) {
+			for _, scope := range module.(map[string]any)["scopes"].([]any) {
+				entry := scope.(map[string]any)
+				if description, ok := descriptions[entry["name"].(string)]; ok {
+					entry["description"] = description
+				}
+			}
+		}
+		for _, difference := range listMissing(name, before, now) {
+			t.Error(difference)
+		}
+	}
+}
+
+// listMissing answers what of before is not in now with the same value. Lists of objects are matched by name, so now
+// may have more of them and in another order; every other value has to be equal.
+func listMissing(path string, before, now any) []string {
+	switch want := before.(type) {
+	case map[string]any:
+		got, ok := now.(map[string]any)
+		if !ok {
+			return []string{fmt.Sprintf("%s: %v is no longer an object", path, now)}
+		}
+		var missing []string
+		for key, value := range want {
+			found, ok := got[key]
+			if !ok {
+				missing = append(missing, fmt.Sprintf("%s.%s is gone", path, key))
+				continue
+			}
+			missing = append(missing, listMissing(path+"."+key, value, found)...)
+		}
+		return missing
+	case []any:
+		got, ok := now.([]any)
+		if !ok {
+			return []string{fmt.Sprintf("%s: %v is no longer a list", path, now)}
+		}
+		byName := map[string]any{}
+		for _, item := range got {
+			if name := readName(item); name != "" {
+				byName[name] = item
+			}
+		}
+		if len(byName) != len(got) {
+			if !reflect.DeepEqual(want, got) {
+				return []string{fmt.Sprintf("%s: %v, was %v", path, got, want)}
+			}
+			return nil
+		}
+		var missing []string
+		for _, item := range want {
+			name := readName(item)
+			found, ok := byName[name]
+			if !ok {
+				missing = append(missing, fmt.Sprintf("%s[%s] is gone", path, name))
+				continue
+			}
+			missing = append(missing, listMissing(path+"["+name+"]", item, found)...)
+		}
+		return missing
+	default:
+		if !reflect.DeepEqual(before, now) {
+			return []string{fmt.Sprintf("%s: %v, was %v", path, now, before)}
+		}
+		return nil
+	}
+}
+
+func readName(item any) string {
+	object, _ := item.(map[string]any)
+	for _, key := range []string{"name", "module"} {
+		if name, ok := object[key].(string); ok {
+			return name
+		}
+	}
+	return ""
+}
+
+func readContractDescriptions(t *testing.T) map[string]string {
+	t.Helper()
+	descriptions := map[string]string{}
+	for _, product := range []string{"kura", "nagare", "kanri", "kiroku"} {
+		data, err := os.ReadFile("../adapters/catalog/products/" + product + ".yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed, err := contract.Parse(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, scope := range parsed.Scopes {
+			descriptions[scope.Name] = scope.Description
+		}
+	}
+	return descriptions
+}
+
+func TestListMissingSeesWhatAnAnswerLost(t *testing.T) {
+	before := map[string]any{"modules": []any{
+		map[string]any{"module": "a", "scopes": []any{map[string]any{"name": "a:b:read", "money": true}, map[string]any{"name": "a:c:read", "money": false}}},
+	}, "profiles": []any{map[string]any{"name": "viewer", "scopes": []any{"a:b:read", "a:c:read"}}}}
+	more := map[string]any{"modules": []any{
+		map[string]any{"module": "z", "scopes": []any{}},
+		map[string]any{"module": "a", "label": "A", "scopes": []any{
+			map[string]any{"name": "a:d:read", "money": false}, map[string]any{"name": "a:c:read", "money": false}, map[string]any{"name": "a:b:read", "money": true, "label": "B"},
+		}},
+	}, "profiles": []any{map[string]any{"name": "viewer", "scopes": []any{"a:b:read", "a:c:read"}}}, "extra": 1}
+	if missing := listMissing("x", before, more); len(missing) != 0 {
+		t.Fatalf("a superset is refused: %v", missing)
+	}
+	less := map[string]any{"modules": []any{
+		map[string]any{"module": "a", "scopes": []any{map[string]any{"name": "a:b:read", "money": false}}},
+	}, "profiles": []any{map[string]any{"name": "viewer", "scopes": []any{"a:b:read", "a:c:read", "a:d:read"}}}}
+	if missing := listMissing("x", before, less); len(missing) != 3 {
+		t.Fatalf("a changed mark, a scope that is gone and a profile that grew: %v", missing)
+	}
+}
