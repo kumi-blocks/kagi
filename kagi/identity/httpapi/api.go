@@ -41,28 +41,32 @@ const (
 var identityTracer = otel.Tracer("github.com/kumi-blocks/kagi/kagi/identity/httpapi")
 
 type UseCases struct {
-	CreateUser              *command.CreateUser
-	UpdateUserAccess        *command.UpdateUserAccess
-	UnlockUser              *command.UnlockUser
-	DisableUser             *command.DisableUser
-	ResetUserMFA            *command.ResetUserMFA
-	CreateApp               *command.CreateApp
-	ReplaceAppScopes        *command.ReplaceAppScopes
-	DeleteApp               *command.DeleteApp
-	CreateAdminApp          *command.CreateAdminApp
-	ApplyTenantState        *command.ApplyTenantState
-	CreateIdentityProvider  *command.CreateIdentityProvider
-	ReplaceIdentityProvider *command.ReplaceIdentityProvider
-	DeleteIdentityProvider  *command.DeleteIdentityProvider
-	SaveMessagingProvider   *command.SaveMessagingProvider
-	DeleteMessagingProvider *command.DeleteMessagingProvider
-	TestMessagingProvider   *command.TestMessagingProvider
-	UpdatePasswordRecovery  *command.UpdatePasswordRecovery
-	UpdateBranding          *command.UpdateBranding
-	UpdatePasswordPolicy    *command.UpdatePasswordPolicy
-	SigningKeys             *command.SigningKeys
-	Queries                 *query.Queries
-	Catalog                 *domain.Catalog
+	CreateUser               *command.CreateUser
+	UpdateUserAccess         *command.UpdateUserAccess
+	UnlockUser               *command.UnlockUser
+	DisableUser              *command.DisableUser
+	ResetUserMFA             *command.ResetUserMFA
+	CreateApp                *command.CreateApp
+	ReplaceAppScopes         *command.ReplaceAppScopes
+	DeleteApp                *command.DeleteApp
+	CreateAdminApp           *command.CreateAdminApp
+	CreateOnboardingPerson   *command.CreateOnboardingPerson
+	ReissueTemporaryPassword *command.ReissueTemporaryPassword
+	CancelOnboarding         *command.CancelOnboarding
+	ApplyTenantState         *command.ApplyTenantState
+	CreateIdentityProvider   *command.CreateIdentityProvider
+	ReplaceIdentityProvider  *command.ReplaceIdentityProvider
+	DeleteIdentityProvider   *command.DeleteIdentityProvider
+	SaveMessagingProvider    *command.SaveMessagingProvider
+	DeleteMessagingProvider  *command.DeleteMessagingProvider
+	TestMessagingProvider    *command.TestMessagingProvider
+	UpdatePasswordRecovery   *command.UpdatePasswordRecovery
+	UpdateBranding           *command.UpdateBranding
+	UpdatePasswordPolicy     *command.UpdatePasswordPolicy
+	SigningKeys              *command.SigningKeys
+	Queries                  *query.Queries
+	Onboardings              *query.Onboardings
+	Catalog                  *domain.Catalog
 	// PlatformTenantID is the tenant that sees the platform-only scopes and profiles of the catalog.
 	PlatformTenantID ids.UUID
 }
@@ -105,6 +109,7 @@ func NewAPI(mux humago.Mux, uc UseCases, logger *slog.Logger) huma.API {
 	r.registerApps()
 	r.registerIdentityProviders()
 	r.registerTenants()
+	r.registerOnboarding()
 	r.registerCatalog()
 	r.registerMessaging()
 	r.registerLoginSettings()

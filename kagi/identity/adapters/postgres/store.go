@@ -24,11 +24,12 @@ type Store struct {
 }
 
 var (
-	_ domain.UnitOfWork           = (*Store)(nil)
-	_ domain.TenantRepository     = (*Store)(nil)
-	_ domain.AuditRepository      = (*Store)(nil)
-	_ domain.EventRecorder        = (*Store)(nil)
-	_ domain.SigningKeyRepository = (*Store)(nil)
+	_ domain.UnitOfWork                  = (*Store)(nil)
+	_ domain.TenantRepository            = (*Store)(nil)
+	_ domain.AuditRepository             = (*Store)(nil)
+	_ domain.EventRecorder               = (*Store)(nil)
+	_ domain.SigningKeyRepository        = (*Store)(nil)
+	_ domain.InitialCredentialRepository = (*Store)(nil)
 )
 
 func NewStore(db *pgstore.DB) *Store {

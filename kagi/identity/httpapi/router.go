@@ -169,7 +169,7 @@ func withPeer(next http.Handler) http.Handler {
 func readActor(ctx context.Context) domain.Actor {
 	actor := domain.Actor{Channel: domain.ChannelAPI}
 	if claims, ok := auth.FromContext(ctx); ok {
-		actor.Subject, actor.ClientID = claims.Subject, claims.ClientID
+		actor.Subject, actor.ClientID, actor.MFA = claims.Subject, claims.ClientID, claims.HasMFA()
 	}
 	actor.Label = auth.ReadActorLabel(ctx)
 	actor.IP, _ = ctx.Value(peerKey{}).(string)

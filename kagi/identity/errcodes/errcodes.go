@@ -14,6 +14,8 @@ var (
 	TenantVersionBehind     = errs.Define("KAGI-0009", "tenant_version_behind", 409, 9, "The tenant already has a newer version")
 	ScopePlatformOnly       = errs.Define("KAGI-0010", "scope_platform_only", 403, 7, "Scope or profile only for the platform tenant")
 	ScopeNotHeld            = errs.Define("KAGI-0011", "scope_not_held", 403, 7, "Scope or profile the caller does not hold")
+	MFARequired             = errs.Define("KAGI-0012", "mfa_required", 403, 7, "Multi-factor authentication required")
+	OnboardingClosed        = errs.Define("KAGI-0013", "onboarding_closed", 409, 9, "The person already signed in for the first time or the onboarding was cancelled")
 )
 
 // ListCatalog is every code Kagi answers besides the chain ones; the contract test fails when one of them is not
@@ -21,6 +23,6 @@ var (
 func ListCatalog() []errs.Definition {
 	return []errs.Definition{
 		ScopeNotInCatalog, PasswordPolicyViolation, SelfMfaReset, RecoveryWithoutProvider, KeyProviderCannotRotate,
-		MessagingDeliveryFailed, TenantVersionBehind, ScopePlatformOnly, ScopeNotHeld, errs.NotFound, errs.Conflict, errs.InvalidCursor,
+		MessagingDeliveryFailed, TenantVersionBehind, ScopePlatformOnly, ScopeNotHeld, MFARequired, OnboardingClosed, errs.NotFound, errs.Conflict, errs.InvalidCursor,
 	}
 }

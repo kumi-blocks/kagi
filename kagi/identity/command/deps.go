@@ -32,20 +32,23 @@ type Settings struct {
 	// PlatformAdminSecret is the client secret of the platform tenant's admin app, from the environment: the
 	// credential that creates the admin apps of the other tenants.
 	PlatformAdminSecret string
+	// TemporaryPasswordTTL is how long a temporary password Kagi issues signs in before its first change.
+	TemporaryPasswordTTL time.Duration
 }
 
 // Deps are the ports shared by the use cases.
 type Deps struct {
-	UoW      domain.UnitOfWork
-	Tenants  domain.TenantRepository
-	Audit    domain.AuditRepository
-	Events   domain.EventRecorder
-	Casdoor  domain.CasdoorAdmin
-	Catalog  *domain.Catalog
-	IDs      *ids.Generator
-	Clock    clock.Clock
-	Settings Settings
-	Logger   *slog.Logger
+	UoW                domain.UnitOfWork
+	Tenants            domain.TenantRepository
+	Audit              domain.AuditRepository
+	Events             domain.EventRecorder
+	InitialCredentials domain.InitialCredentialRepository
+	Casdoor            domain.CasdoorAdmin
+	Catalog            *domain.Catalog
+	IDs                *ids.Generator
+	Clock              clock.Clock
+	Settings           Settings
+	Logger             *slog.Logger
 	// GenerateSecret makes app client secrets; nil means 32 random bytes.
 	GenerateSecret func() (string, error)
 }

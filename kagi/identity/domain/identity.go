@@ -115,6 +115,10 @@ type User struct {
 	FailedSignins      int
 	LastFailedSigninAt time.Time
 	CreatedAt          time.Time
+	// TemporaryPasswordExpiresAt is set while the user holds a temporary password Kagi issued: the first sign-in
+	// must change it and it signs in no more once expired (ADR 29 point A). ActivatedAt is when the user changed it.
+	TemporaryPasswordExpiresAt time.Time
+	ActivatedAt                time.Time
 }
 
 // IsLocked mirrors the identity provider: enough failed sign-ins, the last one within the lockout.

@@ -37,13 +37,14 @@ func NewEnv() Env {
 	return Env{
 		Casdoor: c, Store: s, Clock: clk,
 		Deps: command.Deps{
-			UoW: s, Tenants: s, Audit: s, Events: s, Casdoor: c, Catalog: scopes,
+			UoW: s, Tenants: s, Audit: s, Events: s, InitialCredentials: s, Casdoor: c, Catalog: scopes,
 			IDs: ids.NewGenerator(clk), Clock: clk, Logger: slog.New(slog.DiscardHandler),
 			GenerateSecret: func() (string, error) { return "secret", nil },
 			Settings: command.Settings{
 				PlatformTenantID: PlatformID, MinPasswordLength: 12,
-				Lockout:             domain.Lockout{MaxFailedSignins: 5, Duration: 15 * time.Minute},
-				ConsoleRedirectURIs: []string{"https://console.kumi.test/callback"},
+				Lockout:              domain.Lockout{MaxFailedSignins: 5, Duration: 15 * time.Minute},
+				ConsoleRedirectURIs:  []string{"https://console.kumi.test/callback"},
+				TemporaryPasswordTTL: 72 * time.Hour,
 			},
 		},
 	}

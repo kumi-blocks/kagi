@@ -17,6 +17,8 @@ var (
 	ErrTenantVersionBehind     = errcodes.TenantVersionBehind
 	ErrScopePlatformOnly       = errcodes.ScopePlatformOnly
 	ErrScopeNotHeld            = errcodes.ScopeNotHeld
+	ErrMFARequired             = errcodes.MFARequired
+	ErrOnboardingClosed        = errcodes.OnboardingClosed
 )
 
 // StaleVersionError refuses a tenant state older than the one Kagi applied; the caller gets AppliedVersion back.

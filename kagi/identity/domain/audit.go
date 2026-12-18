@@ -63,6 +63,9 @@ const (
 	ActionRecoveryUpdated     = "password_recovery.updated"
 	ActionBrandingUpdated     = "branding.updated"
 	ActionPolicyUpdated       = "password_policy.updated"
+	ActionOnboardingCreated   = "onboarding.person_created"
+	ActionOnboardingReissued  = "onboarding.password_reissued"
+	ActionOnboardingCancelled = "onboarding.cancelled"
 )
 
 // Actor is who asked for a change: the caller's token, or a system subject for events and workers.
@@ -74,6 +77,8 @@ type Actor struct {
 	// Label is the display name of the caller, from its token's name claim (ADR 27). It is personal data: it goes
 	// only in the audit fact, which Kiroku keeps erasable, never in Kagi's audit_log.
 	Label string
+	// MFA says the caller's token proves a second factor (amr mfa).
+	MFA bool
 }
 
 const SubjectKagi = "kagi"

@@ -17,11 +17,17 @@ package object
 import (
 	"cmp"
 	"sync"
+	"time"
 
 	"github.com/kumi-blocks/kagi/cred"
 	"github.com/kumi-blocks/kagi/i18n"
+	"github.com/kumi-blocks/kagi/kumi"
 	"github.com/kumi-blocks/kagi/util"
 )
+
+// SigninReasonTemporaryPasswordExpired is answered only after the right password, so it says nothing to who does
+// not know it (ADR 29 point A).
+const SigninReasonTemporaryPasswordExpired = "temporary-password-expired"
 
 var kumiDecoyHashes sync.Map
 
@@ -59,4 +65,22 @@ func ReadPublicSigninReason(reason string) string {
 		return SigninReasonWrongPassword
 	}
 	return reason
+}
+
+// checkKumiTemporaryPassword refuses the temporary password Kagi issued once its time is over, at the sign-in and at
+// the change of the password, which checks the old one.
+func checkKumiTemporaryPassword(user *User, lang string) error {
+	if !kumi.IsTemporaryPasswordExpired(user.Properties, time.Now()) {
+		return nil
+	}
+	return newSigninError(SigninReasonTemporaryPasswordExpired, i18n.Translate(lang, "check:Your temporary password has expired, ask whoever registered you for a new one"))
+}
+
+// CompleteKumiTemporaryPassword marks that the user replaced the temporary password with its own and answers the
+// columns the change also writes.
+func CompleteKumiTemporaryPassword(user *User) []string {
+	if user.Properties == nil || !kumi.CompleteTemporaryPassword(user.Properties, time.Now()) {
+		return nil
+	}
+	return []string{"properties"}
 }

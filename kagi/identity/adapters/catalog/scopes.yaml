@@ -60,6 +60,7 @@ modules:
       - {name: "kagi:idps:write", description: "Add, change and remove the identity providers of the tenant"}
       - {name: "kagi:audit:read", description: "Read the audit log of the tenant"}
       - {name: "kagi:tenants:write", description: "Apply the state of a tenant from the Kanri and create its first admin app (platform operators only)", platform_only: true}
+      - {name: "kagi:tenants:onboard", description: "Onboard the first people of a customer tenant and follow their first sign-in (platform operators only)", platform_only: true}
       - {name: "kagi:messaging:read", description: "Read the email and SMS providers of the login pages"}
       - {name: "kagi:messaging:write", description: "Set, test and remove the email and SMS providers of the login pages"}
       - {name: "kagi:policies:read", description: "Read the password policy and the password recovery"}
@@ -74,7 +75,7 @@ profiles:
     scopes: ["kagi:users:read", "kagi:users:write", "kagi:users:mfa", "kagi:apps:read", "kagi:apps:write", "kagi:idps:read", "kagi:idps:write", "kagi:audit:read", "kagi:messaging:read", "kagi:messaging:write", "kagi:policies:read", "kagi:policies:write", "kagi:branding:read", "kagi:branding:write", "kiroku:audit:read", "kiroku:audit:verify"]
   - name: platform-operator
     description: Operates the Kumi platform; only meaningful in the platform tenant
-    scopes: ["kagi:tenants:write", "kagi:keys:read", "kagi:keys:write", "kanri:tenants:read", "kanri:tenants:write", "kanri:tenants:lifecycle", "kanri:registry:write", "kanri:licenses:read", "kanri:plans:read", "kanri:plans:write"]
+    scopes: ["kagi:tenants:write", "kagi:tenants:onboard", "kagi:keys:read", "kagi:keys:write", "kanri:tenants:read", "kanri:tenants:write", "kanri:tenants:lifecycle", "kanri:registry:write", "kanri:licenses:read", "kanri:plans:read", "kanri:plans:write"]
   - name: auditor
     description: Reads and verifies the audit trail of the tenant
     scopes: ["kiroku:audit:read", "kiroku:audit:verify"]

@@ -25,6 +25,9 @@ type CreateUser struct{ d Deps }
 
 func NewCreateUser(d Deps) *CreateUser { return &CreateUser{d: d} }
 
+// Execute creates the user with the caller's password, for the tenant's own automation, or, without one, with a
+// temporary password Kagi draws: the answer carries it once in Password, and the first sign-in must change it
+// before TemporaryPasswordExpiresAt (ADR 29 point A).
 func (uc *CreateUser) Execute(ctx context.Context, in CreateUserInput) (user domain.User, err error) {
 	ctx, span := startSpan(ctx, "create_user")
 	defer func() { endSpan(span, err) }()
@@ -32,7 +35,12 @@ func (uc *CreateUser) Execute(ctx context.Context, in CreateUserInput) (user dom
 	c := change{actor: in.Actor, action: domain.ActionUserCreated, targetType: domain.TargetUser}
 	user, err = uc.createUser(ctx, in)
 	c.targetID = user.ID.String()
-	return user, uc.d.finish(ctx, c, err, nil)
+	return user, uc.d.finish(ctx, c, err, func(ctx context.Context) error {
+		if user.TemporaryPasswordExpiresAt.IsZero() {
+			return nil
+		}
+		return uc.d.saveInitialCredential(ctx, user, user.TenantID, in.Actor)
+	})
 }
 
 func (uc *CreateUser) createUser(ctx context.Context, in CreateUserInput) (domain.User, error) {
@@ -40,15 +48,10 @@ func (uc *CreateUser) createUser(ctx context.Context, in CreateUserInput) (domai
 	if err != nil {
 		return domain.User{}, err
 	}
-	if n := uc.d.Settings.MinPasswordLength; utf8.RuneCountInString(in.Password) < n {
-		return domain.User{}, errs.Newf(domain.ErrPasswordPolicyViolation, "the password must have at least %d characters", n)
-	}
-	violation, err := uc.d.Casdoor.CheckPassword(ctx, tenantID, in.Username, in.Password)
-	if err != nil {
-		return domain.User{}, err
-	}
-	if violation != "" {
-		return domain.User{}, errs.New(domain.ErrPasswordPolicyViolation, violation)
+	if in.Password != "" {
+		if err = uc.checkPassword(ctx, tenantID, in); err != nil {
+			return domain.User{}, err
+		}
 	}
 	profiles, scopes, err := validateAccess(uc.d.Catalog, in.Profiles, in.Scopes)
 	if err != nil {
@@ -57,7 +60,27 @@ func (uc *CreateUser) createUser(ctx context.Context, in CreateUserInput) (domai
 	if err = uc.d.checkGrant(ctx, tenantID, in.Actor, uc.d.Catalog.ExpandScopes(profiles, scopes)); err != nil {
 		return domain.User{}, err
 	}
-	id, err := uc.d.IDs.NewV7()
+	in.Profiles, in.Scopes = profiles, scopes
+	return addUser(ctx, uc.d, tenantID, in)
+}
+
+func (uc *CreateUser) checkPassword(ctx context.Context, tenantID ids.UUID, in CreateUserInput) error {
+	if n := uc.d.Settings.MinPasswordLength; utf8.RuneCountInString(in.Password) < n {
+		return errs.Newf(domain.ErrPasswordPolicyViolation, "the password must have at least %d characters", n)
+	}
+	violation, err := uc.d.Casdoor.CheckPassword(ctx, tenantID, in.Username, in.Password)
+	if err != nil {
+		return err
+	}
+	if violation != "" {
+		return errs.New(domain.ErrPasswordPolicyViolation, violation)
+	}
+	return nil
+}
+
+// addUser adds the user with validated access; without a password it issues a temporary one and answers it.
+func addUser(ctx context.Context, d Deps, tenantID ids.UUID, in CreateUserInput) (domain.User, error) {
+	id, err := d.IDs.NewV7()
 	if err != nil {
 		return domain.User{}, err
 	}
@@ -69,15 +92,24 @@ func (uc *CreateUser) createUser(ctx context.Context, in CreateUserInput) (domai
 		Email:           in.Email,
 		Password:        in.Password,
 		Enabled:         true,
-		Profiles:        profiles,
-		Scopes:          scopes,
-		EffectiveScopes: uc.d.Catalog.ComputeEffectiveScopes(profiles, scopes, uc.d.isPlatform(tenantID)),
-		CreatedAt:       uc.d.Clock.Now(),
+		Profiles:        in.Profiles,
+		Scopes:          in.Scopes,
+		EffectiveScopes: d.Catalog.ComputeEffectiveScopes(in.Profiles, in.Scopes, d.isPlatform(tenantID)),
+		CreatedAt:       d.Clock.Now(),
 	}
-	if err = uc.d.Casdoor.AddUser(ctx, user); err != nil {
+	if in.Password == "" {
+		temporary, err := d.issueTemporaryPassword(ctx, tenantID, in.Username)
+		if err != nil {
+			return domain.User{ID: id}, err
+		}
+		user.Password, user.TemporaryPasswordExpiresAt = temporary.password, temporary.expiresAt
+	}
+	if err = d.Casdoor.AddUser(ctx, user); err != nil {
 		return domain.User{ID: id}, err
 	}
-	user.Password = ""
+	if user.TemporaryPasswordExpiresAt.IsZero() {
+		user.Password = ""
+	}
 	return user, nil
 }
 

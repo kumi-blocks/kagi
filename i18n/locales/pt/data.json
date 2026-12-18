@@ -132,6 +132,7 @@
     "Your account is waiting for the administrator's approval": "Sua conta está aguardando a aprovação de um administrador",
     "Your password has expired. Please reset your password by clicking \"Forgot password\"": "Sua senha expirou. Por favor, redefina-a clicando em \"Esqueci a senha\"",
     "Your region is not allow to signup by phone": "Sua região não permite cadastro por telefone",
+    "Your temporary password has expired, ask whoever registered you for a new one": "Sua senha temporária venceu, peça uma nova a quem cadastrou você",
     "password or code is incorrect": "Senha ou código incorreto",
     "password or code is incorrect, you have %s remaining chances": "Senha ou código incorreto, você tem %s tentativas restantes",
     "unsupported password type: %s": "Tipo de senha não suportado: %s"

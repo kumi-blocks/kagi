@@ -42,18 +42,20 @@ func parseID(raw string) ids.UUID {
 }
 
 type userBody struct {
-	UserID          string    `json:"user_id" format:"uuid"`
-	Username        string    `json:"username"`
-	DisplayName     string    `json:"display_name,omitempty"`
-	Email           string    `json:"email,omitempty"`
-	Enabled         bool      `json:"enabled"`
-	Locked          bool      `json:"locked" doc:"Too many failed sign-ins within the lockout"`
-	MFAEnrolled     bool      `json:"mfa_enrolled"`
-	Federated       bool      `json:"federated" doc:"Signs in through a federated identity provider"`
-	Profiles        []string  `json:"profiles"`
-	Scopes          []string  `json:"scopes"`
-	EffectiveScopes []string  `json:"effective_scopes" doc:"The scopes of the profiles plus the direct scopes"`
-	CreatedAt       time.Time `json:"created_at"`
+	UserID                     string     `json:"user_id" format:"uuid"`
+	Username                   string     `json:"username"`
+	DisplayName                string     `json:"display_name,omitempty"`
+	Email                      string     `json:"email,omitempty"`
+	Enabled                    bool       `json:"enabled"`
+	Locked                     bool       `json:"locked" doc:"Too many failed sign-ins within the lockout"`
+	MFAEnrolled                bool       `json:"mfa_enrolled"`
+	Federated                  bool       `json:"federated" doc:"Signs in through a federated identity provider"`
+	Profiles                   []string   `json:"profiles"`
+	Scopes                     []string   `json:"scopes"`
+	EffectiveScopes            []string   `json:"effective_scopes" doc:"The scopes of the profiles plus the direct scopes"`
+	CreatedAt                  time.Time  `json:"created_at"`
+	TemporaryPassword          string     `json:"temporary_password,omitempty" doc:"Only in the answer of the create without a password, once"`
+	TemporaryPasswordExpiresAt *time.Time `json:"temporary_password_expires_at,omitempty" doc:"While the first sign-in has not changed the temporary password: when it stops signing in"`
 }
 
 type userOutput struct {
@@ -72,10 +74,15 @@ type createUserInput struct {
 		Username    string   `json:"username" pattern:"^[a-zA-Z0-9][a-zA-Z0-9._@-]{0,99}$"`
 		DisplayName string   `json:"display_name,omitempty" maxLength:"100"`
 		Email       string   `json:"email,omitempty" format:"email" maxLength:"100"`
-		Password    string   `json:"password" minLength:"1" maxLength:"200" doc:"Checked against the tenant's password policy"`
+		Password    string   `json:"password,omitempty" required:"false" minLength:"1" maxLength:"200" doc:"For the tenant's own automation, checked against the tenant's password policy. Left out, Kagi issues a temporary password the first sign-in must change"`
 		Profiles    []string `json:"profiles,omitempty" maxItems:"20"`
 		Scopes      []string `json:"scopes,omitempty" maxItems:"200"`
 	}
+}
+
+type createdUserOutput struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         userBody
 }
 
 type updateUserAccessInput struct {
@@ -286,9 +293,11 @@ type noContent struct{}
 func (r registrar) registerUsers() {
 	register(r, operation{
 		id: "createUser", method: http.MethodPost, path: "/v1/users", summary: "Create a console user", tag: tagUsers,
+		description: "Without a password Kagi issues a temporary one, answered only once: the user's first sign-in must change it " +
+			"before temporary_password_expires_at, after which it no longer signs in.",
 		scope: "kagi:users:write", surface: surfaceWrite, status: http.StatusCreated,
 		errors: []errs.Definition{errcodes.PasswordPolicyViolation, errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld, errs.Conflict},
-	}, func(ctx context.Context, in *createUserInput) (*userOutput, error) {
+	}, func(ctx context.Context, in *createUserInput) (*createdUserOutput, error) {
 		b := in.Body
 		user, err := r.uc.CreateUser.Execute(ctx, command.CreateUserInput{
 			Actor: readActor(ctx), Username: b.Username, DisplayName: b.DisplayName, Email: b.Email, Password: b.Password,
@@ -297,7 +306,11 @@ func (r registrar) registerUsers() {
 		if err != nil {
 			return nil, err
 		}
-		return &userOutput{Body: toUser(r.uc.Queries.ToUserView(user))}, nil
+		out := &createdUserOutput{CacheControl: cacheNoStore, Body: toUser(r.uc.Queries.ToUserView(user))}
+		if !user.TemporaryPasswordExpiresAt.IsZero() {
+			out.Body.TemporaryPassword = user.Password
+		}
+		return out, nil
 	})
 	register(r, operation{
 		id: "listUsers", method: http.MethodGet, path: "/v1/users", summary: "List the console users", tag: tagUsers,
@@ -570,6 +583,7 @@ func toUser(v query.UserView) userBody {
 		UserID: v.ID.String(), Username: v.Username, DisplayName: v.DisplayName, Email: v.Email, Enabled: v.Enabled,
 		Locked: v.Locked, MFAEnrolled: v.MFAEnrolled, Federated: v.Federated, Profiles: orEmpty(v.Profiles),
 		Scopes: orEmpty(v.Scopes), EffectiveScopes: orEmpty(v.EffectiveScopes), CreatedAt: toTimestamp(v.CreatedAt),
+		TemporaryPasswordExpiresAt: toOptionalTimestamp(&v.TemporaryPasswordExpiresAt),
 	}
 }
 

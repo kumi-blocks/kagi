@@ -304,6 +304,9 @@ func CheckPassword(user *User, password string, lang string, options ...bool) er
 	if !credManager.IsPasswordCorrect(password, user.Password, organization.PasswordSalt) && !credManager.IsPasswordCorrect(password, user.Password, user.PasswordSalt) {
 		return recordSigninErrorInfo(user, lang, enableCaptcha)
 	}
+	if err = checkKumiTemporaryPassword(user, lang); err != nil {
+		return err
+	}
 
 	isOutdated := organization.PasswordType != "" && passwordType != organization.PasswordType
 	if isOutdated {

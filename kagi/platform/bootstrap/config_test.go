@@ -10,7 +10,7 @@ func TestConfigNeedsThePlatformTenantAndTheSchema(t *testing.T) {
 	valid := Config{
 		PlatformTenantID: "01990000-0000-7000-8000-0000000000ff", Schema: "kumi",
 		KafkaBrokers: []string{"localhost:9092"}, PlatformAdminSecret: "s", Issuer: "https://idp.kumi.test", APIDocs: "protected",
-		RetireAfter: 10 * time.Minute,
+		RetireAfter: 10 * time.Minute, TemporaryPasswordTTL: 72 * time.Hour,
 	}
 	valid.Database.URL = "postgres://localhost/kagi"
 	if err := valid.Validate(); err != nil {

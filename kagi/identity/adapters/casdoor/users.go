@@ -2,7 +2,9 @@ package casdoor
 
 import (
 	"context"
+	"maps"
 	"strings"
+	"time"
 
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -56,18 +58,49 @@ func (a *Admin) AddUser(_ context.Context, user domain.User) error {
 	if existing != nil {
 		return errs.Newf(errs.Conflict, "user %s already exists", user.Username)
 	}
+	properties := buildAccessProperties(user)
+	if !user.TemporaryPasswordExpiresAt.IsZero() {
+		properties[kumi.TemporaryPasswordExpiresProperty] = formatTime(user.TemporaryPasswordExpiresAt)
+	}
 	_, err = object.AddUser(&object.User{
-		Owner:             user.TenantID.String(),
-		Name:              user.Username,
-		Id:                user.ID.String(),
-		Type:              "normal-user",
-		CreatedTime:       formatTime(user.CreatedAt),
-		DisplayName:       user.DisplayName,
-		Email:             user.Email,
-		Password:          user.Password,
-		SignupApplication: domain.BuildConsoleAppName(user.TenantID),
-		Properties:        buildAccessProperties(user),
+		Owner:              user.TenantID.String(),
+		Name:               user.Username,
+		Id:                 user.ID.String(),
+		Type:               "normal-user",
+		CreatedTime:        formatTime(user.CreatedAt),
+		DisplayName:        user.DisplayName,
+		Email:              user.Email,
+		Password:           user.Password,
+		NeedUpdatePassword: !user.TemporaryPasswordExpiresAt.IsZero(),
+		SignupApplication:  domain.BuildConsoleAppName(user.TenantID),
+		Properties:         properties,
 	}, lang)
+	return err
+}
+
+// SetTemporaryPassword also clears the failed sign-ins, so the new password is not born locked.
+func (a *Admin) SetTemporaryPassword(_ context.Context, user domain.User, password string, expiresAt time.Time) error {
+	stored, err := object.GetUserByUserId(user.TenantID.String(), user.ID.String())
+	if err != nil {
+		return err
+	}
+	if stored == nil {
+		return errs.Newf(errs.NotFound, "user %s not found", user.ID)
+	}
+	org, err := object.GetOrganizationByUser(stored)
+	if err != nil {
+		return err
+	}
+	stored.Password, stored.NeedUpdatePassword = password, true
+	stored.UpdateUserPassword(org)
+	stored.Properties = maps.Clone(stored.Properties)
+	if stored.Properties == nil {
+		stored.Properties = map[string]string{}
+	}
+	stored.Properties[kumi.TemporaryPasswordExpiresProperty] = formatTime(expiresAt)
+	stored.SigninWrongTimes, stored.LastSigninWrongTime = 0, ""
+	columns := []string{"password", "password_salt", "password_type", "need_update_password", "properties", "signin_wrong_times", "last_signin_wrong_time"}
+	_, err = object.UpdateUser(stored.GetId(), stored, columns, true)
 	return err
 }
 
@@ -145,6 +178,10 @@ func parseUser(tenantID ids.UUID, u *object.User) (domain.User, bool) {
 		LastFailedSigninAt: parseTime(u.LastSigninWrongTime),
 		CreatedAt:          parseTime(u.CreatedTime),
 	}
+	if expiresAt, ok := u.Properties[kumi.TemporaryPasswordExpiresProperty]; ok {
+		user.TemporaryPasswordExpiresAt = parseTime(expiresAt)
+	}
+	user.ActivatedAt = parseTime(u.Properties[kumi.ActivatedProperty])
 	for key := range u.Properties {
 		if strings.HasPrefix(key, "oauth_") {
 			user.Federated = true

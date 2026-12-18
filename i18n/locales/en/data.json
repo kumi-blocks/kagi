@@ -132,6 +132,7 @@
     "Your account is waiting for the administrator's approval": "Your account is waiting for the administrator's approval",
     "Your password has expired. Please reset your password by clicking \"Forgot password\"": "Your password has expired. Please reset your password by clicking \"Forgot password\"",
     "Your region is not allow to signup by phone": "Your region is not allow to signup by phone",
+    "Your temporary password has expired, ask whoever registered you for a new one": "Your temporary password has expired, ask whoever registered you for a new one",
     "password or code is incorrect": "password or code is incorrect",
     "password or code is incorrect, you have %s remaining chances": "password or code is incorrect, you have %s remaining chances",
     "unsupported password type: %s": "unsupported password type: %s"

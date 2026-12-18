@@ -5,6 +5,7 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -218,6 +219,10 @@ func (c *Casdoor) UnlockUser(_ context.Context, user domain.User) error {
 
 func (c *Casdoor) DisableUser(_ context.Context, user domain.User) error {
 	return c.updateUser("DisableUser", user, func(u *domain.User) { u.Enabled = false })
+}
+
+func (c *Casdoor) SetTemporaryPassword(_ context.Context, user domain.User, _ string, expiresAt time.Time) error {
+	return c.updateUser("SetTemporaryPassword", user, func(u *domain.User) { u.TemporaryPasswordExpiresAt, u.FailedSignins = expiresAt, 0 })
 }
 
 func (c *Casdoor) ResetUserMFA(_ context.Context, user domain.User) error {

@@ -844,7 +844,8 @@ func (c *ApiController) SetPassword() {
 	targetUser.LastChangePasswordTime = util.GetCurrentTime()
 
 	if user.Ldap == "" {
-		_, err = object.UpdateUser(userId, targetUser, []string{"password", "password_salt", "need_update_password", "password_type", "last_change_password_time"}, false)
+		columns := []string{"password", "password_salt", "need_update_password", "password_type", "last_change_password_time"}
+		_, err = object.UpdateUser(userId, targetUser, append(columns, object.CompleteKumiTemporaryPassword(targetUser)...), false)
 	} else {
 		if isAdmin {
 			err = object.ResetLdapPassword(targetUser, "", newPassword, c.GetAcceptLanguage())

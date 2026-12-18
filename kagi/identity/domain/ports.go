@@ -28,6 +28,17 @@ type AuditRepository interface {
 	ListAudit(ctx context.Context, req page.Request) ([]AuditEntry, error)
 }
 
+// InitialCredentialRepository keeps the temporary passwords Kagi issued and who asked for them; RLS keeps each
+// tenant's own.
+type InitialCredentialRepository interface {
+	// SaveInitialCredential inserts the credential or overwrites its issue, expiry and cancellation.
+	SaveInitialCredential(ctx context.Context, credential InitialCredential) error
+	// FindInitialCredential answers NotFound when Kagi issued none to the user.
+	FindInitialCredential(ctx context.Context, userID ids.UUID) (InitialCredential, error)
+	// ListInitialCredentials answers the credentials the tenant issuedBy asked for, newest user first.
+	ListInitialCredentials(ctx context.Context, issuedBy ids.UUID, req page.Request) ([]InitialCredential, error)
+}
+
 type EventRecorder interface {
 	RecordRevocation(ctx context.Context, revocation Revocation) error
 	RecordKeyRotation(ctx context.Context, rotation KeyRotation) error
@@ -71,7 +82,10 @@ type CasdoorAdmin interface {
 
 	FindUser(ctx context.Context, tenantID, userID ids.UUID) (User, error)
 	ListUsers(ctx context.Context, tenantID ids.UUID) ([]User, error)
+	// AddUser with TemporaryPasswordExpiresAt makes the first sign-in change the password.
 	AddUser(ctx context.Context, user User) error
+	// SetTemporaryPassword replaces the password with one the first sign-in must change before expiresAt.
+	SetTemporaryPassword(ctx context.Context, user User, password string, expiresAt time.Time) error
 	UpdateUserAccess(ctx context.Context, user User) error
 	UnlockUser(ctx context.Context, user User) error
 	DisableUser(ctx context.Context, user User) error

@@ -32,6 +32,8 @@ type Config struct {
 	// the console's client secret.
 	ConsoleJWKSURI      string `env:"KAGI_CONSOLE_JWKS_URI"`
 	PlatformAdminSecret string `env:"KAGI_PLATFORM_ADMIN_SECRET"`
+	// TemporaryPasswordTTL is how long a temporary password Kagi issues signs in before its first change (ADR 29).
+	TemporaryPasswordTTL time.Duration `env:"KAGI_TEMPORARY_PASSWORD_TTL" envDefault:"72h"`
 
 	// BootstrapAdmin is the first console admin of the platform tenant, created at the start when missing. The
 	// identity provider has no administration of its own to create it from.
@@ -76,7 +78,10 @@ type BootstrapAdmin struct {
 
 func (b BootstrapAdmin) isSet() bool { return b.Username != "" || b.Email != "" || b.Password != "" }
 
-const maxLeeway = 5 * time.Minute
+const (
+	maxLeeway               = 5 * time.Minute
+	maxTemporaryPasswordTTL = 30 * 24 * time.Hour
+)
 
 func (c Config) Validate() error {
 	var problems []error
@@ -106,6 +111,9 @@ func (c Config) Validate() error {
 	}
 	if err := c.checkConsoleJWKSURI(); err != nil {
 		problems = append(problems, err)
+	}
+	if c.TemporaryPasswordTTL < time.Hour || c.TemporaryPasswordTTL > maxTemporaryPasswordTTL {
+		problems = append(problems, errors.New("KAGI_TEMPORARY_PASSWORD_TTL must be between 1h and 720h"))
 	}
 	if c.Leeway < 0 || c.Leeway > maxLeeway {
 		problems = append(problems, errors.New("AUTH_LEEWAY must be between 0 and 5m"))

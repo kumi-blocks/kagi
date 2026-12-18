@@ -22,19 +22,21 @@ type Store struct {
 	Revocations []domain.Revocation
 	Rotations   []domain.KeyRotation
 	Keys        map[string]domain.SigningKeyState
+	Credentials map[ids.UUID]domain.InitialCredential
 	FailWrites  error
 }
 
 var (
-	_ domain.UnitOfWork           = (*Store)(nil)
-	_ domain.TenantRepository     = (*Store)(nil)
-	_ domain.AuditRepository      = (*Store)(nil)
-	_ domain.EventRecorder        = (*Store)(nil)
-	_ domain.SigningKeyRepository = (*Store)(nil)
+	_ domain.UnitOfWork                  = (*Store)(nil)
+	_ domain.TenantRepository            = (*Store)(nil)
+	_ domain.AuditRepository             = (*Store)(nil)
+	_ domain.EventRecorder               = (*Store)(nil)
+	_ domain.SigningKeyRepository        = (*Store)(nil)
+	_ domain.InitialCredentialRepository = (*Store)(nil)
 )
 
 func NewStore() *Store {
-	return &Store{Tenants: map[ids.UUID]domain.Tenant{}, Keys: map[string]domain.SigningKeyState{}}
+	return &Store{Tenants: map[ids.UUID]domain.Tenant{}, Keys: map[string]domain.SigningKeyState{}, Credentials: map[ids.UUID]domain.InitialCredential{}}
 }
 
 type txKey struct{}
@@ -169,6 +171,44 @@ func (s *Store) ListSigningKeys(_ context.Context, ring string) ([]domain.Signin
 	}
 	slices.SortFunc(states, func(a, b domain.SigningKeyState) int { return a.PublishedAt.Compare(b.PublishedAt) })
 	return states, nil
+}
+
+func (s *Store) SaveInitialCredential(ctx context.Context, credential domain.InitialCredential) error {
+	return s.write(ctx, func() { s.Credentials[credential.UserID] = credential })
+}
+
+func (s *Store) FindInitialCredential(ctx context.Context, userID ids.UUID) (domain.InitialCredential, error) {
+	t, err := tenancy.Require(ctx)
+	if err != nil {
+		return domain.InitialCredential{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	credential, ok := s.Credentials[userID]
+	if !ok || credential.TenantID != t.ID {
+		return domain.InitialCredential{}, errs.Newf(errs.NotFound, "onboarding of user %s not found", userID)
+	}
+	return credential, nil
+}
+
+func (s *Store) ListInitialCredentials(ctx context.Context, issuedBy ids.UUID, req page.Request) ([]domain.InitialCredential, error) {
+	t, err := tenancy.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var list []domain.InitialCredential
+	for _, c := range s.Credentials {
+		if c.TenantID == t.ID && c.IssuedByTenant == issuedBy && (req.After == nil || c.UserID.String() < req.After.ID.String()) {
+			list = append(list, c)
+		}
+	}
+	slices.SortFunc(list, func(a, b domain.InitialCredential) int { return compare(b.UserID.String(), a.UserID.String()) })
+	if len(list) > req.FetchLimit() {
+		list = list[:req.FetchLimit()]
+	}
+	return list, nil
 }
 
 // ListActions answers the audited actions with their results, in order.
