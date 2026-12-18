@@ -46,8 +46,17 @@ func (a *Admin) ListUsers(_ context.Context, tenantID ids.UUID) ([]domain.User, 
 	return users, nil
 }
 
+// AddUser answers Conflict for a username the tenant already has, which the identity provider's unique key would
+// otherwise turn into an internal error.
 func (a *Admin) AddUser(_ context.Context, user domain.User) error {
-	_, err := object.AddUser(&object.User{
+	existing, err := object.GetUser(user.TenantID.String() + "/" + user.Username)
+	if err != nil {
+		return err
+	}
+	if existing != nil {
+		return errs.Newf(errs.Conflict, "user %s already exists", user.Username)
+	}
+	_, err = object.AddUser(&object.User{
 		Owner:             user.TenantID.String(),
 		Name:              user.Username,
 		Id:                user.ID.String(),
