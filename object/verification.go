@@ -15,10 +15,8 @@
 package object
 
 import (
-	"crypto/rand"
 	"errors"
 	"fmt"
-	"math/big"
 	"regexp"
 	"strconv"
 	"strings"
@@ -355,19 +353,4 @@ func GetVerifyType(username string) (verificationCodeType string) {
 	} else {
 		return VerifyTypePhone
 	}
-}
-
-// From Casnode/object/validateCode.go line 116
-var stdNums = []byte("0123456789")
-
-func getRandomCode(length int) string {
-	result := make([]byte, length)
-	for i := 0; i < length; i++ {
-		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(stdNums))))
-		if err != nil {
-			panic(err)
-		}
-		result[i] = stdNums[n.Int64()]
-	}
-	return string(result)
 }

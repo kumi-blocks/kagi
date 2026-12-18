@@ -18,14 +18,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net/url"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/casbin/casbin/v2"
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -1282,18 +1277,6 @@ func (user *User) GetFriendlyName() string {
 	}
 }
 
-func isUserIdGlobalAdmin(userId string) (bool, error) {
-	if strings.HasPrefix(userId, "built-in/") {
-		return true, nil
-	}
-
-	appUser, err := GetAppUser(userId)
-	if err != nil {
-		return false, err
-	}
-	return appUser.IsGlobalAdmin(), nil
-}
-
 func ExtendUserWithRolesAndPermissions(user *User) (err error) {
 	if user == nil {
 		return
@@ -1445,39 +1428,6 @@ func (user *User) IsGlobalAdmin() bool {
 	}
 
 	return user.Owner == "built-in"
-}
-
-const maxFaceIdImageSize = 10 << 20
-
-// getFaceIdImage fetches a face image the user set the URL of, so it must not reach the intranet,
-// except for the files uploaded to the "Local File System" storage, which are read from disk
-func getFaceIdImage(imageUrl string) ([]byte, error) {
-	if data, ok := readLocalUploadedFile(imageUrl); ok {
-		return data, nil
-	}
-
-	resp, err := util.NewInternetOnlyHttpClient(30 * time.Second).Get(imageUrl)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	return io.ReadAll(io.LimitReader(resp.Body, maxFaceIdImageSize))
-}
-
-func readLocalUploadedFile(fileUrl string) ([]byte, bool) {
-	urlObj, err := url.Parse(fileUrl)
-	if err != nil {
-		return nil, false
-	}
-
-	filePath := strings.TrimPrefix(urlObj.Path, "/files/")
-	if filePath == urlObj.Path || !filepath.IsLocal(filePath) {
-		return nil, false
-	}
-
-	data, err := os.ReadFile(filepath.Join("files", filePath))
-	return data, err == nil
 }
 
 func (user *User) GetUserFullGroupPath() ([]string, error) {

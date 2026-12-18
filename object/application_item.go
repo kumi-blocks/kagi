@@ -134,10 +134,6 @@ func (application *Application) GetSignupFieldRule(fieldName string) string {
 	return signupItem.Rule
 }
 
-func (si *SignupItem) isSignupItemPrompted() bool {
-	return si.Visible && si.Prompted
-}
-
 func (application *Application) GetSignupItemRule(itemName string) string {
 	signupItem := application.getSignupItem(itemName)
 	if signupItem == nil {
@@ -145,35 +141,6 @@ func (application *Application) GetSignupItemRule(itemName string) string {
 	}
 
 	return signupItem.Rule
-}
-
-func (application *Application) getAllPromptedProviderItems() []*ProviderItem {
-	res := []*ProviderItem{}
-	for _, providerItem := range application.Providers {
-		if providerItem.isProviderPrompted() {
-			res = append(res, providerItem)
-		}
-	}
-	return res
-}
-
-func (application *Application) getAllPromptedSignupItems() []*SignupItem {
-	res := []*SignupItem{}
-	for _, signupItem := range application.SignupItems {
-		if signupItem.isSignupItemPrompted() {
-			res = append(res, signupItem)
-		}
-	}
-	return res
-}
-
-func (application *Application) isAffiliationPrompted() bool {
-	signupItem := application.getSignupItem("Affiliation")
-	if signupItem == nil {
-		return false
-	}
-
-	return signupItem.Prompted
 }
 
 // the auth form fields each signup item owns

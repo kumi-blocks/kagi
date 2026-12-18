@@ -14,37 +14,4 @@
 
 package object
 
-import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-)
-
 const MfaRememberCookieName = "casdoor_mfa_remember"
-
-func getMfaRememberSignature(userId string, deadline string) (string, error) {
-	cert, err := getCert("admin", "cert-built-in")
-	if err != nil {
-		return "", err
-	}
-	if cert == nil {
-		return "", fmt.Errorf("the cert: admin/cert-built-in is not found")
-	}
-
-	seed := cert.PrivateKey
-	if cert.IsHsmKey() {
-		seed, err = getHsmSecret(cert, "mfa-remember")
-		if err != nil {
-			return "", err
-		}
-	}
-	if seed == "" {
-		return "", fmt.Errorf("the cert: admin/cert-built-in is not found")
-	}
-
-	key := sha256.Sum256([]byte("mfa-remember:" + seed))
-	mac := hmac.New(sha256.New, key[:])
-	mac.Write([]byte(userId + "|" + deadline))
-	return hex.EncodeToString(mac.Sum(nil)), nil
-}

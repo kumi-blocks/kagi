@@ -61,18 +61,6 @@ type SecurityPolicy struct {
 	AlertEmails []string `json:"alertEmails"`
 }
 
-// getPublic keeps only what the pages of a signed-in user need
-func (policy *SecurityPolicy) getPublic() *SecurityPolicy {
-	if policy == nil {
-		return nil
-	}
-	return &SecurityPolicy{
-		AllowAccountDeletion: policy.AllowAccountDeletion,
-		AllowDataExport:      policy.AllowDataExport,
-		MaskSensitiveData:    policy.MaskSensitiveData,
-	}
-}
-
 // GetSecurityPolicy returns the organization's security policy, or nil when there is none or the license
 // gives a lower edition than the commercial one
 func GetSecurityPolicy(organization *Organization) *SecurityPolicy {

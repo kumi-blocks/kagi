@@ -159,18 +159,6 @@ func (invitation *Invitation) checkExpireTime() error {
 	return nil
 }
 
-func (invitation *Invitation) isExpired() bool {
-	if invitation.ExpireTime == "" {
-		return false
-	}
-
-	expireTime, err := time.Parse(time.RFC3339, invitation.ExpireTime)
-	if err != nil {
-		return false
-	}
-	return time.Now().After(expireTime)
-}
-
 func (invitation *Invitation) GetInvitationLink(host string, application string) string {
 	frontEnd, _ := getOriginFromHost(host)
 	return fmt.Sprintf("%s/signup/%s?invitationCode=%s", frontEnd, application, invitation.Code)

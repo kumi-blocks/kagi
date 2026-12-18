@@ -19,16 +19,13 @@ import (
 	"crypto/ecdsa"
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"math/big"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -210,41 +207,4 @@ func signJwtToken(token *jwt.Token, key interface{}) (string, error) {
 		token.Method = hsm.JwtSigningMethod(token.Method)
 	}
 	return token.SignedString(key)
-}
-
-var hsmSecrets sync.Map
-
-// getHsmSecret derives a secret for a purpose from the cert's HSM key, for what used the private key itself as a
-// secret: an RSA PKCS #1 v1.5 signature is deterministic, an EC one isn't, so that falls back to the HSM PIN in
-// app.conf
-func getHsmSecret(cert *Cert, purpose string) (string, error) {
-	cacheKey := cert.KeyReference + "|" + cert.Certificate + "|" + purpose
-	if secret, ok := hsmSecrets.Load(cacheKey); ok {
-		return secret.(string), nil
-	}
-
-	signer, err := getCertSigner(cert)
-	if err != nil {
-		return "", err
-	}
-
-	var secret string
-	if _, ok := signer.Public().(*rsa.PublicKey); ok {
-		digest := sha256.Sum256([]byte("casdoor-hsm-secret:" + purpose))
-		signature, err := signer.Sign(rand.Reader, digest[:], crypto.SHA256)
-		if err != nil {
-			return "", err
-		}
-		secret = hex.EncodeToString(signature)
-	} else {
-		config := hsm.GetConfig()
-		if config.Pin == "" {
-			return "", fmt.Errorf("the HSM key of the cert: %s can't derive a secret for %s, set hsmPin in app.conf", cert.GetId(), purpose)
-		}
-		sum := sha256.Sum256([]byte(purpose + "|" + config.Pin + "|" + cert.Certificate))
-		secret = hex.EncodeToString(sum[:])
-	}
-
-	hsmSecrets.Store(cacheKey, secret)
-	return secret, nil
 }

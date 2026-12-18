@@ -218,22 +218,6 @@ func extendApplicationWithSignupItems(application *Application) (err error) {
 	return
 }
 
-func isApplicationAdmin(user *User, application *Application) (bool, error) {
-	if user.IsGlobalAdmin() {
-		return true, nil
-	}
-	if !user.IsAdmin || user.Owner != application.Organization {
-		return false, nil
-	}
-
-	storedApplication := &Application{Owner: application.Owner, Name: application.Name}
-	existed, err := ormer.Engine.Cols("organization").Get(storedApplication)
-	if err != nil {
-		return false, err
-	}
-	return existed && storedApplication.Organization == user.Owner, nil
-}
-
 func checkMultipleCaptchaProviders(application *Application, lang string) error {
 	// API clients may send the provider items without the providers themselves
 	m, err := getProviderMap(application.Organization)
@@ -734,20 +718,6 @@ func IsOriginAllowed(origin string) (bool, error) {
 		}
 	}
 	return false, nil
-}
-
-func getApplicationMap(organization string) (map[string]*Application, error) {
-	applicationMap := make(map[string]*Application)
-	applications, err := GetOrganizationApplications("admin", organization)
-	if err != nil {
-		return applicationMap, err
-	}
-
-	for _, application := range applications {
-		applicationMap[application.Name] = application
-	}
-
-	return applicationMap, nil
 }
 
 func applicationChangeTrigger(oldName string, newName string) error {
