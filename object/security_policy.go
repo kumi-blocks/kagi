@@ -43,8 +43,6 @@ type SecurityPolicy struct {
 	AllowAccountDeletion bool `json:"allowAccountDeletion"`
 	AllowDataExport      bool `json:"allowDataExport"`
 
-	MergeByWechatUnionId bool `json:"mergeByWechatUnionId"`
-
 	SmsPerPhoneHourly  int  `json:"smsPerPhoneHourly"`
 	SmsPerPhoneDaily   int  `json:"smsPerPhoneDaily"`
 	SmsPerPrefixHourly int  `json:"smsPerPrefixHourly"`

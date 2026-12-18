@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
-	"strings"
 
 	"github.com/beego/beego/v2/server/web/context"
 	"github.com/kumi-blocks/kagi/action"
@@ -483,48 +482,18 @@ func providerChangeTrigger(owner string, oldName string, newName string) error {
 
 func FromProviderToIdpInfo(ctx *context.Context, provider *Provider) (*idp.ProviderInfo, error) {
 	providerInfo := &idp.ProviderInfo{
-		Type:          provider.Type,
-		SubType:       provider.SubType,
-		ClientId:      provider.ClientId,
-		ClientSecret:  provider.ClientSecret,
-		ClientId2:     provider.ClientId2,
-		ClientSecret2: provider.ClientSecret2,
-		AppId:         provider.AppId,
-		HostUrl:       provider.Host,
-		TokenURL:      provider.CustomTokenUrl,
-		AuthURL:       provider.CustomAuthUrl,
-		UserInfoURL:   provider.CustomUserInfoUrl,
-		UserMapping:   provider.UserMapping,
-		DisableSsl:    provider.DisableSsl,
+		Type:         provider.Type,
+		ClientId:     provider.ClientId,
+		ClientSecret: provider.ClientSecret,
+		HostUrl:      provider.Host,
+		TokenURL:     provider.CustomTokenUrl,
+		AuthURL:      provider.CustomAuthUrl,
+		UserInfoURL:  provider.CustomUserInfoUrl,
+		UserMapping:  provider.UserMapping,
 	}
 
-	if provider.Type == "WeChat" {
-		if ctx != nil && strings.Contains(ctx.Request.UserAgent(), "MicroMessenger") {
-			providerInfo.ClientId = provider.ClientId2
-			providerInfo.ClientSecret = provider.ClientSecret2
-		}
-	} else if provider.Type == "ADFS" || provider.Type == "AzureAD" || provider.Type == "AzureADB2C" || provider.Type == "Casdoor" || provider.Type == "Okta" || provider.Type == "OIDC" {
+	if provider.Type == "AzureAD" || provider.Type == "OIDC" {
 		providerInfo.HostUrl = provider.Domain
-	} else if provider.Type == "Alipay" && provider.Cert != "" {
-		cert, err := GetCertEx(util.GetId(provider.Owner, provider.Cert))
-		if err != nil {
-			return nil, fmt.Errorf("failed to load certificate for Alipay provider %s: %w", provider.Name, err)
-		}
-		if cert == nil {
-			return nil, fmt.Errorf("certificate not found for Alipay provider %s", provider.Name)
-		}
-		providerInfo.ClientSecret = cert.PrivateKey
-		providerInfo.AppCertificate = cert.Certificate
-		if provider.Metadata != "" {
-			rootCert, err := GetCertEx(util.GetId(provider.Owner, provider.Metadata))
-			if err != nil {
-				return nil, fmt.Errorf("failed to load root certificate for Alipay provider %s: %w", provider.Name, err)
-			}
-			if rootCert == nil {
-				return nil, fmt.Errorf("root certificate not found for Alipay provider %s", provider.Name)
-			}
-			providerInfo.RootCertificate = rootCert.PrivateKey
-		}
 	}
 
 	return providerInfo, nil

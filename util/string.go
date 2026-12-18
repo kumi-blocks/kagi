@@ -340,15 +340,6 @@ func GetValueFromDataSourceName(key string, dataSourceName string) string {
 	return ""
 }
 
-func GetUsernameFromEmail(email string) string {
-	tokens := strings.Split(email, "@")
-	if len(tokens) == 0 {
-		return GenerateUUID()
-	} else {
-		return tokens[0]
-	}
-}
-
 func StringToInterfaceArray(array []string) []interface{} {
 	var (
 		interfaceArray []interface{}

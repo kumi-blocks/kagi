@@ -47,9 +47,7 @@ const signInEmailIndex = "UQE_user_sign_in_email"
 var ErrSignInEmailTaken = errors.New("another person of a tenant already has the email")
 
 const (
-	UserPropertiesWechatUnionId = "wechatUnionId"
-	UserPropertiesWechatOpenId  = "wechatOpenId"
-	UserPropertiesMergedUsers   = "mergedUsers"
+	UserPropertiesMergedUsers = "mergedUsers"
 )
 
 const UserEnforcerId = "built-in/user-enforcer-built-in"

@@ -401,18 +401,7 @@ func isTenantUrlProvider(provider *object.Provider) bool {
 
 func isProxyProviderType(providerType string) bool {
 	providerTypes := []string{
-		"GitHub",
 		"Google",
-		"Facebook",
-		"LinkedIn",
-		"Steam",
-		"Line",
-		"Amazon",
-		"Instagram",
-		"TikTok",
-		"Twitter",
-		"Uber",
-		"Yahoo",
 	}
 	for _, v := range providerTypes {
 		if strings.EqualFold(v, providerType) {
@@ -542,19 +531,7 @@ func getUserByProvider(organization string, provider *object.Provider, providerI
 		return object.GetUserByThirdPartyLink(organization, provider.Name, providerId)
 	}
 
-	user, err := object.GetUserByField(organization, provider.Type, providerId)
-	if err != nil || user != nil {
-		return user, err
-	}
-
-	if provider.Type == "WeCom" && provider.SubType == "Internal" {
-		return object.GetUserByFieldIgnoreCase(organization, provider.Type, providerId)
-	}
-	// a member who signed in through another WeChat app of the same open platform account
-	if provider.Type == "WeChat" && len(extra) > 0 {
-		return object.GetUserByWechatUnionId(organization, extra[0]["wechat_unionid"])
-	}
-	return nil, nil
+	return object.GetUserByField(organization, provider.Type, providerId)
 }
 
 func checkUserFace(user *object.User, authForm *form.AuthForm, faceIdProvider *object.Provider, lang string) error {
@@ -967,11 +944,6 @@ func (c *ApiController) Login() {
 				return
 			}
 
-			if provider.Type == "WeChat" && !idp.IsWechatTicketOfProvider(authForm.Code, provider.Name) {
-				c.ResponseError(c.T("auth:Invalid token"))
-				return
-			}
-
 			// https://github.com/golang/oauth2/issues/123#issuecomment-103715338
 			_, tokenSpan := c.traceStep("signin.provider.token", attribute.String("casdoor.provider", provider.Name), attribute.String("casdoor.provider_type", provider.Type))
 			token, err = idProvider.GetToken(authForm.Code)
@@ -992,15 +964,6 @@ func (c *ApiController) Login() {
 			if err != nil {
 				c.ResponseError(fmt.Sprintf(c.T("auth:Failed to login in: %s"), err.Error()))
 				return
-			}
-
-			// Apple's name only arrives in the form_post callback, and unsigned, so it
-			// may set the display name but never the username or email used for binding
-			if provider.Type == "Apple" {
-				appleDisplayName := takeAppleDisplayNameCookie(c.Ctx)
-				if appleDisplayName != "" {
-					userInfo.DisplayName = appleDisplayName
-				}
 			}
 
 			if provider.EmailRegex != "" {
@@ -1549,8 +1512,6 @@ func (c *ApiController) GetCaptchaStatus() {
 func (c *ApiController) Callback() {
 	code := c.GetString("code")
 	state := c.GetString("state")
-
-	setAppleDisplayNameCookie(c.Ctx, getAppleDisplayName(c.GetString("user")))
 
 	frontendCallbackUrl := fmt.Sprintf("%s/callback?code=%s&state=%s", conf.GetBasePath(), url.QueryEscape(code), url.QueryEscape(state))
 	c.Ctx.Redirect(http.StatusFound, frontendCallbackUrl)
