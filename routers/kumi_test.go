@@ -17,12 +17,9 @@ package routers
 import (
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/beego/beego/v2/server/web/context"
-
-	"github.com/kumi-blocks/kagi/object"
 )
 
 func runKumiSurfaceFilter(req *http.Request, api http.Handler) *httptest.ResponseRecorder {
@@ -109,24 +106,5 @@ func TestKumiSurfaceHidesTheBuiltInOrganization(t *testing.T) {
 	recorder := runKumiSurfaceFilter(httptest.NewRequest(http.MethodGet, "/api/login/oauth/access_token?client_id=app-built-in-x", nil), nil)
 	if recorder.Code != http.StatusOK || recorder.Body.Len() != 0 {
 		t.Errorf("a client named like the built-in app was answered by the filter: %d", recorder.Code)
-	}
-}
-
-func TestKumiBrandFillsWhatTheTenantLeftEmpty(t *testing.T) {
-	cookie := &OrganizationThemeCookie{DisplayName: "4417fd65-3ac9-40d8-b26a-3f85bd036b39", Favicon: "https://org.example/f.png"}
-	applyKumiBrandDefaults(cookie, &object.Application{})
-	if cookie.DisplayName != "Kumi" || cookie.Description != "Kumi" || cookie.Favicon != "/favicon.svg" {
-		t.Fatalf("unbranded = %+v", cookie)
-	}
-
-	cookie = &OrganizationThemeCookie{}
-	applyKumiBrandDefaults(cookie, &object.Application{Title: "Acme", Favicon: "https://acme.example/f.png"})
-	if cookie.DisplayName != "Acme" || cookie.Description != "Acme" || cookie.Favicon != "https://acme.example/f.png" {
-		t.Fatalf("branded = %+v", cookie)
-	}
-
-	html := addBrandingToHtml(`<link rel="icon" href="/favicon.svg" /><title>Kumi</title></head>`, cookie)
-	if !strings.Contains(html, `href="https://acme.example/f.png"`) || !strings.Contains(html, "<title>Acme</title>") {
-		t.Fatalf("index.html = %s", html)
 	}
 }

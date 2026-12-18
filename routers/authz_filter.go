@@ -697,22 +697,6 @@ func checkClientSession(ctx *context.Context, urlPath string) bool {
 	return true
 }
 
-func isRestrictedClientSession(ctx *context.Context) (bool, error) {
-	aud, ok := ctx.Input.Session("aud").(string)
-	if !ok || aud == "" {
-		return false, nil
-	}
-
-	application, err := object.GetApplicationByClientId(aud)
-	if err != nil {
-		return false, err
-	}
-	if application == nil {
-		return true, nil
-	}
-	return !isClientSessionApiAllowed(application, getSessionUser(ctx), "/login/oauth/authorize"), nil
-}
-
 func isClientSessionApiAllowed(application *object.Application, userId string, urlPath string) bool {
 	if isCrossOrgClient(application, userId) {
 		return util.InSlice(crossOrgClientApis, urlPath)

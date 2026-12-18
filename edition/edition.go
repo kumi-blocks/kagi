@@ -141,11 +141,6 @@ var (
 	rejectedErr error
 )
 
-func init() {
-	conf.SetEditionGetter(Get)
-	conf.SetHideUpgradesGetter(HidesUpgrades)
-}
-
 func mustDecodeBase64(s string) []byte {
 	res, err := base64.StdEncoding.DecodeString(s)
 	if err != nil {

@@ -21,8 +21,6 @@ import (
 
 	"github.com/beego/beego/v2/server/web"
 	"github.com/beego/beego/v2/server/web/context"
-
-	"github.com/kumi-blocks/kagi/object"
 )
 
 // Kagi exposes one API (ADR 06): its own /v1 and the OAuth and OIDC protocol. The console signs people in through
@@ -38,8 +36,6 @@ const (
 	kumiAPIPrefix       = "/v1/"
 	builtInOrganization = "built-in"
 	builtInApplication  = "app-built-in"
-	kumiBrandName       = "Kumi"
-	kumiBrandFavicon    = "/favicon.svg"
 )
 
 func isKumiProtocolPath(urlPath string) bool {
@@ -92,18 +88,4 @@ func namesKumiBuiltInValue(values url.Values) bool {
 
 func isKumiBuiltInName(name string) bool {
 	return name == builtInOrganization || name == builtInApplication
-}
-
-// applyKumiBrandDefaults keeps the tenant's branding (ADR 14 §3) and fills what it leaves empty with Kumi's, never
-// with the organization's display name, which is the tenant id (ADR 19)
-func applyKumiBrandDefaults(cookie *OrganizationThemeCookie, application *object.Application) {
-	cookie.DisplayName = application.Title
-	if cookie.DisplayName == "" {
-		cookie.DisplayName = kumiBrandName
-	}
-	cookie.Description = cookie.DisplayName
-	cookie.Favicon = application.Favicon
-	if cookie.Favicon == "" {
-		cookie.Favicon = kumiBrandFavicon
-	}
 }
