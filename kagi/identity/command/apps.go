@@ -26,7 +26,7 @@ func (uc *CreateApp) Execute(ctx context.Context, in CreateAppInput) (app domain
 
 	c := change{actor: in.Actor, action: domain.ActionAppCreated, targetType: domain.TargetApp}
 	tenantID, err := readTenantID(ctx)
-	scopes := uc.d.Catalog.ResolveScopes(in.Scopes)
+	scopes := domain.NormalizeScopes(in.Scopes)
 	if err == nil {
 		err = uc.d.Catalog.ValidateScopes(scopes)
 	}
@@ -56,7 +56,7 @@ func (uc *ReplaceAppScopes) Execute(ctx context.Context, in ReplaceAppScopesInpu
 	defer func() { endSpan(span, err) }()
 
 	c := change{actor: in.Actor, action: domain.ActionAppScopesUpdated, targetType: domain.TargetApp, targetID: in.AppID}
-	scopes := uc.d.Catalog.ResolveScopes(in.Scopes)
+	scopes := domain.NormalizeScopes(in.Scopes)
 	err = uc.d.Catalog.ValidateScopes(scopes)
 	if err == nil {
 		app, err = findM2MApp(ctx, uc.d, in.AppID)

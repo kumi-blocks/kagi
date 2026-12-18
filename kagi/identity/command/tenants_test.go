@@ -248,14 +248,14 @@ func TestPlatformAdminAppTakesTheSecretFromTheSettings(t *testing.T) {
 	}
 }
 
-// TestReconcileProfilesMigratesTheRenamedScopesOnce follows ADR 32 section 2.6: who held a renamed or split scope
-// gets every scope it became, once per tenant; a scope taken away later does not come back at the next start.
-func TestReconcileProfilesMigratesTheRenamedScopesOnce(t *testing.T) {
+// TestReconcileProfilesMigratesTheSplitScopesOnce follows ADR 32 section 2.6: who held a split scope gets the scopes
+// taken out of it, once per tenant; a scope taken away later does not come back at the next start.
+func TestReconcileProfilesMigratesTheSplitScopesOnce(t *testing.T) {
 	env := newEnv()
 	provision(t, env, identitytest.TenantID)
 	userID := ids.NewV7()
-	env.Casdoor.Users[userID] = domain.User{ID: userID, TenantID: identitytest.TenantID, Username: "ops", Scopes: []string{"kura:balances:write", "kura:transactions:write"}}
-	app := domain.BuildM2MApp(identitytest.TenantID, ids.NewV7().String(), "erp", "s", []string{"kagi:users:write", "kura:balances:write"})
+	env.Casdoor.Users[userID] = domain.User{ID: userID, TenantID: identitytest.TenantID, Username: "ops", Scopes: []string{"kura:limits:write", "kura:transactions:write"}}
+	app := domain.BuildM2MApp(identitytest.TenantID, ids.NewV7().String(), "erp", "s", []string{"kagi:users:write", "kura:limits:write"})
 	env.Casdoor.Apps[app.Name()] = app
 
 	if _, err := command.NewReconcileProfiles(env.Deps).Execute(context.Background()); err != nil {

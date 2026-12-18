@@ -132,7 +132,6 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 	if err != nil {
 		return command.Deps{}, err
 	}
-	kumi.RegisterScopeAliases(scopes.ListRenames())
 	return command.Deps{
 		UoW: store, Tenants: store, Audit: store, Events: store, InitialCredentials: store, Casdoor: admin, SignIns: store, Catalog: scopes,
 		IDs: ids.NewGenerator(clock.System()), Clock: clock.System(), Logger: logger,

@@ -126,8 +126,8 @@ func TestPlatformProfilesHoldOnlyPlatformScopes(t *testing.T) {
 	}
 }
 
-// TestRenamedScopesAreTakenForOneVersion follows ADR 32 section 2.6.
-func TestRenamedScopesAreTakenForOneVersion(t *testing.T) {
+// TestSplitScopesAreGivenToWhoHeldTheSource follows ADR 32 section 2.6.
+func TestSplitScopesAreGivenToWhoHeldTheSource(t *testing.T) {
 	c, err := Load()
 	if err != nil {
 		t.Fatal(err)
@@ -135,16 +135,13 @@ func TestRenamedScopesAreTakenForOneVersion(t *testing.T) {
 	if c.Version() != 2 {
 		t.Fatalf("version = %d", c.Version())
 	}
-	if got := c.ResolveScopes([]string{"kura:balances:write", "kura:transactions:write"}); !slices.Equal(got, []string{"kura:limits:write", "kura:transactions:write"}) {
-		t.Fatalf("resolved = %v", got)
-	}
-	got := c.MigrateScopes([]string{"kura:balances:write", "kura:transactions:write", "kagi:users:write", "kagi:roles:read"})
+	got := c.MigrateScopes([]string{"kura:transactions:write", "kagi:users:write", "kura:limits:write"})
 	want := []string{"kagi:users:status", "kagi:users:write", "kura:limits:write", "kura:transactions:reverse", "kura:transactions:write"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("migrated = %v", got)
 	}
-	if renames := c.ListRenames(); len(renames) != 1 || !slices.Equal(renames["kura:balances:write"], []string{"kura:limits:write"}) {
-		t.Fatalf("renames = %v", renames)
+	if _, ok := c.FindScope("kura:balances:write"); ok {
+		t.Fatal("kura:balances:write is now kura:limits:write")
 	}
 }
 

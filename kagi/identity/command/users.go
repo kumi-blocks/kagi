@@ -252,7 +252,7 @@ func listAdded(next, current []string) []string {
 }
 
 func validateAccess(catalog *domain.Catalog, profiles, scopes []string) ([]string, []string, error) {
-	profiles, scopes = domain.NormalizeScopes(profiles), catalog.ResolveScopes(scopes)
+	profiles, scopes = domain.NormalizeScopes(profiles), domain.NormalizeScopes(scopes)
 	if err := catalog.ValidateProfiles(profiles); err != nil {
 		return nil, nil, err
 	}

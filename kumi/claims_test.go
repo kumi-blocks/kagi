@@ -210,20 +210,3 @@ func TestCapAccessTokenHoursKeepsFiveMinutesAtMost(t *testing.T) {
 		}
 	}
 }
-
-func TestApplyTokenRuleGivesTheOldAndTheNewNameOfARenamedScope(t *testing.T) {
-	RegisterScopeAliases(map[string][]string{"kura:balances:write": {"kura:limits:write"}})
-	t.Cleanup(func() { RegisterScopeAliases(nil) })
-	claims := buildAccessClaims("kura:balances:write", "kura:limits:write kura:ledgers:read")
-
-	if err := ApplyTokenRule(claims); err != nil {
-		t.Fatal(err)
-	}
-
-	if claims["scope"] != "kura:balances:write kura:limits:write" {
-		t.Fatalf("scope = %q", claims["scope"])
-	}
-	if got := ResolveScopeAlias("kura:balances:write"); !reflect.DeepEqual(got, []string{"kura:limits:write"}) {
-		t.Fatalf("alias = %v", got)
-	}
-}

@@ -41,8 +41,8 @@ type ScopeEntry struct {
 	StepUp bool
 	// Separated scopes stay out of every system profile and are granted one by one.
 	Separated bool
-	// RenamedFrom are the names the scope had; a held one gives this scope too when the grants are migrated.
-	RenamedFrom []string
+	// SplitFrom are the scopes this one was taken out of: who held one gets this one too when the grants are migrated.
+	SplitFrom []string
 }
 
 func (s ScopeEntry) HasMark(mark string) bool {
@@ -218,62 +218,26 @@ func (c *Catalog) ValidateScopes(scopes []string) error {
 	return nil
 }
 
-// ResolveScopes takes, for one version, the old name of a renamed scope and answers the new one; the other names stay,
-// sorted, for ValidateScopes to judge.
-func (c *Catalog) ResolveScopes(scopes []string) []string {
-	out := make([]string, 0, len(scopes))
-	for _, s := range scopes {
-		if _, known := c.blocks[s]; known {
-			out = append(out, s)
-			continue
-		}
-		if renamed := c.listRenamedTo(s); len(renamed) > 0 {
-			out = append(out, renamed...)
-			continue
-		}
-		out = append(out, s)
-	}
-	return NormalizeScopes(out)
-}
-
-// MigrateScopes rewrites stored grants once to the catalog's names: a scope that was renamed or split gives every scope
-// it became, and a name the catalog no longer has is dropped (ADR 32 section 2.6).
+// MigrateScopes rewrites stored grants once to the catalog of this version: who held a scope that was split keeps it
+// and gets the scopes split from it (ADR 32 section 2.6).
 func (c *Catalog) MigrateScopes(scopes []string) []string {
-	var out []string
+	out := slices.Clone(scopes)
 	for _, s := range scopes {
-		if _, known := c.blocks[s]; known {
-			out = append(out, s)
-		}
-		out = append(out, c.listRenamedTo(s)...)
+		out = append(out, c.listSplitFrom(s)...)
 	}
 	return NormalizeScopes(out)
 }
 
-// ListRenames answers the old names the catalog no longer has and the scopes each became, for the token issuance.
-func (c *Catalog) ListRenames() map[string][]string {
-	renames := map[string][]string{}
+func (c *Catalog) listSplitFrom(source string) []string {
+	var split []string
 	for _, m := range c.modules {
 		for _, s := range m.Scopes {
-			for _, old := range s.RenamedFrom {
-				if _, known := c.blocks[old]; !known {
-					renames[old] = append(renames[old], s.Name)
-				}
+			if slices.Contains(s.SplitFrom, source) {
+				split = append(split, s.Name)
 			}
 		}
 	}
-	return renames
-}
-
-func (c *Catalog) listRenamedTo(old string) []string {
-	var renamed []string
-	for _, m := range c.modules {
-		for _, s := range m.Scopes {
-			if slices.Contains(s.RenamedFrom, old) {
-				renamed = append(renamed, s.Name)
-			}
-		}
-	}
-	return renamed
+	return split
 }
 
 func (c *Catalog) ValidateProfiles(profiles []string) error {

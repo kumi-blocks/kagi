@@ -464,16 +464,3 @@ func TestKumiAccessTokenPassesTheProductVerifierAndTheOtherTokensDoNot(t *testin
 		}
 	}
 }
-
-func TestKumiScopeValidationTakesTheOldNameOfARenamedScope(t *testing.T) {
-	kumi.RegisterScopeAliases(map[string][]string{"kura:balances:write": {"kura:limits:write"}})
-	t.Cleanup(func() { kumi.RegisterScopeAliases(nil) })
-	application := &Application{Scopes: []*ScopeItem{{Name: "kura:limits:write"}}}
-
-	if scope, ok := IsScopeValidAndExpand("kura:balances:write", application); !ok || scope != "kura:balances:write" {
-		t.Fatalf("scope = %q, %v", scope, ok)
-	}
-	if _, ok := IsScopeValidAndExpand("kura:fees:write", application); ok {
-		t.Fatal("a scope the application lacks was taken")
-	}
-}

@@ -838,16 +838,16 @@ components:
         platform_only:
           description: Granted only in the platform tenant; a customer tenant never sees it
           type: boolean
-        renamed_from:
-          description: Old names of the scope, taken for one version on writes and at the token endpoint
+        separated:
+          description: Out of every system profile; granted scope by scope
+          type: boolean
+        split_from:
+          description: Scopes this one was taken out of; who held them got this one too
           items:
             type: string
           type:
             - array
             - "null"
-        separated:
-          description: Out of every system profile; granted scope by scope
-          type: boolean
         step_up:
           description: The console asks the second factor before it sends a call that needs it
           type: boolean
@@ -858,7 +858,7 @@ components:
         - money
         - step_up
         - separated
-        - renamed_from
+        - split_from
       type: object
     ScopeCatalogOutputBody:
       additionalProperties: false
