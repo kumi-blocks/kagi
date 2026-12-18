@@ -37,7 +37,6 @@ import (
 
 var orgOwnerObject = []string{
 	"-organization",
-	"-syncer",
 	"-webhook",
 	"-application",
 	"-token",
@@ -49,9 +48,6 @@ var orgOwnerObject = []string{
 var organizationParamObject = []string{
 	"/api/get-applications",
 	"/api/get-organization-applications",
-	"/api/get-syncers",
-	"/api/get-syncer",
-	"/api/run-syncer",
 	"/api/get-tokens",
 	"/api/get-token",
 	"/api/get-webhooks",
@@ -228,14 +224,6 @@ func getSubject(ctx *context.Context) (string, string) {
 	return owner, name
 }
 
-func getRunSyncerObject(ctx *context.Context) (string, string, error) {
-	_, name, err := util.GetOwnerAndNameFromIdWithError(ctx.Input.Query("id"))
-	if err != nil {
-		return "", "", err
-	}
-	return ctx.Input.Query("organization"), name, nil
-}
-
 func getObject(ctx *context.Context) (string, string, error) {
 	method := ctx.Request.Method
 	path := getRequestPath(ctx)
@@ -324,10 +312,6 @@ func getObject(ctx *context.Context) (string, string, error) {
 
 		return "", "", nil
 	} else {
-		if path == "/api/run-syncer" {
-			return getRunSyncerObject(ctx)
-		}
-
 		if path == "/api/add-policy" || path == "/api/remove-policy" || path == "/api/update-policy" || path == "/api/send-invitation" {
 			id := ctx.Input.Query("id")
 			if id != "" {

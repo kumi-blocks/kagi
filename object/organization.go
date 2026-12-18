@@ -665,13 +665,6 @@ func organizationChangeTrigger(oldName string, newName string) error {
 		return err
 	}
 
-	syncer := new(Syncer)
-	syncer.Organization = newName
-	_, err = session.Where("organization=?", oldName).Update(syncer)
-	if err != nil {
-		return err
-	}
-
 	token := new(Token)
 	token.Organization = newName
 	_, err = session.Where("organization=?", oldName).Update(token)

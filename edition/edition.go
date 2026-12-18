@@ -46,8 +46,6 @@ const (
 	FeatureMobileOneClick   = "Mobile one-click login"
 	FeatureIdJag            = "ID-JAG"
 	FeatureMcpGateway       = "MCP gateway"
-	FeatureKeycloakSyncer   = "Keycloak syncer"
-	FeatureMultipleSyncers  = "More than one syncer"
 	FeatureSecurityPolicy   = "Security policy"
 	FeatureKeyRotation      = "Signing key rotation"
 	FeaturePushMfa          = "Push notification MFA"
@@ -75,7 +73,6 @@ const (
 	FeatureDelegatedAdmin   = "Delegated administration"
 	FeatureMcpApproval      = "MCP tool call approval"
 	FeatureScimProvisioning = "SCIM provisioning"
-	FeatureDbProvisioning   = "Provisioning to legacy databases"
 )
 
 const KindOnPremise = "OnPremise"

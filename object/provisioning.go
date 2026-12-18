@@ -29,8 +29,7 @@ import (
 )
 
 const (
-	ProvisioningTypeScim     = "SCIM"
-	ProvisioningTypeDatabase = "Database"
+	ProvisioningTypeScim = "SCIM"
 
 	ProvisioningDeprovisionDisable = "Disable"
 	ProvisioningDeprovisionDelete  = "Delete"
@@ -49,8 +48,7 @@ const (
 
 // ProvisioningConfig pushes the accounts of an application's users to the system behind it: created when a user can
 // use the application, updated when the user changes, and disabled or deleted when the user leaves, is forbidden or no
-// longer belongs to the chosen groups. A downstream system with a SCIM 2.0 API is the target itself, a legacy one is
-// reached through a database syncer whose connection and column mapping write its user table.
+// longer belongs to the chosen groups. The target is a downstream system with a SCIM 2.0 API.
 type ProvisioningConfig struct {
 	IsEnabled bool   `json:"isEnabled"`
 	Type      string `json:"type"`
@@ -60,9 +58,6 @@ type ProvisioningConfig struct {
 	Token string `json:"token"`
 	// SCIM: the user field that becomes "userName": "Name", "Email", "Phone" or "Id"
 	UserNameField string `json:"userNameField"`
-
-	// Database: the database syncer ("<organization>/<name>") whose connection and table columns are used
-	Syncer string `json:"syncer"`
 
 	// only the users in these groups (or the groups under them), every user of the organization when empty
 	Groups []string `json:"groups"`
@@ -110,9 +105,6 @@ func (config *ProvisioningConfig) isActive() bool {
 }
 
 func (config *ProvisioningConfig) getFeature() (string, string) {
-	if config.Type == ProvisioningTypeDatabase {
-		return edition.Enterprise, edition.FeatureDbProvisioning
-	}
 	return edition.Commercial, edition.FeatureScimProvisioning
 }
 
@@ -184,7 +176,7 @@ func addProvisioningTask(application *Application, organization string, userId s
 }
 
 // the columns that every sign-in writes, an update of only these changes nothing that is provisioned
-var signinBookkeepingColumns = []string{"last_signin_time", "last_signin_ip", "last_signin_wrong_time", "signin_wrong_times", "is_online", "hash", "mfa_remember_deadline", "updated_time"}
+var signinBookkeepingColumns = []string{"last_signin_time", "last_signin_ip", "last_signin_wrong_time", "signin_wrong_times", "is_online", "mfa_remember_deadline", "updated_time"}
 
 func isProvisionedUserUpdate(columns []string) bool {
 	if len(columns) == 0 {
@@ -216,7 +208,7 @@ func provisionUser(user *User) {
 }
 
 // requestOrganizationProvisioning reconciles the applications of an organization soon, for the changes of many users
-// at once such as a syncer run
+// at once
 func requestOrganizationProvisioning(organization string) {
 	applications, err := getProvisioningApplications(organization)
 	if err != nil {
@@ -339,8 +331,6 @@ func getProvisioningTarget(application *Application) (provisioningTarget, error)
 	switch config.Type {
 	case ProvisioningTypeScim:
 		return newScimProvisioningTarget(application), nil
-	case ProvisioningTypeDatabase:
-		return newDatabaseProvisioningTarget(application)
 	default:
 		return nil, fmt.Errorf("unknown provisioning type: %s", config.Type)
 	}

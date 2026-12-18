@@ -87,7 +87,7 @@ func GetSetting() (*Setting, error) {
 	return &setting, nil
 }
 
-// apply only touches the main database's pool, the syncers' databases keep their own
+// apply only touches the main database's pool
 func (setting *Setting) apply() {
 	ormer.Engine.SetMaxOpenConns(setting.DbMaxOpenConns)
 

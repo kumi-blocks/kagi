@@ -124,7 +124,6 @@ var actionKindCategories = map[string]string{
 	"payment":            "Payment",
 	"sms":                "SMS",
 	"push":               "Notification",
-	"syncer":             "",
 	"password-check":     "",
 	"password-migration": "",
 	"idp":                "OAuth",

@@ -131,8 +131,6 @@ type User struct {
 	IsDeleted                  bool       `json:"isDeleted"`
 	PendingApproval            bool       `json:"pendingApproval"`
 	SignupApplication          string     `xorm:"varchar(100)" json:"signupApplication"`
-	Hash                       string     `xorm:"varchar(100)" json:"hash"`
-	PreHash                    string     `xorm:"varchar(100)" json:"preHash"`
 	RegisterType               string     `xorm:"varchar(100)" json:"registerType"`
 	RegisterSource             string     `xorm:"varchar(100)" json:"registerSource"`
 	AccessToken                string     `xorm:"mediumtext" json:"accessToken"`
@@ -601,7 +599,7 @@ func getLastUser(owner string) (*User, error) {
 var userSelfColumns = []string{
 	"owner", "display_name", "avatar", "first_name", "last_name",
 	"location", "address", "addresses", "country_code", "region", "language", "affiliation", "title", "id_card_type", "id_card", "homepage", "bio", "tag", "language", "gender", "birthday", "education", "score", "karma", "ranking", "signup_application", "register_type", "register_source",
-	"hash", "is_default_avatar", "properties", "webauthnCredentials", "mfa_items", "last_change_password_time", "managedAccounts", "face_ids", "mfaAccounts",
+	"is_default_avatar", "properties", "webauthnCredentials", "mfa_items", "last_change_password_time", "managedAccounts", "face_ids", "mfaAccounts",
 	"signin_wrong_times", "last_signin_wrong_time", "groups", "mfa_phone_enabled", "mfa_email_enabled",
 	"type", "need_update_password", "ip_whitelist", "mfa_remember_deadline",
 	"cart", "application_scopes",
@@ -742,16 +740,6 @@ func UpdateUser(id string, user *User, columns []string, isAdmin bool) (bool, er
 
 func updateUser(id string, user *User, columns []string) (int64, error) {
 	owner, name := util.GetOwnerAndNameFromIdNoCheck(id)
-	err := user.UpdateUserHash()
-	if err != nil {
-		return 0, err
-	}
-
-	// Ensure hash column is included in updates when columns are specified
-	if len(columns) > 0 && !util.InSlice(columns, "hash") {
-		columns = append(columns, "hash")
-	}
-
 	columns = includeSignInEmail(user, columns)
 
 	affected, err := ormer.Engine.ID(core.PK{owner, name}).Cols(columns...).Update(user)
@@ -908,11 +896,6 @@ func UpdateUserForAllFields(id string, user *User) (bool, error) {
 		}
 	}
 
-	err = user.UpdateUserHash()
-	if err != nil {
-		return false, err
-	}
-
 	if user.Avatar != oldUser.Avatar && user.Avatar != "" {
 		user.PermanentAvatar, err = getPermanentAvatarUrl(user.Owner, user.Name, user.Avatar, false)
 		if err != nil {
@@ -1025,13 +1008,6 @@ func AddUser(user *User, lang string) (bool, error) {
 		user.UpdatedTime = user.CreatedTime
 	}
 
-	err = user.UpdateUserHash()
-	if err != nil {
-		return false, err
-	}
-
-	user.PreHash = user.Hash
-
 	updated, err := user.refreshAvatar()
 	if err != nil {
 		return false, err
@@ -1086,7 +1062,7 @@ func AddUsers(users []*User) (bool, error) {
 
 	// organization := GetOrganizationByUser(users[0])
 	for _, user := range users {
-		// this function is only used for syncer or batch upload, so no need to encrypt the password
+		// this function is only used for batch upload, so no need to encrypt the password
 		// user.UpdateUserPassword(organization)
 
 		if user.CreatedTime == "" {
@@ -1097,13 +1073,7 @@ func AddUsers(users []*User) (bool, error) {
 			user.UpdatedTime = user.CreatedTime
 		}
 
-		err := user.UpdateUserHash()
-		if err != nil {
-			return false, err
-		}
-
-		user.PreHash = user.Hash
-
+		var err error
 		user.PermanentAvatar, err = getPermanentAvatarUrl(user.Owner, user.Name, user.Avatar, true)
 		if err != nil {
 			return false, err
@@ -1149,7 +1119,7 @@ func AddUsersInBatch(users []*User) (bool, error) {
 		}
 
 		tmp := users[start:end]
-		fmt.Printf("The syncer adds users: [%d - %d]\n", start, end)
+		fmt.Printf("Added users: [%d - %d]\n", start, end)
 		if ok, err := AddUsers(tmp); err != nil {
 			return false, err
 		} else if ok {
@@ -1195,7 +1165,7 @@ func isUserAccessRevoked(oldUser *User, user *User, columns []string) bool {
 }
 
 // triggerUserForbiddenWebhook sends a dedicated "forbid-user" or "unforbid-user" event once the
-// update is saved, it covers every caller (API, syncers, LDAP) and not only the "update-user" API
+// update is saved, it covers every caller (API, batch upload) and not only the "update-user" API
 func triggerUserForbiddenWebhook(oldUser *User, user *User, columns []string) {
 	if columns != nil && !util.InSlice(columns, "is_forbidden") {
 		return

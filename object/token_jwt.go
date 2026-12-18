@@ -605,8 +605,6 @@ func getTokenAttributeClaims(user *User, tokenAttributes []*JwtItem) map[string]
 func clearUserSecrets(user *User) {
 	user.Password = ""
 	user.PasswordSalt = ""
-	user.Hash = ""
-	user.PreHash = ""
 	user.TotpSecret = ""
 	user.RecoveryCodes = nil
 	user.FaceIds = nil

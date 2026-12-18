@@ -300,25 +300,6 @@ func SetUserField(user *User, field string, value string) (bool, error) {
 		return false, err
 	}
 
-	user, err = getUser(user.Owner, user.Name)
-	if err != nil {
-		return false, err
-	}
-
-	err = user.UpdateUserHash()
-	if err != nil {
-		return false, err
-	}
-
-	if user != nil {
-		user.UpdatedTime = util.GetCurrentTime()
-	}
-
-	_, err = ormer.Engine.ID(core.PK{user.Owner, user.Name}).Cols("hash").Update(user)
-	if err != nil {
-		return false, err
-	}
-
 	return affected != 0, nil
 }
 

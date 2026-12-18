@@ -66,11 +66,6 @@ func writeInitDataToFile(filePath string) error {
 		return err
 	}
 
-	syncers, err := GetSyncers("")
-	if err != nil {
-		return err
-	}
-
 	tokens, err := GetTokens("", "")
 	if err != nil {
 		return err
@@ -131,7 +126,6 @@ func writeInitDataToFile(filePath string) error {
 		Permissions:   permissions,
 		Resources:     resources,
 		Roles:         roles,
-		Syncers:       syncers,
 		Tokens:        tokens,
 		Webhooks:      webhooks,
 		Groups:        groups,

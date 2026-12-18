@@ -61,43 +61,9 @@ func SendPush(m *Module, config *Config, receiver string, title string, descript
 	}, nil)
 }
 
-type SyncerUser struct {
-	Id            string            `json:"id"`
-	Name          string            `json:"name"`
-	DisplayName   string            `json:"displayName"`
-	Email         string            `json:"email"`
-	EmailVerified bool              `json:"emailVerified"`
-	Phone         string            `json:"phone"`
-	CountryCode   string            `json:"countryCode"`
-	Avatar        string            `json:"avatar"`
-	Gender        string            `json:"gender"`
-	Affiliation   string            `json:"affiliation"`
-	Title         string            `json:"title"`
-	IsForbidden   bool              `json:"isForbidden"`
-	CreatedTime   string            `json:"createdTime"`
-	Properties    map[string]string `json:"properties"`
-	// the IDs of the user's departments, the Id of a SyncerGroup
-	Groups []string `json:"groups"`
-}
-
-// SyncerGroup is a department of the external system, ParentId is empty for a top department
-type SyncerGroup struct {
-	Id          string `json:"id"`
-	Name        string `json:"name"`
-	DisplayName string `json:"displayName"`
-	ParentId    string `json:"parentId"`
-}
-
 // IsNotImplemented tells the error of calling a method that the action doesn't have, such as an optional one
 func IsNotImplemented(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "the action does not implement")
-}
-
-// ListSyncerGroups runs the optional method "syncer.listGroups" of an action of kind "syncer"
-func ListSyncerGroups(m *Module, config *Config) ([]*SyncerGroup, error) {
-	groups := []*SyncerGroup{}
-	err := Call(m.Name, m.Module, m.Hosts, "syncer.listGroups", config, map[string]string{}, &groups)
-	return groups, err
 }
 
 type IdpToken struct {
@@ -147,18 +113,6 @@ func VerifyIdentity(m *Module, config *Config, idCardType string, idCard string,
 		"phone":      phone,
 	}, res)
 	return res, err
-}
-
-// ListSyncerUsers runs an action of kind "syncer"
-func ListSyncerUsers(m *Module, config *Config) ([]*SyncerUser, error) {
-	users := []*SyncerUser{}
-	err := Call(m.Name, m.Module, m.Hosts, "syncer.listUsers", config, map[string]string{}, &users)
-	return users, err
-}
-
-// TestSyncer runs the connection test of an action of kind "syncer"
-func TestSyncer(m *Module, config *Config) error {
-	return Call(m.Name, m.Module, m.Hosts, "syncer.test", config, map[string]string{}, nil)
 }
 
 // CertVerifyRequest asks an action of kind "cert" to check a certificate sign-in, for the certificate algorithms that

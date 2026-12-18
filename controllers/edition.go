@@ -68,10 +68,6 @@ func (c *ApiController) getEditionFeatureName(feature string) string {
 		return c.T("edition:ID-JAG")
 	case edition.FeatureMcpGateway:
 		return c.T("edition:MCP gateway")
-	case edition.FeatureKeycloakSyncer:
-		return c.T("edition:Keycloak syncer")
-	case edition.FeatureMultipleSyncers:
-		return c.T("edition:More than one syncer")
 	case edition.FeatureSecurityPolicy:
 		return c.T("edition:Security policy")
 	case edition.FeatureKeyRotation:
@@ -126,8 +122,6 @@ func (c *ApiController) getEditionFeatureName(feature string) string {
 		return c.T("edition:MCP tool call approval")
 	case edition.FeatureScimProvisioning:
 		return c.T("edition:SCIM provisioning")
-	case edition.FeatureDbProvisioning:
-		return c.T("edition:Provisioning to legacy databases")
 	default:
 		return feature
 	}

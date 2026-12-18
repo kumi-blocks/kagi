@@ -45,7 +45,7 @@ func TestKumiSignInEmailFollowsAnUpdateOfTheEmailOnly(t *testing.T) {
 	}
 
 	user := person()
-	columns := includeSignInEmail(user, []string{"password", "hash"})
+	columns := includeSignInEmail(user, []string{"password", "password_salt"})
 	if slices.Contains(columns, "sign_in_email") || user.SignInEmail != nil {
 		t.Fatalf("an update without the email leaves the sign-in email alone: %v", columns)
 	}

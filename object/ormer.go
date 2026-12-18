@@ -276,7 +276,7 @@ func (a *Ormer) openFromDb(db *sql.DB) error {
 	return a.setEngine(engine)
 }
 
-// getDataSourceName serves the engine's own Postgres database and the external databases a syncer reads
+// getDataSourceName serves the engine's own Postgres database
 func (a *Ormer) getDataSourceName() string {
 	if a.driverName == "mysql" {
 		return a.dataSourceName + a.dbName
@@ -410,11 +410,6 @@ func (a *Ormer) createTable() {
 	}
 
 	err = a.Engine.Sync2(new(Integration))
-	if err != nil {
-		panic(err)
-	}
-
-	err = a.Engine.Sync2(new(Syncer))
 	if err != nil {
 		panic(err)
 	}

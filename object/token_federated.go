@@ -386,9 +386,5 @@ func addFederatedUser(application *Application, username string, claims jwt.MapC
 		return nil, nil, fmt.Errorf("failed to add user: %s", user.GetId())
 	}
 
-	err = AddUserToOriginalDatabase(user)
-	if err != nil {
-		return nil, nil, err
-	}
 	return user, nil, nil
 }

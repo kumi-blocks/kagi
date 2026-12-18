@@ -110,8 +110,6 @@ func runServer() {
 		object.StartMonitorSitesLoop()
 	}
 
-	util.SafeGoroutine(func() { object.RunSyncUsersJob() })
-
 	if err := object.CloseKumiBuiltIn(); err != nil {
 		panic(fmt.Sprintf("kumi: the built-in organization could not be closed: %v", err))
 	}
