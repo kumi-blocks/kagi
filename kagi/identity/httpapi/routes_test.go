@@ -111,7 +111,7 @@ func newServerWith(t *testing.T, signer keys.Signer) *server {
 		Verifier: verifier, Resolver: knownTenants{}, Logger: slog.New(slog.DiscardHandler), DocsMode: httpapi.DocsProtected, AccessRecorder: accesses,
 		UseCases: httpapi.UseCases{
 			CreateUser: command.NewCreateUser(d), UpdateUserAccess: command.NewUpdateUserAccess(d), UnlockUser: command.NewUnlockUser(d),
-			DisableUser: command.NewDisableUser(d), EnableUser: command.NewEnableUser(d), CreateProfile: command.NewCreateProfile(d), ReplaceProfile: command.NewReplaceProfile(d), DeleteProfile: command.NewDeleteProfile(d), UpdateMFAPolicy: command.NewUpdateMFAPolicy(d), ResetUserMFA: command.NewResetUserMFA(d), CreateApp: command.NewCreateApp(d),
+			DisableUser: command.NewDisableUser(d), EnableUser: command.NewEnableUser(d), CreateProfile: command.NewCreateProfile(d), ReplaceProfile: command.NewReplaceProfile(d), DeleteProfile: command.NewDeleteProfile(d), UpdateMFAPolicy: command.NewUpdateMFAPolicy(d), ReplaceIPAllowlist: command.NewReplaceIPAllowlist(d), ResetUserMFA: command.NewResetUserMFA(d), CreateApp: command.NewCreateApp(d),
 			ReplaceAppScopes: command.NewReplaceAppScopes(d), DeleteApp: command.NewDeleteApp(d), CreateAdminApp: command.NewCreateAdminApp(d),
 			ApplyTenantState:       command.NewApplyTenantState(d),
 			CreateIdentityProvider: command.NewCreateIdentityProvider(d), ReplaceIdentityProvider: command.NewReplaceIdentityProvider(d),
@@ -492,4 +492,21 @@ func TestMFAPolicyAPI(t *testing.T) {
 		t.Fatalf("after = %v", got.body)
 	}
 	s.call("PUT", "/v1/mfa-policy", `{"mfa":"optional"}`, s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:policies:write")).expect(t, 409, "KAGI-0023")
+}
+
+func TestIPAllowlistAPI(t *testing.T) {
+	s := newServer(t)
+	read := s.sign(identitytest.TenantID, adminSubject, "kagi:allowlist:read")
+	write := s.signMFA(identitytest.TenantID, adminSubject, "kagi:allowlist:write")
+
+	if got := s.call("GET", "/v1/ip-allowlist", "", read).expect(t, 200, ""); len(got.body["entries"].([]any)) != 0 {
+		t.Fatalf("default = %v", got.body)
+	}
+	s.call("PUT", "/v1/ip-allowlist", `{"entries":[{"cidr":"10.0.0.0/4","key":"console"}]}`, write).expect(t, 400, "KUMI-0001")
+	s.call("PUT", "/v1/ip-allowlist", `{"entries":[{"cidr":"203.0.113.0/24","key":"console"}]}`, read).expect(t, 403, "KUMI-0004")
+	saved := s.call("PUT", "/v1/ip-allowlist", `{"entries":[{"cidr":"203.0.113.7/24","label":"office","key":"console"}]}`, write).expect(t, 200, "")
+	entry := saved.body["entries"].([]any)[0].(map[string]any)
+	if entry["cidr"] != "203.0.113.0/24" || entry["label"] != "office" || entry["key"] != "console" {
+		t.Fatalf("saved = %v", saved.body)
+	}
 }

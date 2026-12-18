@@ -161,6 +161,7 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		ReplaceProfile:           command.NewReplaceProfile(deps),
 		DeleteProfile:            command.NewDeleteProfile(deps),
 		UpdateMFAPolicy:          command.NewUpdateMFAPolicy(deps),
+		ReplaceIPAllowlist:       command.NewReplaceIPAllowlist(deps),
 		ResetUserMFA:             command.NewResetUserMFA(deps),
 		CreateApp:                command.NewCreateApp(deps),
 		ReplaceAppScopes:         command.NewReplaceAppScopes(deps),

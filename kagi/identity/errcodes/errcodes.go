@@ -26,6 +26,8 @@ var (
 	LastTenantAdmin         = errs.Define("KAGI-0021", "last_tenant_admin", 409, 9, "The last active tenant-admin keeps the profile")
 	ProfileInUse            = errs.Define("KAGI-0022", "profile_in_use", 409, 9, "People have the profile")
 	MFAPolicyLocked         = errs.Define("KAGI-0023", "mfa_policy_locked", 409, 9, "The second factor cannot be turned off in this tenant")
+	IPNotAllowed            = errs.Define("KAGI-0024", "ip_not_allowed", 403, 7, "The IP is not in the tenant's allowlist")
+	AllowlistLocksOut       = errs.Define("KAGI-0025", "allowlist_locks_out", 409, 9, "The allowlist leaves out the caller's own IP")
 )
 
 // ListCatalog is every code Kagi answers besides the chain ones; the contract test fails when one of them is not
@@ -34,6 +36,6 @@ func ListCatalog() []errs.Definition {
 	return []errs.Definition{
 		ScopeNotInCatalog, PasswordPolicyViolation, SelfMfaReset, RecoveryWithoutProvider, KeyProviderCannotRotate,
 		MessagingDeliveryFailed, TenantVersionBehind, ScopePlatformOnly, ScopeNotHeld, MFARequired, OnboardingClosed,
-		SignInFailed, TemporaryPasswordExpiry, SignInLocked, MfaFailed, FlowExpired, TenantUnavailable, EmailUnavailable, LastTenantAdmin, ProfileInUse, MFAPolicyLocked, errs.NotFound, errs.Conflict, errs.InvalidCursor,
+		SignInFailed, TemporaryPasswordExpiry, SignInLocked, MfaFailed, FlowExpired, TenantUnavailable, EmailUnavailable, LastTenantAdmin, ProfileInUse, MFAPolicyLocked, IPNotAllowed, AllowlistLocksOut, errs.NotFound, errs.Conflict, errs.InvalidCursor,
 	}
 }

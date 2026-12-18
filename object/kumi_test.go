@@ -464,3 +464,28 @@ func TestKumiAccessTokenPassesTheProductVerifierAndTheOtherTokensDoNot(t *testin
 		}
 	}
 }
+
+func TestKumiIpAllowlistKeepsEachKeyApart(t *testing.T) {
+	org := &Organization{IpAllowlist: []*IpAllowlistEntry{
+		{Cidr: "203.0.113.0/24", Label: "office", Key: IpAllowlistConsole},
+		{Cidr: "2001:db8::/32", Label: "office v6", Key: IpAllowlistConsole},
+	}}
+	cases := []struct {
+		key, ip string
+		want    bool
+	}{
+		{IpAllowlistConsole, "203.0.113.9", true},
+		{IpAllowlistConsole, "2001:db8::1", true},
+		{IpAllowlistConsole, "198.51.100.1", false},
+		{IpAllowlistConsole, "not an ip", false},
+		{IpAllowlistApi, "198.51.100.1", true},
+	}
+	for _, c := range cases {
+		if got := IsKumiIpAllowed(org, c.key, c.ip); got != c.want {
+			t.Errorf("%s %s = %v", c.key, c.ip, got)
+		}
+	}
+	if !IsKumiIpAllowed(&Organization{}, IpAllowlistConsole, "198.51.100.1") || !IsKumiIpAllowed(nil, IpAllowlistApi, "") {
+		t.Fatal("an empty list lets every IP in")
+	}
+}

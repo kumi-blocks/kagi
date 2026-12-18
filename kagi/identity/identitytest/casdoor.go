@@ -29,6 +29,8 @@ type Casdoor struct {
 	settings  map[ids.UUID]*tenantSettings
 	// Profiles are the tenants' own profiles by tenant and name.
 	Profiles map[ids.UUID]map[string]domain.TenantProfile
+	// Allowlists are the IP allowlists of the tenants.
+	Allowlists map[ids.UUID]domain.IPAllowlist
 	// MFAPolicies are the second factor policies of the tenants; a tenant without one requires it.
 	MFAPolicies map[ids.UUID]domain.MFAPolicy
 	// ScopesVersions are the catalog versions the tenants' grants were migrated to.
@@ -41,7 +43,7 @@ func NewCasdoor() *Casdoor {
 	return &Casdoor{
 		Orgs: map[ids.UUID]domain.Organization{}, Apps: map[string]domain.App{}, Users: map[ids.UUID]domain.User{},
 		Providers: map[string]domain.IdentityProvider{}, Certs: map[string]domain.SigningCert{}, failures: map[string]error{},
-		ScopesVersions: map[ids.UUID]int{}, MFAPolicies: map[ids.UUID]domain.MFAPolicy{}, Profiles: map[ids.UUID]map[string]domain.TenantProfile{},
+		ScopesVersions: map[ids.UUID]int{}, MFAPolicies: map[ids.UUID]domain.MFAPolicy{}, Allowlists: map[ids.UUID]domain.IPAllowlist{}, Profiles: map[ids.UUID]map[string]domain.TenantProfile{},
 	}
 }
 
@@ -70,6 +72,25 @@ func (c *Casdoor) EnsureOrganization(_ context.Context, org domain.Organization)
 	if org.MFALocked {
 		delete(c.MFAPolicies, org.TenantID)
 	}
+	return nil
+}
+
+func (c *Casdoor) FindIPAllowlist(_ context.Context, tenantID ids.UUID) (domain.IPAllowlist, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.record("FindIPAllowlist"); err != nil {
+		return nil, err
+	}
+	return slices.Clone(c.Allowlists[tenantID]), nil
+}
+
+func (c *Casdoor) SaveIPAllowlist(_ context.Context, tenantID ids.UUID, allowlist domain.IPAllowlist) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.record("SaveIPAllowlist"); err != nil {
+		return err
+	}
+	c.Allowlists[tenantID] = slices.Clone(allowlist)
 	return nil
 }
 

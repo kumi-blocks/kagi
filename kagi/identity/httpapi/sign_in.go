@@ -175,7 +175,7 @@ func (r registrar) registerSignIn() {
 		description: "Kagi finds the tenant by the email. A wrong password and an unknown email answer the same sign_in_failed; an expired " +
 			"temporary password and an unavailable tenant are told only after the right password. " + signInDescription,
 		tag: tagSignIn, surface: surfaceWrite, client: true,
-		errors: []errs.Definition{errcodes.SignInFailed, errcodes.SignInLocked, errcodes.TemporaryPasswordExpiry, errcodes.TenantUnavailable, errs.NotFound},
+		errors: []errs.Definition{errcodes.SignInFailed, errcodes.SignInLocked, errcodes.TemporaryPasswordExpiry, errcodes.TenantUnavailable, errcodes.IPNotAllowed, errs.NotFound},
 	}, func(ctx context.Context, in *signInWithPasswordInput) (*signInStepOutput, error) {
 		b := in.Body
 		step, err := r.uc.SignInWithPassword.Execute(ctx, command.SignInWithPasswordInput{

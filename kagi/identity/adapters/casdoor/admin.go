@@ -108,6 +108,33 @@ func buildMfaItems(policy domain.MFAPolicy) []*object.MfaItem {
 	return []*object.MfaItem{{Name: "app", Rule: rule}}
 }
 
+func (a *Admin) FindIPAllowlist(_ context.Context, tenantID ids.UUID) (domain.IPAllowlist, error) {
+	org, err := a.findOrganization(tenantID)
+	if err != nil {
+		return nil, err
+	}
+	allowlist := domain.IPAllowlist{}
+	for _, e := range org.IpAllowlist {
+		if e != nil {
+			allowlist = append(allowlist, domain.AllowlistEntry{CIDR: e.Cidr, Label: e.Label, Key: domain.AllowlistKey(e.Key)})
+		}
+	}
+	return allowlist, nil
+}
+
+func (a *Admin) SaveIPAllowlist(_ context.Context, tenantID ids.UUID, allowlist domain.IPAllowlist) error {
+	org, err := a.findOrganization(tenantID)
+	if err != nil {
+		return err
+	}
+	org.IpAllowlist = make([]*object.IpAllowlistEntry, 0, len(allowlist))
+	for _, e := range allowlist {
+		org.IpAllowlist = append(org.IpAllowlist, &object.IpAllowlistEntry{Cidr: e.CIDR, Label: e.Label, Key: string(e.Key)})
+	}
+	_, err = object.UpdateOrganization(buildID(org.Name), org, true, lang)
+	return err
+}
+
 func (a *Admin) FindMFAPolicy(_ context.Context, tenantID ids.UUID) (domain.MFAPolicy, error) {
 	org, err := a.findOrganization(tenantID)
 	if err != nil {

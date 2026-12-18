@@ -70,6 +70,32 @@ type testMessageInput struct {
 	}
 }
 
+type allowlistEntryBody struct {
+	CIDR  string `json:"cidr" maxLength:"50" doc:"A network, at least /8 for IPv4 and /32 for IPv6"`
+	Label string `json:"label,omitempty" maxLength:"100"`
+	Key   string `json:"key" enum:"console,api" doc:"console lets the tenant's people in, api its apps"`
+}
+
+type ipAllowlistBody struct {
+	Entries []allowlistEntryBody `json:"entries" maxItems:"100" doc:"A key without entries lets every IP in"`
+}
+
+type ipAllowlistOutput struct {
+	Body ipAllowlistBody
+}
+
+type replaceIPAllowlistInput struct {
+	Body ipAllowlistBody
+}
+
+func toIPAllowlist(allowlist domain.IPAllowlist) ipAllowlistBody {
+	out := ipAllowlistBody{Entries: []allowlistEntryBody{}}
+	for _, e := range allowlist {
+		out.Entries = append(out.Entries, allowlistEntryBody{CIDR: e.CIDR, Label: e.Label, Key: string(e.Key)})
+	}
+	return out
+}
+
 type mfaPolicyBody struct {
 	MFA string `json:"mfa" enum:"required,optional" doc:"required asks the second factor at sign-in and step-up; optional asks it of nobody, also of who enrolled one"`
 }
@@ -258,6 +284,34 @@ func (r registrar) registerLoginSettings() {
 			return nil, err
 		}
 		return &passwordRecoveryOutput{Body: passwordRecoveryBody{Enabled: recovery.Enabled}}, nil
+	})
+	register(r, operation{
+		id: "getIpAllowlist", method: http.MethodGet, path: "/v1/ip-allowlist", summary: "Get the IP allowlist of the tenant",
+		tag: tagLogin, scope: "kagi:allowlist:read", surface: surfaceQuery,
+	}, func(ctx context.Context, _ *struct{}) (*ipAllowlistOutput, error) {
+		allowlist, err := r.uc.Queries.GetIPAllowlist(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return &ipAllowlistOutput{Body: toIPAllowlist(allowlist)}, nil
+	})
+	register(r, operation{
+		id: "replaceIpAllowlist", method: http.MethodPut, path: "/v1/ip-allowlist", summary: "Replace the IP allowlist of the tenant",
+		description: "Kagi applies the console key at the console sign-in (the browser's IP of the BFF's assertion) and at the " +
+			"refresh, and the api key at client_credentials, refusing with ip_not_allowed; the console's BFF applies the console " +
+			"key to every call of the session. An app cannot save an api key that leaves its own IP out. Asks a token with amr " +
+			"mfa from a person when the tenant requires the second factor.",
+		tag: tagLogin, scope: "kagi:allowlist:write", surface: surfaceWrite, errors: []errs.Definition{errcodes.MFARequired, errcodes.AllowlistLocksOut},
+	}, func(ctx context.Context, in *replaceIPAllowlistInput) (*ipAllowlistOutput, error) {
+		entries := make(domain.IPAllowlist, 0, len(in.Body.Entries))
+		for _, e := range in.Body.Entries {
+			entries = append(entries, domain.AllowlistEntry{CIDR: e.CIDR, Label: e.Label, Key: domain.AllowlistKey(e.Key)})
+		}
+		allowlist, err := r.uc.ReplaceIPAllowlist.Execute(ctx, command.ReplaceIPAllowlistInput{Actor: readActor(ctx), Allowlist: entries})
+		if err != nil {
+			return nil, err
+		}
+		return &ipAllowlistOutput{Body: toIPAllowlist(allowlist)}, nil
 	})
 	register(r, operation{
 		id: "getMfaPolicy", method: http.MethodGet, path: "/v1/mfa-policy", summary: "Get the second factor policy of the tenant",

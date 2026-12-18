@@ -123,6 +123,8 @@ type CasdoorAdmin interface {
 	SavePasswordRecovery(ctx context.Context, tenantID ids.UUID, recovery PasswordRecovery) error
 	FindBranding(ctx context.Context, tenantID ids.UUID) (Branding, error)
 	SaveBranding(ctx context.Context, tenantID ids.UUID, branding Branding) error
+	FindIPAllowlist(ctx context.Context, tenantID ids.UUID) (IPAllowlist, error)
+	SaveIPAllowlist(ctx context.Context, tenantID ids.UUID, allowlist IPAllowlist) error
 	FindMFAPolicy(ctx context.Context, tenantID ids.UUID) (MFAPolicy, error)
 	SaveMFAPolicy(ctx context.Context, tenantID ids.UUID, policy MFAPolicy) error
 	FindPasswordPolicy(ctx context.Context, tenantID ids.UUID) (PasswordPolicy, error)

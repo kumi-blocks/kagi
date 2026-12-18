@@ -29,6 +29,8 @@ var (
 	ErrLastTenantAdmin         = errcodes.LastTenantAdmin
 	ErrProfileInUse            = errcodes.ProfileInUse
 	ErrMFAPolicyLocked         = errcodes.MFAPolicyLocked
+	ErrIPNotAllowed            = errcodes.IPNotAllowed
+	ErrAllowlistLocksOut       = errcodes.AllowlistLocksOut
 )
 
 // ProfileInUseError refuses to delete a profile people have; the caller gets how many.

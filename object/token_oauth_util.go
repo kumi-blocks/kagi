@@ -564,7 +564,7 @@ func GetOAuthCode(userId string, clientId string, provider string, signinMethod 
 	}, nil
 }
 
-func RefreshToken(application *Application, grantType string, refreshToken string, scope string, clientId string, clientSecret string, resource string, host string, dpopProof string, dpopPath string) (interface{}, error) {
+func RefreshToken(application *Application, grantType string, refreshToken string, scope string, clientId string, clientSecret string, resource string, host string, dpopProof string, dpopPath string, clientIp string) (interface{}, error) {
 	if grantType != "refresh_token" {
 		return &TokenError{
 			Error:            UnsupportedGrantType,
@@ -710,6 +710,15 @@ func RefreshToken(application *Application, grantType string, refreshToken strin
 
 	if tokenError := getInactiveUserTokenError(user); tokenError != nil {
 		return tokenError, nil
+	}
+
+	// Kumi (ADR 32): a person refreshes only from the networks of the tenant's console allowlist; the console's BFF
+	// is a trusted proxy that forwards the browser's IP
+	if user.Type != "application" {
+		tokenError, err := checkKumiIpAllowlist(user.Owner, IpAllowlistConsole, clientIp)
+		if err != nil || tokenError != nil {
+			return tokenError, err
+		}
 	}
 
 	// a user removed from the external users or groups of the application can no longer refresh

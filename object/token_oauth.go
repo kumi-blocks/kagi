@@ -105,7 +105,7 @@ func GetOAuthToken(grantType string, clientId string, clientSecret string, code 
 	case "password": // Resource Owner Password Credentials Grant
 		token, tokenError, err = GetPasswordToken(application, username, password, scope, host, clientIp, lang)
 	case "client_credentials": // Client Credentials Grant
-		token, tokenError, err = GetClientCredentialsToken(application, clientSecret, scope, resource, host)
+		token, tokenError, err = GetClientCredentialsToken(application, clientSecret, scope, resource, host, clientIp)
 	case VerificationCodeGrantType:
 		token, tokenError, err = GetVerificationCodeToken(application, username, countryCode, code, scope, host, clientIp, lang)
 	case MobileOneClickGrantType:
@@ -149,7 +149,7 @@ func GetOAuthToken(grantType string, clientId string, clientSecret string, code 
 		}
 		token, tokenError, err = GetTokenExchangeToken(application, clientSecret, subjectToken, subjectTokenType, actorToken, actorTokenType, audience, resource, scope, host)
 	case "refresh_token":
-		return RefreshToken(application, grantType, refreshToken, scope, clientId, clientSecret, resource, host, dpopProof, "/api/login/oauth/access_token")
+		return RefreshToken(application, grantType, refreshToken, scope, clientId, clientSecret, resource, host, dpopProof, "/api/login/oauth/access_token", clientIp)
 	}
 
 	if err != nil {
@@ -412,12 +412,16 @@ func getUserGrantToken(application *Application, user *User, scope string, host 
 }
 
 // GetClientCredentialsToken handles the Client Credentials Grant flow.
-func GetClientCredentialsToken(application *Application, clientSecret string, scope string, resource string, host string) (*Token, *TokenError, error) {
+func GetClientCredentialsToken(application *Application, clientSecret string, scope string, resource string, host string, clientIp string) (*Token, *TokenError, error) {
 	if application.ClientSecret != clientSecret {
 		return nil, &TokenError{
 			Error:            InvalidClient,
 			ErrorDescription: "client_secret is invalid",
 		}, nil
+	}
+	// Kumi (ADR 32): an app gets a token only from the networks of the tenant's api allowlist
+	if tokenError, err := checkKumiIpAllowlist(application.Organization, IpAllowlistApi, clientIp); err != nil || tokenError != nil {
+		return nil, tokenError, err
 	}
 	if err := ValidateResourceURI(resource); err != nil {
 		return nil, &TokenError{

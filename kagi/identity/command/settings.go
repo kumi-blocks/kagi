@@ -244,3 +244,36 @@ func (uc *UpdateMFAPolicy) checkTurnOff(ctx context.Context, tenantID ids.UUID, 
 	}
 	return nil
 }
+
+type ReplaceIPAllowlistInput struct {
+	Actor     domain.Actor
+	Allowlist domain.IPAllowlist
+}
+
+type ReplaceIPAllowlist struct{ d Deps }
+
+func NewReplaceIPAllowlist(d Deps) *ReplaceIPAllowlist { return &ReplaceIPAllowlist{d: d} }
+
+// Execute replaces the tenant's IP allowlist (ADR 32), which Kagi applies at the console sign-in, at the refresh and
+// at client_credentials. An app cannot save an api list that leaves its own IP out; the console guards the person's
+// browser IP, which Kagi does not see on its API.
+func (uc *ReplaceIPAllowlist) Execute(ctx context.Context, in ReplaceIPAllowlistInput) (allowlist domain.IPAllowlist, err error) {
+	ctx, span := startSpan(ctx, "replace_ip_allowlist")
+	defer func() { endSpan(span, err) }()
+
+	c := change{actor: in.Actor, action: domain.ActionAllowlistUpdated, targetType: domain.TargetLoginSettings, targetID: "ip_allowlist"}
+	tenantID, err := readTenantID(ctx)
+	if err == nil {
+		allowlist, err = domain.NormalizeAllowlist(in.Allowlist)
+	}
+	if err == nil {
+		err = uc.d.checkStepUp(ctx, tenantID, in.Actor)
+	}
+	if err == nil && in.Actor.Channel == domain.ChannelAPI && in.Actor.Subject == in.Actor.ClientID && !allowlist.Allows(domain.AllowlistAPI, in.Actor.IP) {
+		err = errs.New(domain.ErrAllowlistLocksOut, "the api list leaves out the IP of the app that saves it")
+	}
+	if err == nil {
+		err = uc.d.Casdoor.SaveIPAllowlist(ctx, tenantID, allowlist)
+	}
+	return allowlist, uc.d.finish(ctx, c, err, nil)
+}

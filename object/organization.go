@@ -104,6 +104,9 @@ type Organization struct {
 	AccountMenu        string         `xorm:"varchar(20)" json:"accountMenu"`
 	AccountItems       []*AccountItem `xorm:"mediumtext" json:"accountItems"`
 
+	// IpAllowlist are the networks the tenant's people (console) and apps (api) may get tokens from (ADR 32).
+	IpAllowlist []*IpAllowlistEntry `xorm:"mediumtext" json:"ipAllowlist"`
+
 	// ScopesVersion is the version of Kagi's scope catalog the grants of the organization were migrated to (ADR 32).
 	ScopesVersion int `json:"scopesVersion"`
 

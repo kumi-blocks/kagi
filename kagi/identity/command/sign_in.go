@@ -229,7 +229,11 @@ func (uc *SignInWithPassword) Execute(ctx context.Context, in SignInWithPassword
 		return SignInStep{}, uc.refuse(ctx, emailKey, in.Client, check)
 	}
 	account := check.Accounts[0]
-	if err = uc.checkTenant(ctx, account); err != nil {
+	err = uc.checkTenant(ctx, account)
+	if err == nil {
+		err = uc.checkAllowlist(ctx, account, in.Client)
+	}
+	if err != nil {
 		uc.d.auditSignIn(ctx, account, in.Client, domain.ActionSignInFailed, err)
 		return SignInStep{}, err
 	}
@@ -283,6 +287,19 @@ func (d Deps) moveToSecondFactor(ctx context.Context, flow domain.SignInFlow, to
 		return SignInStep{Next: domain.SignInStageDone, Methods: []string{}, Code: code}, nil
 	}
 	return SignInStep{Next: flow.Stage, FlowToken: token, Methods: []string{domain.TotpMethod}}, nil
+}
+
+// checkAllowlist lets the person in only from the networks of the tenant's console allowlist (ADR 32); the browser's
+// IP is the assertion's client_ip.
+func (uc *SignInWithPassword) checkAllowlist(ctx context.Context, account domain.SignInAccount, client domain.SignInClient) error {
+	allowlist, err := uc.d.Casdoor.FindIPAllowlist(ctx, account.TenantID)
+	if err != nil {
+		return err
+	}
+	if !allowlist.Allows(domain.AllowlistConsole, client.IP) {
+		return errs.New(domain.ErrIPNotAllowed, "")
+	}
+	return nil
 }
 
 // checkTenant lets only a provisioned and active tenant sign in.
