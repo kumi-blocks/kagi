@@ -184,10 +184,6 @@ func SendVerificationCodeToPhone(organization *Organization, user *User, provide
 		return err
 	}
 
-	if provider.Type == TwilioVerify {
-		code = ""
-	}
-
 	err = AddToVerificationRecord(user, provider, organization, remoteAddr, provider.Category, dest, code)
 	if err != nil {
 		return err
@@ -320,25 +316,9 @@ func CheckVerificationCode(dest string, code string, lang string) (*VerifyResult
 		return &VerifyResult{timeoutError, fmt.Sprintf(i18n.Translate(lang, "verification:You should verify your code in %d min!"), timeoutInMinutes)}, nil
 	}
 
+	// a record without a code proves nothing, and an empty code must not match it
 	if record.Code == "" {
-		if code == "" {
-			return &VerifyResult{wrongCodeError, i18n.Translate(lang, "verification:Wrong verification code!")}, nil
-		}
-
-		isApproved, err := checkTwilioVerifyCode(record, code)
-		if err != nil {
-			return nil, err
-		}
-		if !isApproved {
-			return &VerifyResult{wrongCodeError, i18n.Translate(lang, "verification:Wrong verification code!")}, nil
-		}
-
-		// Twilio approves a code only once, keep it so that the later checks of the same flow pass
-		record.Code = code
-		_, err = ormer.Engine.ID(core.PK{record.Owner, record.Name}).Cols("code").Update(record)
-		if err != nil {
-			return nil, err
-		}
+		return &VerifyResult{wrongCodeError, i18n.Translate(lang, "verification:Wrong verification code!")}, nil
 	}
 
 	if record.Code != code {

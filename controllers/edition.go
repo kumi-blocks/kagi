@@ -62,8 +62,6 @@ func (c *ApiController) getEditionFeatureName(feature string) string {
 		return c.T("edition:Exclusive sign-in")
 	case edition.FeatureInactiveTimeout:
 		return c.T("edition:Inactivity timeout")
-	case edition.FeatureMobileOneClick:
-		return c.T("edition:Mobile one-click login")
 	case edition.FeatureIdJag:
 		return c.T("edition:ID-JAG")
 	case edition.FeatureSecurityPolicy:

@@ -43,7 +43,6 @@ const PricingUrl = "https://casdoor.cn/pricing"
 const (
 	FeatureExclusiveSignin  = "Exclusive sign-in"
 	FeatureInactiveTimeout  = "Inactivity timeout"
-	FeatureMobileOneClick   = "Mobile one-click login"
 	FeatureIdJag            = "ID-JAG"
 	FeatureSecurityPolicy   = "Security policy"
 	FeatureKeyRotation      = "Signing key rotation"

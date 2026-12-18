@@ -253,7 +253,6 @@ func GetOidcDiscovery(host string, applicationName string) OidcDiscovery {
 	}
 
 	if !edition.Has(edition.Commercial) {
-		oidcDiscovery.GrantTypesSupported = util.DeleteVal(oidcDiscovery.GrantTypesSupported, MobileOneClickGrantType)
 		oidcDiscovery.AuthorizationGrantProfilesSupported = nil
 	}
 	if edition.Has(edition.Enterprise) {

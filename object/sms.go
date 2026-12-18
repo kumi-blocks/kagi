@@ -14,45 +14,16 @@
 
 package object
 
-import (
-	"strconv"
-	"strings"
+import "fmt"
 
-	sender "github.com/casdoor/go-sms-sender"
-	"github.com/kumi-blocks/kagi/action"
-	"github.com/kumi-blocks/kagi/conf"
-)
+// SmsTypeCustomHttp is the one kind of SMS provider Kagi sends through: an HTTP gateway the tenant configures.
+const SmsTypeCustomHttp = "Custom HTTP SMS"
 
-func getSmsClient(provider *Provider) (sender.SmsClient, error) {
-	var client sender.SmsClient
-	var err error
-
-	if provider.Type == sender.HuaweiCloud || provider.Type == sender.AzureACS {
-		client, err = sender.NewSmsClient(provider.Type, provider.ClientId, provider.ClientSecret, provider.SignName, provider.TemplateCode, provider.ProviderUrl, provider.AppId)
-	} else if provider.Type == "Custom HTTP SMS" {
-		client, err = newHttpSmsClient(provider.Endpoint, provider.Method, provider.Title, provider.TemplateCode, provider.BodyTemplate, provider.HttpHeaders, provider.UserMapping, provider.IssuerUrl, provider.EnableProxy, getTenantHttpClient(provider))
-	} else if provider.Type == "Alibaba Cloud PNVS SMS" {
-		client, err = newPnvsSmsClient(provider.ClientId, provider.ClientSecret, provider.SignName, provider.TemplateCode, provider.RegionId)
-	} else if provider.Type == TwilioVerify {
-		client, err = newTwilioVerifyClient(provider)
-	} else if provider.Type == ProviderTypePlugin {
-		module, hosts, err := getActionModule(provider.Owner, provider.SubType)
-		if err != nil {
-			return nil, err
-		}
-		client = action.NewSmsClient(provider.SubType, module, hosts, provider.getActionConfig())
-	} else if provider.Type == sender.Twilio {
-		// For Twilio, the message body is pre-formatted in SendSms using the template.
-		// Pass "%s" as the template so go-sms-sender's fmt.Sprintf passes the content through unchanged.
-		client, err = sender.NewSmsClient(provider.Type, provider.ClientId, provider.ClientSecret, provider.SignName, "%s", provider.AppId)
-	} else {
-		client, err = sender.NewSmsClient(provider.Type, provider.ClientId, provider.ClientSecret, provider.SignName, provider.TemplateCode, provider.AppId)
+func getSmsClient(provider *Provider) (*HttpSmsClient, error) {
+	if provider.Type != SmsTypeCustomHttp {
+		return nil, fmt.Errorf("the SMS provider type: %s is not supported", provider.Type)
 	}
-	if err != nil {
-		return nil, err
-	}
-
-	return client, nil
+	return newHttpSmsClient(provider.Endpoint, provider.Method, provider.Title, provider.TemplateCode, provider.BodyTemplate, provider.HttpHeaders, provider.UserMapping, provider.IssuerUrl, provider.EnableProxy, getTenantHttpClient(provider))
 }
 
 func SendSms(provider *Provider, content string, phoneNumbers ...string) error {
@@ -60,32 +31,5 @@ func SendSms(provider *Provider, content string, phoneNumbers ...string) error {
 	if err != nil {
 		return err
 	}
-
-	if provider.Type == sender.Twilio {
-		if provider.AppId != "" {
-			phoneNumbers = append([]string{provider.AppId}, phoneNumbers...)
-		}
-		// Pre-format the message body using the provider's template.
-		// If the template contains "%s", substitute the code; otherwise use the content (code) directly.
-		if strings.Contains(provider.TemplateCode, "%s") {
-			content = strings.Replace(provider.TemplateCode, "%s", content, 1)
-		}
-	} else if provider.Type == sender.Aliyun || provider.Type == "Alibaba Cloud PNVS SMS" {
-		for i, number := range phoneNumbers {
-			phoneNumbers[i] = strings.TrimPrefix(number, "+86")
-		}
-	}
-
-	params := map[string]string{}
-	if provider.Type == sender.TencentCloud {
-		params["0"] = content
-	} else {
-		params["code"] = content
-		if provider.Type == "Alibaba Cloud PNVS SMS" {
-			params["min"] = strconv.FormatInt(conf.GetVerificationCodeTimeout(), 10)
-		}
-	}
-
-	err = client.SendMessage(params, phoneNumbers...)
-	return err
+	return client.SendMessage(map[string]string{"code": content}, phoneNumbers...)
 }
