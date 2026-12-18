@@ -91,11 +91,33 @@ deps: ## Run dependencies for local development
 
 lint-install: ## Install golangci-lint
 	@# Keep the local golangci-lint version aligned with CI. Both local and CI lint run the gofumpt-only ruleset from .golangci.yml.
-	GOTOOLCHAIN=go1.26.10 go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.4
+	GOTOOLCHAIN=go1.27.5 go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
 
 lint: vendor ## Run golangci-lint
 	@echo "---lint---"
 	golangci-lint run ./...
+
+##@ Kumi
+
+GO_PACKAGES = $(shell go list -tags kumi ./... | grep -v /kagi/e2e)
+
+.PHONY: check
+check: ## Build and vet the fork with the kumi tag.
+	go build -tags kumi ./...
+	go vet -tags kumi ./...
+
+.PHONY: test
+test: ## Run every Go test but the e2e; Casdoor's own tests use the Postgres of conf/app.conf (the dataSourceName variable overrides it).
+	go test -tags 'skipCi kumi' -count=1 $(GO_PACKAGES)
+
+.PHONY: web-kumi
+web-kumi: ## Build the Kumi login pages that the fork serves and the e2e opens.
+	cd web && yarn install --frozen-lockfile && yarn build --config vite.kumi.config.ts
+
+.PHONY: e2e
+e2e: export DOCKER_HOST ?= $(shell docker context inspect --format '{{.Endpoints.docker.Host}}')
+e2e: ## Run the fork end to end on Postgres and Kafka in Testcontainers; needs Docker and make web-kumi.
+	go test -tags 'integration kumi' -count=1 -timeout 40m ./kagi/e2e/
 
 ##@ Deployment
 
