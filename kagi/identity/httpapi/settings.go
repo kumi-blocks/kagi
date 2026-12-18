@@ -70,6 +70,18 @@ type testMessageInput struct {
 	}
 }
 
+type mfaPolicyBody struct {
+	MFA string `json:"mfa" enum:"required,optional" doc:"required asks the second factor at sign-in and step-up; optional asks it of nobody, also of who enrolled one"`
+}
+
+type mfaPolicyOutput struct {
+	Body mfaPolicyBody
+}
+
+type updateMFAPolicyInput struct {
+	Body mfaPolicyBody
+}
+
 type passwordRecoveryBody struct {
 	Enabled bool `json:"enabled" doc:"Shows \"Forgot password?\" on the login page; the code goes by the channel of what the user types"`
 }
@@ -246,6 +258,30 @@ func (r registrar) registerLoginSettings() {
 			return nil, err
 		}
 		return &passwordRecoveryOutput{Body: passwordRecoveryBody{Enabled: recovery.Enabled}}, nil
+	})
+	register(r, operation{
+		id: "getMfaPolicy", method: http.MethodGet, path: "/v1/mfa-policy", summary: "Get the second factor policy of the tenant",
+		tag: tagLogin, scope: "kagi:policies:read", surface: surfaceQuery,
+	}, func(ctx context.Context, _ *struct{}) (*mfaPolicyOutput, error) {
+		policy, err := r.uc.Queries.GetMFAPolicy(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return &mfaPolicyOutput{Body: mfaPolicyBody{MFA: string(policy)}}, nil
+	})
+	register(r, operation{
+		id: "updateMfaPolicy", method: http.MethodPut, path: "/v1/mfa-policy", summary: "Turn the second factor of the tenant on or off",
+		description: "Required by default. Turning it off needs a person's token with amr mfa and is refused in the platform tenant; " +
+			"off, the console sign-in ends at the password (next done), the step-up asks nothing, and the people's tokens carry " +
+			"kumi_mfa optional, which lets the products take their money calls without amr mfa, still bound to DPoP. Turning it on " +
+			"asks the second factor of everyone again from their next sign-in.",
+		tag: tagLogin, scope: "kagi:policies:write", surface: surfaceWrite, errors: []errs.Definition{errcodes.MFARequired, errcodes.MFAPolicyLocked},
+	}, func(ctx context.Context, in *updateMFAPolicyInput) (*mfaPolicyOutput, error) {
+		policy, err := r.uc.UpdateMFAPolicy.Execute(ctx, command.UpdateMFAPolicyInput{Actor: readActor(ctx), Policy: domain.MFAPolicy(in.Body.MFA)})
+		if err != nil {
+			return nil, err
+		}
+		return &mfaPolicyOutput{Body: mfaPolicyBody{MFA: string(policy)}}, nil
 	})
 	register(r, operation{
 		id: "getPasswordPolicy", method: http.MethodGet, path: "/v1/password-policy", summary: "Get the password policy",

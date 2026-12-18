@@ -29,6 +29,8 @@ type Casdoor struct {
 	settings  map[ids.UUID]*tenantSettings
 	// Profiles are the tenants' own profiles by tenant and name.
 	Profiles map[ids.UUID]map[string]domain.TenantProfile
+	// MFAPolicies are the second factor policies of the tenants; a tenant without one requires it.
+	MFAPolicies map[ids.UUID]domain.MFAPolicy
 	// ScopesVersions are the catalog versions the tenants' grants were migrated to.
 	ScopesVersions map[ids.UUID]int
 }
@@ -39,7 +41,7 @@ func NewCasdoor() *Casdoor {
 	return &Casdoor{
 		Orgs: map[ids.UUID]domain.Organization{}, Apps: map[string]domain.App{}, Users: map[ids.UUID]domain.User{},
 		Providers: map[string]domain.IdentityProvider{}, Certs: map[string]domain.SigningCert{}, failures: map[string]error{},
-		ScopesVersions: map[ids.UUID]int{}, Profiles: map[ids.UUID]map[string]domain.TenantProfile{},
+		ScopesVersions: map[ids.UUID]int{}, MFAPolicies: map[ids.UUID]domain.MFAPolicy{}, Profiles: map[ids.UUID]map[string]domain.TenantProfile{},
 	}
 }
 
@@ -65,6 +67,31 @@ func (c *Casdoor) EnsureOrganization(_ context.Context, org domain.Organization)
 		return err
 	}
 	c.Orgs[org.TenantID] = org
+	if org.MFALocked {
+		delete(c.MFAPolicies, org.TenantID)
+	}
+	return nil
+}
+
+func (c *Casdoor) FindMFAPolicy(_ context.Context, tenantID ids.UUID) (domain.MFAPolicy, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.record("FindMFAPolicy"); err != nil {
+		return "", err
+	}
+	if policy, ok := c.MFAPolicies[tenantID]; ok {
+		return policy, nil
+	}
+	return domain.MFAPolicyRequired, nil
+}
+
+func (c *Casdoor) SaveMFAPolicy(_ context.Context, tenantID ids.UUID, policy domain.MFAPolicy) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.record("SaveMFAPolicy"); err != nil {
+		return err
+	}
+	c.MFAPolicies[tenantID] = policy
 	return nil
 }
 

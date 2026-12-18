@@ -33,6 +33,22 @@ func readKumiAuthMethods(user *User, methods []string) []string {
 	return methods
 }
 
+// readKumiMfaPolicy answers the kumi_mfa of a person's token, the policy of its tenant when the token is issued or
+// refreshed: optional only when the organization turned the second factor off (ADR 32). An app's token has none.
+func readKumiMfaPolicy(user *User) (string, error) {
+	if user == nil || user.Type == "application" {
+		return "", nil
+	}
+	org, err := getOrganization("admin", user.Owner)
+	if err != nil {
+		return "", err
+	}
+	if org != nil && !org.IsMfaRequired() {
+		return kumi.MFAPolicyOptional, nil
+	}
+	return kumi.MFAPolicyRequired, nil
+}
+
 // readKumiSubject answers the sub of the tokens of user: the client_id for an application, which acts for no resource
 // owner (RFC 9068 section 2.2), so every reader tells an app from a person by sub == client_id (ADR 25)
 func readKumiSubject(application *Application, user *User) string {

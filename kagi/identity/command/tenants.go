@@ -66,7 +66,8 @@ func (uc *ProvisionTenant) markProvisioned(ctx context.Context, tenantID ids.UUI
 func (d Deps) ensureIdentity(ctx context.Context, tenant domain.Tenant) error {
 	err := d.Casdoor.EnsureOrganization(ctx, domain.Organization{
 		TenantID: tenant.ID, DisplayName: tenant.ID.String(), MinPasswordLength: d.Settings.MinPasswordLength, MFARequired: true,
-		Enabled: tenant.IsActive(),
+		MFALocked: d.isPlatform(tenant.ID),
+		Enabled:   tenant.IsActive(),
 	})
 	if err != nil {
 		return err

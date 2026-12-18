@@ -58,12 +58,16 @@ func TestApplyTokenRuleDropsMoneyFromAPersonWithoutMFA(t *testing.T) {
 		{"no method", []any{}, "kura:ledgers:read"},
 		{"with mfa", []any{"pwd", "otp", "mfa"}, "kura:holds:write kura:ledgers:read kura:transactions:write"},
 		{"an app", nil, "kura:holds:write kura:ledgers:read kura:transactions:write"},
+		{"tenant without mfa", []any{"pwd"}, "kura:holds:write kura:ledgers:read kura:transactions:write"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			claims := buildAccessClaims("", "kura:ledgers:read kura:transactions:write kura:holds:write")
 			if tc.amr != nil {
 				claims["amr"] = tc.amr
+			}
+			if tc.name == "tenant without mfa" {
+				claims[MFAPolicyClaim] = MFAPolicyOptional
 			}
 			if err := ApplyTokenRule(claims); err != nil {
 				t.Fatal(err)

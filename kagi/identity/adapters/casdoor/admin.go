@@ -85,18 +85,48 @@ func (a *Admin) SaveScopesVersion(_ context.Context, tenantID ids.UUID, version 
 	return err
 }
 
-// applyOrganization sets the login policy of ADR-0031 §5: MFA required for every user, and the installation's
-// password floor until the tenant saves its own policy (ADR 14 §4), which a later run keeps. A disabled
-// organization signs nobody in and gets no token (kumi fork, ADR 06).
+// applyOrganization sets the login policy of ADR-0031 §5: the second factor of a new organization, which the tenant
+// may turn off later (ADR 32) unless it is locked, and the installation's password floor until the tenant saves its
+// own policy (ADR 14 §4), which a later run keeps. A disabled organization signs nobody in and gets no token (kumi
+// fork, ADR 06).
 func applyOrganization(o *object.Organization, org domain.Organization) {
 	o.DisplayName = org.DisplayName
 	if kumi.ReadMinLength(o.PasswordOptions) == 0 {
 		o.PasswordOptions = []string{kumi.BuildMinLengthOption(org.MinPasswordLength)}
 	}
 	o.DisableSignin = !org.Enabled
-	if org.MFARequired {
-		o.MfaItems = []*object.MfaItem{{Name: "app", Rule: "Required"}}
+	if org.MFARequired && (len(o.MfaItems) == 0 || org.MFALocked) {
+		o.MfaItems = buildMfaItems(domain.MFAPolicyRequired)
 	}
+}
+
+func buildMfaItems(policy domain.MFAPolicy) []*object.MfaItem {
+	rule := "Required"
+	if policy == domain.MFAPolicyOptional {
+		rule = "Optional"
+	}
+	return []*object.MfaItem{{Name: "app", Rule: rule}}
+}
+
+func (a *Admin) FindMFAPolicy(_ context.Context, tenantID ids.UUID) (domain.MFAPolicy, error) {
+	org, err := a.findOrganization(tenantID)
+	if err != nil {
+		return "", err
+	}
+	if org.IsMfaRequired() {
+		return domain.MFAPolicyRequired, nil
+	}
+	return domain.MFAPolicyOptional, nil
+}
+
+func (a *Admin) SaveMFAPolicy(_ context.Context, tenantID ids.UUID, policy domain.MFAPolicy) error {
+	org, err := a.findOrganization(tenantID)
+	if err != nil {
+		return err
+	}
+	org.MfaItems = buildMfaItems(policy)
+	_, err = object.UpdateOrganization(buildID(org.Name), org, true, lang)
+	return err
 }
 
 func (a *Admin) FindSigningCert(_ context.Context, name string) (domain.SigningCert, error) {

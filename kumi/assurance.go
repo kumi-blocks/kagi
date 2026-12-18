@@ -18,6 +18,11 @@ const (
 	AuthMethodOtp     = "otp"
 	AuthMethodMfa     = "mfa"
 	confirmationClaim = "cnf"
+
+	// MFAPolicyClaim is the signed second factor policy of a person's tenant, as kumi-auth reads it (ADR 32).
+	MFAPolicyClaim    = "kumi_mfa"
+	MFAPolicyRequired = "required"
+	MFAPolicyOptional = "optional"
 )
 
 var (
@@ -102,11 +107,12 @@ func readConfirmation(claims map[string]any) string {
 	return jkt
 }
 
-// dropUnprovenMoneyScopes keeps the money scopes out of a person's token without MFA (ADR 16 D4); an app's token
-// has no amr and keeps them, bound to DPoP
+// dropUnprovenMoneyScopes keeps the money scopes out of a person's token without MFA (ADR 16 D4), unless the tenant
+// turned the second factor off and the token says kumi_mfa optional (ADR 32); an app's token has no amr and keeps
+// them, bound to DPoP
 func dropUnprovenMoneyScopes(claims map[string]any, scopes []string) []string {
 	methods := ReadAuthMethods(claims)
-	if methods == nil || slices.Contains(methods, AuthMethodMfa) {
+	if methods == nil || slices.Contains(methods, AuthMethodMfa) || readString(claims[MFAPolicyClaim]) == MFAPolicyOptional {
 		return scopes
 	}
 	res := []string{}

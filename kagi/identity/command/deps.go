@@ -113,10 +113,17 @@ func (d Deps) loadProfiles(ctx context.Context, tenantID ids.UUID) (domain.Profi
 	return domain.NewProfileSet(d.Catalog, custom), nil
 }
 
-// checkStepUp refuses a person's call that needs the second factor when its token does not prove one (ADR 32
-// section 2.3). An app has no second factor, and a worker or an event acts for Kagi.
-func (d Deps) checkStepUp(_ context.Context, _ ids.UUID, actor domain.Actor) error {
+// checkStepUp refuses a person's call that needs the second factor when its token does not prove one and the tenant
+// requires it (ADR 32 section 2.3). An app has no second factor, and a worker or an event acts for Kagi.
+func (d Deps) checkStepUp(ctx context.Context, tenantID ids.UUID, actor domain.Actor) error {
 	if actor.Channel != domain.ChannelAPI || actor.Subject == actor.ClientID || actor.MFA {
+		return nil
+	}
+	policy, err := d.Casdoor.FindMFAPolicy(ctx, tenantID)
+	if err != nil && !errs.HasCode(err, errs.NotFound) {
+		return err
+	}
+	if policy == domain.MFAPolicyOptional {
 		return nil
 	}
 	return errs.New(domain.ErrMFARequired, "the call needs a token that proves the second factor (amr mfa)")

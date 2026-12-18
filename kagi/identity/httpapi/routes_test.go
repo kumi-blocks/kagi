@@ -111,7 +111,7 @@ func newServerWith(t *testing.T, signer keys.Signer) *server {
 		Verifier: verifier, Resolver: knownTenants{}, Logger: slog.New(slog.DiscardHandler), DocsMode: httpapi.DocsProtected, AccessRecorder: accesses,
 		UseCases: httpapi.UseCases{
 			CreateUser: command.NewCreateUser(d), UpdateUserAccess: command.NewUpdateUserAccess(d), UnlockUser: command.NewUnlockUser(d),
-			DisableUser: command.NewDisableUser(d), EnableUser: command.NewEnableUser(d), CreateProfile: command.NewCreateProfile(d), ReplaceProfile: command.NewReplaceProfile(d), DeleteProfile: command.NewDeleteProfile(d), ResetUserMFA: command.NewResetUserMFA(d), CreateApp: command.NewCreateApp(d),
+			DisableUser: command.NewDisableUser(d), EnableUser: command.NewEnableUser(d), CreateProfile: command.NewCreateProfile(d), ReplaceProfile: command.NewReplaceProfile(d), DeleteProfile: command.NewDeleteProfile(d), UpdateMFAPolicy: command.NewUpdateMFAPolicy(d), ResetUserMFA: command.NewResetUserMFA(d), CreateApp: command.NewCreateApp(d),
 			ReplaceAppScopes: command.NewReplaceAppScopes(d), DeleteApp: command.NewDeleteApp(d), CreateAdminApp: command.NewCreateAdminApp(d),
 			ApplyTenantState:       command.NewApplyTenantState(d),
 			CreateIdentityProvider: command.NewCreateIdentityProvider(d), ReplaceIdentityProvider: command.NewReplaceIdentityProvider(d),
@@ -477,4 +477,19 @@ func TestProfilesAPI(t *testing.T) {
 		t.Fatalf("in use = %v", inUse.body)
 	}
 	s.call("DELETE", "/v1/profiles/tenant-admin", "", token).expect(t, 409, "KUMI-0006")
+}
+
+func TestMFAPolicyAPI(t *testing.T) {
+	s := newServer(t)
+	read := s.sign(identitytest.TenantID, adminSubject, "kagi:policies:read")
+	if got := s.call("GET", "/v1/mfa-policy", "", read).expect(t, 200, ""); got.body["mfa"] != "required" {
+		t.Fatalf("default = %v", got.body)
+	}
+	s.call("PUT", "/v1/mfa-policy", `{"mfa":"optional"}`, s.sign(identitytest.TenantID, adminSubject, "kagi:policies:write")).expect(t, 403, "KAGI-0012")
+	s.call("PUT", "/v1/mfa-policy", `{"mfa":"off"}`, s.signMFA(identitytest.TenantID, adminSubject, "kagi:policies:write")).expect(t, 400, "KUMI-0001")
+	s.call("PUT", "/v1/mfa-policy", `{"mfa":"optional"}`, s.signMFA(identitytest.TenantID, adminSubject, "kagi:policies:write")).expect(t, 200, "")
+	if got := s.call("GET", "/v1/mfa-policy", "", read).expect(t, 200, ""); got.body["mfa"] != "optional" {
+		t.Fatalf("after = %v", got.body)
+	}
+	s.call("PUT", "/v1/mfa-policy", `{"mfa":"optional"}`, s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:policies:write")).expect(t, 409, "KAGI-0023")
 }

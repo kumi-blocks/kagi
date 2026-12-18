@@ -93,3 +93,24 @@ func mustParseID(s string) ids.UUID {
 	}
 	return id
 }
+
+// TestTheTenantKeepsItsSecondFactorChoice follows ADR 32: a new organization requires the second factor, a later
+// provisioning keeps what the tenant chose, and the platform tenant is always set back to required.
+func TestTheTenantKeepsItsSecondFactorChoice(t *testing.T) {
+	org := domain.Organization{TenantID: tenantID, MinPasswordLength: 12, MFARequired: true, Enabled: true}
+	o := &object.Organization{}
+	applyOrganization(o, org)
+	if !o.IsMfaRequired() {
+		t.Fatal("a new organization requires the second factor")
+	}
+	o.MfaItems = buildMfaItems(domain.MFAPolicyOptional)
+	applyOrganization(o, org)
+	if o.IsMfaRequired() {
+		t.Fatal("the tenant's choice was overwritten")
+	}
+	org.MFALocked = true
+	applyOrganization(o, org)
+	if !o.IsMfaRequired() || len(o.MfaItems) != 1 || o.MfaItems[0].Name != "app" {
+		t.Fatalf("locked = %+v", o.MfaItems)
+	}
+}

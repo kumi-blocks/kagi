@@ -123,6 +123,8 @@ type CasdoorAdmin interface {
 	SavePasswordRecovery(ctx context.Context, tenantID ids.UUID, recovery PasswordRecovery) error
 	FindBranding(ctx context.Context, tenantID ids.UUID) (Branding, error)
 	SaveBranding(ctx context.Context, tenantID ids.UUID, branding Branding) error
+	FindMFAPolicy(ctx context.Context, tenantID ids.UUID) (MFAPolicy, error)
+	SaveMFAPolicy(ctx context.Context, tenantID ids.UUID, policy MFAPolicy) error
 	FindPasswordPolicy(ctx context.Context, tenantID ids.UUID) (PasswordPolicy, error)
 	SavePasswordPolicy(ctx context.Context, tenantID ids.UUID, policy PasswordPolicy) error
 	// CheckPassword answers why the password breaks the tenant's policy, or "" when it does not.

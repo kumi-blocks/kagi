@@ -22,6 +22,8 @@ const (
 	SignInStageMFA            SignInStage = "mfa"
 	SignInStageMFASetup       SignInStage = "mfa_setup"
 	SignInStagePasswordChange SignInStage = "password_change"
+	// SignInStageDone ends the flow without a second factor: the tenant turned it off (ADR 32).
+	SignInStageDone SignInStage = "done"
 )
 
 const FirstFactorPassword = "pwd"
@@ -88,8 +90,10 @@ type SignInCodeRequest struct {
 	CodeChallenge string
 	Nonce         string
 	FirstFactor   string
-	ClientIP      string
-	TTL           time.Duration
+	// SecondFactor says the flow checked the second factor; without it the token's amr has only the first.
+	SecondFactor bool
+	ClientIP     string
+	TTL          time.Duration
 }
 
 type SignInCode struct {

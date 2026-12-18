@@ -95,9 +95,11 @@ type signInWithPasswordInput struct {
 }
 
 type signInStepBody struct {
-	Next      string   `json:"next" enum:"mfa,mfa_setup,password_change" doc:"The step the flow goes to"`
-	FlowToken string   `json:"flow_token" doc:"Token of the flow, for the next steps; valid 5 minutes from the password. It never leaves the BFF"`
+	Next      string   `json:"next" enum:"mfa,mfa_setup,password_change,done" doc:"The step the flow goes to; done when the tenant turned the second factor off"`
+	FlowToken string   `json:"flow_token,omitempty" doc:"Token of the flow, for the next steps; valid 5 minutes from the password. It never leaves the BFF. Absent with done"`
 	Methods   []string `json:"methods" doc:"Second factors the person may use or enrol"`
+	Code      string   `json:"code,omitempty" doc:"With done: the authorization code, for the token endpoint with the PKCE verifier"`
+	ClientID  string   `json:"client_id,omitempty" doc:"With done: the client the code was issued to, the console of the person's tenant"`
 }
 
 type signInStepOutput struct {
@@ -243,7 +245,9 @@ func (r registrar) registerSignIn() {
 }
 
 func toSignInStep(step command.SignInStep) *signInStepOutput {
-	return &signInStepOutput{CacheControl: cacheNoStore, Body: signInStepBody{Next: string(step.Next), FlowToken: step.FlowToken, Methods: step.Methods}}
+	return &signInStepOutput{CacheControl: cacheNoStore, Body: signInStepBody{
+		Next: string(step.Next), FlowToken: step.FlowToken, Methods: step.Methods, Code: step.Code.Code, ClientID: step.Code.ClientID,
+	}}
 }
 
 func toSignInCode(result command.SignInResult) *signInCodeOutput {

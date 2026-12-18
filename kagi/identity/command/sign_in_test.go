@@ -382,3 +382,27 @@ func TestPurgeSignInsDeletesExpiredFlowsAndOldAttempts(t *testing.T) {
 		t.Fatalf("flows = %d, attempts = %d", len(env.SignIns.Flows), len(env.SignIns.Attempts))
 	}
 }
+
+// TestSignInEndsAtThePasswordWhenTheTenantTurnedTheSecondFactorOff follows ADR 32: no code is asked, also of who
+// enrolled one, and the token's amr has the password only.
+func TestSignInEndsAtThePasswordWhenTheTenantTurnedTheSecondFactorOff(t *testing.T) {
+	for _, enrolled := range []bool{false, true} {
+		env := newSignInEnv(t, identitytest.SignInPerson{Account: domain.SignInAccount{MFAEnrolled: enrolled}})
+		env.Casdoor.MFAPolicies[identitytest.TenantID] = domain.MFAPolicyOptional
+
+		step, err := env.signIn(anaEmail, anaPassword, browser)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if step.Next != domain.SignInStageDone || step.FlowToken != "" || step.Code.Code == "" {
+			t.Fatalf("enrolled %v: step = %+v", enrolled, step)
+		}
+		issued := env.SignIn.Codes[len(env.SignIn.Codes)-1]
+		if issued.SecondFactor || issued.CodeChallenge != challenge {
+			t.Fatalf("code request = %+v", issued)
+		}
+		if env.countAudit(domain.ActionSignInSucceeded, domain.ResultSuccess) != 1 {
+			t.Fatal("sign-in not audited")
+		}
+	}
+}

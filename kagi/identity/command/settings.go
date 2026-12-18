@@ -203,3 +203,44 @@ func (uc *UpdatePasswordPolicy) Execute(ctx context.Context, in UpdatePasswordPo
 	}
 	return in.Policy, uc.d.finish(ctx, c, err, nil)
 }
+
+type UpdateMFAPolicyInput struct {
+	Actor  domain.Actor
+	Policy domain.MFAPolicy
+}
+
+type UpdateMFAPolicy struct{ d Deps }
+
+func NewUpdateMFAPolicy(d Deps) *UpdateMFAPolicy { return &UpdateMFAPolicy{d: d} }
+
+// Execute turns the tenant's second factor on or off (ADR 32). Turning it off needs a person whose token proves the
+// second factor while it still counts; the platform tenant keeps it on, as its operators administer every customer.
+// Off, neither the sign-in nor the step-up asks it, and the tokens say kumi_mfa optional.
+func (uc *UpdateMFAPolicy) Execute(ctx context.Context, in UpdateMFAPolicyInput) (policy domain.MFAPolicy, err error) {
+	ctx, span := startSpan(ctx, "update_mfa_policy")
+	defer func() { endSpan(span, err) }()
+
+	c := change{actor: in.Actor, action: domain.ActionMFAPolicyUpdated, targetType: domain.TargetLoginSettings, targetID: "mfa_policy"}
+	tenantID, err := readTenantID(ctx)
+	if err == nil && in.Policy == domain.MFAPolicyOptional {
+		err = uc.checkTurnOff(ctx, tenantID, in.Actor)
+	}
+	if err == nil {
+		err = uc.d.Casdoor.SaveMFAPolicy(ctx, tenantID, in.Policy)
+	}
+	return in.Policy, uc.d.finish(ctx, c, err, nil)
+}
+
+func (uc *UpdateMFAPolicy) checkTurnOff(ctx context.Context, tenantID ids.UUID, actor domain.Actor) error {
+	if uc.d.isPlatform(tenantID) {
+		return errs.New(domain.ErrMFAPolicyLocked, "the platform tenant keeps the second factor")
+	}
+	current, err := uc.d.Casdoor.FindMFAPolicy(ctx, tenantID)
+	if err != nil || current == domain.MFAPolicyOptional {
+		return err
+	}
+	if actor.Channel == domain.ChannelAPI && (actor.Subject == actor.ClientID || !actor.MFA) {
+		return errs.New(domain.ErrMFARequired, "turning the second factor off needs a person's token that proves it (amr mfa)")
+	}
+	return nil
+}

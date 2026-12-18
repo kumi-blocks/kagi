@@ -28,6 +28,8 @@ type SignInStep struct {
 	Next      domain.SignInStage
 	FlowToken string
 	Methods   []string
+	// Code ends the sign-in at the password, with Next done, when the tenant turned the second factor off.
+	Code domain.SignInCode
 }
 
 // SignInResult ends a sign-in: the code of ClientID and, after an enrolment, the recovery codes, answered once.
@@ -128,8 +130,8 @@ func (d Deps) failSignInMFA(ctx context.Context, flow domain.SignInFlow, account
 	return refused
 }
 
-// finishSignIn ends the flow once and answers the code of the tenant's console with the amr of both factors.
-func (d Deps) finishSignIn(ctx context.Context, flow domain.SignInFlow, account domain.SignInAccount, client domain.SignInClient) (domain.SignInCode, error) {
+// finishSignIn ends the flow once and answers the code of the tenant's console, with the amr of the factors checked.
+func (d Deps) finishSignIn(ctx context.Context, flow domain.SignInFlow, account domain.SignInAccount, client domain.SignInClient, secondFactor bool) (domain.SignInCode, error) {
 	err := d.UoW.RunInTx(d.signInScope(ctx), func(ctx context.Context) error {
 		_, err := d.SignIns.ConsumeSignInFlow(ctx, flow.IDHash, d.Clock.Now())
 		return err
@@ -141,8 +143,8 @@ func (d Deps) finishSignIn(ctx context.Context, flow domain.SignInFlow, account 
 		return domain.SignInCode{}, err
 	}
 	code, err := d.SignIn.IssueSignInCode(ctx, domain.SignInCodeRequest{
-		Account: account, CodeChallenge: flow.CodeChallenge, Nonce: flow.Nonce, FirstFactor: flow.FirstFactor, ClientIP: client.IP,
-		TTL: d.Settings.SignIn.CodeTTL,
+		Account: account, CodeChallenge: flow.CodeChallenge, Nonce: flow.Nonce, FirstFactor: flow.FirstFactor, SecondFactor: secondFactor,
+		ClientIP: client.IP, TTL: d.Settings.SignIn.CodeTTL,
 	})
 	if err != nil {
 		return domain.SignInCode{}, err
@@ -245,22 +247,42 @@ func (uc *SignInWithPassword) openFlow(ctx context.Context, in SignInWithPasswor
 	if err != nil {
 		return SignInStep{}, err
 	}
-	stage := domain.SignInStageMFA
-	switch {
-	case mustChange:
-		stage = domain.SignInStagePasswordChange
-	case !account.MFAEnrolled:
-		stage = domain.SignInStageMFASetup
-	}
 	flow := domain.SignInFlow{
-		IDHash: domain.HashSignInKey(token), Stage: stage, TenantID: account.TenantID, UserID: account.UserID,
+		IDHash: domain.HashSignInKey(token), Stage: domain.SignInStagePasswordChange, TenantID: account.TenantID, UserID: account.UserID,
 		FirstFactor: domain.FirstFactorPassword, CodeChallenge: in.CodeChallenge, Nonce: in.Nonce, ClientIP: in.Client.IP,
 		ExpiresAt: uc.d.Clock.Now().Add(uc.d.Settings.SignIn.FlowTTL),
+	}
+	if !mustChange {
+		return uc.d.moveToSecondFactor(ctx, flow, token, account, in.Client)
 	}
 	if err = uc.d.saveSignInFlow(ctx, flow); err != nil {
 		return SignInStep{}, err
 	}
-	return SignInStep{Next: stage, FlowToken: token, Methods: []string{domain.TotpMethod}}, nil
+	return SignInStep{Next: flow.Stage, FlowToken: token, Methods: []string{domain.TotpMethod}}, nil
+}
+
+// moveToSecondFactor sends the flow to the code, or to the enrolment of one, when the tenant requires the second
+// factor; with it off the flow ends here, also for who enrolled one (ADR 32), with the amr of the password only.
+func (d Deps) moveToSecondFactor(ctx context.Context, flow domain.SignInFlow, token string, account domain.SignInAccount, client domain.SignInClient) (SignInStep, error) {
+	policy, err := d.Casdoor.FindMFAPolicy(ctx, account.TenantID)
+	if err != nil {
+		return SignInStep{}, err
+	}
+	flow.Stage = domain.SignInStageMFA
+	if !account.MFAEnrolled {
+		flow.Stage = domain.SignInStageMFASetup
+	}
+	if err = d.saveSignInFlow(ctx, flow); err != nil {
+		return SignInStep{}, err
+	}
+	if policy == domain.MFAPolicyOptional {
+		code, err := d.finishSignIn(ctx, flow, account, client, false)
+		if err != nil {
+			return SignInStep{}, err
+		}
+		return SignInStep{Next: domain.SignInStageDone, Methods: []string{}, Code: code}, nil
+	}
+	return SignInStep{Next: flow.Stage, FlowToken: token, Methods: []string{domain.TotpMethod}}, nil
 }
 
 // checkTenant lets only a provisioned and active tenant sign in.
@@ -340,14 +362,7 @@ func (uc *ChangeSignInPassword) Execute(ctx context.Context, in ChangeSignInPass
 		return SignInStep{}, err
 	}
 	uc.d.auditSignIn(ctx, account, in.Client, domain.ActionSignInPassword, nil)
-	flow.Stage = domain.SignInStageMFA
-	if !account.MFAEnrolled {
-		flow.Stage = domain.SignInStageMFASetup
-	}
-	if err = uc.d.saveSignInFlow(ctx, flow); err != nil {
-		return SignInStep{}, err
-	}
-	return SignInStep{Next: flow.Stage, FlowToken: in.FlowToken, Methods: []string{domain.TotpMethod}}, nil
+	return uc.d.moveToSecondFactor(ctx, flow, in.FlowToken, account, in.Client)
 }
 
 type StartMfaSetupInput struct {
@@ -414,7 +429,7 @@ func (uc *ConfirmMfaSetup) Execute(ctx context.Context, in ConfirmMfaSetupInput)
 		return SignInResult{}, uc.d.failSignInMFA(ctx, flow, account, in.Client, err)
 	}
 	uc.d.auditSignIn(ctx, account, in.Client, domain.ActionSignInMFAEnrolled, nil)
-	code, err := uc.d.finishSignIn(ctx, flow, account, in.Client)
+	code, err := uc.d.finishSignIn(ctx, flow, account, in.Client, true)
 	if err != nil {
 		return SignInResult{}, err
 	}
@@ -450,7 +465,7 @@ func (uc *VerifySignInMfa) Execute(ctx context.Context, in VerifySignInMfaInput)
 	if err = uc.d.SignIn.VerifySignInMFA(ctx, account, in.Passcode, in.RecoveryCode); err != nil {
 		return SignInResult{}, uc.d.failSignInMFA(ctx, flow, account, in.Client, err)
 	}
-	code, err := uc.d.finishSignIn(ctx, flow, account, in.Client)
+	code, err := uc.d.finishSignIn(ctx, flow, account, in.Client, true)
 	if err != nil {
 		return SignInResult{}, err
 	}

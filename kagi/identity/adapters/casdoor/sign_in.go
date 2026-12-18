@@ -119,7 +119,7 @@ func (s *SignIn) IssueSignInCode(_ context.Context, req domain.SignInCodeRequest
 	}
 	clientID := domain.App{TenantID: req.Account.TenantID, AppID: domain.ConsoleAppID}.ClientID()
 	code, err := object.IssueKumiConsoleCode(user, clientID, req.CodeChallenge, req.Nonce, s.host, req.TTL, req.ClientIP,
-		kumi.BuildAuthMethods(req.FirstFactor != domain.FirstFactorPassword, true))
+		kumi.BuildAuthMethods(req.FirstFactor != domain.FirstFactorPassword, req.SecondFactor))
 	if err != nil {
 		return domain.SignInCode{}, err
 	}

@@ -69,6 +69,7 @@ const (
 	ActionRecoveryUpdated     = "password_recovery.updated"
 	ActionBrandingUpdated     = "branding.updated"
 	ActionPolicyUpdated       = "password_policy.updated"
+	ActionMFAPolicyUpdated    = "mfa_policy.updated"
 	ActionOnboardingCreated   = "onboarding.person_created"
 	ActionOnboardingReissued  = "onboarding.password_reissued"
 	ActionOnboardingCancelled = "onboarding.cancelled"

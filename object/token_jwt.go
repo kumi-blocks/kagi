@@ -27,6 +27,7 @@ import (
 	"github.com/emmansun/gmsm/sm3"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/kumi-blocks/kagi/gm"
+	"github.com/kumi-blocks/kagi/kumi"
 	"github.com/kumi-blocks/kagi/util"
 )
 
@@ -63,6 +64,8 @@ type Claims struct {
 	Cnf *DPoPConfirmation `json:"cnf,omitempty"`
 	// the RFC 8176 "amr" claim of a person's token
 	Amr []string `json:"amr,omitempty"`
+	// KumiMfa is the second factor policy of a person's tenant, signed for the products (ADR 32)
+	KumiMfa string `json:"kumi_mfa,omitempty"`
 
 	SigninMethod string `json:"signinMethod,omitempty"`
 	OidcIdTokenClaims
@@ -482,6 +485,9 @@ func getClaimsCustom(claims Claims, tokenField []string, tokenAttributes []*JwtI
 	if claims.Amr != nil {
 		res["amr"] = claims.Amr
 	}
+	if claims.KumiMfa != "" {
+		res[kumi.MFAPolicyClaim] = claims.KumiMfa
+	}
 
 	// Always include nonce and scope as they are built-in OAuth/OIDC fields (even if empty)
 	res["nonce"] = claims.Nonce
@@ -726,6 +732,11 @@ func generateJwtTokenWithOptions(application *Application, user *User, provider 
 		claims.AuthTime = jwt.NewNumericDate(time.Unix(options.AuthTime, 0))
 	}
 	claims.Amr = readKumiAuthMethods(user, options.AuthMethods)
+	kumiMfa, err := readKumiMfaPolicy(user)
+	if err != nil {
+		return "", "", "", "", err
+	}
+	claims.KumiMfa = kumiMfa
 
 	// a URL client_id is kept as it is, the client checks it
 	if application.IsShared && !IsClientIdMetadataUrl(application.ClientId) {

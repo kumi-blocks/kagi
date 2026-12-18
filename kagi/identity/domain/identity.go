@@ -24,10 +24,22 @@ type Organization struct {
 	TenantID          ids.UUID
 	DisplayName       string
 	MinPasswordLength int
-	MFARequired       bool
+	// MFARequired is the second factor policy of a new organization; an existing one keeps the tenant's choice,
+	// unless MFALocked, which the platform tenant is: its operators administer every customer (ADR 32).
+	MFARequired bool
+	MFALocked   bool
 	// Enabled false makes the identity provider refuse new tokens and sign-ins of the tenant (suspension).
 	Enabled bool
 }
+
+// MFAPolicy says whether the tenant's people sign in and step up with a second factor (ADR 32). Optional asks it of
+// nobody, also of who enrolled one; tokens carry it signed in kumi_mfa.
+type MFAPolicy string
+
+const (
+	MFAPolicyRequired MFAPolicy = "required"
+	MFAPolicyOptional MFAPolicy = "optional"
+)
 
 // App is an application of a tenant in the identity provider: the console of its users or one M2M app.
 type App struct {

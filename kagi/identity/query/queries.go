@@ -228,6 +228,17 @@ func (q *Queries) GetPasswordPolicy(ctx context.Context) (policy domain.Password
 	return q.casdoor.FindPasswordPolicy(ctx, tenantID)
 }
 
+func (q *Queries) GetMFAPolicy(ctx context.Context) (policy domain.MFAPolicy, err error) {
+	ctx, span := startSpan(ctx, "get_mfa_policy")
+	defer func() { endSpan(span, err) }()
+
+	tenantID, err := readTenantID(ctx)
+	if err != nil {
+		return "", err
+	}
+	return q.casdoor.FindMFAPolicy(ctx, tenantID)
+}
+
 // ProfilesView are the tenant's own profiles, by name, and how many people have each profile, system ones included.
 type ProfilesView struct {
 	Custom     []domain.TenantProfile

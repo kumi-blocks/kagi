@@ -819,6 +819,20 @@ func IsMfaTypeAllowed(org *Organization, user *User, mfaType string) bool {
 	return false
 }
 
+// IsMfaRequired says the organization asks a second factor of its people: Kumi's tenants keep one item, "app", whose
+// rule the tenant turns between Required and Optional (ADR 32).
+func (org *Organization) IsMfaRequired() bool {
+	if org == nil {
+		return false
+	}
+	for _, item := range org.MfaItems {
+		if item != nil && item.Rule == "Required" {
+			return true
+		}
+	}
+	return false
+}
+
 func IsNeedPromptMfa(org *Organization, user *User) bool {
 	if org == nil || user == nil {
 		return false
