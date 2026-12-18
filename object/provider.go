@@ -489,10 +489,11 @@ func FromProviderToIdpInfo(ctx *context.Context, provider *Provider) (*idp.Provi
 		AuthURL:      provider.CustomAuthUrl,
 		UserInfoURL:  provider.CustomUserInfoUrl,
 		UserMapping:  provider.UserMapping,
+		Issuer:       provider.IssuerUrl,
 	}
 
-	if provider.Type == "AzureAD" || provider.Type == "OIDC" {
-		providerInfo.HostUrl = provider.Domain
+	if provider.Type == "AzureAD" {
+		providerInfo.DirectoryId = provider.Domain
 	}
 
 	return providerInfo, nil

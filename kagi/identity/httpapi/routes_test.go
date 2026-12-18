@@ -383,7 +383,7 @@ func TestIdentityProviderTypesListTheirFields(t *testing.T) {
 	}
 	want := map[string][]string{
 		"oidc": {"issuer*", "client_id*", "client_secret*"}, "google": {"client_id*", "client_secret*"},
-		"microsoft": {"client_id*", "client_secret*", "directory_id"},
+		"microsoft": {"client_id*", "client_secret*", "directory_id*"},
 	}
 	if !reflect.DeepEqual(fields, want) || types.body["redirect_uri"] != providerRedirectURI {
 		t.Fatalf("fields = %v, redirect = %v", fields, types.body["redirect_uri"])
@@ -447,12 +447,14 @@ func TestGoogleAndMicrosoftProvidersTakeOnlyTheirFields(t *testing.T) {
 	if google.body["type"] != "google" || google.body["redirect_uri"] != providerRedirectURI || google.body["token_url"] != nil {
 		t.Fatalf("google = %v", google.body)
 	}
-	s.call("POST", "/v1/identity-providers", `{"name":"entra","type":"microsoft","client_id":"m","directory_id":"contoso.onmicrosoft.com"}`, token).expect(t, 400, "KUMI-0001")
-	entra := s.call("POST", "/v1/identity-providers", `{"name":"entra","type":"microsoft","client_id":"m","client_secret":"s","directory_id":"contoso.onmicrosoft.com"}`, token).expect(t, 201, "")
-	if entra.body["type"] != "microsoft" || entra.body["directory_id"] != "contoso.onmicrosoft.com" {
+	directory := "8c6a1f2e-9d3b-4c5a-a1e2-3f4b5c6d7e8f"
+	s.call("POST", "/v1/identity-providers", `{"name":"entra","type":"microsoft","client_id":"m","directory_id":"`+directory+`"}`, token).expect(t, 400, "KUMI-0001")
+	s.call("POST", "/v1/identity-providers", `{"name":"entra","type":"microsoft","client_id":"m","client_secret":"s","directory_id":"contoso.onmicrosoft.com"}`, token).expect(t, 400, "KUMI-0001")
+	s.call("POST", "/v1/identity-providers", `{"name":"entra","type":"microsoft","client_id":"m","client_secret":"s"}`, token).expect(t, 400, "KUMI-0001")
+	entra := s.call("POST", "/v1/identity-providers", `{"name":"entra","type":"microsoft","client_id":"m","client_secret":"s","directory_id":"`+directory+`"}`, token).expect(t, 201, "")
+	if entra.body["type"] != "microsoft" || entra.body["directory_id"] != directory {
 		t.Fatalf("entra = %v", entra.body)
 	}
-	s.call("POST", "/v1/identity-providers", `{"name":"entra2","type":"microsoft","client_id":"m","client_secret":"s"}`, token).expect(t, 201, "")
 }
 
 func TestScopesAndAuthorization(t *testing.T) {

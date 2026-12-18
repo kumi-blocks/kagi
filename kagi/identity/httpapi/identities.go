@@ -150,7 +150,7 @@ type providerRequest struct {
 	Issuer       string `json:"issuer,omitempty" maxLength:"200" pattern:"^https?://[^\\s]+$" doc:"oidc only: Kagi reads <issuer>/.well-known/openid-configuration on save and keeps the endpoints it answers; a private address needs KAGI_IDP_PRIVATE_HOSTS"`
 	ClientID     string `json:"client_id" minLength:"1" maxLength:"100"`
 	ClientSecret string `json:"client_secret,omitempty" minLength:"1" maxLength:"500" doc:"Write only; left out on a replace, the stored one stays"`
-	DirectoryID  string `json:"directory_id,omitempty" maxLength:"100" pattern:"^[A-Za-z0-9][A-Za-z0-9.-]*$" doc:"microsoft only: the customer's directory (tenant) ID or domain; empty takes any Microsoft account"`
+	DirectoryID  string `json:"directory_id,omitempty" pattern:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" doc:"microsoft only, required: the ID of the customer's directory (tenant), which the tid of every id token must match; a domain, common or organizations would take accounts of other directories (ADR 34)"`
 }
 
 func (r providerRequest) toDomain() domain.IdentityProvider {

@@ -858,9 +858,8 @@ components:
           minLength: 1
           type: string
         directory_id:
-          description: "microsoft only: the customer's directory (tenant) ID or domain; empty takes any Microsoft account"
-          maxLength: 100
-          pattern: ^[A-Za-z0-9][A-Za-z0-9.-]*$
+          description: "microsoft only, required: the ID of the customer's directory (tenant), which the tid of every id token must match; a domain, common or organizations would take accounts of other directories (ADR 34)"
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
           type: string
         display_name:
           maxLength: 100

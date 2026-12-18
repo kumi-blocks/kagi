@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -96,13 +97,24 @@ type OidcIdProvider struct {
 	CustomIdProvider
 }
 
-func NewOidcIdProvider(idpInfo *ProviderInfo, redirectUrl string) *OidcIdProvider {
-	idp := &OidcIdProvider{}
+// The fixed issuers of the google and microsoft types, whose id tokens go through the same OIDC client (ADR 34)
+var (
+	googleIssuer          = "https://accounts.google.com"
+	microsoftIssuerFormat = "https://login.microsoftonline.com/%s/v2.0"
+)
 
+var directoryIdPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// NewOidcIdProvider builds the OIDC client of a provider of Kagi's types: the issuer and endpoints of a Custom or OIDC
+// provider, Google's issuer, or the issuer of the customer's Microsoft directory, which is required, as "common" or
+// "organizations" would take an account of any directory
+func NewOidcIdProvider(idpInfo *ProviderInfo, redirectUrl string) (*OidcIdProvider, error) {
+	idp := &OidcIdProvider{}
 	idp.Config = &oauth2.Config{
 		ClientID:     idpInfo.ClientId,
 		ClientSecret: idpInfo.ClientSecret,
 		RedirectURL:  redirectUrl,
+		Scopes:       []string{"openid", "email", "profile"},
 		Endpoint: oauth2.Endpoint{
 			AuthURL:  idpInfo.AuthURL,
 			TokenURL: idpInfo.TokenURL,
@@ -110,24 +122,46 @@ func NewOidcIdProvider(idpInfo *ProviderInfo, redirectUrl string) *OidcIdProvide
 	}
 	idp.UserInfoURL = idpInfo.UserInfoURL
 	idp.UserMapping = idpInfo.UserMapping
-	idp.Issuer = strings.TrimSuffix(idpInfo.HostUrl, "/")
 	idp.CodeVerifier = idpInfo.CodeVerifier
-	return idp
+	idp.State = idpInfo.State
+	idp.Nonce = idpInfo.Nonce
+
+	switch idpInfo.Type {
+	case "Google":
+		idp.Kind, idp.Issuer, idp.HostedDomain = ProviderKindGoogle, googleIssuer, idpInfo.HostedDomain
+		idp.Config.Endpoint = oauth2.Endpoint{}
+		idp.UserInfoURL = ""
+	case "AzureAD":
+		if !directoryIdPattern.MatchString(idpInfo.DirectoryId) {
+			return nil, fmt.Errorf("the Microsoft provider needs the ID of the customer's directory")
+		}
+		idp.Kind, idp.DirectoryId = ProviderKindMicrosoft, idpInfo.DirectoryId
+		idp.Issuer = fmt.Sprintf(microsoftIssuerFormat, idpInfo.DirectoryId)
+		idp.Config.Endpoint = oauth2.Endpoint{}
+		idp.UserInfoURL = ""
+	case "Custom", "OIDC":
+		idp.Kind, idp.Issuer = ProviderKindOIDC, strings.TrimSuffix(idpInfo.Issuer, "/")
+		if idp.Issuer == "" {
+			return nil, fmt.Errorf("the OIDC provider needs its issuer")
+		}
+	default:
+		return nil, fmt.Errorf("OAuth provider type: %s is not supported", idpInfo.Type)
+	}
+	return idp, nil
 }
 
-// resolveEndpoints fills the missing endpoints from the issuer's OIDC discovery document
+// resolveEndpoints fills the missing endpoints and the jwks_uri from the issuer's OIDC discovery document
 func (idp *OidcIdProvider) resolveEndpoints() error {
-	if idp.Issuer == "" || (idp.Config.Endpoint.TokenURL != "" && idp.UserInfoURL != "") {
+	if idp.Config.Endpoint.AuthURL != "" && idp.Config.Endpoint.TokenURL != "" && idp.JwksURI != "" {
 		return nil
 	}
 
-	client := idp.Client
-	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
-	}
-	discovery, err := getOidcDiscovery(idp.Issuer, client)
+	discovery, err := getOidcDiscovery(idp.Issuer, idp.getHttpClient())
 	if err != nil {
 		return err
+	}
+	if discovery.JwksUri == "" {
+		return fmt.Errorf("the OIDC discovery of: %s has no jwks_uri", idp.Issuer)
 	}
 
 	if idp.Config.Endpoint.AuthURL == "" {
@@ -136,10 +170,38 @@ func (idp *OidcIdProvider) resolveEndpoints() error {
 	if idp.Config.Endpoint.TokenURL == "" {
 		idp.Config.Endpoint.TokenURL = discovery.TokenEndpoint
 	}
-	if idp.UserInfoURL == "" {
+	if idp.UserInfoURL == "" && idp.Kind == ProviderKindOIDC {
 		idp.UserInfoURL = discovery.UserinfoEndpoint
 	}
+	idp.JwksURI = discovery.JwksUri
 	return nil
+}
+
+// GetAuthUrl answers where the browser goes to sign in: the code flow with state, nonce and a S256 PKCE challenge,
+// the email as login_hint, and the domain as the hint of google (hd) and microsoft (domain_hint)
+func (idp *OidcIdProvider) GetAuthUrl(loginHint string) (string, error) {
+	if idp.State == "" || idp.Nonce == "" || idp.CodeVerifier == "" {
+		return "", fmt.Errorf("the authorization request needs a state, a nonce and a PKCE code verifier")
+	}
+	if err := idp.resolveEndpoints(); err != nil {
+		return "", err
+	}
+
+	options := []oauth2.AuthCodeOption{
+		oauth2.S256ChallengeOption(idp.CodeVerifier),
+		oauth2.SetAuthURLParam("nonce", idp.Nonce),
+	}
+	if loginHint != "" {
+		options = append(options, oauth2.SetAuthURLParam("login_hint", loginHint))
+	}
+	_, domain, _ := strings.Cut(loginHint, "@")
+	switch {
+	case idp.Kind == ProviderKindGoogle && idp.HostedDomain != "":
+		options = append(options, oauth2.SetAuthURLParam("hd", idp.HostedDomain))
+	case idp.Kind == ProviderKindMicrosoft && domain != "":
+		options = append(options, oauth2.SetAuthURLParam("domain_hint", domain))
+	}
+	return idp.Config.AuthCodeURL(idp.State, options...), nil
 }
 
 func (idp *OidcIdProvider) GetToken(code string) (*oauth2.Token, error) {

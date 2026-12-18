@@ -104,8 +104,10 @@ func TestEachTypeOfProviderTakesOnlyItsFields(t *testing.T) {
 		{IdentityProvider{Type: ProviderTypeOIDC, Issuer: "https://idp.test", ClientID: "c"}, false, nil},
 		{IdentityProvider{Type: ProviderTypeOIDC, Issuer: "https://idp.test", ClientID: "c", DirectoryID: "d"}, false, []string{"directory_id"}},
 		{IdentityProvider{Type: ProviderTypeGoogle, ClientID: "g", Issuer: "https://accounts.google.com"}, false, []string{"issuer"}},
-		{IdentityProvider{Type: ProviderTypeMicrosoft, ClientID: "m", ClientSecret: "s"}, true, nil},
-		{IdentityProvider{Type: ProviderTypeMicrosoft, DirectoryID: "contoso"}, true, []string{"client_id", "client_secret"}},
+		{IdentityProvider{Type: ProviderTypeMicrosoft, ClientID: "m", ClientSecret: "s", DirectoryID: "8c6a1f2e-9d3b-4c5a-a1e2-3f4b5c6d7e8f"}, true, nil},
+		{IdentityProvider{Type: ProviderTypeMicrosoft, ClientID: "m", ClientSecret: "s"}, true, []string{"directory_id"}},
+		{IdentityProvider{Type: ProviderTypeMicrosoft, ClientID: "m", ClientSecret: "s", DirectoryID: "contoso.onmicrosoft.com"}, true, []string{"directory_id"}},
+		{IdentityProvider{Type: ProviderTypeMicrosoft, DirectoryID: "8c6a1f2e-9d3b-4c5a-a1e2-3f4b5c6d7e8f"}, true, []string{"client_id", "client_secret"}},
 		{IdentityProvider{Type: "saml", ClientID: "c"}, true, []string{"type"}},
 	}
 	for _, c := range cases {

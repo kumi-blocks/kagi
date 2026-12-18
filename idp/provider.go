@@ -15,9 +15,7 @@
 package idp
 
 import (
-	"fmt"
 	"net/http"
-	"strings"
 
 	"golang.org/x/oauth2"
 )
@@ -46,6 +44,10 @@ type ProviderInfo struct {
 	RedirectUrl  string
 	CodeVerifier string
 	State        string
+	Nonce        string
+	Issuer       string
+	HostedDomain string
+	DirectoryId  string
 
 	TokenURL    string
 	AuthURL     string
@@ -59,33 +61,8 @@ type IdProvider interface {
 	GetUserInfo(token *oauth2.Token) (*UserInfo, error)
 }
 
+// GetIdProvider answers the OIDC client of a provider of the types ADR 31 keeps: the generic OIDC (Custom), Google and
+// Microsoft Entra ID (AzureAD)
 func GetIdProvider(idpInfo *ProviderInfo, redirectUrl string) (IdProvider, error) {
-	switch idpInfo.Type {
-	case "Google":
-		return NewGoogleIdProvider(idpInfo.ClientId, idpInfo.ClientSecret, redirectUrl), nil
-	case "Custom", "Custom Flexible":
-		return NewCustomIdProvider(idpInfo, redirectUrl), nil
-	case "OIDC":
-		return NewOidcIdProvider(idpInfo, redirectUrl), nil
-	default:
-		if isGothSupport(idpInfo.Type) {
-			return NewGothIdProvider(idpInfo.Type, idpInfo.ClientId, idpInfo.ClientSecret, redirectUrl, idpInfo.HostUrl)
-		}
-		if strings.HasPrefix(idpInfo.Type, "Custom") {
-			return NewCustomIdProvider(idpInfo, redirectUrl), nil
-		}
-		return nil, fmt.Errorf("OAuth provider type: %s is not supported", idpInfo.Type)
-	}
-}
-
-// gothList are the providers served through goth: Microsoft Entra ID.
-var gothList = []string{"AzureAD"}
-
-func isGothSupport(provider string) bool {
-	for _, value := range gothList {
-		if strings.EqualFold(value, provider) {
-			return true
-		}
-	}
-	return false
+	return NewOidcIdProvider(idpInfo, redirectUrl)
 }

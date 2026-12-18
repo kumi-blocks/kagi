@@ -16,41 +16,35 @@ package idp
 
 import (
 	"testing"
-
-	"github.com/markbates/goth"
 )
 
 func TestKumiIdProvidersAreOidcGoogleAndEntra(t *testing.T) {
-	for _, providerType := range []string{"Custom", "Custom Flexible", "Google", "AzureAD"} {
-		provider, err := GetIdProvider(&ProviderInfo{Type: providerType, ClientId: "client", ClientSecret: "secret"}, "https://kagi.test/callback")
+	directory := "8c6a1f2e-9d3b-4c5a-a1e2-3f4b5c6d7e8f"
+	for _, info := range []*ProviderInfo{
+		{Type: "Custom", Issuer: "https://idp.kumi.test"},
+		{Type: "Google"},
+		{Type: "AzureAD", DirectoryId: directory},
+	} {
+		info.ClientId, info.ClientSecret = "client", "secret"
+		provider, err := GetIdProvider(info, "https://kagi.test/callback")
 		if err != nil || provider == nil {
-			t.Fatalf("GetIdProvider(%s) = %v, %v, want a provider", providerType, provider, err)
+			t.Fatalf("GetIdProvider(%s) = %v, %v, want a provider", info.Type, provider, err)
 		}
 	}
 
-	for _, providerType := range []string{"GitHub", "WeChat", "Facebook", "Apple", "Okta", "Casdoor", "Steam", "Twitter", "Telegram"} {
-		provider, err := GetIdProvider(&ProviderInfo{Type: providerType, ClientId: "client", ClientSecret: "secret"}, "https://kagi.test/callback")
+	for _, info := range []*ProviderInfo{
+		{Type: "GitHub"},
+		{Type: "WeChat"},
+		{Type: "Custom Flexible"},
+		{Type: "Okta"},
+		{Type: "Custom"},
+		{Type: "AzureAD"},
+		{Type: "AzureAD", DirectoryId: "common"},
+		{Type: "AzureAD", DirectoryId: "contoso.onmicrosoft.com"},
+	} {
+		provider, err := GetIdProvider(info, "https://kagi.test/callback")
 		if err == nil {
-			t.Fatalf("GetIdProvider(%s) = %v, want it refused", providerType, provider)
-		}
-	}
-}
-
-func TestKumiGothEmailIsVerifiedOnlyByTheClaim(t *testing.T) {
-	cases := []struct {
-		name string
-		user goth.User
-		want bool
-	}{
-		{"no email", goth.User{RawData: map[string]interface{}{"email_verified": true}}, false},
-		{"claim true", goth.User{Email: "a@kumi.test", RawData: map[string]interface{}{"email_verified": true}}, true},
-		{"claim as text", goth.User{Email: "a@kumi.test", RawData: map[string]interface{}{"verified": "true"}}, true},
-		{"claim false", goth.User{Email: "a@kumi.test", RawData: map[string]interface{}{"email_verified": false}}, false},
-		{"no claim", goth.User{Email: "a@kumi.test"}, false},
-	}
-	for _, c := range cases {
-		if got := isGothEmailVerified(c.user); got != c.want {
-			t.Errorf("%s: isGothEmailVerified = %v, want %v", c.name, got, c.want)
+			t.Fatalf("GetIdProvider(%+v) = %v, want it refused", info, provider)
 		}
 	}
 }

@@ -53,7 +53,6 @@ require (
 	github.com/lib/pq v1.12.3
 	github.com/likexian/whois v1.15.1
 	github.com/likexian/whois-parser v1.24.9
-	github.com/markbates/goth v1.82.0
 	github.com/moby/moby/api v1.56.1
 	github.com/nyaruka/phonenumbers v1.2.2
 	github.com/pquerna/otp v1.4.0

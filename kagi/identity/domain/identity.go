@@ -144,7 +144,8 @@ func (u User) IsLocked(lockout Lockout, now time.Time) bool {
 
 // IdentityProvider is a provider of the tenant its people sign in with, attached to its console (ADR 31, ADR 32).
 // An oidc provider has the issuer and the endpoints its discovery document answered; google and microsoft have
-// their endpoints in the identity provider, and microsoft may name the customer's directory.
+// their endpoints in the identity provider, and microsoft names the ID of the customer's directory, the tid its id
+// tokens must carry (ADR 34).
 type IdentityProvider struct {
 	TenantID         ids.UUID
 	Name             string
@@ -191,7 +192,7 @@ var identityProviderKinds = []IdentityProviderKind{
 		{Name: "client_id", Required: true}, {Name: "client_secret", Required: true, Secret: true},
 	}},
 	{Type: ProviderTypeMicrosoft, DisplayName: "Microsoft Entra ID", Fields: []IdentityProviderField{
-		{Name: "client_id", Required: true}, {Name: "client_secret", Required: true, Secret: true}, {Name: "directory_id"},
+		{Name: "client_id", Required: true}, {Name: "client_secret", Required: true, Secret: true}, {Name: "directory_id", Required: true},
 	}},
 }
 
@@ -233,6 +234,11 @@ func (p IdentityProvider) CheckFields(secretRequired bool) error {
 	for _, name := range []string{"issuer", "directory_id"} {
 		if !taken[name] && values[name] != "" {
 			problems = append(problems, errs.FieldError{Field: name, Code: errs.InvalidField.Code, Message: name + " is not a field of a " + string(p.Type) + " provider"})
+		}
+	}
+	if taken["directory_id"] && p.DirectoryID != "" {
+		if _, err := ids.Parse(p.DirectoryID); err != nil {
+			problems = append(problems, errs.FieldError{Field: "directory_id", Code: errs.InvalidField.Code, Message: "directory_id must be the ID of the directory, a UUID"})
 		}
 	}
 	if len(problems) > 0 {
