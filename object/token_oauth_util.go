@@ -303,7 +303,7 @@ func checkOAuthCodeUser(user *User, application *Application, lang string) (stri
 	return "", nil
 }
 
-func GetOAuthCode(userId string, clientId string, provider string, signinMethod string, responseType string, redirectUri string, scope string, state string, nonce string, challenge string, resource string, sessionId string, authTime int64, host string, lang string, authMethods ...string) (*Code, error) {
+func GetOAuthCode(userId string, clientId string, provider string, signinMethod string, responseType string, redirectUri string, scope string, state string, nonce string, challenge string, dpopJkt string, resource string, sessionId string, authTime int64, host string, lang string, authMethods ...string) (*Code, error) {
 	user, err := GetUser(userId)
 	if err != nil {
 		return nil, err
@@ -408,6 +408,7 @@ func GetOAuthCode(userId string, clientId string, provider string, signinMethod 
 		Scope:         scope,
 		TokenType:     "Bearer",
 		CodeChallenge: challenge,
+		CodeDPoPJkt:   dpopJkt,
 		CodeIsUsed:    false,
 		CodeExpireIn:  time.Now().Add(time.Minute * 5).Unix(),
 		Resource:      resource,

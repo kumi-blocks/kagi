@@ -38,6 +38,8 @@ type SignInFlow struct {
 	FirstFactor   string
 	CodeChallenge string
 	Nonce         string
+	// DPoPJkt is the thumbprint of the console's DPoP key, which the code is bound to (ADR 31, RFC 9449 section 10).
+	DPoPJkt string
 	// PendingSecret is the TOTP secret of an enrolment, sealed by Kagi's key port; it never leaves the server.
 	PendingSecret []byte
 	ClientIP      string
@@ -91,6 +93,7 @@ type SignInCodeRequest struct {
 	Account       SignInAccount
 	CodeChallenge string
 	Nonce         string
+	DPoPJkt       string
 	FirstFactor   string
 	// SecondFactor says the flow checked the second factor; without it the token's amr has only the first.
 	SecondFactor bool

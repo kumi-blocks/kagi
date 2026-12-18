@@ -51,13 +51,17 @@ type dpopKey struct {
 
 func newDPoPKey(t *testing.T) dpopKey {
 	t.Helper()
+	return drawDPoPKey()
+}
+
+func drawDPoPKey() dpopKey {
 	private, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
-		t.Fatal(err)
+		panic(err)
 	}
 	thumbprint, err := (&jose.JSONWebKey{Key: &private.PublicKey}).Thumbprint(crypto.SHA256)
 	if err != nil {
-		t.Fatal(err)
+		panic(err)
 	}
 	return dpopKey{private: private, jkt: base64.RawURLEncoding.EncodeToString(thumbprint)}
 }
@@ -293,7 +297,7 @@ func checkUserLoginWithMFA(t *testing.T, f startedFork, bff consoleBFF, product 
 	bff.signIn(t, f, "mfa/confirm", ip, map[string]any{"flow_token": flow, "passcode": "000000"}).expect(t, http.StatusUnauthorized, "KAGI-0017")
 	done := bff.signIn(t, f, "mfa/confirm", ip, map[string]any{"flow_token": flow, "passcode": readTOTP(t, secret)}).expect(t, http.StatusOK, "")
 	clientID, _ := done.body["client_id"].(string)
-	key := newDPoPKey(t)
+	key := p.key
 	grant := bff.exchangeCode(t, f, clientID, done.body["code"].(string), p, key)
 	if grant.RefreshToken == "" {
 		t.Fatalf("exchange = %+v", grant)

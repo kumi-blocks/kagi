@@ -122,7 +122,7 @@ func (c consoleBFF) finishSignIn(t *testing.T, f startedFork, done signInAnswer,
 	t.Helper()
 	clientID, _ := done.body["client_id"].(string)
 	code, _ := done.body["code"].(string)
-	key := newDPoPKey(t)
+	key := p.key
 	grant := c.exchangeCode(t, f, clientID, code, p, key)
 	if grant.AccessToken == "" || grant.RefreshToken == "" {
 		t.Fatalf("exchange = %+v", grant)

@@ -15,6 +15,7 @@
 package object
 
 import (
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"maps"
@@ -182,9 +183,12 @@ func VerifyKumiMfa(user *User, passcode string, recoveryCode string, lang string
 }
 
 // IssueKumiConsoleCode answers the one-time authorization code of the tenant's console for the person, bound to the
-// caller's PKCE challenge and nonce, valid for ttl, with the amr of the sign-in. The code goes to the console's only
-// redirect URI.
-func IssueKumiConsoleCode(user *User, clientId string, challenge string, nonce string, host string, ttl time.Duration, clientIp string, authMethods []string) (string, error) {
+// caller's PKCE challenge, nonce and DPoP key (dpopJkt, ADR 31), valid for ttl, with the amr of the sign-in. The code
+// goes to the console's only redirect URI.
+func IssueKumiConsoleCode(user *User, clientId string, challenge string, nonce string, dpopJkt string, host string, ttl time.Duration, clientIp string, authMethods []string) (string, error) {
+	if dpopJkt == "" {
+		return "", errors.New("the console's code needs the thumbprint of its DPoP key")
+	}
 	application, err := GetApplicationByClientId(clientId)
 	if err != nil {
 		return "", err
@@ -192,7 +196,7 @@ func IssueKumiConsoleCode(user *User, clientId string, challenge string, nonce s
 	if application == nil || len(application.RedirectUris) == 0 {
 		return "", fmt.Errorf("the console application %s does not exist or has no redirect URI", clientId)
 	}
-	code, err := GetOAuthCode(user.GetId(), clientId, "", "Password", "code", application.RedirectUris[0], "openid profile", "", nonce, challenge, "", "",
+	code, err := GetOAuthCode(user.GetId(), clientId, "", "Password", "code", application.RedirectUris[0], "openid profile", "", nonce, challenge, dpopJkt, "", "",
 		time.Now().Unix(), host, "en", authMethods...)
 	if err != nil {
 		return "", err
@@ -205,6 +209,15 @@ func IssueKumiConsoleCode(user *User, clientId string, challenge string, nonce s
 		return "", err
 	}
 	return code.Code, RecordUserSignin(user, clientIp)
+}
+
+// checkKumiCodeKey refuses a code asked with a dpop_jkt (RFC 9449 section 10) when the request proves another key or
+// none, before the code is used up, so the client can still redeem it with the right proof.
+func checkKumiCodeKey(token *Token, dpopJkt string) *TokenError {
+	if token.CodeDPoPJkt == "" || subtle.ConstantTimeCompare([]byte(token.CodeDPoPJkt), []byte(dpopJkt)) == 1 {
+		return nil
+	}
+	return &TokenError{Error: "invalid_dpop_proof", ErrorDescription: "the DPoP proof is not of the key the authorization code is bound to"}
 }
 
 // ValidateKumiConsoleAssertion verifies a JWT the console signed for clientId with the keys published at jwksUri,

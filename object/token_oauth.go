@@ -210,7 +210,10 @@ func GetAuthorizationCodeToken(application *Application, clientSecret string, co
 		}, nil
 	}
 
-	// Kumi (ADR 16 D3): refused before the code is used up, so the client can redeem it again with a proof
+	// Kumi (ADR 16 D3, ADR 31): refused before the code is used up, so the client can redeem it again with a proof
+	if tokenError := checkKumiCodeKey(token, dpopJkt); tokenError != nil {
+		return nil, tokenError, nil
+	}
 	if tokenError := buildKumiMoneyBindingError(token.AccessToken, dpopJkt); tokenError != nil {
 		return nil, tokenError, nil
 	}

@@ -1183,7 +1183,7 @@ components:
           description: The tenant's console, <tenant_id>.console
           type: string
         code:
-          description: One-time authorization code of client_id, valid 60 seconds; exchange it at /api/login/oauth/access_token with grant_type authorization_code, the PKCE verifier, client_id's private_key_jwt assertion and a DPoP proof
+          description: One-time authorization code of client_id, valid 60 seconds; exchange it at /api/login/oauth/access_token with grant_type authorization_code, the PKCE verifier, client_id's private_key_jwt assertion and a DPoP proof of the key of dpop_jkt
           type: string
         recovery_codes:
           description: Only at the enrolment, once
@@ -1245,6 +1245,10 @@ components:
           description: S256 PKCE challenge of the BFF, which the code is bound to
           pattern: ^[A-Za-z0-9_-]{43}$
           type: string
+        dpop_jkt:
+          description: "RFC 7638 thumbprint of the console's DPoP key: only a proof of that key redeems the code (RFC 9449 section 10)"
+          pattern: ^[A-Za-z0-9_-]{43}$
+          type: string
         email:
           format: email
           maxLength: 100
@@ -1263,6 +1267,7 @@ components:
         - password
         - code_challenge
         - nonce
+        - dpop_jkt
       type: object
     SigningKeyBody:
       additionalProperties: false

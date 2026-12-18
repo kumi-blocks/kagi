@@ -14,15 +14,15 @@ import (
 
 var _ domain.SignInRepository = (*Store)(nil)
 
-const signInFlowColumns = "id_hash, stage, tenant_id, user_id, first_factor, code_challenge, nonce, pending_secret, host(client_ip), attempts, expires_at"
+const signInFlowColumns = "id_hash, stage, tenant_id, user_id, first_factor, code_challenge, nonce, dpop_jkt, pending_secret, host(client_ip), attempts, expires_at"
 
 func (s *Store) SaveSignInFlow(ctx context.Context, f domain.SignInFlow) error {
 	return s.runOperation(ctx, "save_sign_in_flow", func(ctx context.Context, tx pgx.Tx) error {
 		_, err := tx.Exec(ctx,
-			`INSERT INTO sign_in_flows (id_hash, stage, tenant_id, user_id, first_factor, code_challenge, nonce, pending_secret, client_ip, attempts, expires_at)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::inet, $10, $11)
+			`INSERT INTO sign_in_flows (id_hash, stage, tenant_id, user_id, first_factor, code_challenge, nonce, dpop_jkt, pending_secret, client_ip, attempts, expires_at)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::inet, $11, $12)
 			 ON CONFLICT (id_hash) DO UPDATE SET stage = EXCLUDED.stage, pending_secret = EXCLUDED.pending_secret`,
-			f.IDHash, string(f.Stage), nullID(f.TenantID), nullID(f.UserID), f.FirstFactor, f.CodeChallenge, f.Nonce, f.PendingSecret,
+			f.IDHash, string(f.Stage), nullID(f.TenantID), nullID(f.UserID), f.FirstFactor, f.CodeChallenge, f.Nonce, f.DPoPJkt, f.PendingSecret,
 			f.ClientIP, f.Attempts, f.ExpiresAt)
 		return err
 	})
@@ -106,7 +106,7 @@ func (s *Store) readSignInFlow(ctx context.Context, operation, statement string,
 		var stage string
 		var tenantID, userID *ids.UUID
 		err := tx.QueryRow(ctx, statement, idHash, now).Scan(&f.IDHash, &stage, &tenantID, &userID, &f.FirstFactor, &f.CodeChallenge,
-			&f.Nonce, &f.PendingSecret, &f.ClientIP, &f.Attempts, &f.ExpiresAt)
+			&f.Nonce, &f.DPoPJkt, &f.PendingSecret, &f.ClientIP, &f.Attempts, &f.ExpiresAt)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errs.New(errs.NotFound, "sign-in flow not found or expired")
 		}

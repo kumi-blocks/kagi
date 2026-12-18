@@ -51,6 +51,7 @@ type Token struct {
 	CodeExpireIn     int64  `json:"codeExpireIn"`
 	Resource         string `xorm:"varchar(255)" json:"resource"`           // RFC 8707 Resource Indicator
 	DPoPJkt          string `xorm:"varchar(255) 'dpop_jkt'" json:"dPoPJkt"` // RFC 9449 DPoP JWK thumbprint binding
+	CodeDPoPJkt      string `xorm:"varchar(100) 'code_dpop_jkt'" json:"-"`  // the dpop_jkt the code was asked with (RFC 9449 section 10)
 	SessionId        string `xorm:"varchar(100) index" json:"sessionId"`    // the Beego session id that minted the token
 	// the RFC 8693 "act" claim of the token as JSON, set when an agent acts for the user
 	Actor string `xorm:"varchar(1000)" json:"actor"`

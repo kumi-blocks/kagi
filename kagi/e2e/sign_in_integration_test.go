@@ -130,17 +130,23 @@ func (c consoleBFF) signIn(t *testing.T, f startedFork, step, clientIP string, b
 	return callSignIn(t, f, step, c.assert(t, f, clientIP), body)
 }
 
-type pkce struct{ verifier, challenge string }
+// pkce is what the BFF keeps for one sign-in: the PKCE verifier and the DPoP key its code is bound to (dpop_jkt).
+type pkce struct {
+	verifier, challenge string
+	key                 dpopKey
+}
 
 func newPKCE() pkce {
 	verifier := ids.NewV7().String() + ids.NewV7().String()
 	sum := sha256.Sum256([]byte(verifier))
-	return pkce{verifier: verifier, challenge: base64.RawURLEncoding.EncodeToString(sum[:])}
+	return pkce{verifier: verifier, challenge: base64.RawURLEncoding.EncodeToString(sum[:]), key: drawDPoPKey()}
 }
 
 func (c consoleBFF) startSignIn(t *testing.T, f startedFork, clientIP, email, password string, p pkce) signInAnswer {
 	t.Helper()
-	return c.signIn(t, f, "password", clientIP, map[string]any{"email": email, "password": password, "code_challenge": p.challenge, "nonce": "e2e-nonce"})
+	return c.signIn(t, f, "password", clientIP, map[string]any{
+		"email": email, "password": password, "code_challenge": p.challenge, "nonce": "e2e-nonce", "dpop_jkt": p.key.jkt,
+	})
 }
 
 // exchangeCode trades the code at the token endpoint as the BFF does: PKCE, the tenant console's private_key_jwt and
@@ -317,7 +323,7 @@ func checkFirstSignIn(t *testing.T, f startedFork, bff consoleBFF, email, tempor
 	if len(codes) == 0 {
 		t.Fatalf("done = %s", done.raw)
 	}
-	key := newDPoPKey(t)
+	key := p.key
 	clientID, _ := done.body["client_id"].(string)
 	tokens := bff.exchangeCode(t, f, clientID, done.body["code"].(string), p, key)
 	if tokens.AccessToken == "" {
@@ -346,7 +352,10 @@ func checkCodeOnceAndExpiry(t *testing.T, f startedFork, bff consoleBFF, email, 
 	}
 	done := bff.signIn(t, f, "mfa/verify", ip, map[string]any{"flow_token": step.body["flow_token"], "passcode": readTOTP(t, secret)}).expect(t, http.StatusOK, "")
 	clientID, code := done.body["client_id"].(string), done.body["code"].(string)
-	key := newDPoPKey(t)
+	if other := bff.exchangeCode(t, f, clientID, code, p, newDPoPKey(t)); other.AccessToken != "" || other.Error != "invalid_dpop_proof" {
+		t.Fatalf("a proof of another key than dpop_jkt redeemed the code: %+v", other)
+	}
+	key := p.key
 	if first := bff.exchangeCode(t, f, clientID, code, p, key); first.AccessToken == "" {
 		t.Fatalf("exchange = %+v", first)
 	}
@@ -358,7 +367,7 @@ func checkCodeOnceAndExpiry(t *testing.T, f startedFork, bff consoleBFF, email, 
 	step = bff.startSignIn(t, f, ip, email, password, p).expect(t, http.StatusOK, "")
 	done = bff.signIn(t, f, "mfa/verify", ip, map[string]any{"flow_token": step.body["flow_token"], "passcode": readTOTP(t, secret)}).expect(t, http.StatusOK, "")
 	time.Sleep(signInCodeTTL + 2*time.Second)
-	if late := bff.exchangeCode(t, f, clientID, done.body["code"].(string), p, key); late.AccessToken != "" || late.Error == "" {
+	if late := bff.exchangeCode(t, f, clientID, done.body["code"].(string), p, p.key); late.AccessToken != "" || late.Error == "" {
 		t.Fatalf("the code was exchanged after %s: %+v", signInCodeTTL, late)
 	}
 }
@@ -384,7 +393,7 @@ func checkRefusedResourceKeepsTheGrant(t *testing.T, f startedFork, bff consoleB
 	step := bff.startSignIn(t, f, ip, email, password, p).expect(t, http.StatusOK, "")
 	done := bff.signIn(t, f, "mfa/verify", ip, map[string]any{"flow_token": step.body["flow_token"], "passcode": readTOTP(t, secret)}).expect(t, http.StatusOK, "")
 	clientID := done.body["client_id"].(string)
-	key := newDPoPKey(t)
+	key := p.key
 	grant := bff.exchangeCode(t, f, clientID, done.body["code"].(string), p, key)
 	if grant.RefreshToken == "" {
 		t.Fatalf("exchange = %+v", grant)

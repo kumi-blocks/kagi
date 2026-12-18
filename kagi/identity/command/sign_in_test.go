@@ -18,6 +18,7 @@ const (
 	anaEmail    = "ana@acme.test"
 	anaPassword = "correct horse battery"
 	challenge   = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+	consoleJkt  = "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I"
 )
 
 var (
@@ -42,7 +43,7 @@ func newSignInEnv(t *testing.T, ana identitytest.SignInPerson) signInEnv {
 
 func (e signInEnv) signIn(email, password string, client domain.SignInClient) (command.SignInStep, error) {
 	return command.NewSignInWithPassword(e.Deps).Execute(context.Background(), command.SignInWithPasswordInput{
-		Client: client, Email: email, Password: password, CodeChallenge: challenge, Nonce: "nonce-1",
+		Client: client, Email: email, Password: password, CodeChallenge: challenge, Nonce: "nonce-1", DPoPJkt: consoleJkt,
 	})
 }
 
@@ -286,7 +287,7 @@ func TestSignInChangesTheTemporaryPasswordThenEnrolsTheSecondFactor(t *testing.T
 		t.Fatalf("result = %+v", result)
 	}
 	req := env.SignIn.Codes[0]
-	if req.CodeChallenge != challenge || req.Nonce != "nonce-1" || req.FirstFactor != domain.FirstFactorPassword || req.ClientIP != browser.IP || req.TTL != time.Minute {
+	if req.CodeChallenge != challenge || req.Nonce != "nonce-1" || req.DPoPJkt != consoleJkt || req.FirstFactor != domain.FirstFactorPassword || req.ClientIP != browser.IP || req.TTL != time.Minute {
 		t.Fatalf("code request = %+v", req)
 	}
 	if !env.ana.Account.MFAEnrolled || env.countAudit(domain.ActionSignInMFAEnrolled, domain.ResultSuccess) != 1 || env.countAudit(domain.ActionSignInSucceeded, domain.ResultSuccess) != 1 {

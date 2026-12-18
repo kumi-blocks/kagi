@@ -145,8 +145,8 @@ func (d Deps) finishSignIn(ctx context.Context, flow domain.SignInFlow, account 
 		return domain.SignInCode{}, err
 	}
 	code, err := d.SignIn.IssueSignInCode(ctx, domain.SignInCodeRequest{
-		Account: account, CodeChallenge: flow.CodeChallenge, Nonce: flow.Nonce, FirstFactor: flow.FirstFactor, SecondFactor: secondFactor,
-		ClientIP: client.IP, TTL: d.Settings.SignIn.CodeTTL,
+		Account: account, CodeChallenge: flow.CodeChallenge, Nonce: flow.Nonce, DPoPJkt: flow.DPoPJkt, FirstFactor: flow.FirstFactor,
+		SecondFactor: secondFactor, ClientIP: client.IP, TTL: d.Settings.SignIn.CodeTTL,
 	})
 	if err != nil {
 		return domain.SignInCode{}, err
@@ -199,6 +199,7 @@ type SignInWithPasswordInput struct {
 	Password      string
 	CodeChallenge string
 	Nonce         string
+	DPoPJkt       string
 }
 
 type SignInWithPassword struct{ d Deps }
@@ -260,7 +261,7 @@ func (uc *SignInWithPassword) openFlow(ctx context.Context, in SignInWithPasswor
 	}
 	flow := domain.SignInFlow{
 		IDHash: domain.HashSignInKey(token), Stage: domain.SignInStagePasswordChange, TenantID: account.TenantID, UserID: account.UserID,
-		FirstFactor: domain.FirstFactorPassword, CodeChallenge: in.CodeChallenge, Nonce: in.Nonce, ClientIP: in.Client.IP,
+		FirstFactor: domain.FirstFactorPassword, CodeChallenge: in.CodeChallenge, Nonce: in.Nonce, DPoPJkt: in.DPoPJkt, ClientIP: in.Client.IP,
 		ExpiresAt: uc.d.Clock.Now().Add(uc.d.Settings.SignIn.FlowTTL),
 	}
 	if !mustChange {

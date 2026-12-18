@@ -31,7 +31,7 @@ const (
 	goodAssertion  = "console-assertion"
 	signInEmail    = "ana@acme.test"
 	signInPassword = "correct horse battery"
-	signInBody     = `{"email":"ana@acme.test","password":"correct horse battery","code_challenge":"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM","nonce":"n-1"}`
+	signInBody     = `{"email":"ana@acme.test","password":"correct horse battery","code_challenge":"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM","nonce":"n-1","dpop_jkt":"0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I"}`
 )
 
 // consoleVerifier takes one assertion, which says the browser is at assertionIP.

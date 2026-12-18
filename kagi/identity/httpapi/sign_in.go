@@ -105,6 +105,7 @@ type signInWithPasswordInput struct {
 		Password      string `json:"password" minLength:"1" maxLength:"200"`
 		CodeChallenge string `json:"code_challenge" pattern:"^[A-Za-z0-9_-]{43}$" doc:"S256 PKCE challenge of the BFF, which the code is bound to"`
 		Nonce         string `json:"nonce" minLength:"1" maxLength:"255" doc:"Nonce of the id token"`
+		DPoPJkt       string `json:"dpop_jkt" pattern:"^[A-Za-z0-9_-]{43}$" doc:"RFC 7638 thumbprint of the console's DPoP key: only a proof of that key redeems the code (RFC 9449 section 10)"`
 	}
 }
 
@@ -159,7 +160,7 @@ type verifySignInMfaInput struct {
 }
 
 type signInCodeBody struct {
-	Code          string   `json:"code" doc:"One-time authorization code of client_id, valid 60 seconds; exchange it at /api/login/oauth/access_token with grant_type authorization_code, the PKCE verifier, client_id's private_key_jwt assertion and a DPoP proof"`
+	Code          string   `json:"code" doc:"One-time authorization code of client_id, valid 60 seconds; exchange it at /api/login/oauth/access_token with grant_type authorization_code, the PKCE verifier, client_id's private_key_jwt assertion and a DPoP proof of the key of dpop_jkt"`
 	ClientID      string   `json:"client_id" doc:"The tenant's console, <tenant_id>.console"`
 	RecoveryCodes []string `json:"recovery_codes,omitempty" doc:"Only at the enrolment, once"`
 }
@@ -212,7 +213,7 @@ func (r registrar) registerSignIn() {
 	}, func(ctx context.Context, in *signInWithPasswordInput) (*signInStepOutput, error) {
 		b := in.Body
 		step, err := r.uc.SignInWithPassword.Execute(ctx, command.SignInWithPasswordInput{
-			Client: readSignInClient(ctx), Email: b.Email, Password: b.Password, CodeChallenge: b.CodeChallenge, Nonce: b.Nonce,
+			Client: readSignInClient(ctx), Email: b.Email, Password: b.Password, CodeChallenge: b.CodeChallenge, Nonce: b.Nonce, DPoPJkt: b.DPoPJkt,
 		})
 		if err != nil {
 			return nil, err
