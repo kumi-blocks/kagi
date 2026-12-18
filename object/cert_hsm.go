@@ -22,7 +22,6 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/pem"
 	"errors"
@@ -36,7 +35,6 @@ import (
 	"github.com/kumi-blocks/kagi/edition"
 	"github.com/kumi-blocks/kagi/hsm"
 	"github.com/kumi-blocks/kagi/util"
-	dsig "github.com/russellhaering/goxmldsig"
 )
 
 // CertKeyStorageHsm is the KeyStorage of a cert whose private key stays in the HSM
@@ -212,26 +210,6 @@ func signJwtToken(token *jwt.Token, key interface{}) (string, error) {
 		token.Method = hsm.JwtSigningMethod(token.Method)
 	}
 	return token.SignedString(key)
-}
-
-// newCertXmlSigningContext returns the XML signing context of a cert for SAML, with an HSM key only for RSA keys
-func newCertXmlSigningContext(cert *Cert, certificate string) (*dsig.SigningContext, error) {
-	if !cert.IsHsmKey() {
-		return dsig.NewDefaultSigningContext(&X509Key{PrivateKey: cert.PrivateKey, X509Certificate: certificate}), nil
-	}
-
-	signer, err := getCertSigner(cert)
-	if err != nil {
-		return nil, err
-	}
-	if _, ok := signer.Public().(*rsa.PublicKey); !ok {
-		return nil, fmt.Errorf("the HSM key of the cert: %s is not an RSA key, SAML signing needs an RSA key", cert.GetId())
-	}
-	der, err := base64.StdEncoding.DecodeString(certificate)
-	if err != nil {
-		return nil, err
-	}
-	return dsig.NewSigningContext(signer, [][]byte{der})
 }
 
 var hsmSecrets sync.Map

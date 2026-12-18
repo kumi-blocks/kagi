@@ -178,10 +178,6 @@ func isCrossOriginCookieRequest(ctx *context.Context) bool {
 	if method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions {
 		return false
 	}
-	if strings.HasPrefix(getRequestPath(ctx), "/api/saml/logout/") {
-		return false
-	}
-
 	origin := ctx.Request.Header.Get("Origin")
 	if origin == "" || util.IsCredentialedOrigin(origin, conf.GetConfigString("origin"), ctx.Request.Host) {
 		return false
@@ -510,14 +506,6 @@ func getUrlPath(ctx *context.Context) string {
 
 	if strings.HasPrefix(urlPath, "/api/webauthn") {
 		return "/api/webauthn"
-	}
-
-	if strings.HasPrefix(urlPath, "/api/saml/redirect") {
-		return "/api/saml/redirect"
-	}
-
-	if strings.HasPrefix(urlPath, "/api/saml/logout") {
-		return "/api/saml/logout"
 	}
 
 	return urlPath

@@ -1193,7 +1193,6 @@ func TerminateUserAccess(user *User) error {
 
 	// There is no request host here, the logout token and LogoutRequest take the issuer the sign-in was made with
 	sendBackchannelLogoutForTokens(user, tokens, "", "")
-	SendSamlLogout(user.Owner, user.Name, nil, "")
 
 	_, err = ExpireTokenByUser(user.Owner, user.Name)
 	if err != nil {

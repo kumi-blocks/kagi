@@ -139,11 +139,7 @@ p, *, *, GET, /orgs/:organization/.well-known/oauth-authorization-server, *, *
 p, *, *, GET, /.well-known/openid-configuration/orgs/:organization, *, *
 p, *, *, GET, /.well-known/oauth-authorization-server/orgs/:organization, *, *
 p, *, *, *, /.well-known/:application/jwks, *, *
-p, *, *, GET, /api/get-saml-login, *, *
 p, *, *, POST, /api/acs, *, *
-p, *, *, GET, /api/saml/metadata, *, *
-p, *, *, *, /api/saml/redirect, *, *
-p, *, *, *, /api/saml/logout, *, *
 p, *, *, *, /cas, *, *
 p, *, *, *, /scim, *, *
 p, *, *, *, /api/webauthn, *, *

@@ -32,7 +32,6 @@ const (
 	ResponseTypeCode    = "code"
 	ResponseTypeToken   = "token"
 	ResponseTypeIdToken = "id_token"
-	ResponseTypeSaml    = "saml"
 	ResponseTypeDevice  = "device"
 )
 
@@ -153,7 +152,6 @@ func (c *ApiController) Logout() {
 		// Only the applications signed in with this session are told, the user's other devices stay signed in.
 		bcOwner, bcUsername := util.GetOwnerAndNameFromIdNoCheck(user)
 		object.SendBackchannelLogout(bcOwner, bcUsername, beegoSessionId, c.Ctx.Request.Host)
-		object.SendSamlLogout(bcOwner, bcUsername, []string{beegoSessionId}, c.Ctx.Request.Host)
 
 		c.ClearUserSession()
 		c.ClearTokenSession()
@@ -223,7 +221,6 @@ func (c *ApiController) Logout() {
 			// Sent before deleteUserSession(), which expires the tokens that SendBackchannelLogout() looks up
 			cookieOwner, cookieUsername := util.GetOwnerAndNameFromIdNoCheck(user)
 			object.SendBackchannelLogout(cookieOwner, cookieUsername, beegoSessionId, c.Ctx.Request.Host)
-			object.SendSamlLogout(cookieOwner, cookieUsername, []string{beegoSessionId}, c.Ctx.Request.Host)
 		}
 
 		c.ClearUserSession()

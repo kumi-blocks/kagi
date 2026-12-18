@@ -366,7 +366,7 @@ func DeleteUserSessionId(owner string, name string, beegoSessionId string) error
 }
 
 // LogoutSession ends one Casdoor session of the user together with its tokens, and tells the OIDC
-// and SAML applications signed in with it and the notification providers, while the user's other
+// applications signed in with it and the notification providers, while the user's other
 // sessions are left alone
 func LogoutSession(owner string, name string, sessionId string, host string) error {
 	user, err := GetUser(util.GetId(owner, name))
@@ -426,7 +426,6 @@ func EnforceBrowserSessionLimit(user *User, currentSessionId string, limit int, 
 		}
 		sendBackchannelLogoutForTokens(user, sessionTokens, oldId, host)
 	}
-	SendSamlLogout(user.Owner, user.Name, oldIds, host)
 
 	for _, oldId := range oldIds {
 		err = DeleteUserSessionId(user.Owner, user.Name, oldId)
@@ -555,4 +554,33 @@ func resolveSessionId(session *Session, sessionId string) string {
 
 func (session *Session) GetId() string {
 	return fmt.Sprintf("%s/%s/%s", session.Owner, session.Name, session.Application)
+}
+
+// logoutUserSession ends one session and tells the OIDC applications signed in with it
+func logoutUserSession(user *User, sessionId string, host string) error {
+	tokens, err := GetActiveTokensByUser(user.Owner, user.Name)
+	if err != nil {
+		return err
+	}
+
+	sessionTokens := []*Token{}
+	for _, token := range tokens {
+		if token.SessionId == sessionId {
+			sessionTokens = append(sessionTokens, token)
+		}
+	}
+
+	sendBackchannelLogoutForTokens(user, sessionTokens, sessionId, host)
+
+	err = DeleteUserSessionId(user.Owner, user.Name, sessionId)
+	if err != nil {
+		return err
+	}
+	DeleteBeegoSession([]string{sessionId})
+
+	go func() {
+		_ = SendSsoLogoutNotifications(user, []string{sessionId}, sessionTokens)
+	}()
+
+	return nil
 }
