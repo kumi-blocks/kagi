@@ -199,13 +199,11 @@ git clone https://github.com/casdoor/casdoor.git
 cd casdoor
 ```
 
-Set `driverName`, `dataSourceName` and `dbName` in [`conf/app.conf`](conf/app.conf). For MySQL, create the `casdoor` database first, or start the server with `--createDatabase=true`. Then build the frontend and run the server:
+Set `driverName`, `dataSourceName` and `dbName` in [`conf/app.conf`](conf/app.conf). For MySQL, create the `casdoor` database first, or start the server with `--createDatabase=true`. Then run the server:
 
 ```bash
-cd web && yarn install && yarn build && cd .. && go run main.go
+go run main.go
 ```
-
-While working on the frontend, run `yarn start` in [`web/`](web) instead of `yarn build` to get hot reload on port 7001, with `go run main.go` serving the API from a second terminal.
 
 Guide: [Server installation](https://casdoor.ai/docs/basic/server-installation)
 
@@ -266,7 +264,7 @@ Install ready-made integrations from the **Marketplace** page of the console. Ca
 Casdoor is a frontend–backend separated application:
 
 - **Backend** — Go with the [Beego](https://github.com/beego/beego) framework, exposing REST APIs ([repository root](https://github.com/casdoor/casdoor))
-- **Frontend** — React 18 with [shadcn/ui](https://ui.shadcn.com/) on Tailwind CSS, built with Vite ([`web/`](web)). The previous Ant Design console is kept for reference at [`web-old/`](web-old) and is no longer built or served.
+- **Frontend** — none in Kagi: the Kumi console signs people in through Kagi's `/v1` sign-in API (ADR 30)
 - **Database** — MySQL, PostgreSQL, SQLite, SQL Server and others through [XORM](https://xorm.io/)
 - **Cache** — Redis, optional; needed if you run more than one Casdoor replica
 
@@ -322,8 +320,6 @@ Before exposing a Casdoor instance to the internet:
 Contributions are welcome. For anything larger than a small fix, **please open an issue first** so you can agree on the approach with the maintainers before writing code.
 
 Read the [contribution guidelines](https://casdoor.ai/docs/contributing/) before you start.
-
-**Translations.** User-facing strings in the web console go through [i18next](https://www.i18next.com/). When you add or change one under [`web/`](web), update the English catalog at [`web/src/locales/en/data.json`](web/src/locales/en/data.json). The other languages are translated on [Crowdin](https://crowdin.com/project/casdoor-site) and should not be edited by hand.
 
 ## 🙌 Support Casdoor
 

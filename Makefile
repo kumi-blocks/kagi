@@ -66,10 +66,6 @@ backend: fmt vet ## Build backend binary.
 backend-vendor: vendor fmt vet ## Build backend binary with vendor.
 	go build -mod=vendor -o bin/manager main.go
 
-.PHONY: frontend
-frontend: ## Build backend binary.
-	cd web/ && yarn && yarn run build && cd -
-
 .PHONY: vendor
 vendor: ## Update vendor.
 	go mod vendor
@@ -110,13 +106,9 @@ check: ## Build and vet the fork with the kumi tag.
 test: ## Run every Go test but the e2e; Casdoor's own tests use the Postgres of conf/app.conf (the dataSourceName variable overrides it).
 	go test -tags 'skipCi kumi' -count=1 $(GO_PACKAGES)
 
-.PHONY: web-kumi
-web-kumi: ## Build the Kumi login pages that the fork serves and the e2e opens.
-	cd web && yarn install --frozen-lockfile && yarn build --config vite.kumi.config.ts
-
 .PHONY: e2e
 e2e: export DOCKER_HOST ?= $(shell docker context inspect --format '{{.Endpoints.docker.Host}}')
-e2e: ## Run the fork end to end on Postgres and Kafka in Testcontainers; needs Docker and make web-kumi.
+e2e: ## Run the fork end to end on Postgres and Kafka in Testcontainers; needs Docker.
 	go test -tags 'integration kumi' -count=1 -timeout 40m ./kagi/e2e/
 
 ##@ Deployment

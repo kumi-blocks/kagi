@@ -161,8 +161,7 @@ type startedFork struct {
 }
 
 type forkOptions struct {
-	webBuild string
-	env      []string
+	env []string
 }
 
 func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedFork {
@@ -203,13 +202,6 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 	}
 	idpPort, adminPort := freePort(t), freePort(t)
 	writeConf(t, dir, idpPort)
-	if opts.webBuild == "" {
-		writeFile(t, filepath.Join(dir, "web", "build", "index.html"), []byte("<!doctype html><title>login</title>"))
-	} else if err = os.MkdirAll(filepath.Join(dir, "web"), 0o700); err != nil {
-		t.Fatal(err)
-	} else if err = os.Symlink(opts.webBuild, filepath.Join(dir, "web", "build")); err != nil {
-		t.Fatal(err)
-	}
 	keysDir := writeKeys(t, dir)
 
 	platform := ids.NewV7()
