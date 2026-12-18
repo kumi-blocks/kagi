@@ -32,9 +32,7 @@ type SecurityPolicy struct {
 	DisableInactiveUserDays int `json:"disableInactiveUserDays"`
 
 	// the installed actions of kind "password-check", such as the checks against leaked or common passwords
-	PasswordCheckPlugins     []string `json:"passwordCheckPlugins"`
-	StuffingFailureThreshold int      `json:"stuffingFailureThreshold"`
-	StuffingBlockMinutes     int      `json:"stuffingBlockMinutes"`
+	PasswordCheckPlugins []string `json:"passwordCheckPlugins"`
 
 	AlertOnNewLocation bool `json:"alertOnNewLocation"`
 	AlertOnNewDevice   bool `json:"alertOnNewDevice"`
