@@ -212,35 +212,6 @@ func isDynamicClient(application *Application) bool {
 	return util.InSlice(application.Tags, "dcr") || util.InSlice(application.Tags, cimdTag)
 }
 
-func getPrivateKeyJwtCredential(application *Application) *FederatedCredential {
-	for _, credential := range application.FederatedCredentials {
-		if credential != nil && credential.Issuer == application.ClientId {
-			return credential
-		}
-	}
-	return nil
-}
-
-// setPrivateKeyJwtCredential trusts the keys at the jwks_uri of a client using private_key_jwt (RFC 7523)
-// as a federated credential whose issuer and subject are the client ID, which client_assertion is checked against
-func setPrivateKeyJwtCredential(application *Application, req *DynamicClientRegistrationRequest) {
-	credentials := []*FederatedCredential{}
-	for _, credential := range application.FederatedCredentials {
-		if credential != nil && credential.Issuer != application.ClientId {
-			credentials = append(credentials, credential)
-		}
-	}
-
-	if req.TokenEndpointAuthMethod == "private_key_jwt" {
-		credentials = append(credentials, &FederatedCredential{
-			Issuer:  application.ClientId,
-			JwksUri: req.JwksUri,
-			Subject: application.ClientId,
-		})
-	}
-	application.FederatedCredentials = credentials
-}
-
 func isScriptUrl(rawUrl string) bool {
 	u, err := url.Parse(strings.TrimSpace(rawUrl))
 	if err != nil {

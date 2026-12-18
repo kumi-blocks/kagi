@@ -21,7 +21,6 @@ const (
 	staticValue   = "Static Value"
 	existingField = "Existing Field"
 	refreshHours  = 8
-	privateKeyJWT = "private_key_jwt"
 )
 
 func (d *Directory) FindApp(_ context.Context, tenantID ids.UUID, appID string) (domain.App, error) {
@@ -125,7 +124,7 @@ func applyApp(o *object.Application, app domain.App) {
 		o.FailedSigninFrozenTime = int(app.Lockout.Duration.Minutes())
 		o.Providers = append(buildProviderItems(app.TenantID, app.Providers), listMessagingItems(o.Providers)...)
 		if app.ClientJWKSURI != "" {
-			applyClientKeys(o, app.ClientJWKSURI)
+			object.SetPrivateKeyJwtCredential(o, app.ClientJWKSURI)
 		}
 	}
 	o.DisplayName = app.DisplayName
@@ -147,31 +146,6 @@ func applyApp(o *object.Application, app domain.App) {
 		}
 	}
 	o.TokenAttributes = attributes
-}
-
-// applyClientKeys trusts the keys at jwksURI for the client's private_key_jwt assertion, whose issuer and subject are
-// the client id, as the fork's dynamic registration does; the other federated credentials stay.
-func applyClientKeys(o *object.Application, jwksURI string) {
-	credentials := []*object.FederatedCredential{}
-	for _, c := range o.FederatedCredentials {
-		if c != nil && c.Issuer != o.ClientId {
-			credentials = append(credentials, c)
-		}
-	}
-	o.FederatedCredentials = append(credentials, &object.FederatedCredential{Issuer: o.ClientId, Subject: o.ClientId, JwksUri: jwksURI})
-	o.TokenEndpointAuthMethod = privateKeyJWT
-}
-
-func readClientJWKSURI(o *object.Application) string {
-	if o.TokenEndpointAuthMethod != privateKeyJWT {
-		return ""
-	}
-	for _, c := range o.FederatedCredentials {
-		if c != nil && c.Issuer == o.ClientId && c.Subject == o.ClientId {
-			return c.JwksUri
-		}
-	}
-	return ""
 }
 
 func listMessagingItems(items []*object.ProviderItem) []*object.ProviderItem {
@@ -228,7 +202,7 @@ func parseApp(tenantID ids.UUID, o *object.Application) (domain.App, bool) {
 		}
 	}
 	if app.Kind == domain.AppKindConsole {
-		app.ClientJWKSURI = readClientJWKSURI(o)
+		app.ClientJWKSURI = object.GetPrivateKeyJwtJwksUri(o)
 	}
 	app.Lockout.MaxFailedSignins = o.FailedSigninLimit
 	app.Lockout.Duration = time.Duration(o.FailedSigninFrozenTime) * time.Minute

@@ -145,7 +145,7 @@ func GetApplicationByClientIdMetadata(clientId string, organization string, lang
 		application.DisplayName = displayName
 		application.HomepageUrl = homepageUrl
 		application.IsShared = true
-		setPrivateKeyJwtCredential(application, &doc.DynamicClientRegistrationRequest)
+		setCimdPrivateKeyJwtCredential(application, doc)
 
 		affected, err := AddApplication(application, lang)
 		if err != nil {
@@ -166,7 +166,7 @@ func GetApplicationByClientIdMetadata(clientId string, organization string, lang
 		if doc.LogoUri != "" {
 			application.Logo = doc.LogoUri
 		}
-		setPrivateKeyJwtCredential(application, &doc.DynamicClientRegistrationRequest)
+		setCimdPrivateKeyJwtCredential(application, doc)
 
 		_, err = UpdateApplication(application.GetId(), application, true, lang, nil)
 		if err != nil {
@@ -405,4 +405,12 @@ func checkClientIdMetadataDocument(doc *ClientIdMetadataDocument, clientId strin
 		doc.GrantTypes = []string{"authorization_code"}
 	}
 	return nil
+}
+
+func setCimdPrivateKeyJwtCredential(application *Application, doc *ClientIdMetadataDocument) {
+	jwksUri := ""
+	if doc.TokenEndpointAuthMethod == PrivateKeyJwtAuthMethod {
+		jwksUri = doc.JwksUri
+	}
+	SetPrivateKeyJwtCredential(application, jwksUri)
 }
