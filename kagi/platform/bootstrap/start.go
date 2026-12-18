@@ -26,8 +26,8 @@ import (
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
-	"github.com/kumi-blocks/kagi/kagi/identity/adapters/casdoor"
 	"github.com/kumi-blocks/kagi/kagi/identity/adapters/catalog"
+	"github.com/kumi-blocks/kagi/kagi/identity/adapters/directory"
 	identitypostgres "github.com/kumi-blocks/kagi/kagi/identity/adapters/postgres"
 	"github.com/kumi-blocks/kagi/kagi/identity/command"
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
@@ -80,8 +80,8 @@ func Start(ctx context.Context, version string) (http.Handler, error) {
 	}
 	a.AddReadinessCheck("postgres", postgres.NewReadinessCheck(pool))
 	db := postgres.NewDB(pool, postgres.WithSchema(cfg.Schema, SchemaSuffix))
-	deps, err := NewDeps(cfg, platform, identitypostgres.NewStore(db), casdoor.NewAdmin(cfg.SigningCert), a.Logger())
-	deps.SignIn = casdoor.NewSignIn(cfg.readIssuerHost())
+	deps, err := NewDeps(cfg, platform, identitypostgres.NewStore(db), directory.NewDirectory(cfg.SigningCert), a.Logger())
+	deps.SignIn = directory.NewSignIn(cfg.readIssuerHost())
 	if err != nil {
 		pool.Close()
 		return nil, err
@@ -127,13 +127,13 @@ func migrateSchema(ctx context.Context, cfg Config, logger *slog.Logger) error {
 }
 
 // NewDeps builds the ports of the use cases; the tests build them with fakes.
-func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin domain.CasdoorAdmin, logger *slog.Logger) (command.Deps, error) {
+func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin domain.Directory, logger *slog.Logger) (command.Deps, error) {
 	scopes, err := catalog.Load()
 	if err != nil {
 		return command.Deps{}, err
 	}
 	return command.Deps{
-		UoW: store, Tenants: store, Audit: store, Events: store, InitialCredentials: store, Casdoor: admin, SignIns: store, Catalog: scopes,
+		UoW: store, Tenants: store, Audit: store, Events: store, InitialCredentials: store, Directory: admin, SignIns: store, Catalog: scopes,
 		IDs: ids.NewGenerator(clock.System()), Clock: clock.System(), Logger: logger,
 		Settings: command.Settings{
 			PlatformTenantID:     platform,
@@ -188,8 +188,8 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		UpdateBranding:           command.NewUpdateBranding(deps),
 		UpdatePasswordPolicy:     command.NewUpdatePasswordPolicy(deps),
 		SigningKeys:              keys,
-		Queries:                  query.New(deps.Casdoor, deps.Audit, deps.Settings.Lockout, deps.Clock),
-		Onboardings:              query.NewOnboardings(deps.Tenants, deps.InitialCredentials, deps.Casdoor, deps.Settings.PlatformTenantID, deps.Clock),
+		Queries:                  query.New(deps.Directory, deps.Audit, deps.Settings.Lockout, deps.Clock),
+		Onboardings:              query.NewOnboardings(deps.Tenants, deps.InitialCredentials, deps.Directory, deps.Settings.PlatformTenantID, deps.Clock),
 		Catalog:                  deps.Catalog,
 		PlatformTenantID:         deps.Settings.PlatformTenantID,
 	}
@@ -232,7 +232,7 @@ func addAPI(a *app.App, cfg Config, deps command.Deps, db *postgres.DB) (http.Ha
 	}
 	var consoleClients domain.ConsoleClientVerifier
 	if cfg.ConsoleJWKSURI != "" {
-		consoleClients = casdoor.NewConsoleClients(cfg.ConsoleJWKSURI, cfg.Issuer, cfg.SignIn.AssertionMaxAge)
+		consoleClients = directory.NewConsoleClients(cfg.ConsoleJWKSURI, cfg.Issuer, cfg.SignIn.AssertionMaxAge)
 	}
 	return httpapi.NewRouter(httpapi.RouterConfig{
 		Verifier: verifier, Resolver: NewTenantResolver(deps), Logger: a.Logger(), DocsMode: cfg.APIDocs,
@@ -265,7 +265,7 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 	}
 	a.AddWorker(newStartupTask("platform-tenant", a.Logger(), func(ctx context.Context) error {
 		// before the reconciliation, which reads the profiles and the scopes from the columns
-		users, apps, err := casdoor.BackfillAccessColumns(ctx)
+		users, apps, err := directory.BackfillAccessColumns(ctx)
 		if err != nil {
 			return err
 		}
@@ -321,7 +321,7 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 // backfillSignInEmails gives the people from before the unique sign-in email theirs (ADR 30 point 2, ADR 31). While
 // emails repeat, the people with them do not sign in to the console and the log names them by hash.
 func backfillSignInEmails(ctx context.Context, logger *slog.Logger) error {
-	repeated, filled, err := casdoor.BackfillSignInEmails(ctx)
+	repeated, filled, err := directory.BackfillSignInEmails(ctx)
 	if err != nil {
 		return err
 	}

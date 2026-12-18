@@ -1,4 +1,4 @@
-package casdoor
+package directory
 
 import (
 	"context"
@@ -15,7 +15,7 @@ import (
 // A tenant's profile is a role of its organization (ADR 26 part A, ADR 31): the role carries the scopes, and who has
 // the profile stays in the user's profile list, as for the system profiles, which are not roles.
 
-func (a *Admin) ListProfiles(_ context.Context, tenantID ids.UUID) ([]domain.TenantProfile, error) {
+func (d *Directory) ListProfiles(_ context.Context, tenantID ids.UUID) ([]domain.TenantProfile, error) {
 	roles, err := object.GetRoles(tenantID.String())
 	if err != nil {
 		return nil, err
@@ -28,7 +28,7 @@ func (a *Admin) ListProfiles(_ context.Context, tenantID ids.UUID) ([]domain.Ten
 	return profiles, nil
 }
 
-func (a *Admin) FindProfile(_ context.Context, tenantID ids.UUID, name string) (domain.TenantProfile, error) {
+func (d *Directory) FindProfile(_ context.Context, tenantID ids.UUID, name string) (domain.TenantProfile, error) {
 	role, err := findRole(tenantID, name)
 	if err != nil {
 		return domain.TenantProfile{}, err
@@ -36,7 +36,7 @@ func (a *Admin) FindProfile(_ context.Context, tenantID ids.UUID, name string) (
 	return parseProfile(role), nil
 }
 
-func (a *Admin) AddProfile(_ context.Context, tenantID ids.UUID, profile domain.TenantProfile) error {
+func (d *Directory) AddProfile(_ context.Context, tenantID ids.UUID, profile domain.TenantProfile) error {
 	existing, err := object.GetRole(tenantID.String() + "/" + profile.Name)
 	if err != nil {
 		return err
@@ -50,7 +50,7 @@ func (a *Admin) AddProfile(_ context.Context, tenantID ids.UUID, profile domain.
 	return err
 }
 
-func (a *Admin) UpdateProfile(_ context.Context, tenantID ids.UUID, profile domain.TenantProfile) error {
+func (d *Directory) UpdateProfile(_ context.Context, tenantID ids.UUID, profile domain.TenantProfile) error {
 	role, err := findRole(tenantID, profile.Name)
 	if err != nil {
 		return err
@@ -60,7 +60,7 @@ func (a *Admin) UpdateProfile(_ context.Context, tenantID ids.UUID, profile doma
 	return err
 }
 
-func (a *Admin) DeleteProfile(_ context.Context, tenantID ids.UUID, name string) error {
+func (d *Directory) DeleteProfile(_ context.Context, tenantID ids.UUID, name string) error {
 	role, err := findRole(tenantID, name)
 	if err != nil {
 		return err

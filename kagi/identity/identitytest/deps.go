@@ -22,12 +22,12 @@ var (
 
 // Env is a set of use-case dependencies over the fakes.
 type Env struct {
-	Deps    command.Deps
-	Casdoor *Casdoor
-	Store   *Store
-	Clock   *clock.Fake
-	SignIn  *SignIn
-	SignIns *SignIns
+	Deps      command.Deps
+	Directory *Directory
+	Store     *Store
+	Clock     *clock.Fake
+	SignIn    *SignIn
+	SignIns   *SignIns
 }
 
 func NewEnv() Env {
@@ -35,11 +35,11 @@ func NewEnv() Env {
 	if err != nil {
 		panic(err)
 	}
-	c, s, clk, signIn, signIns := NewCasdoor(), NewStore(), clock.NewFake(Start), NewSignIn(), NewSignIns()
+	c, s, clk, signIn, signIns := NewDirectory(), NewStore(), clock.NewFake(Start), NewSignIn(), NewSignIns()
 	return Env{
-		Casdoor: c, Store: s, Clock: clk, SignIn: signIn, SignIns: signIns,
+		Directory: c, Store: s, Clock: clk, SignIn: signIn, SignIns: signIns,
 		Deps: command.Deps{
-			UoW: s, Tenants: s, Audit: s, Events: s, InitialCredentials: s, Casdoor: c, Catalog: scopes,
+			UoW: s, Tenants: s, Audit: s, Events: s, InitialCredentials: s, Directory: c, Catalog: scopes,
 			SignIn: signIn, SignIns: signIns,
 			IDs: ids.NewGenerator(clk), Clock: clk, Logger: slog.New(slog.DiscardHandler),
 			GenerateSecret: func() (string, error) { return "secret", nil },

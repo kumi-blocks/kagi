@@ -1,6 +1,6 @@
-// Package casdoor implements domain.CasdoorAdmin inside the fork: it calls the object package of the identity
-// provider in the same process, with no HTTP, SDK or administration credential.
-package casdoor
+// Package directory implements domain.Directory over the identity engine: it calls the functions of the object
+// package directly and reads and writes its columns, with no translation layer in between (ADR 31 decision 3).
+package directory
 
 import (
 	"context"
@@ -14,27 +14,27 @@ import (
 	"github.com/kumi-blocks/kagi/object"
 )
 
-// Casdoor keeps organizations, applications, providers and certs under the "admin" owner; users under their
+// The engine keeps organizations, applications, providers and certs under the "admin" owner; users under their
 // organization.
 const (
 	adminOwner = "admin"
 	lang       = "en"
 )
 
-type Admin struct {
+type Directory struct {
 	// certName is the cert every application signs with; the rotation worker keeps it on the newest key.
 	certName string
 }
 
-var _ domain.CasdoorAdmin = (*Admin)(nil)
+var _ domain.Directory = (*Directory)(nil)
 
-func NewAdmin(certName string) *Admin {
-	return &Admin{certName: certName}
+func NewDirectory(certName string) *Directory {
+	return &Directory{certName: certName}
 }
 
 func buildID(name string) string { return adminOwner + "/" + name }
 
-func (a *Admin) EnsureOrganization(_ context.Context, org domain.Organization) error {
+func (d *Directory) EnsureOrganization(_ context.Context, org domain.Organization) error {
 	name := org.TenantID.String()
 	existing, err := object.GetOrganization(buildID(name))
 	if err != nil {
@@ -51,7 +51,7 @@ func (a *Admin) EnsureOrganization(_ context.Context, org domain.Organization) e
 	return err
 }
 
-func (a *Admin) SetOrganizationEnabled(_ context.Context, tenantID ids.UUID, enabled bool) error {
+func (d *Directory) SetOrganizationEnabled(_ context.Context, tenantID ids.UUID, enabled bool) error {
 	org, err := object.GetOrganization(buildID(tenantID.String()))
 	if err != nil {
 		return err
@@ -90,8 +90,8 @@ func buildMfaItems(policy domain.MFAPolicy) []*object.MfaItem {
 	return []*object.MfaItem{{Name: "app", Rule: rule}}
 }
 
-func (a *Admin) FindSystemSettings(_ context.Context, tenantID ids.UUID) (domain.SystemSettings, error) {
-	org, err := a.findOrganization(tenantID)
+func (d *Directory) FindSystemSettings(_ context.Context, tenantID ids.UUID) (domain.SystemSettings, error) {
+	org, err := d.findOrganization(tenantID)
 	if err != nil {
 		return domain.SystemSettings{}, err
 	}
@@ -102,8 +102,8 @@ func (a *Admin) FindSystemSettings(_ context.Context, tenantID ids.UUID) (domain
 	return domain.SystemSettings{TimeZone: zone}, nil
 }
 
-func (a *Admin) SaveSystemSettings(_ context.Context, tenantID ids.UUID, settings domain.SystemSettings) error {
-	org, err := a.findOrganization(tenantID)
+func (d *Directory) SaveSystemSettings(_ context.Context, tenantID ids.UUID, settings domain.SystemSettings) error {
+	org, err := d.findOrganization(tenantID)
 	if err != nil {
 		return err
 	}
@@ -112,8 +112,8 @@ func (a *Admin) SaveSystemSettings(_ context.Context, tenantID ids.UUID, setting
 	return err
 }
 
-func (a *Admin) FindIPAllowlist(_ context.Context, tenantID ids.UUID) (domain.IPAllowlist, error) {
-	org, err := a.findOrganization(tenantID)
+func (d *Directory) FindIPAllowlist(_ context.Context, tenantID ids.UUID) (domain.IPAllowlist, error) {
+	org, err := d.findOrganization(tenantID)
 	if err != nil {
 		return nil, err
 	}
@@ -126,8 +126,8 @@ func (a *Admin) FindIPAllowlist(_ context.Context, tenantID ids.UUID) (domain.IP
 	return allowlist, nil
 }
 
-func (a *Admin) SaveIPAllowlist(_ context.Context, tenantID ids.UUID, allowlist domain.IPAllowlist) error {
-	org, err := a.findOrganization(tenantID)
+func (d *Directory) SaveIPAllowlist(_ context.Context, tenantID ids.UUID, allowlist domain.IPAllowlist) error {
+	org, err := d.findOrganization(tenantID)
 	if err != nil {
 		return err
 	}
@@ -139,8 +139,8 @@ func (a *Admin) SaveIPAllowlist(_ context.Context, tenantID ids.UUID, allowlist 
 	return err
 }
 
-func (a *Admin) FindMFAPolicy(_ context.Context, tenantID ids.UUID) (domain.MFAPolicy, error) {
-	org, err := a.findOrganization(tenantID)
+func (d *Directory) FindMFAPolicy(_ context.Context, tenantID ids.UUID) (domain.MFAPolicy, error) {
+	org, err := d.findOrganization(tenantID)
 	if err != nil {
 		return "", err
 	}
@@ -150,8 +150,8 @@ func (a *Admin) FindMFAPolicy(_ context.Context, tenantID ids.UUID) (domain.MFAP
 	return domain.MFAPolicyOptional, nil
 }
 
-func (a *Admin) SaveMFAPolicy(_ context.Context, tenantID ids.UUID, policy domain.MFAPolicy) error {
-	org, err := a.findOrganization(tenantID)
+func (d *Directory) SaveMFAPolicy(_ context.Context, tenantID ids.UUID, policy domain.MFAPolicy) error {
+	org, err := d.findOrganization(tenantID)
 	if err != nil {
 		return err
 	}
@@ -160,7 +160,7 @@ func (a *Admin) SaveMFAPolicy(_ context.Context, tenantID ids.UUID, policy domai
 	return err
 }
 
-func (a *Admin) FindSigningCert(_ context.Context, name string) (domain.SigningCert, error) {
+func (d *Directory) FindSigningCert(_ context.Context, name string) (domain.SigningCert, error) {
 	cert, err := object.GetCert(buildID(name))
 	if err != nil {
 		return domain.SigningCert{}, err
@@ -171,7 +171,7 @@ func (a *Admin) FindSigningCert(_ context.Context, name string) (domain.SigningC
 	return domain.SigningCert{Name: name, KeyReference: cert.KeyReference, PreviousKeyID: cert.PreviousKeyId}, nil
 }
 
-func (a *Admin) AddSigningCert(_ context.Context, cert domain.SigningCert) error {
+func (d *Directory) AddSigningCert(_ context.Context, cert domain.SigningCert) error {
 	_, err := object.AddCert(&object.Cert{
 		Owner: adminOwner, Name: cert.Name, CreatedTime: formatTime(time.Now()), DisplayName: "Kumi token signing",
 		Scope: "JWT", Type: "x509", CryptoAlgorithm: "ES256", BitSize: 256, ExpireInYears: 20,
@@ -180,7 +180,7 @@ func (a *Admin) AddSigningCert(_ context.Context, cert domain.SigningCert) error
 	return err
 }
 
-func (a *Admin) UpdateSigningCert(_ context.Context, cert domain.SigningCert) error {
+func (d *Directory) UpdateSigningCert(_ context.Context, cert domain.SigningCert) error {
 	existing, err := object.GetCert(buildID(cert.Name))
 	if err != nil {
 		return err

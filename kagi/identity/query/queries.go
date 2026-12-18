@@ -26,14 +26,14 @@ type UserView struct {
 }
 
 type Queries struct {
-	casdoor domain.CasdoorAdmin
-	audit   domain.AuditRepository
-	lockout domain.Lockout
-	clock   clock.Clock
+	directory domain.Directory
+	audit     domain.AuditRepository
+	lockout   domain.Lockout
+	clock     clock.Clock
 }
 
-func New(casdoor domain.CasdoorAdmin, audit domain.AuditRepository, lockout domain.Lockout, c clock.Clock) *Queries {
-	return &Queries{casdoor: casdoor, audit: audit, lockout: lockout, clock: c}
+func New(directory domain.Directory, audit domain.AuditRepository, lockout domain.Lockout, c clock.Clock) *Queries {
+	return &Queries{directory: directory, audit: audit, lockout: lockout, clock: c}
 }
 
 func (q *Queries) GetUser(ctx context.Context, userID ids.UUID) (view UserView, err error) {
@@ -44,7 +44,7 @@ func (q *Queries) GetUser(ctx context.Context, userID ids.UUID) (view UserView, 
 	if err != nil {
 		return UserView{}, err
 	}
-	user, err := q.casdoor.FindUser(ctx, tenantID, userID)
+	user, err := q.directory.FindUser(ctx, tenantID, userID)
 	if err != nil {
 		return UserView{}, err
 	}
@@ -64,7 +64,7 @@ func (q *Queries) ListUsers(ctx context.Context, req page.Request) (result page.
 	if err != nil {
 		return page.Page[UserView]{}, err
 	}
-	users, err := q.casdoor.ListUsers(ctx, tenantID)
+	users, err := q.directory.ListUsers(ctx, tenantID)
 	if err != nil {
 		return page.Page[UserView]{}, err
 	}
@@ -83,7 +83,7 @@ func (q *Queries) GetApp(ctx context.Context, appID string) (app domain.App, err
 	if err != nil {
 		return domain.App{}, err
 	}
-	app, err = q.casdoor.FindApp(ctx, tenantID, appID)
+	app, err = q.directory.FindApp(ctx, tenantID, appID)
 	if err == nil && app.Kind != domain.AppKindM2M {
 		err = errs.Newf(errs.NotFound, "app %s not found", appID)
 	}
@@ -98,7 +98,7 @@ func (q *Queries) ListApps(ctx context.Context, req page.Request) (result page.P
 	if err != nil {
 		return page.Page[domain.App]{}, err
 	}
-	apps, err := q.casdoor.ListApps(ctx, tenantID)
+	apps, err := q.directory.ListApps(ctx, tenantID)
 	if err != nil {
 		return page.Page[domain.App]{}, err
 	}
@@ -114,7 +114,7 @@ func (q *Queries) GetIdentityProvider(ctx context.Context, name string) (provide
 	if err != nil {
 		return domain.IdentityProvider{}, err
 	}
-	return q.casdoor.FindIdentityProvider(ctx, tenantID, name)
+	return q.directory.FindIdentityProvider(ctx, tenantID, name)
 }
 
 func (q *Queries) ListIdentityProviders(ctx context.Context, req page.Request) (result page.Page[domain.IdentityProvider], err error) {
@@ -125,7 +125,7 @@ func (q *Queries) ListIdentityProviders(ctx context.Context, req page.Request) (
 	if err != nil {
 		return page.Page[domain.IdentityProvider]{}, err
 	}
-	providers, err := q.casdoor.ListIdentityProviders(ctx, tenantID)
+	providers, err := q.directory.ListIdentityProviders(ctx, tenantID)
 	if err != nil {
 		return page.Page[domain.IdentityProvider]{}, err
 	}
@@ -192,7 +192,7 @@ func (q *Queries) GetMessagingProvider(ctx context.Context, channel domain.Messa
 	if err != nil {
 		return domain.MessagingProvider{}, err
 	}
-	return q.casdoor.FindMessagingProvider(ctx, tenantID, channel)
+	return q.directory.FindMessagingProvider(ctx, tenantID, channel)
 }
 
 func (q *Queries) GetPasswordRecovery(ctx context.Context) (recovery domain.PasswordRecovery, err error) {
@@ -203,7 +203,7 @@ func (q *Queries) GetPasswordRecovery(ctx context.Context) (recovery domain.Pass
 	if err != nil {
 		return domain.PasswordRecovery{}, err
 	}
-	return q.casdoor.FindPasswordRecovery(ctx, tenantID)
+	return q.directory.FindPasswordRecovery(ctx, tenantID)
 }
 
 func (q *Queries) GetBranding(ctx context.Context) (branding domain.Branding, err error) {
@@ -214,7 +214,7 @@ func (q *Queries) GetBranding(ctx context.Context) (branding domain.Branding, er
 	if err != nil {
 		return domain.Branding{}, err
 	}
-	return q.casdoor.FindBranding(ctx, tenantID)
+	return q.directory.FindBranding(ctx, tenantID)
 }
 
 func (q *Queries) GetPasswordPolicy(ctx context.Context) (policy domain.PasswordPolicy, err error) {
@@ -225,7 +225,7 @@ func (q *Queries) GetPasswordPolicy(ctx context.Context) (policy domain.Password
 	if err != nil {
 		return domain.PasswordPolicy{}, err
 	}
-	return q.casdoor.FindPasswordPolicy(ctx, tenantID)
+	return q.directory.FindPasswordPolicy(ctx, tenantID)
 }
 
 func (q *Queries) GetSystemSettings(ctx context.Context) (settings domain.SystemSettings, err error) {
@@ -236,7 +236,7 @@ func (q *Queries) GetSystemSettings(ctx context.Context) (settings domain.System
 	if err != nil {
 		return domain.SystemSettings{}, err
 	}
-	return q.casdoor.FindSystemSettings(ctx, tenantID)
+	return q.directory.FindSystemSettings(ctx, tenantID)
 }
 
 func (q *Queries) GetIPAllowlist(ctx context.Context) (allowlist domain.IPAllowlist, err error) {
@@ -247,7 +247,7 @@ func (q *Queries) GetIPAllowlist(ctx context.Context) (allowlist domain.IPAllowl
 	if err != nil {
 		return nil, err
 	}
-	return q.casdoor.FindIPAllowlist(ctx, tenantID)
+	return q.directory.FindIPAllowlist(ctx, tenantID)
 }
 
 func (q *Queries) GetMFAPolicy(ctx context.Context) (policy domain.MFAPolicy, err error) {
@@ -258,7 +258,7 @@ func (q *Queries) GetMFAPolicy(ctx context.Context) (policy domain.MFAPolicy, er
 	if err != nil {
 		return "", err
 	}
-	return q.casdoor.FindMFAPolicy(ctx, tenantID)
+	return q.directory.FindMFAPolicy(ctx, tenantID)
 }
 
 // ProfilesView are the tenant's own profiles, by name, and how many people have each profile, system ones included.
@@ -275,11 +275,11 @@ func (q *Queries) ListProfiles(ctx context.Context) (view ProfilesView, err erro
 	if err != nil {
 		return ProfilesView{}, err
 	}
-	custom, err := q.casdoor.ListProfiles(ctx, tenantID)
+	custom, err := q.directory.ListProfiles(ctx, tenantID)
 	if err != nil {
 		return ProfilesView{}, err
 	}
-	users, err := q.casdoor.ListUsers(ctx, tenantID)
+	users, err := q.directory.ListUsers(ctx, tenantID)
 	if err != nil {
 		return ProfilesView{}, err
 	}

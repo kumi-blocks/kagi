@@ -388,7 +388,7 @@ func TestPurgeSignInsDeletesExpiredFlowsAndOldAttempts(t *testing.T) {
 func TestSignInEndsAtThePasswordWhenTheTenantTurnedTheSecondFactorOff(t *testing.T) {
 	for _, enrolled := range []bool{false, true} {
 		env := newSignInEnv(t, identitytest.SignInPerson{Account: domain.SignInAccount{MFAEnrolled: enrolled}})
-		env.Casdoor.MFAPolicies[identitytest.TenantID] = domain.MFAPolicyOptional
+		env.Directory.MFAPolicies[identitytest.TenantID] = domain.MFAPolicyOptional
 
 		step, err := env.signIn(anaEmail, anaPassword, browser)
 		if err != nil {

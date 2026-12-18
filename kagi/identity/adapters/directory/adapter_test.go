@@ -1,4 +1,4 @@
-package casdoor
+package directory
 
 import (
 	"slices"
@@ -14,7 +14,7 @@ import (
 
 var tenantID = mustParseID("0b5e2f1a-6c1d-4a7e-9f00-2f6b8c3d4e5f")
 
-func TestM2MAppRoundTripsThroughTheCasdoorApplication(t *testing.T) {
+func TestM2MAppRoundTripsThroughTheApplication(t *testing.T) {
 	app := domain.BuildM2MApp(tenantID, "payments", "Payments", "secret", []string{"kura:write", "kura:read"})
 	app.CreatedAt = time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
 	o := &object.Application{Owner: adminOwner, Name: app.Name(), Organization: tenantID.String(), CreatedTime: formatTime(app.CreatedAt)}

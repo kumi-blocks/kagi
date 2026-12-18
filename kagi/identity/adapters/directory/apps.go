@@ -1,4 +1,4 @@
-package casdoor
+package directory
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 	"github.com/kumi-blocks/kagi/object"
 )
 
-// tagM2M marks the M2M apps Kagi manages. The console carries no tag: Casdoor lets only users whose tag is in
+// tagM2M marks the M2M apps Kagi manages. The console carries no tag: the engine lets only users whose tag is in
 // the application's tags sign in to it.
 const (
 	tagM2M        = "kumi:m2m"
@@ -24,7 +24,7 @@ const (
 	privateKeyJWT = "private_key_jwt"
 )
 
-func (a *Admin) FindApp(_ context.Context, tenantID ids.UUID, appID string) (domain.App, error) {
+func (d *Directory) FindApp(_ context.Context, tenantID ids.UUID, appID string) (domain.App, error) {
 	app, err := object.GetApplication(buildID(domain.BuildAppName(tenantID, appID)))
 	if err != nil {
 		return domain.App{}, err
@@ -37,7 +37,7 @@ func (a *Admin) FindApp(_ context.Context, tenantID ids.UUID, appID string) (dom
 	return domain.App{}, errs.Newf(errs.NotFound, "app %s not found", appID)
 }
 
-func (a *Admin) ListApps(_ context.Context, tenantID ids.UUID) ([]domain.App, error) {
+func (d *Directory) ListApps(_ context.Context, tenantID ids.UUID) ([]domain.App, error) {
 	list, err := object.GetOrganizationApplications(adminOwner, tenantID.String())
 	if err != nil {
 		return nil, err
@@ -51,7 +51,7 @@ func (a *Admin) ListApps(_ context.Context, tenantID ids.UUID) ([]domain.App, er
 	return apps, nil
 }
 
-func (a *Admin) AddApp(_ context.Context, app domain.App) error {
+func (d *Directory) AddApp(_ context.Context, app domain.App) error {
 	existing, err := object.GetApplication(buildID(app.Name()))
 	if err != nil {
 		return err
@@ -66,7 +66,7 @@ func (a *Admin) AddApp(_ context.Context, app domain.App) error {
 		Organization:       app.TenantID.String(),
 		ClientId:           app.ClientID(),
 		ClientSecret:       app.ClientSecret,
-		Cert:               a.certName,
+		Cert:               d.certName,
 		TokenFormat:        "JWT-Custom",
 		TokenSigningMethod: "ES256",
 		ExpireInHours:      kumi.MaxAccessTokenHours,
@@ -85,7 +85,7 @@ func (a *Admin) AddApp(_ context.Context, app domain.App) error {
 	return err
 }
 
-func (a *Admin) UpdateApp(_ context.Context, app domain.App) error {
+func (d *Directory) UpdateApp(_ context.Context, app domain.App) error {
 	existing, err := object.GetApplication(buildID(app.Name()))
 	if err != nil {
 		return err
@@ -101,7 +101,7 @@ func (a *Admin) UpdateApp(_ context.Context, app domain.App) error {
 	return err
 }
 
-func (a *Admin) DeleteApp(_ context.Context, tenantID ids.UUID, appID string) error {
+func (d *Directory) DeleteApp(_ context.Context, tenantID ids.UUID, appID string) error {
 	existing, err := object.GetApplication(buildID(domain.BuildAppName(tenantID, appID)))
 	if err != nil {
 		return err

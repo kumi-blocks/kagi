@@ -22,7 +22,7 @@ func TestBootstrapAdminCreatesThePlatformOperatorOnce(t *testing.T) {
 			t.Fatalf("run %d: created = %v, err = %v", i, created, err)
 		}
 	}
-	users, _ := env.Casdoor.ListUsers(context.Background(), identitytest.PlatformID)
+	users, _ := env.Directory.ListUsers(context.Background(), identitytest.PlatformID)
 	if len(users) != 1 || !slices.Contains(users[0].EffectiveScopes, "kagi:tenants:write") || !slices.Contains(users[0].Profiles, domain.ProfileTenantAdmin) {
 		t.Fatalf("users = %+v", users)
 	}

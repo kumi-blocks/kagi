@@ -66,7 +66,7 @@ func (uc *ReplaceAppScopes) Execute(ctx context.Context, in ReplaceAppScopesInpu
 	}
 	if err == nil {
 		app.Scopes = scopes
-		err = uc.d.Casdoor.UpdateApp(ctx, app)
+		err = uc.d.Directory.UpdateApp(ctx, app)
 	}
 	return app, uc.d.finish(ctx, c, err, nil)
 }
@@ -87,7 +87,7 @@ func (uc *DeleteApp) Execute(ctx context.Context, in DeleteAppInput) (err error)
 	c := change{actor: in.Actor, action: domain.ActionAppDeleted, targetType: domain.TargetApp, targetID: in.AppID}
 	app, err := findM2MApp(ctx, uc.d, in.AppID)
 	if err == nil {
-		err = uc.d.Casdoor.DeleteApp(ctx, app.TenantID, app.AppID)
+		err = uc.d.Directory.DeleteApp(ctx, app.TenantID, app.AppID)
 	}
 	return uc.d.finish(ctx, c, err, func(ctx context.Context) error {
 		return uc.d.recordRevocation(ctx, app.TenantID, "", app.ClientID())
@@ -148,7 +148,7 @@ func addM2MApp(ctx context.Context, d Deps, tenantID ids.UUID, name string, scop
 	}
 	app := domain.BuildM2MApp(tenantID, id.String(), name, secret, scopes)
 	app.CreatedAt = d.Clock.Now()
-	if err = d.Casdoor.AddApp(ctx, app); err != nil {
+	if err = d.Directory.AddApp(ctx, app); err != nil {
 		return domain.App{AppID: app.AppID}, err
 	}
 	return app, nil
@@ -160,7 +160,7 @@ func findM2MApp(ctx context.Context, d Deps, appID string) (domain.App, error) {
 	if err != nil {
 		return domain.App{}, err
 	}
-	app, err := d.Casdoor.FindApp(ctx, tenantID, appID)
+	app, err := d.Directory.FindApp(ctx, tenantID, appID)
 	if err != nil {
 		return domain.App{}, err
 	}

@@ -66,7 +66,7 @@ func (d Deps) findOnboarding(ctx context.Context, userID ids.UUID) (domain.Initi
 	if err != nil {
 		return domain.InitialCredential{}, domain.User{}, err
 	}
-	user, err := d.Casdoor.FindUser(ctx, credential.TenantID, userID)
+	user, err := d.Directory.FindUser(ctx, credential.TenantID, userID)
 	if errs.HasCode(err, errs.NotFound) {
 		err = errs.Newf(domain.ErrOnboardingClosed, "user %s no longer exists", userID)
 	}
@@ -175,7 +175,7 @@ func (uc *ReissueTemporaryPassword) reissue(ctx context.Context, in OnboardingAc
 	if err != nil {
 		return domain.Onboarding{}, err
 	}
-	if err = uc.d.Casdoor.SetTemporaryPassword(ctx, user, temporary.password, temporary.expiresAt); err != nil {
+	if err = uc.d.Directory.SetTemporaryPassword(ctx, user, temporary.password, temporary.expiresAt); err != nil {
 		return domain.Onboarding{}, err
 	}
 	credential.IssuedBySubject, credential.IssuedAt, credential.ExpiresAt = in.Actor.Subject, uc.d.Clock.Now(), temporary.expiresAt
@@ -217,7 +217,7 @@ func (uc *CancelOnboarding) cancel(ctx context.Context, in OnboardingActionInput
 		err = credential.CheckOpen(user, uc.d.Clock.Now())
 	}
 	if err == nil {
-		err = uc.d.Casdoor.DisableUser(ctx, user)
+		err = uc.d.Directory.DisableUser(ctx, user)
 	}
 	if err != nil {
 		return domain.Onboarding{}, err

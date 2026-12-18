@@ -68,9 +68,9 @@ type SigningCert struct {
 	PreviousKeyID string
 }
 
-// CasdoorAdmin is the administration of the identity provider (the Casdoor fork); every call is idempotent or
-// says NotFound or Conflict through kumi-core errs.
-type CasdoorAdmin interface {
+// Directory is the people, the apps and the tenant settings the identity engine keeps (ADR 31 decision 3); every
+// call is idempotent or says NotFound or Conflict through kumi-core errs.
+type Directory interface {
 	EnsureOrganization(ctx context.Context, org Organization) error
 	SetOrganizationEnabled(ctx context.Context, tenantID ids.UUID, enabled bool) error
 

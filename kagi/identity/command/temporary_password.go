@@ -29,7 +29,7 @@ type temporaryPassword struct {
 // issueTemporaryPassword draws a password the tenant's policy accepts, valid for the installation's TTL (ADR 29
 // point A). The draw has every class, so only a repeated character or a longer minimum makes the policy refuse it.
 func (d Deps) issueTemporaryPassword(ctx context.Context, tenantID ids.UUID, username string) (temporaryPassword, error) {
-	policy, err := d.Casdoor.FindPasswordPolicy(ctx, tenantID)
+	policy, err := d.Directory.FindPasswordPolicy(ctx, tenantID)
 	if err != nil {
 		return temporaryPassword{}, err
 	}
@@ -40,7 +40,7 @@ func (d Deps) issueTemporaryPassword(ctx context.Context, tenantID ids.UUID, use
 		if err != nil {
 			return temporaryPassword{}, err
 		}
-		violation, err = d.Casdoor.CheckPassword(ctx, tenantID, username, password)
+		violation, err = d.Directory.CheckPassword(ctx, tenantID, username, password)
 		if err != nil {
 			return temporaryPassword{}, err
 		}

@@ -21,7 +21,7 @@ func TestCreateAppAnswersTheSecretOnce(t *testing.T) {
 	if app.ClientSecret != "secret" || app.ClientID() != identitytest.TenantID.String()+"."+app.AppID || app.Kind != domain.AppKindM2M {
 		t.Fatalf("app = %+v", app)
 	}
-	read, err := env.Deps.Casdoor.FindApp(tenantCtx(), identitytest.TenantID, app.AppID)
+	read, err := env.Deps.Directory.FindApp(tenantCtx(), identitytest.TenantID, app.AppID)
 	if err != nil || read.ClientSecret != "" {
 		t.Fatalf("read = %+v, %v", read, err)
 	}
@@ -33,8 +33,8 @@ func TestCreateAppAnswersTheSecretOnce(t *testing.T) {
 func TestCreateAppRefusesScopesOutsideTheCatalog(t *testing.T) {
 	env := newEnv()
 	_, err := command.NewCreateApp(env.Deps).Execute(tenantCtx(), command.CreateAppInput{Actor: admin, Name: "x", Scopes: []string{"kura:everything"}})
-	if !errs.HasCode(err, domain.ErrScopeNotInCatalog) || len(env.Casdoor.Apps) != 0 {
-		t.Fatalf("err = %v, apps = %d", err, len(env.Casdoor.Apps))
+	if !errs.HasCode(err, domain.ErrScopeNotInCatalog) || len(env.Directory.Apps) != 0 {
+		t.Fatalf("err = %v, apps = %d", err, len(env.Directory.Apps))
 	}
 }
 
@@ -51,7 +51,7 @@ func TestReplaceAppScopesAndDeleteApp(t *testing.T) {
 	if err = command.NewDeleteApp(env.Deps).Execute(tenantCtx(), command.DeleteAppInput{Actor: admin, AppID: app.AppID}); err != nil {
 		t.Fatal(err)
 	}
-	if len(env.Casdoor.Apps) != 0 {
+	if len(env.Directory.Apps) != 0 {
 		t.Fatal("app not deleted")
 	}
 	if rev := env.Store.Revocations[0]; rev.ClientID != app.ClientID() || rev.Subject != "" {
@@ -123,7 +123,7 @@ func TestIdentityProvidersAreAttachedToTheConsole(t *testing.T) {
 	if err != nil || created.ClientSecret != "" {
 		t.Fatalf("created = %+v, %v", created, err)
 	}
-	console := env.Casdoor.Apps[domain.BuildConsoleAppName(identitytest.TenantID)]
+	console := env.Directory.Apps[domain.BuildConsoleAppName(identitytest.TenantID)]
 	if !slices.Equal(console.Providers, []string{"okta"}) {
 		t.Fatalf("console providers = %v", console.Providers)
 	}
@@ -132,7 +132,7 @@ func TestIdentityProvidersAreAttachedToTheConsole(t *testing.T) {
 	if _, err = command.NewReplaceIdentityProvider(env.Deps).Execute(tenantCtx(), command.IdentityProviderInput{Actor: admin, Provider: provider}); err != nil {
 		t.Fatal(err)
 	}
-	stored := env.Casdoor.Providers[domain.BuildProviderKey(identitytest.TenantID, "okta")]
+	stored := env.Directory.Providers[domain.BuildProviderKey(identitytest.TenantID, "okta")]
 	if stored.ClientSecret != "s" || stored.DisplayName != "Okta" {
 		t.Fatalf("stored = %+v", stored)
 	}
@@ -140,8 +140,8 @@ func TestIdentityProvidersAreAttachedToTheConsole(t *testing.T) {
 	if err = command.NewDeleteIdentityProvider(env.Deps).Execute(tenantCtx(), command.DeleteIdentityProviderInput{Actor: admin, Name: "okta"}); err != nil {
 		t.Fatal(err)
 	}
-	if console = env.Casdoor.Apps[domain.BuildConsoleAppName(identitytest.TenantID)]; len(console.Providers) != 0 || len(env.Casdoor.Providers) != 0 {
-		t.Fatalf("provider left: %v %v", console.Providers, env.Casdoor.Providers)
+	if console = env.Directory.Apps[domain.BuildConsoleAppName(identitytest.TenantID)]; len(console.Providers) != 0 || len(env.Directory.Providers) != 0 {
+		t.Fatalf("provider left: %v %v", console.Providers, env.Directory.Providers)
 	}
 	if err = command.NewDeleteIdentityProvider(env.Deps).Execute(tenantCtx(), command.DeleteIdentityProviderInput{Actor: admin, Name: "okta"}); !errs.HasCode(err, errs.NotFound) {
 		t.Fatalf("second delete: %v", err)

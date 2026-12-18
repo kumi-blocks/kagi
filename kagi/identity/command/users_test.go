@@ -32,9 +32,9 @@ func newEnv() identitytest.Env {
 		}
 	}
 	tenant := env.Deps.Catalog.ComputeEffectiveScopes(nil, all, false)
-	env.Casdoor.Users[adminID] = domain.User{ID: adminID, TenantID: identitytest.TenantID, Username: "admin", Enabled: true, Profiles: []string{domain.ProfileTenantAdmin}, Scopes: tenant, EffectiveScopes: tenant}
+	env.Directory.Users[adminID] = domain.User{ID: adminID, TenantID: identitytest.TenantID, Username: "admin", Enabled: true, Profiles: []string{domain.ProfileTenantAdmin}, Scopes: tenant, EffectiveScopes: tenant}
 	platform := domain.NormalizeScopes(all)
-	env.Casdoor.Users[operatorID] = domain.User{ID: operatorID, TenantID: identitytest.PlatformID, Username: "operator", Scopes: platform, EffectiveScopes: platform}
+	env.Directory.Users[operatorID] = domain.User{ID: operatorID, TenantID: identitytest.PlatformID, Username: "operator", Scopes: platform, EffectiveScopes: platform}
 	return env
 }
 
@@ -57,7 +57,7 @@ func TestCreateUserStoresEffectiveScopesAndAudits(t *testing.T) {
 	env := newEnv()
 	user := createUser(t, env)
 
-	stored := env.Casdoor.Users[user.ID]
+	stored := env.Directory.Users[user.ID]
 	if !slices.Contains(stored.EffectiveScopes, "kagi:users:mfa") || !slices.Contains(stored.EffectiveScopes, "kura:ledgers:read") {
 		t.Fatalf("effective scopes = %v", stored.EffectiveScopes)
 	}
@@ -89,7 +89,7 @@ func TestCreateUserRefusesWeakPasswordAndUnknownScopes(t *testing.T) {
 	if !errs.HasCode(err, errs.ValidationFailed) {
 		t.Fatalf("unknown profile: %v", err)
 	}
-	if len(env.Casdoor.Users) != 2 {
+	if len(env.Directory.Users) != 2 {
 		t.Fatal("no user must be created")
 	}
 	want := []string{"user.created:failure", "user.created:failure", "user.created:failure"}
@@ -123,8 +123,8 @@ func TestUpdateUserAccessRecomputesScopes(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"kanri:tenant:read", "kura:holds:read", "nagare:deliveries:read"}
-	if !slices.Equal(updated.EffectiveScopes, want) || !slices.Equal(env.Casdoor.Users[user.ID].EffectiveScopes, want) {
-		t.Fatalf("scopes = %v / %v", updated.EffectiveScopes, env.Casdoor.Users[user.ID].EffectiveScopes)
+	if !slices.Equal(updated.EffectiveScopes, want) || !slices.Equal(env.Directory.Users[user.ID].EffectiveScopes, want) {
+		t.Fatalf("scopes = %v / %v", updated.EffectiveScopes, env.Directory.Users[user.ID].EffectiveScopes)
 	}
 }
 
@@ -152,7 +152,7 @@ func TestDisableUserRevokesItsTokens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if disabled.Enabled || env.Casdoor.Users[user.ID].Enabled {
+	if disabled.Enabled || env.Directory.Users[user.ID].Enabled {
 		t.Fatal("user still enabled")
 	}
 	rev := env.Store.Revocations[0]
@@ -167,13 +167,13 @@ func TestDisableUserRevokesItsTokens(t *testing.T) {
 func TestUnlockUserClearsFailedSignins(t *testing.T) {
 	env := newEnv()
 	user := createUser(t, env)
-	stored := env.Casdoor.Users[user.ID]
+	stored := env.Directory.Users[user.ID]
 	stored.FailedSignins = 5
-	env.Casdoor.Users[user.ID] = stored
+	env.Directory.Users[user.ID] = stored
 	if _, err := command.NewUnlockUser(env.Deps).Execute(tenantCtx(), command.UserActionInput{Actor: admin, UserID: user.ID}); err != nil {
 		t.Fatal(err)
 	}
-	if env.Casdoor.Users[user.ID].FailedSignins != 0 {
+	if env.Directory.Users[user.ID].FailedSignins != 0 {
 		t.Fatal("still locked")
 	}
 }
@@ -181,9 +181,9 @@ func TestUnlockUserClearsFailedSignins(t *testing.T) {
 func TestResetUserMFA(t *testing.T) {
 	env := newEnv()
 	user := createUser(t, env)
-	stored := env.Casdoor.Users[user.ID]
+	stored := env.Directory.Users[user.ID]
 	stored.MFAEnrolled = true
-	env.Casdoor.Users[user.ID] = stored
+	env.Directory.Users[user.ID] = stored
 	uc := command.NewResetUserMFA(env.Deps)
 
 	self := admin
@@ -192,14 +192,14 @@ func TestResetUserMFA(t *testing.T) {
 	if !errs.HasCode(err, domain.ErrSelfMfaReset) {
 		t.Fatalf("self reset: %v", err)
 	}
-	if !env.Casdoor.Users[user.ID].MFAEnrolled || len(env.Store.Revocations) != 0 {
+	if !env.Directory.Users[user.ID].MFAEnrolled || len(env.Store.Revocations) != 0 {
 		t.Fatal("a refused reset must change nothing")
 	}
 
 	if _, err = uc.Execute(tenantCtx(), command.UserActionInput{Actor: admin, UserID: user.ID}); err != nil {
 		t.Fatal(err)
 	}
-	if env.Casdoor.Users[user.ID].MFAEnrolled {
+	if env.Directory.Users[user.ID].MFAEnrolled {
 		t.Fatal("mfa not cleared")
 	}
 	if len(env.Store.Revocations) != 1 || env.Store.Revocations[0].Subject != user.ID.String() {

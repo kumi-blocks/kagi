@@ -15,7 +15,7 @@ import (
 func seedSupport(env identitytest.Env) domain.Actor {
 	id := ids.NewV7()
 	scopes := []string{"kagi:apps:write", "kagi:users:write", "kura:ledgers:read"}
-	env.Casdoor.Users[id] = domain.User{ID: id, TenantID: identitytest.TenantID, Username: "support", Scopes: scopes, EffectiveScopes: scopes}
+	env.Directory.Users[id] = domain.User{ID: id, TenantID: identitytest.TenantID, Username: "support", Scopes: scopes, EffectiveScopes: scopes}
 	return domain.Actor{Subject: id.String(), ClientID: "tid.console", Channel: domain.ChannelAPI}
 }
 

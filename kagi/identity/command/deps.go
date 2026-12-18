@@ -47,7 +47,7 @@ type Deps struct {
 	Audit              domain.AuditRepository
 	Events             domain.EventRecorder
 	InitialCredentials domain.InitialCredentialRepository
-	Casdoor            domain.CasdoorAdmin
+	Directory          domain.Directory
 	SignIn             domain.SignInAuthority
 	SignIns            domain.SignInRepository
 	Catalog            *domain.Catalog
@@ -106,7 +106,7 @@ func (d Deps) checkGrant(ctx context.Context, tenantID ids.UUID, actor domain.Ac
 
 // loadProfiles answers the profiles the tenant can give: the catalog's and its own.
 func (d Deps) loadProfiles(ctx context.Context, tenantID ids.UUID) (domain.ProfileSet, error) {
-	custom, err := d.Casdoor.ListProfiles(ctx, tenantID)
+	custom, err := d.Directory.ListProfiles(ctx, tenantID)
 	if err != nil {
 		return domain.ProfileSet{}, err
 	}
@@ -119,7 +119,7 @@ func (d Deps) checkStepUp(ctx context.Context, tenantID ids.UUID, actor domain.A
 	if actor.Channel != domain.ChannelAPI || actor.Subject == actor.ClientID || actor.MFA {
 		return nil
 	}
-	policy, err := d.Casdoor.FindMFAPolicy(ctx, tenantID)
+	policy, err := d.Directory.FindMFAPolicy(ctx, tenantID)
 	if err != nil && !errs.HasCode(err, errs.NotFound) {
 		return err
 	}
@@ -137,7 +137,7 @@ func (d Deps) readHeldScopes(ctx context.Context, tenantID ids.UUID, actor domai
 		if !ok {
 			return nil, nil
 		}
-		app, err := d.Casdoor.FindApp(ctx, tenantID, appID)
+		app, err := d.Directory.FindApp(ctx, tenantID, appID)
 		if errs.HasCode(err, errs.NotFound) {
 			return nil, nil
 		}
@@ -147,7 +147,7 @@ func (d Deps) readHeldScopes(ctx context.Context, tenantID ids.UUID, actor domai
 	if err != nil {
 		return nil, nil
 	}
-	user, err := d.Casdoor.FindUser(ctx, tenantID, userID)
+	user, err := d.Directory.FindUser(ctx, tenantID, userID)
 	if errs.HasCode(err, errs.NotFound) {
 		return nil, nil
 	}

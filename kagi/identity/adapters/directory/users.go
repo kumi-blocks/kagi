@@ -1,4 +1,4 @@
-package casdoor
+package directory
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 	"github.com/kumi-blocks/kagi/object"
 )
 
-func (a *Admin) FindUser(_ context.Context, tenantID, userID ids.UUID) (domain.User, error) {
+func (d *Directory) FindUser(_ context.Context, tenantID, userID ids.UUID) (domain.User, error) {
 	user, err := object.GetUserByUserId(tenantID.String(), userID.String())
 	if err != nil {
 		return domain.User{}, err
@@ -27,7 +27,7 @@ func (a *Admin) FindUser(_ context.Context, tenantID, userID ids.UUID) (domain.U
 	return domain.User{}, errs.Newf(errs.NotFound, "user %s not found", userID)
 }
 
-func (a *Admin) ListUsers(_ context.Context, tenantID ids.UUID) ([]domain.User, error) {
+func (d *Directory) ListUsers(_ context.Context, tenantID ids.UUID) ([]domain.User, error) {
 	list, err := object.GetUsers(tenantID.String())
 	if err != nil {
 		return nil, err
@@ -43,7 +43,7 @@ func (a *Admin) ListUsers(_ context.Context, tenantID ids.UUID) ([]domain.User, 
 
 // AddUser answers Conflict for a username the tenant already has, which the identity provider's unique key would
 // otherwise turn into an internal error.
-func (a *Admin) AddUser(_ context.Context, user domain.User) error {
+func (d *Directory) AddUser(_ context.Context, user domain.User) error {
 	existing, err := object.GetUser(user.TenantID.String() + "/" + user.Username)
 	if err != nil {
 		return err
@@ -84,7 +84,7 @@ func (a *Admin) AddUser(_ context.Context, user domain.User) error {
 }
 
 // SetTemporaryPassword also clears the failed sign-ins, so the new password is not born locked.
-func (a *Admin) SetTemporaryPassword(_ context.Context, user domain.User, password string, expiresAt time.Time) error {
+func (d *Directory) SetTemporaryPassword(_ context.Context, user domain.User, password string, expiresAt time.Time) error {
 	stored, err := object.GetUserByUserId(user.TenantID.String(), user.ID.String())
 	if err != nil {
 		return err
@@ -105,36 +105,36 @@ func (a *Admin) SetTemporaryPassword(_ context.Context, user domain.User, passwo
 	return err
 }
 
-func (a *Admin) UpdateUserAccess(_ context.Context, user domain.User) error {
-	return a.updateUser(user, []string{"profiles", "extra_scopes", "effective_scopes"}, func(u *object.User) { applyAccess(u, user) })
+func (d *Directory) UpdateUserAccess(_ context.Context, user domain.User) error {
+	return d.updateUser(user, []string{"profiles", "extra_scopes", "effective_scopes"}, func(u *object.User) { applyAccess(u, user) })
 }
 
-func (a *Admin) UnlockUser(_ context.Context, user domain.User) error {
-	return a.updateUser(user, []string{"signin_wrong_times", "last_signin_wrong_time"}, func(u *object.User) {
+func (d *Directory) UnlockUser(_ context.Context, user domain.User) error {
+	return d.updateUser(user, []string{"signin_wrong_times", "last_signin_wrong_time"}, func(u *object.User) {
 		u.SigninWrongTimes, u.LastSigninWrongTime = 0, ""
 	})
 }
 
 // DisableUser forbids the user; the fork then also ends its sessions and tokens in the identity provider.
-func (a *Admin) DisableUser(_ context.Context, user domain.User) error {
-	return a.updateUser(user, []string{"is_forbidden"}, func(u *object.User) { u.IsForbidden = true })
+func (d *Directory) DisableUser(_ context.Context, user domain.User) error {
+	return d.updateUser(user, []string{"is_forbidden"}, func(u *object.User) { u.IsForbidden = true })
 }
 
-func (a *Admin) EnableUser(_ context.Context, user domain.User) error {
-	return a.updateUser(user, []string{"is_forbidden"}, func(u *object.User) { u.IsForbidden = false })
+func (d *Directory) EnableUser(_ context.Context, user domain.User) error {
+	return d.updateUser(user, []string{"is_forbidden"}, func(u *object.User) { u.IsForbidden = false })
 }
 
 // ResetUserMFA clears every second factor; with MFA required by the organization the next sign-in enrols a new one.
-func (a *Admin) ResetUserMFA(_ context.Context, user domain.User) error {
+func (d *Directory) ResetUserMFA(_ context.Context, user domain.User) error {
 	columns := []string{"preferred_mfa_type", "totp_secret", "recovery_codes", "mfa_phone_enabled", "mfa_email_enabled", "mfa_remember_deadline"}
-	return a.updateUser(user, columns, func(u *object.User) {
+	return d.updateUser(user, columns, func(u *object.User) {
 		u.PreferredMfaType, u.TotpSecret, u.RecoveryCodes = "", "", []string{}
 		u.MfaPhoneEnabled, u.MfaEmailEnabled, u.MfaRememberDeadline = false, false, ""
 	})
 }
 
 // updateUser reads the stored user, changes it and writes only the given columns.
-func (a *Admin) updateUser(user domain.User, columns []string, change func(*object.User)) error {
+func (d *Directory) updateUser(user domain.User, columns []string, change func(*object.User)) error {
 	stored, err := object.GetUserByUserId(user.TenantID.String(), user.ID.String())
 	if err != nil {
 		return err

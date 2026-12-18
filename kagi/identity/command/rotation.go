@@ -68,7 +68,7 @@ func (uc *RotateSigningKey) reconcile(ctx context.Context) error {
 		return errors.New("rotation: the key ring has no version")
 	}
 	newest := versions[len(versions)-1].KID
-	cert, err := uc.d.Casdoor.FindSigningCert(ctx, uc.settings.CertName)
+	cert, err := uc.d.Directory.FindSigningCert(ctx, uc.settings.CertName)
 	switch {
 	case errs.HasCode(err, errs.NotFound):
 		return uc.createCert(ctx, newest)
@@ -84,7 +84,7 @@ func (uc *RotateSigningKey) reconcile(ctx context.Context) error {
 }
 
 func (uc *RotateSigningKey) createCert(ctx context.Context, kid string) error {
-	if err := uc.d.Casdoor.AddSigningCert(ctx, domain.SigningCert{Name: uc.settings.CertName, KeyReference: kid}); err != nil {
+	if err := uc.d.Directory.AddSigningCert(ctx, domain.SigningCert{Name: uc.settings.CertName, KeyReference: kid}); err != nil {
 		return err
 	}
 	now := uc.d.Clock.Now()
@@ -114,7 +114,7 @@ func (uc *RotateSigningKey) prepublishWhenRetired(ctx context.Context, cert doma
 
 func (uc *RotateSigningKey) prepublish(ctx context.Context, cert domain.SigningCert, kid string) error {
 	cert.PreviousKeyID = kid
-	if err := uc.d.Casdoor.UpdateSigningCert(ctx, cert); err != nil {
+	if err := uc.d.Directory.UpdateSigningCert(ctx, cert); err != nil {
 		return err
 	}
 	return uc.recordPrepublished(ctx, cert, kid)
@@ -148,7 +148,7 @@ func (uc *RotateSigningKey) activateWhenDue(ctx context.Context, cert domain.Sig
 		return nil
 	}
 	cert.KeyReference, cert.PreviousKeyID = kid, cert.KeyReference
-	if err = uc.d.Casdoor.UpdateSigningCert(ctx, cert); err != nil {
+	if err = uc.d.Directory.UpdateSigningCert(ctx, cert); err != nil {
 		return err
 	}
 	state.ActivatedAt = &now

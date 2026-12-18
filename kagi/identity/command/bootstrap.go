@@ -29,7 +29,7 @@ func (uc *BootstrapAdmin) Execute(ctx context.Context, in BootstrapAdminInput) (
 	defer func() { endSpan(span, err) }()
 
 	platform := uc.d.Settings.PlatformTenantID
-	users, err := uc.d.Casdoor.ListUsers(ctx, platform)
+	users, err := uc.d.Directory.ListUsers(ctx, platform)
 	if err != nil {
 		return false, err
 	}

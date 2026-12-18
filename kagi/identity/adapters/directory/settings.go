@@ -1,4 +1,4 @@
-package casdoor
+package directory
 
 import (
 	"context"
@@ -42,7 +42,7 @@ func categoryOf(channel domain.MessagingChannel) string {
 	return categoryEmail
 }
 
-func (a *Admin) findMessaging(tenantID ids.UUID, channel domain.MessagingChannel) (*object.Provider, error) {
+func (d *Directory) findMessaging(tenantID ids.UUID, channel domain.MessagingChannel) (*object.Provider, error) {
 	provider, err := object.GetProvider(buildID(domain.BuildMessagingKey(tenantID, channel)))
 	if err != nil {
 		return nil, err
@@ -53,15 +53,15 @@ func (a *Admin) findMessaging(tenantID ids.UUID, channel domain.MessagingChannel
 	return provider, nil
 }
 
-func (a *Admin) FindMessagingProvider(_ context.Context, tenantID ids.UUID, channel domain.MessagingChannel) (domain.MessagingProvider, error) {
-	provider, err := a.findMessaging(tenantID, channel)
+func (d *Directory) FindMessagingProvider(_ context.Context, tenantID ids.UUID, channel domain.MessagingChannel) (domain.MessagingProvider, error) {
+	provider, err := d.findMessaging(tenantID, channel)
 	if err != nil {
 		return domain.MessagingProvider{}, err
 	}
 	return parseMessaging(tenantID, channel, provider), nil
 }
 
-func (a *Admin) SaveMessagingProvider(_ context.Context, p domain.MessagingProvider) error {
+func (d *Directory) SaveMessagingProvider(_ context.Context, p domain.MessagingProvider) error {
 	if err := checkMessagingHost(p); err != nil {
 		return err
 	}
@@ -82,19 +82,19 @@ func (a *Admin) SaveMessagingProvider(_ context.Context, p domain.MessagingProvi
 			return err
 		}
 	}
-	return a.updateConsole(p.TenantID, func(console *object.Application) {
+	return d.updateConsole(p.TenantID, func(console *object.Application) {
 		if !slices.ContainsFunc(console.Providers, func(item *object.ProviderItem) bool { return item.Name == name }) {
 			console.Providers = append(console.Providers, &object.ProviderItem{Owner: adminOwner, Name: name, Rule: ruleAll})
 		}
 	})
 }
 
-func (a *Admin) DeleteMessagingProvider(_ context.Context, tenantID ids.UUID, channel domain.MessagingChannel) error {
-	provider, err := a.findMessaging(tenantID, channel)
+func (d *Directory) DeleteMessagingProvider(_ context.Context, tenantID ids.UUID, channel domain.MessagingChannel) error {
+	provider, err := d.findMessaging(tenantID, channel)
 	if err != nil {
 		return err
 	}
-	err = a.updateConsole(tenantID, func(console *object.Application) {
+	err = d.updateConsole(tenantID, func(console *object.Application) {
 		console.Providers = slices.DeleteFunc(console.Providers, func(item *object.ProviderItem) bool { return item.Name == provider.Name })
 	})
 	if err != nil {
@@ -104,8 +104,8 @@ func (a *Admin) DeleteMessagingProvider(_ context.Context, tenantID ids.UUID, ch
 	return err
 }
 
-func (a *Admin) SendTestMessage(_ context.Context, tenantID ids.UUID, channel domain.MessagingChannel, to string) error {
-	provider, err := a.findMessaging(tenantID, channel)
+func (d *Directory) SendTestMessage(_ context.Context, tenantID ids.UUID, channel domain.MessagingChannel, to string) error {
+	provider, err := d.findMessaging(tenantID, channel)
 	if err != nil {
 		return err
 	}
@@ -174,7 +174,7 @@ func parseMessaging(tenantID ids.UUID, channel domain.MessagingChannel, o *objec
 	return p
 }
 
-func (a *Admin) findConsole(tenantID ids.UUID) (*object.Application, error) {
+func (d *Directory) findConsole(tenantID ids.UUID) (*object.Application, error) {
 	console, err := object.GetApplication(buildID(domain.BuildConsoleAppName(tenantID)))
 	if err != nil {
 		return nil, err
@@ -187,8 +187,8 @@ func (a *Admin) findConsole(tenantID ids.UUID) (*object.Application, error) {
 
 // updateConsole changes the tenant's console app and stores its sign-in items with the recovery as it is, so a
 // console with a provider never falls back to the upstream default of showing "Forgot password?".
-func (a *Admin) updateConsole(tenantID ids.UUID, change func(*object.Application)) error {
-	console, err := a.findConsole(tenantID)
+func (d *Directory) updateConsole(tenantID ids.UUID, change func(*object.Application)) error {
+	console, err := d.findConsole(tenantID)
 	if err != nil {
 		return err
 	}
@@ -202,8 +202,8 @@ func (a *Admin) updateConsole(tenantID ids.UUID, change func(*object.Application
 	return err
 }
 
-func (a *Admin) FindPasswordRecovery(_ context.Context, tenantID ids.UUID) (domain.PasswordRecovery, error) {
-	console, err := a.findConsole(tenantID)
+func (d *Directory) FindPasswordRecovery(_ context.Context, tenantID ids.UUID) (domain.PasswordRecovery, error) {
+	console, err := d.findConsole(tenantID)
 	if err != nil {
 		return domain.PasswordRecovery{}, err
 	}
@@ -211,14 +211,14 @@ func (a *Admin) FindPasswordRecovery(_ context.Context, tenantID ids.UUID) (doma
 	return domain.PasswordRecovery{Enabled: enabled}, err
 }
 
-func (a *Admin) SavePasswordRecovery(_ context.Context, tenantID ids.UUID, recovery domain.PasswordRecovery) error {
-	return a.updateConsole(tenantID, func(console *object.Application) {
+func (d *Directory) SavePasswordRecovery(_ context.Context, tenantID ids.UUID, recovery domain.PasswordRecovery) error {
+	return d.updateConsole(tenantID, func(console *object.Application) {
 		object.SetKumiPasswordRecovery(console, recovery.Enabled)
 	})
 }
 
-func (a *Admin) FindBranding(_ context.Context, tenantID ids.UUID) (domain.Branding, error) {
-	console, err := a.findConsole(tenantID)
+func (d *Directory) FindBranding(_ context.Context, tenantID ids.UUID) (domain.Branding, error) {
+	console, err := d.findConsole(tenantID)
 	if err != nil {
 		return domain.Branding{}, err
 	}
@@ -232,8 +232,8 @@ func (a *Admin) FindBranding(_ context.Context, tenantID ids.UUID) (domain.Brand
 	return b, nil
 }
 
-func (a *Admin) SaveBranding(_ context.Context, tenantID ids.UUID, b domain.Branding) error {
-	return a.updateConsole(tenantID, func(console *object.Application) {
+func (d *Directory) SaveBranding(_ context.Context, tenantID ids.UUID, b domain.Branding) error {
+	return d.updateConsole(tenantID, func(console *object.Application) {
 		console.Title, console.Logo, console.LogoDark, console.Favicon = b.DisplayName, b.LogoURL, b.LogoDarkURL, b.FaviconURL
 		console.FormBackgroundUrl = b.BackgroundURL
 		console.ThemeData = nil
@@ -243,7 +243,7 @@ func (a *Admin) SaveBranding(_ context.Context, tenantID ids.UUID, b domain.Bran
 	})
 }
 
-func (a *Admin) findOrganization(tenantID ids.UUID) (*object.Organization, error) {
+func (d *Directory) findOrganization(tenantID ids.UUID) (*object.Organization, error) {
 	org, err := object.GetOrganization(buildID(tenantID.String()))
 	if err != nil {
 		return nil, err
@@ -254,8 +254,8 @@ func (a *Admin) findOrganization(tenantID ids.UUID) (*object.Organization, error
 	return org, nil
 }
 
-func (a *Admin) FindPasswordPolicy(_ context.Context, tenantID ids.UUID) (domain.PasswordPolicy, error) {
-	org, err := a.findOrganization(tenantID)
+func (d *Directory) FindPasswordPolicy(_ context.Context, tenantID ids.UUID) (domain.PasswordPolicy, error) {
+	org, err := d.findOrganization(tenantID)
 	if err != nil {
 		return domain.PasswordPolicy{}, err
 	}
@@ -268,8 +268,8 @@ func (a *Admin) FindPasswordPolicy(_ context.Context, tenantID ids.UUID) (domain
 	}, nil
 }
 
-func (a *Admin) SavePasswordPolicy(_ context.Context, tenantID ids.UUID, policy domain.PasswordPolicy) error {
-	org, err := a.findOrganization(tenantID)
+func (d *Directory) SavePasswordPolicy(_ context.Context, tenantID ids.UUID, policy domain.PasswordPolicy) error {
+	org, err := d.findOrganization(tenantID)
 	if err != nil {
 		return err
 	}
@@ -290,8 +290,8 @@ func buildPasswordOptions(policy domain.PasswordPolicy) []string {
 	return options
 }
 
-func (a *Admin) CheckPassword(_ context.Context, tenantID ids.UUID, username, password string) (string, error) {
-	org, err := a.findOrganization(tenantID)
+func (d *Directory) CheckPassword(_ context.Context, tenantID ids.UUID, username, password string) (string, error) {
+	org, err := d.findOrganization(tenantID)
 	if err != nil {
 		return "", err
 	}

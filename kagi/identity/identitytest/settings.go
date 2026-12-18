@@ -26,7 +26,7 @@ type tenantSettings struct {
 	policy    *domain.PasswordPolicy
 }
 
-func (c *Casdoor) settingsOf(tenantID ids.UUID) *tenantSettings {
+func (c *Directory) settingsOf(tenantID ids.UUID) *tenantSettings {
 	if c.settings == nil {
 		c.settings = map[ids.UUID]*tenantSettings{}
 	}
@@ -38,7 +38,7 @@ func (c *Casdoor) settingsOf(tenantID ids.UUID) *tenantSettings {
 	return s
 }
 
-func (c *Casdoor) FindMessagingProvider(_ context.Context, tenantID ids.UUID, channel domain.MessagingChannel) (domain.MessagingProvider, error) {
+func (c *Directory) FindMessagingProvider(_ context.Context, tenantID ids.UUID, channel domain.MessagingChannel) (domain.MessagingProvider, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("FindMessagingProvider"); err != nil {
@@ -56,7 +56,7 @@ func (c *Casdoor) FindMessagingProvider(_ context.Context, tenantID ids.UUID, ch
 	return p, nil
 }
 
-func (c *Casdoor) SaveMessagingProvider(_ context.Context, provider domain.MessagingProvider) error {
+func (c *Directory) SaveMessagingProvider(_ context.Context, provider domain.MessagingProvider) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("SaveMessagingProvider"); err != nil {
@@ -75,7 +75,7 @@ func (c *Casdoor) SaveMessagingProvider(_ context.Context, provider domain.Messa
 	return nil
 }
 
-func (c *Casdoor) DeleteMessagingProvider(_ context.Context, tenantID ids.UUID, channel domain.MessagingChannel) error {
+func (c *Directory) DeleteMessagingProvider(_ context.Context, tenantID ids.UUID, channel domain.MessagingChannel) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("DeleteMessagingProvider"); err != nil {
@@ -89,7 +89,7 @@ func (c *Casdoor) DeleteMessagingProvider(_ context.Context, tenantID ids.UUID, 
 	return nil
 }
 
-func (c *Casdoor) SendTestMessage(_ context.Context, tenantID ids.UUID, channel domain.MessagingChannel, to string) error {
+func (c *Directory) SendTestMessage(_ context.Context, tenantID ids.UUID, channel domain.MessagingChannel, to string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("SendTestMessage"); err != nil {
@@ -99,13 +99,13 @@ func (c *Casdoor) SendTestMessage(_ context.Context, tenantID ids.UUID, channel 
 	return nil
 }
 
-func (c *Casdoor) FindPasswordRecovery(_ context.Context, tenantID ids.UUID) (domain.PasswordRecovery, error) {
+func (c *Directory) FindPasswordRecovery(_ context.Context, tenantID ids.UUID) (domain.PasswordRecovery, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.settingsOf(tenantID).recovery, c.record("FindPasswordRecovery")
 }
 
-func (c *Casdoor) SavePasswordRecovery(_ context.Context, tenantID ids.UUID, recovery domain.PasswordRecovery) error {
+func (c *Directory) SavePasswordRecovery(_ context.Context, tenantID ids.UUID, recovery domain.PasswordRecovery) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("SavePasswordRecovery"); err != nil {
@@ -115,13 +115,13 @@ func (c *Casdoor) SavePasswordRecovery(_ context.Context, tenantID ids.UUID, rec
 	return nil
 }
 
-func (c *Casdoor) FindBranding(_ context.Context, tenantID ids.UUID) (domain.Branding, error) {
+func (c *Directory) FindBranding(_ context.Context, tenantID ids.UUID) (domain.Branding, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.settingsOf(tenantID).branding, c.record("FindBranding")
 }
 
-func (c *Casdoor) SaveBranding(_ context.Context, tenantID ids.UUID, branding domain.Branding) error {
+func (c *Directory) SaveBranding(_ context.Context, tenantID ids.UUID, branding domain.Branding) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("SaveBranding"); err != nil {
@@ -132,7 +132,7 @@ func (c *Casdoor) SaveBranding(_ context.Context, tenantID ids.UUID, branding do
 }
 
 // FindPasswordPolicy answers the policy the organization got when it was created until the tenant saves one.
-func (c *Casdoor) FindPasswordPolicy(_ context.Context, tenantID ids.UUID) (domain.PasswordPolicy, error) {
+func (c *Directory) FindPasswordPolicy(_ context.Context, tenantID ids.UUID) (domain.PasswordPolicy, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("FindPasswordPolicy"); err != nil {
@@ -141,14 +141,14 @@ func (c *Casdoor) FindPasswordPolicy(_ context.Context, tenantID ids.UUID) (doma
 	return c.readPolicy(tenantID), nil
 }
 
-func (c *Casdoor) readPolicy(tenantID ids.UUID) domain.PasswordPolicy {
+func (c *Directory) readPolicy(tenantID ids.UUID) domain.PasswordPolicy {
 	if p := c.settingsOf(tenantID).policy; p != nil {
 		return *p
 	}
 	return domain.PasswordPolicy{MinLength: c.Orgs[tenantID].MinPasswordLength}
 }
 
-func (c *Casdoor) SavePasswordPolicy(_ context.Context, tenantID ids.UUID, policy domain.PasswordPolicy) error {
+func (c *Directory) SavePasswordPolicy(_ context.Context, tenantID ids.UUID, policy domain.PasswordPolicy) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("SavePasswordPolicy"); err != nil {
@@ -159,7 +159,7 @@ func (c *Casdoor) SavePasswordPolicy(_ context.Context, tenantID ids.UUID, polic
 }
 
 // CheckPassword applies only the minimum length; the real rules are the identity provider's (object/kumi_password.go).
-func (c *Casdoor) CheckPassword(_ context.Context, tenantID ids.UUID, _, password string) (string, error) {
+func (c *Directory) CheckPassword(_ context.Context, tenantID ids.UUID, _, password string) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("CheckPassword"); err != nil {

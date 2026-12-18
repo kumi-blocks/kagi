@@ -29,10 +29,10 @@ func (uc *SaveMessagingProvider) Execute(ctx context.Context, in SaveMessagingPr
 	provider.TenantID, err = readTenantID(ctx)
 	if err == nil {
 		provider.UpdatedAt = uc.d.Clock.Now()
-		err = uc.d.Casdoor.SaveMessagingProvider(ctx, provider)
+		err = uc.d.Directory.SaveMessagingProvider(ctx, provider)
 	}
 	if err == nil {
-		provider, err = uc.d.Casdoor.FindMessagingProvider(ctx, provider.TenantID, provider.Channel)
+		provider, err = uc.d.Directory.FindMessagingProvider(ctx, provider.TenantID, provider.Channel)
 	}
 	return provider, uc.d.finish(ctx, c, err, nil)
 }
@@ -56,13 +56,13 @@ func (uc *DeleteMessagingProvider) Execute(ctx context.Context, in MessagingChan
 	c := change{actor: in.Actor, action: domain.ActionMessagingDeleted, targetType: domain.TargetMessaging, targetID: string(in.Channel)}
 	tenantID, err := readTenantID(ctx)
 	if err == nil {
-		_, err = uc.d.Casdoor.FindMessagingProvider(ctx, tenantID, in.Channel)
+		_, err = uc.d.Directory.FindMessagingProvider(ctx, tenantID, in.Channel)
 	}
 	if err == nil {
 		err = refuseLastRecoveryProvider(ctx, uc.d, tenantID, in.Channel)
 	}
 	if err == nil {
-		err = uc.d.Casdoor.DeleteMessagingProvider(ctx, tenantID, in.Channel)
+		err = uc.d.Directory.DeleteMessagingProvider(ctx, tenantID, in.Channel)
 	}
 	return uc.d.finish(ctx, c, err, nil)
 }
@@ -85,10 +85,10 @@ func (uc *TestMessagingProvider) Execute(ctx context.Context, in TestMessagingPr
 	c := change{actor: in.Actor, action: domain.ActionMessagingTested, targetType: domain.TargetMessaging, targetID: string(in.Channel)}
 	tenantID, err := readTenantID(ctx)
 	if err == nil {
-		_, err = uc.d.Casdoor.FindMessagingProvider(ctx, tenantID, in.Channel)
+		_, err = uc.d.Directory.FindMessagingProvider(ctx, tenantID, in.Channel)
 	}
 	if err == nil {
-		if sendErr := uc.d.Casdoor.SendTestMessage(ctx, tenantID, in.Channel, in.To); sendErr != nil {
+		if sendErr := uc.d.Directory.SendTestMessage(ctx, tenantID, in.Channel, in.To); sendErr != nil {
 			err = sendErr
 			if _, known := errs.As(sendErr); !known {
 				err = errs.Wrap(domain.ErrMessagingDelivery, sendErr, sendErr.Error())
@@ -101,7 +101,7 @@ func (uc *TestMessagingProvider) Execute(ctx context.Context, in TestMessagingPr
 func listMessagingChannels(ctx context.Context, d Deps, tenantID ids.UUID) ([]domain.MessagingChannel, error) {
 	var channels []domain.MessagingChannel
 	for _, channel := range []domain.MessagingChannel{domain.ChannelEmail, domain.ChannelSMS} {
-		_, err := d.Casdoor.FindMessagingProvider(ctx, tenantID, channel)
+		_, err := d.Directory.FindMessagingProvider(ctx, tenantID, channel)
 		switch {
 		case err == nil:
 			channels = append(channels, channel)
@@ -113,7 +113,7 @@ func listMessagingChannels(ctx context.Context, d Deps, tenantID ids.UUID) ([]do
 }
 
 func refuseLastRecoveryProvider(ctx context.Context, d Deps, tenantID ids.UUID, channel domain.MessagingChannel) error {
-	recovery, err := d.Casdoor.FindPasswordRecovery(ctx, tenantID)
+	recovery, err := d.Directory.FindPasswordRecovery(ctx, tenantID)
 	if err != nil || !recovery.Enabled {
 		return err
 	}
@@ -151,7 +151,7 @@ func (uc *UpdatePasswordRecovery) Execute(ctx context.Context, in UpdatePassword
 		}
 	}
 	if err == nil {
-		err = uc.d.Casdoor.SavePasswordRecovery(ctx, tenantID, recovery)
+		err = uc.d.Directory.SavePasswordRecovery(ctx, tenantID, recovery)
 	}
 	return recovery, uc.d.finish(ctx, c, err, nil)
 }
@@ -172,7 +172,7 @@ func (uc *UpdateBranding) Execute(ctx context.Context, in UpdateBrandingInput) (
 	c := change{actor: in.Actor, action: domain.ActionBrandingUpdated, targetType: domain.TargetLoginSettings, targetID: "branding"}
 	tenantID, err := readTenantID(ctx)
 	if err == nil {
-		err = uc.d.Casdoor.SaveBranding(ctx, tenantID, in.Branding)
+		err = uc.d.Directory.SaveBranding(ctx, tenantID, in.Branding)
 	}
 	return in.Branding, uc.d.finish(ctx, c, err, nil)
 }
@@ -199,7 +199,7 @@ func (uc *UpdatePasswordPolicy) Execute(ctx context.Context, in UpdatePasswordPo
 		})
 	}
 	if err == nil {
-		err = uc.d.Casdoor.SavePasswordPolicy(ctx, tenantID, in.Policy)
+		err = uc.d.Directory.SavePasswordPolicy(ctx, tenantID, in.Policy)
 	}
 	return in.Policy, uc.d.finish(ctx, c, err, nil)
 }
@@ -226,7 +226,7 @@ func (uc *UpdateMFAPolicy) Execute(ctx context.Context, in UpdateMFAPolicyInput)
 		err = uc.checkTurnOff(ctx, tenantID, in.Actor)
 	}
 	if err == nil {
-		err = uc.d.Casdoor.SaveMFAPolicy(ctx, tenantID, in.Policy)
+		err = uc.d.Directory.SaveMFAPolicy(ctx, tenantID, in.Policy)
 	}
 	return in.Policy, uc.d.finish(ctx, c, err, nil)
 }
@@ -235,7 +235,7 @@ func (uc *UpdateMFAPolicy) checkTurnOff(ctx context.Context, tenantID ids.UUID, 
 	if uc.d.isPlatform(tenantID) {
 		return errs.New(domain.ErrMFAPolicyLocked, "the platform tenant keeps the second factor")
 	}
-	current, err := uc.d.Casdoor.FindMFAPolicy(ctx, tenantID)
+	current, err := uc.d.Directory.FindMFAPolicy(ctx, tenantID)
 	if err != nil || current == domain.MFAPolicyOptional {
 		return err
 	}
@@ -273,7 +273,7 @@ func (uc *ReplaceIPAllowlist) Execute(ctx context.Context, in ReplaceIPAllowlist
 		err = errs.New(domain.ErrAllowlistLocksOut, "the api list leaves out the IP of the app that saves it")
 	}
 	if err == nil {
-		err = uc.d.Casdoor.SaveIPAllowlist(ctx, tenantID, allowlist)
+		err = uc.d.Directory.SaveIPAllowlist(ctx, tenantID, allowlist)
 	}
 	return allowlist, uc.d.finish(ctx, c, err, nil)
 }
@@ -298,7 +298,7 @@ func (uc *UpdateSystemSettings) Execute(ctx context.Context, in UpdateSystemSett
 		err = domain.CheckTimeZone(in.Settings.TimeZone)
 	}
 	if err == nil {
-		err = uc.d.Casdoor.SaveSystemSettings(ctx, tenantID, in.Settings)
+		err = uc.d.Directory.SaveSystemSettings(ctx, tenantID, in.Settings)
 	}
 	return in.Settings, uc.d.finish(ctx, c, err, nil)
 }

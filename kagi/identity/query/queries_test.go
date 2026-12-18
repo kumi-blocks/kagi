@@ -15,7 +15,7 @@ import (
 )
 
 func newQueries(env identitytest.Env) *query.Queries {
-	return query.New(env.Casdoor, env.Store, env.Deps.Settings.Lockout, env.Clock)
+	return query.New(env.Directory, env.Store, env.Deps.Settings.Lockout, env.Clock)
 }
 
 func tenantCtx() context.Context {
@@ -46,10 +46,10 @@ func TestListUsersPagesByIDAndComputesTheLock(t *testing.T) {
 	env := identitytest.NewEnv()
 	for i := range 5 {
 		id := ids.NewV7()
-		env.Casdoor.Users[id] = domain.User{ID: id, TenantID: identitytest.TenantID, Username: string(rune('a' + i)), FailedSignins: 5 * (i % 2), LastFailedSigninAt: identitytest.Start}
+		env.Directory.Users[id] = domain.User{ID: id, TenantID: identitytest.TenantID, Username: string(rune('a' + i)), FailedSignins: 5 * (i % 2), LastFailedSigninAt: identitytest.Start}
 	}
 	other := ids.NewV7()
-	env.Casdoor.Users[other] = domain.User{ID: other, TenantID: identitytest.PlatformID}
+	env.Directory.Users[other] = domain.User{ID: other, TenantID: identitytest.PlatformID}
 
 	pages := readAll(t, newQueries(env).ListUsers, 2)
 	if len(pages) != 3 || len(pages[0]) != 2 || len(pages[2]) != 1 {
@@ -78,7 +78,7 @@ func TestGetUserAndAppsHideOtherKinds(t *testing.T) {
 		domain.BuildConsoleApp(identitytest.TenantID, "s", nil, domain.Lockout{}),
 		domain.BuildM2MApp(identitytest.TenantID, domain.AdminAppID, "admin", "s", nil),
 	} {
-		env.Casdoor.Apps[app.Name()] = app
+		env.Directory.Apps[app.Name()] = app
 	}
 	q := newQueries(env)
 	if _, err := q.GetUser(tenantCtx(), ids.NewV7()); !errs.HasCode(err, errs.NotFound) {
@@ -100,7 +100,7 @@ func TestGetUserAndAppsHideOtherKinds(t *testing.T) {
 func TestListIdentityProvidersAndAudit(t *testing.T) {
 	env := identitytest.NewEnv()
 	for _, name := range []string{"b", "a", "c"} {
-		env.Casdoor.Providers[domain.BuildProviderKey(identitytest.TenantID, name)] = domain.IdentityProvider{TenantID: identitytest.TenantID, Name: name}
+		env.Directory.Providers[domain.BuildProviderKey(identitytest.TenantID, name)] = domain.IdentityProvider{TenantID: identitytest.TenantID, Name: name}
 	}
 	q := newQueries(env)
 	pages := readAll(t, q.ListIdentityProviders, 2)

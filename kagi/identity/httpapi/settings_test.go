@@ -25,7 +25,7 @@ func TestMessagingAPI(t *testing.T) {
 		t.Fatalf("saved = %v", saved.body)
 	}
 	s.call("PUT", "/v1/messaging/email", `{"host":"smtp2.acme.test","port":465,"from_address":"no-reply@acme.test","tls":"tls"}`, token).expect(t, 200, "")
-	stored, _ := s.env.Casdoor.FindMessagingProvider(t.Context(), identitytest.TenantID, domain.ChannelEmail)
+	stored, _ := s.env.Directory.FindMessagingProvider(t.Context(), identitytest.TenantID, domain.ChannelEmail)
 	if stored.Email.Host != "smtp2.acme.test" {
 		t.Fatalf("stored = %v", stored.Email)
 	}
@@ -39,8 +39,8 @@ func TestMessagingAPI(t *testing.T) {
 
 	s.call("POST", "/v1/messaging/email/test", `{"to":"ops@acme.test"}`, token).expect(t, 204, "")
 	s.call("POST", "/v1/messaging/sms/test", `{"to":"+5511999990000"}`, token).expect(t, 204, "")
-	if len(s.env.Casdoor.Sent) != 2 || s.env.Casdoor.Sent[0].TenantID != identitytest.TenantID {
-		t.Fatalf("sent = %v", s.env.Casdoor.Sent)
+	if len(s.env.Directory.Sent) != 2 || s.env.Directory.Sent[0].TenantID != identitytest.TenantID {
+		t.Fatalf("sent = %v", s.env.Directory.Sent)
 	}
 
 	s.call("DELETE", "/v1/messaging/sms", "", token).expect(t, 204, "")
@@ -146,8 +146,8 @@ func TestLoginSettingsStayInTheirTenant(t *testing.T) {
 		t.Fatal("policy leaked")
 	}
 	s.call("PUT", "/v1/password-recovery", `{"enabled":true}`, other).expect(t, 409, "KAGI-0006")
-	if len(s.env.Casdoor.Sent) != 0 {
-		t.Fatalf("sent = %v", s.env.Casdoor.Sent)
+	if len(s.env.Directory.Sent) != 0 {
+		t.Fatalf("sent = %v", s.env.Directory.Sent)
 	}
 }
 

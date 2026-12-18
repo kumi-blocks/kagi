@@ -1,4 +1,4 @@
-package casdoor
+package directory
 
 import (
 	"crypto/ecdsa"

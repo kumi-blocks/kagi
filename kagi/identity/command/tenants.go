@@ -64,7 +64,7 @@ func (uc *ProvisionTenant) markProvisioned(ctx context.Context, tenantID ids.UUI
 // ensureIdentity creates what is missing of the tenant in the identity provider and enables the organization only
 // when the tenant is active. An app that exists keeps its secret; a new one is enabled with the organization.
 func (d Deps) ensureIdentity(ctx context.Context, tenant domain.Tenant) error {
-	err := d.Casdoor.EnsureOrganization(ctx, domain.Organization{
+	err := d.Directory.EnsureOrganization(ctx, domain.Organization{
 		TenantID: tenant.ID, DisplayName: tenant.ID.String(), MinPasswordLength: d.Settings.MinPasswordLength, MFARequired: true,
 		MFALocked: d.isPlatform(tenant.ID),
 		Enabled:   tenant.IsActive(),
@@ -107,10 +107,10 @@ func (d Deps) ensureApps(ctx context.Context, tenant domain.Tenant) error {
 }
 
 func (d Deps) ensureApp(ctx context.Context, app domain.App) error {
-	_, err := d.Casdoor.FindApp(ctx, app.TenantID, app.AppID)
+	_, err := d.Directory.FindApp(ctx, app.TenantID, app.AppID)
 	if errs.HasCode(err, errs.NotFound) {
 		app.CreatedAt = d.Clock.Now()
-		err = d.Casdoor.AddApp(ctx, app)
+		err = d.Directory.AddApp(ctx, app)
 		if errs.HasCode(err, errs.Conflict) {
 			return nil
 		}
@@ -122,7 +122,7 @@ func (d Deps) ensureApp(ctx context.Context, app domain.App) error {
 // claim and, with the console's keys configured, private_key_jwt by them and a new secret nobody is told. It answers
 // whether the console changed.
 func (d Deps) updateConsole(ctx context.Context, tenantID ids.UUID) (bool, error) {
-	console, err := d.Casdoor.FindApp(ctx, tenantID, domain.ConsoleAppID)
+	console, err := d.Directory.FindApp(ctx, tenantID, domain.ConsoleAppID)
 	if err != nil {
 		return false, err
 	}
@@ -136,11 +136,11 @@ func (d Deps) updateConsole(ctx context.Context, tenantID ids.UUID) (bool, error
 		}
 	}
 	c := change{actor: domain.BuildSystemActor(domain.SubjectKagi, domain.ChannelWorker), action: domain.ActionConsoleUpdated, targetType: domain.TargetApp, targetID: console.AppID}
-	return true, d.finish(ctx, c, d.Casdoor.UpdateApp(ctx, next), nil)
+	return true, d.finish(ctx, c, d.Directory.UpdateApp(ctx, next), nil)
 }
 
 func (d Deps) setAppsEnabled(ctx context.Context, tenantID ids.UUID, enabled bool) error {
-	apps, err := d.Casdoor.ListApps(ctx, tenantID)
+	apps, err := d.Directory.ListApps(ctx, tenantID)
 	if err != nil {
 		return err
 	}
@@ -149,7 +149,7 @@ func (d Deps) setAppsEnabled(ctx context.Context, tenantID ids.UUID, enabled boo
 			continue
 		}
 		app.Enabled = enabled
-		if err = d.Casdoor.UpdateApp(ctx, app); err != nil {
+		if err = d.Directory.UpdateApp(ctx, app); err != nil {
 			return err
 		}
 	}
@@ -315,7 +315,7 @@ func (uc *ReconcileProfiles) reconcileTenant(ctx context.Context, tenantID ids.U
 	if err != nil {
 		return 0, err
 	}
-	users, err := uc.d.Casdoor.ListUsers(ctx, tenantID)
+	users, err := uc.d.Directory.ListUsers(ctx, tenantID)
 	if err != nil {
 		return 0, err
 	}
@@ -327,7 +327,7 @@ func (uc *ReconcileProfiles) reconcileTenant(ctx context.Context, tenantID ids.U
 		}
 		user.EffectiveScopes = effective
 		c := change{actor: domain.BuildSystemActor(domain.SubjectKagi, domain.ChannelWorker), action: domain.ActionUserScopesRecompute, targetType: domain.TargetUser, targetID: user.ID.String()}
-		if err = uc.d.finish(ctx, c, uc.d.Casdoor.UpdateUserAccess(ctx, user), nil); err != nil {
+		if err = uc.d.finish(ctx, c, uc.d.Directory.UpdateUserAccess(ctx, user), nil); err != nil {
 			return updated, err
 		}
 		updated++

@@ -20,7 +20,7 @@ func TestReplaceIPAllowlistNormalizesAndAudits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if saved[0].CIDR != "203.0.113.0/24" || saved[0].Label != "office" || len(env.Casdoor.Allowlists[identitytest.TenantID]) != 1 {
+	if saved[0].CIDR != "203.0.113.0/24" || saved[0].Label != "office" || len(env.Directory.Allowlists[identitytest.TenantID]) != 1 {
 		t.Fatalf("saved = %+v", saved)
 	}
 	last := env.Store.Audit[len(env.Store.Audit)-1]
@@ -56,7 +56,7 @@ func TestReplaceIPAllowlistRefusals(t *testing.T) {
 // TestSignInRefusesAnIPOutOfTheConsoleAllowlist follows ADR 32: the browser's IP is the assertion's client_ip.
 func TestSignInRefusesAnIPOutOfTheConsoleAllowlist(t *testing.T) {
 	env := newSignInEnv(t, identitytest.SignInPerson{Account: domain.SignInAccount{MFAEnrolled: true}})
-	env.Casdoor.Allowlists[identitytest.TenantID] = domain.IPAllowlist{
+	env.Directory.Allowlists[identitytest.TenantID] = domain.IPAllowlist{
 		{CIDR: "203.0.113.0/24", Key: domain.AllowlistConsole},
 		{CIDR: "198.51.100.0/24", Key: domain.AllowlistAPI},
 	}

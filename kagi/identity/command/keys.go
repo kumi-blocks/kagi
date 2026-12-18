@@ -45,7 +45,7 @@ func (uc *SigningKeys) List(ctx context.Context) (list []domain.SigningKey, err 
 	if err != nil {
 		return nil, err
 	}
-	cert, err := uc.d.Casdoor.FindSigningCert(ctx, uc.settings.CertName)
+	cert, err := uc.d.Directory.FindSigningCert(ctx, uc.settings.CertName)
 	if err != nil && !errs.HasCode(err, errs.NotFound) {
 		return nil, err
 	}

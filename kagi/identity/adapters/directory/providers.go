@@ -1,4 +1,4 @@
-package casdoor
+package directory
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 	"github.com/kumi-blocks/kagi/object"
 )
 
-func (a *Admin) FindIdentityProvider(_ context.Context, tenantID ids.UUID, name string) (domain.IdentityProvider, error) {
+func (d *Directory) FindIdentityProvider(_ context.Context, tenantID ids.UUID, name string) (domain.IdentityProvider, error) {
 	provider, err := object.GetProvider(buildID(domain.BuildProviderKey(tenantID, name)))
 	if err != nil {
 		return domain.IdentityProvider{}, err
@@ -24,7 +24,7 @@ func (a *Admin) FindIdentityProvider(_ context.Context, tenantID ids.UUID, name 
 }
 
 // ListIdentityProviders reads the providers of every tenant, which share the admin owner, and keeps the tenant's.
-func (a *Admin) ListIdentityProviders(_ context.Context, tenantID ids.UUID) ([]domain.IdentityProvider, error) {
+func (d *Directory) ListIdentityProviders(_ context.Context, tenantID ids.UUID) ([]domain.IdentityProvider, error) {
 	list, err := object.GetProviders(adminOwner)
 	if err != nil {
 		return nil, err
@@ -38,7 +38,7 @@ func (a *Admin) ListIdentityProviders(_ context.Context, tenantID ids.UUID) ([]d
 	return providers, nil
 }
 
-func (a *Admin) AddIdentityProvider(_ context.Context, provider domain.IdentityProvider) error {
+func (d *Directory) AddIdentityProvider(_ context.Context, provider domain.IdentityProvider) error {
 	existing, err := object.GetProvider(buildID(provider.ProviderKey()))
 	if err != nil {
 		return err
@@ -57,7 +57,7 @@ func (a *Admin) AddIdentityProvider(_ context.Context, provider domain.IdentityP
 }
 
 // UpdateIdentityProvider keeps the stored client secret when the provider has none.
-func (a *Admin) UpdateIdentityProvider(_ context.Context, provider domain.IdentityProvider) error {
+func (d *Directory) UpdateIdentityProvider(_ context.Context, provider domain.IdentityProvider) error {
 	existing, err := object.GetProvider(buildID(provider.ProviderKey()))
 	if err != nil {
 		return err
@@ -70,7 +70,7 @@ func (a *Admin) UpdateIdentityProvider(_ context.Context, provider domain.Identi
 	return err
 }
 
-func (a *Admin) DeleteIdentityProvider(_ context.Context, tenantID ids.UUID, name string) error {
+func (d *Directory) DeleteIdentityProvider(_ context.Context, tenantID ids.UUID, name string) error {
 	existing, err := object.GetProvider(buildID(domain.BuildProviderKey(tenantID, name)))
 	if err != nil {
 		return err

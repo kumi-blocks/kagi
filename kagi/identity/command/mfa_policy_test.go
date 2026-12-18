@@ -31,7 +31,7 @@ func TestTheTenantTurnsTheSecondFactorOff(t *testing.T) {
 	if _, err := uc.Execute(tenantCtx(), off); err != nil {
 		t.Fatal(err)
 	}
-	if env.Casdoor.MFAPolicies[identitytest.TenantID] != domain.MFAPolicyOptional {
+	if env.Directory.MFAPolicies[identitytest.TenantID] != domain.MFAPolicyOptional {
 		t.Fatal("policy not saved")
 	}
 	last := env.Store.Audit[len(env.Store.Audit)-1]

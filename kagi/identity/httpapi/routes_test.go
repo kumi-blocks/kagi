@@ -119,7 +119,7 @@ func newServerWith(t *testing.T, signer keys.Signer) *server {
 			DeleteMessagingProvider: command.NewDeleteMessagingProvider(d), TestMessagingProvider: command.NewTestMessagingProvider(d),
 			UpdatePasswordRecovery: command.NewUpdatePasswordRecovery(d), UpdateBranding: command.NewUpdateBranding(d),
 			UpdatePasswordPolicy: command.NewUpdatePasswordPolicy(d), SigningKeys: signingKeys,
-			Queries: query.New(d.Casdoor, d.Audit, d.Settings.Lockout, d.Clock), Catalog: d.Catalog,
+			Queries: query.New(d.Directory, d.Audit, d.Settings.Lockout, d.Clock), Catalog: d.Catalog,
 			PlatformTenantID: d.Settings.PlatformTenantID,
 		},
 	})
@@ -152,9 +152,9 @@ func seedCallers(env identitytest.Env) {
 	tenant := env.Deps.Catalog.ComputeEffectiveScopes(nil, all, false)
 	adminID, _ := ids.Parse(adminSubject)
 	operatorID, _ := ids.Parse(operatorSubject)
-	env.Casdoor.Users[adminID] = domain.User{ID: adminID, TenantID: identitytest.TenantID, Username: "admin", Enabled: true, Profiles: []string{domain.ProfileTenantAdmin}, Scopes: tenant, EffectiveScopes: tenant}
+	env.Directory.Users[adminID] = domain.User{ID: adminID, TenantID: identitytest.TenantID, Username: "admin", Enabled: true, Profiles: []string{domain.ProfileTenantAdmin}, Scopes: tenant, EffectiveScopes: tenant}
 	platform := domain.NormalizeScopes(all)
-	env.Casdoor.Users[operatorID] = domain.User{ID: operatorID, TenantID: identitytest.PlatformID, Username: "operator", Scopes: platform, EffectiveScopes: platform}
+	env.Directory.Users[operatorID] = domain.User{ID: operatorID, TenantID: identitytest.PlatformID, Username: "operator", Scopes: platform, EffectiveScopes: platform}
 }
 
 func (s *server) sign(tenantID ids.UUID, subject string, scopes ...string) string {

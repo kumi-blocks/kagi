@@ -43,7 +43,7 @@ func (uc *CreateProfile) createProfile(ctx context.Context, in ProfileInput) (do
 	if err != nil {
 		return domain.TenantProfile{}, err
 	}
-	existing, err := uc.d.Casdoor.ListProfiles(ctx, tenantID)
+	existing, err := uc.d.Directory.ListProfiles(ctx, tenantID)
 	if err != nil {
 		return domain.TenantProfile{}, err
 	}
@@ -52,7 +52,7 @@ func (uc *CreateProfile) createProfile(ctx context.Context, in ProfileInput) (do
 	}
 	now := uc.d.Clock.Now()
 	profile := domain.TenantProfile{Name: in.Name, Description: in.Description, Scopes: scopes, CreatedAt: now, UpdatedAt: now}
-	return profile, uc.d.Casdoor.AddProfile(ctx, tenantID, profile)
+	return profile, uc.d.Directory.AddProfile(ctx, tenantID, profile)
 }
 
 type ReplaceProfile struct{ d Deps }
@@ -86,7 +86,7 @@ func (uc *ReplaceProfile) replaceProfile(ctx context.Context, tenantID ids.UUID,
 	if uc.d.Catalog.IsSystemProfile(in.Name) {
 		return domain.TenantProfile{}, errs.Newf(errs.Conflict, "profile %s is a system profile", in.Name)
 	}
-	profile, err := uc.d.Casdoor.FindProfile(ctx, tenantID, in.Name)
+	profile, err := uc.d.Directory.FindProfile(ctx, tenantID, in.Name)
 	if err != nil {
 		return domain.TenantProfile{}, err
 	}
@@ -96,7 +96,7 @@ func (uc *ReplaceProfile) replaceProfile(ctx context.Context, tenantID ids.UUID,
 	}
 	profile.Description, profile.Scopes, profile.UpdatedAt = in.Description, scopes, uc.d.Clock.Now()
 	profile.RecomputePending = true
-	return profile, uc.d.Casdoor.UpdateProfile(ctx, tenantID, profile)
+	return profile, uc.d.Directory.UpdateProfile(ctx, tenantID, profile)
 }
 
 type DeleteProfileInput struct {
@@ -128,17 +128,17 @@ func (uc *DeleteProfile) deleteProfile(ctx context.Context, in DeleteProfileInpu
 	if err = uc.d.checkStepUp(ctx, tenantID, in.Actor); err != nil {
 		return err
 	}
-	if _, err = uc.d.Casdoor.FindProfile(ctx, tenantID, in.Name); err != nil {
+	if _, err = uc.d.Directory.FindProfile(ctx, tenantID, in.Name); err != nil {
 		return err
 	}
-	users, err := uc.d.Casdoor.ListUsers(ctx, tenantID)
+	users, err := uc.d.Directory.ListUsers(ctx, tenantID)
 	if err != nil {
 		return err
 	}
 	if n := countProfileUsers(users, in.Name); n > 0 {
 		return &domain.ProfileInUseError{Name: in.Name, UsersCount: n}
 	}
-	return uc.d.Casdoor.DeleteProfile(ctx, tenantID, in.Name)
+	return uc.d.Directory.DeleteProfile(ctx, tenantID, in.Name)
 }
 
 type RecomputePendingProfiles struct{ d Deps }
@@ -172,7 +172,7 @@ func (uc *RecomputePendingProfiles) Execute(ctx context.Context) (err error) {
 }
 
 func (uc *RecomputePendingProfiles) recomputeTenant(ctx context.Context, tenantID ids.UUID) error {
-	profiles, err := uc.d.Casdoor.ListProfiles(ctx, tenantID)
+	profiles, err := uc.d.Directory.ListProfiles(ctx, tenantID)
 	if err != nil {
 		return err
 	}
@@ -193,7 +193,7 @@ func recomputeProfile(ctx context.Context, d Deps, tenantID ids.UUID, profile do
 	if err != nil {
 		return err
 	}
-	users, err := d.Casdoor.ListUsers(ctx, tenantID)
+	users, err := d.Directory.ListUsers(ctx, tenantID)
 	if err != nil {
 		return err
 	}
@@ -207,12 +207,12 @@ func recomputeProfile(ctx context.Context, d Deps, tenantID ids.UUID, profile do
 		}
 		user.EffectiveScopes = effective
 		c := change{actor: domain.BuildSystemActor(domain.SubjectKagi, domain.ChannelWorker), action: domain.ActionUserScopesRecompute, targetType: domain.TargetUser, targetID: user.ID.String()}
-		if err = d.finish(ctx, c, d.Casdoor.UpdateUserAccess(ctx, user), nil); err != nil {
+		if err = d.finish(ctx, c, d.Directory.UpdateUserAccess(ctx, user), nil); err != nil {
 			return err
 		}
 	}
 	profile.RecomputePending = false
-	return d.Casdoor.UpdateProfile(ctx, tenantID, profile)
+	return d.Directory.UpdateProfile(ctx, tenantID, profile)
 }
 
 // checkProfileScopes answers the scopes a tenant's profile may have: from the catalog, none baseline, none

@@ -33,7 +33,7 @@ func TestCreateProfileStoresItAndAudits(t *testing.T) {
 	env := newEnv()
 	p := createProfile(t, env, "ledger-reader", "kura:ledgers:read", "kura:accounts:read")
 
-	stored := env.Casdoor.Profiles[identitytest.TenantID]["ledger-reader"]
+	stored := env.Directory.Profiles[identitytest.TenantID]["ledger-reader"]
 	if !slices.Equal(stored.Scopes, []string{"kura:accounts:read", "kura:ledgers:read"}) || p.CreatedAt.IsZero() {
 		t.Fatalf("profile = %+v", stored)
 	}
@@ -64,7 +64,7 @@ func TestCreateProfileRefusals(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if len(env.Casdoor.Profiles[identitytest.TenantID]) != 0 {
+	if len(env.Directory.Profiles[identitytest.TenantID]) != 0 {
 		t.Fatal("a refused profile was stored")
 	}
 }
@@ -113,10 +113,10 @@ func TestPeopleGetATenantProfileAndItsChanges(t *testing.T) {
 	if err != nil || p.RecomputePending {
 		t.Fatalf("replace = %+v, %v", p, err)
 	}
-	if got := env.Casdoor.Users[user.ID].EffectiveScopes; !slices.Equal(got, []string{"kagi:users:read", "kanri:tenant:read", "kura:accounts:read"}) {
+	if got := env.Directory.Users[user.ID].EffectiveScopes; !slices.Equal(got, []string{"kagi:users:read", "kanri:tenant:read", "kura:accounts:read"}) {
 		t.Fatalf("recomputed = %v", got)
 	}
-	if env.Casdoor.Profiles[identitytest.TenantID]["ops"].RecomputePending {
+	if env.Directory.Profiles[identitytest.TenantID]["ops"].RecomputePending {
 		t.Fatal("pending mark left after the recompute")
 	}
 	if _, err = command.NewReplaceProfile(env.Deps).Execute(tenantCtx(), command.ProfileInput{Actor: withMFA(admin), Name: "tenant-admin", Scopes: []string{"kura:accounts:read"}}); !errs.HasCode(err, errs.Conflict) {
@@ -129,19 +129,19 @@ func TestAFailedRecomputeStaysPendingUntilTheWorker(t *testing.T) {
 	provision(t, env, identitytest.TenantID)
 	createProfile(t, env, "ops", "kura:ledgers:read")
 	userID := ids.NewV7()
-	env.Casdoor.Users[userID] = domain.User{ID: userID, TenantID: identitytest.TenantID, Username: "ana", Enabled: true, Profiles: []string{"ops"}, EffectiveScopes: []string{"kura:ledgers:read"}}
+	env.Directory.Users[userID] = domain.User{ID: userID, TenantID: identitytest.TenantID, Username: "ana", Enabled: true, Profiles: []string{"ops"}, EffectiveScopes: []string{"kura:ledgers:read"}}
 
-	env.Casdoor.Fail("UpdateUserAccess", errors.New("casdoor down"))
+	env.Directory.Fail("UpdateUserAccess", errors.New("directory down"))
 	if _, err := command.NewReplaceProfile(env.Deps).Execute(tenantCtx(), command.ProfileInput{Actor: withMFA(admin), Name: "ops", Scopes: []string{"kura:accounts:read"}}); err != nil {
 		t.Fatalf("the change is saved even when the recompute fails: %v", err)
 	}
-	if !env.Casdoor.Profiles[identitytest.TenantID]["ops"].RecomputePending {
+	if !env.Directory.Profiles[identitytest.TenantID]["ops"].RecomputePending {
 		t.Fatal("profile not pending")
 	}
 	if err := command.NewRecomputePendingProfiles(env.Deps).Execute(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := env.Casdoor.Users[userID].EffectiveScopes; !slices.Equal(got, []string{"kanri:tenant:read", "kura:accounts:read"}) || env.Casdoor.Profiles[identitytest.TenantID]["ops"].RecomputePending {
+	if got := env.Directory.Users[userID].EffectiveScopes; !slices.Equal(got, []string{"kanri:tenant:read", "kura:accounts:read"}) || env.Directory.Profiles[identitytest.TenantID]["ops"].RecomputePending {
 		t.Fatalf("after the worker = %v", got)
 	}
 }
@@ -151,7 +151,7 @@ func TestDeleteProfileRefusesOneInUse(t *testing.T) {
 	createProfile(t, env, "ops", "kura:ledgers:read")
 	for i := range 2 {
 		id := ids.NewV7()
-		env.Casdoor.Users[id] = domain.User{ID: id, TenantID: identitytest.TenantID, Username: fmt.Sprint("p", i), Profiles: []string{"ops"}}
+		env.Directory.Users[id] = domain.User{ID: id, TenantID: identitytest.TenantID, Username: fmt.Sprint("p", i), Profiles: []string{"ops"}}
 	}
 	uc := command.NewDeleteProfile(env.Deps)
 
@@ -160,9 +160,9 @@ func TestDeleteProfileRefusesOneInUse(t *testing.T) {
 	if !errors.As(err, &inUse) || inUse.UsersCount != 2 || !errs.HasCode(err, domain.ErrProfileInUse) {
 		t.Fatalf("delete in use = %v", err)
 	}
-	for id, u := range env.Casdoor.Users {
+	for id, u := range env.Directory.Users {
 		if slices.Contains(u.Profiles, "ops") {
-			delete(env.Casdoor.Users, id)
+			delete(env.Directory.Users, id)
 		}
 	}
 	if err = uc.Execute(tenantCtx(), command.DeleteProfileInput{Actor: admin, Name: "ops"}); !errs.HasCode(err, domain.ErrMFARequired) {
@@ -171,7 +171,7 @@ func TestDeleteProfileRefusesOneInUse(t *testing.T) {
 	if err = uc.Execute(tenantCtx(), command.DeleteProfileInput{Actor: withMFA(admin), Name: "ops"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := env.Casdoor.Profiles[identitytest.TenantID]["ops"]; ok {
+	if _, ok := env.Directory.Profiles[identitytest.TenantID]["ops"]; ok {
 		t.Fatal("profile not deleted")
 	}
 	if err = uc.Execute(tenantCtx(), command.DeleteProfileInput{Actor: withMFA(admin), Name: "viewer"}); !errs.HasCode(err, errs.Conflict) {
@@ -182,7 +182,7 @@ func TestDeleteProfileRefusesOneInUse(t *testing.T) {
 // TestTheLastTenantAdminKeepsTheProfile follows ADR 32 point 4.
 func TestTheLastTenantAdminKeepsTheProfile(t *testing.T) {
 	env := newEnv()
-	only := env.Casdoor.Users[adminID]
+	only := env.Directory.Users[adminID]
 	update := command.NewUpdateUserAccess(env.Deps)
 
 	_, err := update.Execute(tenantCtx(), command.UpdateUserAccessInput{Actor: admin, UserID: adminID, Scopes: []string{"kagi:users:read"}})
@@ -192,7 +192,7 @@ func TestTheLastTenantAdminKeepsTheProfile(t *testing.T) {
 	if _, err = command.NewDisableUser(env.Deps).Execute(tenantCtx(), command.UserActionInput{Actor: admin, UserID: adminID}); !errs.HasCode(err, domain.ErrLastTenantAdmin) {
 		t.Fatalf("disable the last tenant-admin = %v", err)
 	}
-	if !env.Casdoor.Users[adminID].Enabled || !slices.Equal(env.Casdoor.Users[adminID].Profiles, only.Profiles) {
+	if !env.Directory.Users[adminID].Enabled || !slices.Equal(env.Directory.Users[adminID].Profiles, only.Profiles) {
 		t.Fatal("the last tenant-admin changed")
 	}
 

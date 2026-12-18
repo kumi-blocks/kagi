@@ -17,15 +17,15 @@ import (
 type Onboardings struct {
 	tenants     domain.TenantRepository
 	credentials domain.InitialCredentialRepository
-	casdoor     domain.CasdoorAdmin
+	directory   domain.Directory
 	platform    ids.UUID
 	clock       clock.Clock
 }
 
-func NewOnboardings(tenants domain.TenantRepository, credentials domain.InitialCredentialRepository, casdoor domain.CasdoorAdmin,
+func NewOnboardings(tenants domain.TenantRepository, credentials domain.InitialCredentialRepository, directory domain.Directory,
 	platform ids.UUID, c clock.Clock,
 ) *Onboardings {
-	return &Onboardings{tenants: tenants, credentials: credentials, casdoor: casdoor, platform: platform, clock: c}
+	return &Onboardings{tenants: tenants, credentials: credentials, directory: directory, platform: platform, clock: c}
 }
 
 type ListOnboardingsInput struct {
@@ -61,7 +61,7 @@ func (q *Onboardings) ListOnboardings(ctx context.Context, in ListOnboardingsInp
 	}
 	onboardings := make([]domain.Onboarding, 0, len(credentials))
 	for _, c := range credentials {
-		user, err := q.casdoor.FindUser(ctx, in.TenantID, c.UserID)
+		user, err := q.directory.FindUser(ctx, in.TenantID, c.UserID)
 		found := err == nil
 		if err != nil && !errs.HasCode(err, errs.NotFound) {
 			return page.Page[domain.Onboarding]{}, err

@@ -268,7 +268,7 @@ func (uc *SignInWithPassword) openFlow(ctx context.Context, in SignInWithPasswor
 // moveToSecondFactor sends the flow to the code, or to the enrolment of one, when the tenant requires the second
 // factor; with it off the flow ends here, also for who enrolled one (ADR 32), with the amr of the password only.
 func (d Deps) moveToSecondFactor(ctx context.Context, flow domain.SignInFlow, token string, account domain.SignInAccount, client domain.SignInClient) (SignInStep, error) {
-	policy, err := d.Casdoor.FindMFAPolicy(ctx, account.TenantID)
+	policy, err := d.Directory.FindMFAPolicy(ctx, account.TenantID)
 	if err != nil {
 		return SignInStep{}, err
 	}
@@ -292,7 +292,7 @@ func (d Deps) moveToSecondFactor(ctx context.Context, flow domain.SignInFlow, to
 // checkAllowlist lets the person in only from the networks of the tenant's console allowlist (ADR 32); the browser's
 // IP is the assertion's client_ip.
 func (uc *SignInWithPassword) checkAllowlist(ctx context.Context, account domain.SignInAccount, client domain.SignInClient) error {
-	allowlist, err := uc.d.Casdoor.FindIPAllowlist(ctx, account.TenantID)
+	allowlist, err := uc.d.Directory.FindIPAllowlist(ctx, account.TenantID)
 	if err != nil {
 		return err
 	}

@@ -44,10 +44,10 @@ func mustApplyState(t *testing.T, env identitytest.Env, status domain.Status, ve
 
 func checkEnabled(t *testing.T, env identitytest.Env, enabled bool) {
 	t.Helper()
-	if env.Casdoor.Orgs[identitytest.TenantID].Enabled != enabled {
+	if env.Directory.Orgs[identitytest.TenantID].Enabled != enabled {
 		t.Fatalf("organization enabled = %v, want %v", !enabled, enabled)
 	}
-	for _, app := range env.Casdoor.Apps {
+	for _, app := range env.Directory.Apps {
 		if app.TenantID == identitytest.TenantID && app.Enabled != enabled {
 			t.Fatalf("app %s enabled = %v, want %v", app.AppID, app.Enabled, enabled)
 		}
@@ -59,15 +59,15 @@ func TestProvisionTenantIsIdempotent(t *testing.T) {
 	provision(t, env, identitytest.TenantID)
 	provision(t, env, identitytest.TenantID)
 
-	org := env.Casdoor.Orgs[identitytest.TenantID]
+	org := env.Directory.Orgs[identitytest.TenantID]
 	if !org.MFARequired || org.MinPasswordLength != 12 {
 		t.Fatalf("org = %+v", org)
 	}
-	console := env.Casdoor.Apps[domain.BuildConsoleAppName(identitytest.TenantID)]
+	console := env.Directory.Apps[domain.BuildConsoleAppName(identitytest.TenantID)]
 	if console.Kind != domain.AppKindConsole || !console.Enabled || console.Lockout.MaxFailedSignins != 5 || len(console.RedirectURIs) != 1 {
 		t.Fatalf("console = %+v", console)
 	}
-	adminApp := env.Casdoor.Apps[domain.BuildAppName(identitytest.TenantID, domain.AdminAppID)]
+	adminApp := env.Directory.Apps[domain.BuildAppName(identitytest.TenantID, domain.AdminAppID)]
 	if adminApp.Kind != domain.AppKindM2M || !slices.Contains(adminApp.Scopes, "kagi:users:write") {
 		t.Fatalf("admin app = %+v", adminApp)
 	}
@@ -85,7 +85,7 @@ func TestProvisionTenantIsIdempotent(t *testing.T) {
 
 func TestProvisionTenantRetriesAfterAFailure(t *testing.T) {
 	env := newEnv()
-	env.Casdoor.Fail("AddApp", errors.New("casdoor down"))
+	env.Directory.Fail("AddApp", errors.New("directory down"))
 	if err := command.NewProvisionTenant(env.Deps).Execute(context.Background(), identitytest.TenantID); err == nil {
 		t.Fatal("want the identity provider error")
 	}
@@ -105,7 +105,7 @@ func TestApplyTenantStateCreatesTheTenantDisabledUntilActive(t *testing.T) {
 	if stored := env.Store.Tenants[identitytest.TenantID]; !stored.IsProvisioned() || stored.Status != domain.StatusProvisioning {
 		t.Fatalf("stored = %+v", stored)
 	}
-	if _, ok := env.Casdoor.Apps[domain.BuildAppName(identitytest.TenantID, domain.AdminAppID)]; !ok {
+	if _, ok := env.Directory.Apps[domain.BuildAppName(identitytest.TenantID, domain.AdminAppID)]; !ok {
 		t.Fatal("admin app not created")
 	}
 	checkEnabled(t, env, false)
@@ -150,7 +150,7 @@ func TestApplyTenantStateRevokesWhenTheTenantLeavesActive(t *testing.T) {
 func TestApplyTenantStateIsIdempotentByVersion(t *testing.T) {
 	env := newEnv()
 	mustApplyState(t, env, domain.StatusActive, 2, "kura")
-	calls, audited := len(env.Casdoor.Calls), len(env.Store.Audit)
+	calls, audited := len(env.Directory.Calls), len(env.Store.Audit)
 
 	tenant := mustApplyState(t, env, domain.StatusSuspended, 2)
 	if tenant.Status != domain.StatusActive || !slices.Equal(tenant.Products, []string{"kura"}) {
@@ -161,8 +161,8 @@ func TestApplyTenantStateIsIdempotentByVersion(t *testing.T) {
 	if !errors.As(err, &stale) || stale.AppliedVersion != 2 || !errs.HasCode(err, domain.ErrTenantVersionBehind) {
 		t.Fatalf("older version: %v", err)
 	}
-	if len(env.Casdoor.Calls) != calls || len(env.Store.Audit) != audited || env.Store.Tenants[identitytest.TenantID].Status != domain.StatusActive {
-		t.Fatalf("calls = %v, audit = %v", env.Casdoor.Calls[calls:], env.Store.ListActions())
+	if len(env.Directory.Calls) != calls || len(env.Store.Audit) != audited || env.Store.Tenants[identitytest.TenantID].Status != domain.StatusActive {
+		t.Fatalf("calls = %v, audit = %v", env.Directory.Calls[calls:], env.Store.ListActions())
 	}
 }
 
@@ -177,15 +177,15 @@ func TestApplyTenantStateOnlyFromThePlatformToAnotherTenant(t *testing.T) {
 	if _, err := uc.Execute(platformCtx(), in); !errs.HasCode(err, errs.Conflict) {
 		t.Fatalf("to the platform tenant: %v", err)
 	}
-	if len(env.Casdoor.Calls) != 0 || len(env.Store.Tenants) != 0 {
-		t.Fatalf("calls = %v, tenants = %v", env.Casdoor.Calls, env.Store.Tenants)
+	if len(env.Directory.Calls) != 0 || len(env.Store.Tenants) != 0 {
+		t.Fatalf("calls = %v, tenants = %v", env.Directory.Calls, env.Store.Tenants)
 	}
 }
 
 func TestApplyTenantStateLeavesTheRegistryBehindWhenTheIdentityProviderFails(t *testing.T) {
 	env := newEnv()
 	mustApplyState(t, env, domain.StatusActive, 1)
-	env.Casdoor.Fail("UpdateApp", errors.New("casdoor down"))
+	env.Directory.Fail("UpdateApp", errors.New("directory down"))
 	if _, err := applyState(env, domain.StatusSuspended, 2); err == nil {
 		t.Fatal("want the error, so the Kanri retries")
 	}
@@ -201,17 +201,17 @@ func TestReconcileProfilesUpdatesOnlyStaleUsers(t *testing.T) {
 	provision(t, env, identitytest.TenantID)
 	current := createUser(t, env)
 	stale := ids.NewV7()
-	env.Casdoor.Users[stale] = domain.User{ID: stale, TenantID: identitytest.TenantID, Username: "old", Profiles: []string{domain.ProfileTenantAdmin}, EffectiveScopes: []string{"kagi:roles:read"}}
+	env.Directory.Users[stale] = domain.User{ID: stale, TenantID: identitytest.TenantID, Username: "old", Profiles: []string{domain.ProfileTenantAdmin}, EffectiveScopes: []string{"kagi:roles:read"}}
 
 	updated, err := command.NewReconcileProfiles(env.Deps).Execute(context.Background())
 	if err != nil || updated != 1 {
 		t.Fatalf("updated = %d, %v", updated, err)
 	}
 	profile, _ := env.Deps.Catalog.FindProfile(domain.ProfileTenantAdmin)
-	if !slices.Equal(env.Casdoor.Users[stale].EffectiveScopes, domain.NormalizeScopes(append(profile.Scopes, env.Deps.Catalog.ListBaseline()...))) {
-		t.Fatalf("stale user = %v", env.Casdoor.Users[stale].EffectiveScopes)
+	if !slices.Equal(env.Directory.Users[stale].EffectiveScopes, domain.NormalizeScopes(append(profile.Scopes, env.Deps.Catalog.ListBaseline()...))) {
+		t.Fatalf("stale user = %v", env.Directory.Users[stale].EffectiveScopes)
 	}
-	if got := env.Casdoor.Users[current.ID].EffectiveScopes; !slices.Equal(got, current.EffectiveScopes) {
+	if got := env.Directory.Users[current.ID].EffectiveScopes; !slices.Equal(got, current.EffectiveScopes) {
 		t.Fatalf("current user changed: %v", got)
 	}
 	last := env.Store.Audit[len(env.Store.Audit)-1]
@@ -223,7 +223,7 @@ func TestReconcileProfilesUpdatesOnlyStaleUsers(t *testing.T) {
 func TestReconcileProfilesSkipsAFailingTenant(t *testing.T) {
 	env := newEnv()
 	provision(t, env, identitytest.TenantID)
-	env.Casdoor.Fail("ListUsers", errors.New("casdoor down"))
+	env.Directory.Fail("ListUsers", errors.New("directory down"))
 	if _, err := command.NewReconcileProfiles(env.Deps).Execute(context.Background()); err != nil {
 		t.Fatalf("a tenant failure is logged, not returned: %v", err)
 	}
@@ -235,8 +235,8 @@ func TestPlatformAdminAppTakesTheSecretFromTheSettings(t *testing.T) {
 	provision(t, env, identitytest.PlatformID)
 	provision(t, env, identitytest.TenantID)
 
-	platformAdmin := env.Casdoor.Apps[domain.BuildAppName(identitytest.PlatformID, domain.AdminAppID)]
-	tenantAdmin := env.Casdoor.Apps[domain.BuildAppName(identitytest.TenantID, domain.AdminAppID)]
+	platformAdmin := env.Directory.Apps[domain.BuildAppName(identitytest.PlatformID, domain.AdminAppID)]
+	tenantAdmin := env.Directory.Apps[domain.BuildAppName(identitytest.TenantID, domain.AdminAppID)]
 	if platformAdmin.ClientSecret != "from-the-environment" {
 		t.Fatalf("platform admin secret = %q", platformAdmin.ClientSecret)
 	}

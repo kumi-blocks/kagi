@@ -39,7 +39,7 @@ func (uc *CreateIdentityProvider) createProvider(ctx context.Context, provider d
 	}
 	provider.TenantID = tenantID
 	provider.CreatedAt = uc.d.Clock.Now()
-	if err = uc.d.Casdoor.AddIdentityProvider(ctx, provider); err != nil {
+	if err = uc.d.Directory.AddIdentityProvider(ctx, provider); err != nil {
 		return domain.IdentityProvider{}, err
 	}
 	if err = attachProvider(ctx, uc.d, provider, true); err != nil {
@@ -65,7 +65,7 @@ func (uc *ReplaceIdentityProvider) Execute(ctx context.Context, in IdentityProvi
 	if err == nil {
 		provider = in.Provider
 		provider.TenantID, provider.CreatedAt = current.TenantID, current.CreatedAt
-		err = uc.d.Casdoor.UpdateIdentityProvider(ctx, provider)
+		err = uc.d.Directory.UpdateIdentityProvider(ctx, provider)
 		provider.ClientSecret = ""
 	}
 	return provider, uc.d.finish(ctx, c, err, nil)
@@ -92,7 +92,7 @@ func (uc *DeleteIdentityProvider) Execute(ctx context.Context, in DeleteIdentity
 		err = attachProvider(ctx, uc.d, provider, false)
 	}
 	if err == nil {
-		err = uc.d.Casdoor.DeleteIdentityProvider(ctx, provider.TenantID, provider.Name)
+		err = uc.d.Directory.DeleteIdentityProvider(ctx, provider.TenantID, provider.Name)
 	}
 	return uc.d.finish(ctx, c, err, nil)
 }
@@ -102,12 +102,12 @@ func findProvider(ctx context.Context, d Deps, name string) (domain.IdentityProv
 	if err != nil {
 		return domain.IdentityProvider{}, err
 	}
-	return d.Casdoor.FindIdentityProvider(ctx, tenantID, name)
+	return d.Directory.FindIdentityProvider(ctx, tenantID, name)
 }
 
 // attachProvider adds the provider to, or removes it from, the console's sign-in options.
 func attachProvider(ctx context.Context, d Deps, provider domain.IdentityProvider, attach bool) error {
-	console, err := d.Casdoor.FindApp(ctx, provider.TenantID, domain.ConsoleAppID)
+	console, err := d.Directory.FindApp(ctx, provider.TenantID, domain.ConsoleAppID)
 	if err != nil {
 		return err
 	}
@@ -120,5 +120,5 @@ func attachProvider(ctx context.Context, d Deps, provider domain.IdentityProvide
 	default:
 		return nil
 	}
-	return d.Casdoor.UpdateApp(ctx, console)
+	return d.Directory.UpdateApp(ctx, console)
 }

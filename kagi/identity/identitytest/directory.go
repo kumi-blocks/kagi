@@ -15,8 +15,8 @@ import (
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 )
 
-// Casdoor is a fake identity provider. Fail makes the next call of the named method fail with the error.
-type Casdoor struct {
+// Directory is a fake of the identity engine's directory. Fail makes the next call of the named method fail with the error.
+type Directory struct {
 	mu        sync.Mutex
 	Orgs      map[ids.UUID]domain.Organization
 	Apps      map[string]domain.App
@@ -37,23 +37,23 @@ type Casdoor struct {
 	MFAPolicies map[ids.UUID]domain.MFAPolicy
 }
 
-var _ domain.CasdoorAdmin = (*Casdoor)(nil)
+var _ domain.Directory = (*Directory)(nil)
 
-func NewCasdoor() *Casdoor {
-	return &Casdoor{
+func NewDirectory() *Directory {
+	return &Directory{
 		Orgs: map[ids.UUID]domain.Organization{}, Apps: map[string]domain.App{}, Users: map[ids.UUID]domain.User{},
 		Providers: map[string]domain.IdentityProvider{}, Certs: map[string]domain.SigningCert{}, failures: map[string]error{},
 		MFAPolicies: map[ids.UUID]domain.MFAPolicy{}, Allowlists: map[ids.UUID]domain.IPAllowlist{}, Systems: map[ids.UUID]domain.SystemSettings{}, Profiles: map[ids.UUID]map[string]domain.TenantProfile{},
 	}
 }
 
-func (c *Casdoor) Fail(method string, err error) {
+func (c *Directory) Fail(method string, err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.failures[method] = err
 }
 
-func (c *Casdoor) record(method string) error {
+func (c *Directory) record(method string) error {
 	c.Calls = append(c.Calls, method)
 	if err, ok := c.failures[method]; ok {
 		delete(c.failures, method)
@@ -62,7 +62,7 @@ func (c *Casdoor) record(method string) error {
 	return nil
 }
 
-func (c *Casdoor) EnsureOrganization(_ context.Context, org domain.Organization) error {
+func (c *Directory) EnsureOrganization(_ context.Context, org domain.Organization) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("EnsureOrganization"); err != nil {
@@ -75,7 +75,7 @@ func (c *Casdoor) EnsureOrganization(_ context.Context, org domain.Organization)
 	return nil
 }
 
-func (c *Casdoor) FindSystemSettings(_ context.Context, tenantID ids.UUID) (domain.SystemSettings, error) {
+func (c *Directory) FindSystemSettings(_ context.Context, tenantID ids.UUID) (domain.SystemSettings, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("FindSystemSettings"); err != nil {
@@ -87,7 +87,7 @@ func (c *Casdoor) FindSystemSettings(_ context.Context, tenantID ids.UUID) (doma
 	return domain.SystemSettings{TimeZone: domain.DefaultTimeZone}, nil
 }
 
-func (c *Casdoor) SaveSystemSettings(_ context.Context, tenantID ids.UUID, settings domain.SystemSettings) error {
+func (c *Directory) SaveSystemSettings(_ context.Context, tenantID ids.UUID, settings domain.SystemSettings) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("SaveSystemSettings"); err != nil {
@@ -97,7 +97,7 @@ func (c *Casdoor) SaveSystemSettings(_ context.Context, tenantID ids.UUID, setti
 	return nil
 }
 
-func (c *Casdoor) FindIPAllowlist(_ context.Context, tenantID ids.UUID) (domain.IPAllowlist, error) {
+func (c *Directory) FindIPAllowlist(_ context.Context, tenantID ids.UUID) (domain.IPAllowlist, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("FindIPAllowlist"); err != nil {
@@ -106,7 +106,7 @@ func (c *Casdoor) FindIPAllowlist(_ context.Context, tenantID ids.UUID) (domain.
 	return slices.Clone(c.Allowlists[tenantID]), nil
 }
 
-func (c *Casdoor) SaveIPAllowlist(_ context.Context, tenantID ids.UUID, allowlist domain.IPAllowlist) error {
+func (c *Directory) SaveIPAllowlist(_ context.Context, tenantID ids.UUID, allowlist domain.IPAllowlist) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("SaveIPAllowlist"); err != nil {
@@ -116,7 +116,7 @@ func (c *Casdoor) SaveIPAllowlist(_ context.Context, tenantID ids.UUID, allowlis
 	return nil
 }
 
-func (c *Casdoor) FindMFAPolicy(_ context.Context, tenantID ids.UUID) (domain.MFAPolicy, error) {
+func (c *Directory) FindMFAPolicy(_ context.Context, tenantID ids.UUID) (domain.MFAPolicy, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("FindMFAPolicy"); err != nil {
@@ -128,7 +128,7 @@ func (c *Casdoor) FindMFAPolicy(_ context.Context, tenantID ids.UUID) (domain.MF
 	return domain.MFAPolicyRequired, nil
 }
 
-func (c *Casdoor) SaveMFAPolicy(_ context.Context, tenantID ids.UUID, policy domain.MFAPolicy) error {
+func (c *Directory) SaveMFAPolicy(_ context.Context, tenantID ids.UUID, policy domain.MFAPolicy) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("SaveMFAPolicy"); err != nil {
@@ -138,7 +138,7 @@ func (c *Casdoor) SaveMFAPolicy(_ context.Context, tenantID ids.UUID, policy dom
 	return nil
 }
 
-func (c *Casdoor) SetOrganizationEnabled(_ context.Context, tenantID ids.UUID, enabled bool) error {
+func (c *Directory) SetOrganizationEnabled(_ context.Context, tenantID ids.UUID, enabled bool) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("SetOrganizationEnabled"); err != nil {
@@ -153,7 +153,7 @@ func (c *Casdoor) SetOrganizationEnabled(_ context.Context, tenantID ids.UUID, e
 	return nil
 }
 
-func (c *Casdoor) ListProfiles(_ context.Context, tenantID ids.UUID) ([]domain.TenantProfile, error) {
+func (c *Directory) ListProfiles(_ context.Context, tenantID ids.UUID) ([]domain.TenantProfile, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("ListProfiles"); err != nil {
@@ -164,7 +164,7 @@ func (c *Casdoor) ListProfiles(_ context.Context, tenantID ids.UUID) ([]domain.T
 	return profiles, nil
 }
 
-func (c *Casdoor) FindProfile(_ context.Context, tenantID ids.UUID, name string) (domain.TenantProfile, error) {
+func (c *Directory) FindProfile(_ context.Context, tenantID ids.UUID, name string) (domain.TenantProfile, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("FindProfile"); err != nil {
@@ -177,7 +177,7 @@ func (c *Casdoor) FindProfile(_ context.Context, tenantID ids.UUID, name string)
 	return p, nil
 }
 
-func (c *Casdoor) AddProfile(_ context.Context, tenantID ids.UUID, profile domain.TenantProfile) error {
+func (c *Directory) AddProfile(_ context.Context, tenantID ids.UUID, profile domain.TenantProfile) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("AddProfile"); err != nil {
@@ -193,7 +193,7 @@ func (c *Casdoor) AddProfile(_ context.Context, tenantID ids.UUID, profile domai
 	return nil
 }
 
-func (c *Casdoor) UpdateProfile(_ context.Context, tenantID ids.UUID, profile domain.TenantProfile) error {
+func (c *Directory) UpdateProfile(_ context.Context, tenantID ids.UUID, profile domain.TenantProfile) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("UpdateProfile"); err != nil {
@@ -208,7 +208,7 @@ func (c *Casdoor) UpdateProfile(_ context.Context, tenantID ids.UUID, profile do
 	return nil
 }
 
-func (c *Casdoor) DeleteProfile(_ context.Context, tenantID ids.UUID, name string) error {
+func (c *Directory) DeleteProfile(_ context.Context, tenantID ids.UUID, name string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("DeleteProfile"); err != nil {
@@ -221,7 +221,7 @@ func (c *Casdoor) DeleteProfile(_ context.Context, tenantID ids.UUID, name strin
 	return nil
 }
 
-func (c *Casdoor) FindApp(_ context.Context, tenantID ids.UUID, appID string) (domain.App, error) {
+func (c *Directory) FindApp(_ context.Context, tenantID ids.UUID, appID string) (domain.App, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("FindApp"); err != nil {
@@ -235,7 +235,7 @@ func (c *Casdoor) FindApp(_ context.Context, tenantID ids.UUID, appID string) (d
 	return app, nil
 }
 
-func (c *Casdoor) ListApps(_ context.Context, tenantID ids.UUID) ([]domain.App, error) {
+func (c *Directory) ListApps(_ context.Context, tenantID ids.UUID) ([]domain.App, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("ListApps"); err != nil {
@@ -251,7 +251,7 @@ func (c *Casdoor) ListApps(_ context.Context, tenantID ids.UUID) ([]domain.App, 
 	return apps, nil
 }
 
-func (c *Casdoor) AddApp(_ context.Context, app domain.App) error {
+func (c *Directory) AddApp(_ context.Context, app domain.App) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("AddApp"); err != nil {
@@ -264,7 +264,7 @@ func (c *Casdoor) AddApp(_ context.Context, app domain.App) error {
 	return nil
 }
 
-func (c *Casdoor) UpdateApp(_ context.Context, app domain.App) error {
+func (c *Directory) UpdateApp(_ context.Context, app domain.App) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("UpdateApp"); err != nil {
@@ -279,7 +279,7 @@ func (c *Casdoor) UpdateApp(_ context.Context, app domain.App) error {
 	return nil
 }
 
-func (c *Casdoor) DeleteApp(_ context.Context, tenantID ids.UUID, appID string) error {
+func (c *Directory) DeleteApp(_ context.Context, tenantID ids.UUID, appID string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("DeleteApp"); err != nil {
@@ -293,7 +293,7 @@ func (c *Casdoor) DeleteApp(_ context.Context, tenantID ids.UUID, appID string) 
 	return nil
 }
 
-func (c *Casdoor) FindUser(_ context.Context, tenantID, userID ids.UUID) (domain.User, error) {
+func (c *Directory) FindUser(_ context.Context, tenantID, userID ids.UUID) (domain.User, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("FindUser"); err != nil {
@@ -306,7 +306,7 @@ func (c *Casdoor) FindUser(_ context.Context, tenantID, userID ids.UUID) (domain
 	return user, nil
 }
 
-func (c *Casdoor) ListUsers(_ context.Context, tenantID ids.UUID) ([]domain.User, error) {
+func (c *Directory) ListUsers(_ context.Context, tenantID ids.UUID) ([]domain.User, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("ListUsers"); err != nil {
@@ -321,7 +321,7 @@ func (c *Casdoor) ListUsers(_ context.Context, tenantID ids.UUID) ([]domain.User
 	return users, nil
 }
 
-func (c *Casdoor) AddUser(_ context.Context, user domain.User) error {
+func (c *Directory) AddUser(_ context.Context, user domain.User) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("AddUser"); err != nil {
@@ -337,7 +337,7 @@ func (c *Casdoor) AddUser(_ context.Context, user domain.User) error {
 	return nil
 }
 
-func (c *Casdoor) updateUser(method string, user domain.User, change func(*domain.User)) error {
+func (c *Directory) updateUser(method string, user domain.User, change func(*domain.User)) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record(method); err != nil {
@@ -352,33 +352,33 @@ func (c *Casdoor) updateUser(method string, user domain.User, change func(*domai
 	return nil
 }
 
-func (c *Casdoor) UpdateUserAccess(_ context.Context, user domain.User) error {
+func (c *Directory) UpdateUserAccess(_ context.Context, user domain.User) error {
 	return c.updateUser("UpdateUserAccess", user, func(u *domain.User) {
 		u.Profiles, u.Scopes, u.EffectiveScopes = slices.Clone(user.Profiles), slices.Clone(user.Scopes), slices.Clone(user.EffectiveScopes)
 	})
 }
 
-func (c *Casdoor) UnlockUser(_ context.Context, user domain.User) error {
+func (c *Directory) UnlockUser(_ context.Context, user domain.User) error {
 	return c.updateUser("UnlockUser", user, func(u *domain.User) { u.FailedSignins = 0 })
 }
 
-func (c *Casdoor) DisableUser(_ context.Context, user domain.User) error {
+func (c *Directory) DisableUser(_ context.Context, user domain.User) error {
 	return c.updateUser("DisableUser", user, func(u *domain.User) { u.Enabled = false })
 }
 
-func (c *Casdoor) EnableUser(_ context.Context, user domain.User) error {
+func (c *Directory) EnableUser(_ context.Context, user domain.User) error {
 	return c.updateUser("EnableUser", user, func(u *domain.User) { u.Enabled = true })
 }
 
-func (c *Casdoor) SetTemporaryPassword(_ context.Context, user domain.User, _ string, expiresAt time.Time) error {
+func (c *Directory) SetTemporaryPassword(_ context.Context, user domain.User, _ string, expiresAt time.Time) error {
 	return c.updateUser("SetTemporaryPassword", user, func(u *domain.User) { u.TemporaryPasswordExpiresAt, u.FailedSignins = expiresAt, 0 })
 }
 
-func (c *Casdoor) ResetUserMFA(_ context.Context, user domain.User) error {
+func (c *Directory) ResetUserMFA(_ context.Context, user domain.User) error {
 	return c.updateUser("ResetUserMFA", user, func(u *domain.User) { u.MFAEnrolled = false })
 }
 
-func (c *Casdoor) FindIdentityProvider(_ context.Context, tenantID ids.UUID, name string) (domain.IdentityProvider, error) {
+func (c *Directory) FindIdentityProvider(_ context.Context, tenantID ids.UUID, name string) (domain.IdentityProvider, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("FindIdentityProvider"); err != nil {
@@ -392,7 +392,7 @@ func (c *Casdoor) FindIdentityProvider(_ context.Context, tenantID ids.UUID, nam
 	return p, nil
 }
 
-func (c *Casdoor) ListIdentityProviders(_ context.Context, tenantID ids.UUID) ([]domain.IdentityProvider, error) {
+func (c *Directory) ListIdentityProviders(_ context.Context, tenantID ids.UUID) ([]domain.IdentityProvider, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("ListIdentityProviders"); err != nil {
@@ -408,7 +408,7 @@ func (c *Casdoor) ListIdentityProviders(_ context.Context, tenantID ids.UUID) ([
 	return list, nil
 }
 
-func (c *Casdoor) AddIdentityProvider(_ context.Context, provider domain.IdentityProvider) error {
+func (c *Directory) AddIdentityProvider(_ context.Context, provider domain.IdentityProvider) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("AddIdentityProvider"); err != nil {
@@ -421,7 +421,7 @@ func (c *Casdoor) AddIdentityProvider(_ context.Context, provider domain.Identit
 	return nil
 }
 
-func (c *Casdoor) UpdateIdentityProvider(_ context.Context, provider domain.IdentityProvider) error {
+func (c *Directory) UpdateIdentityProvider(_ context.Context, provider domain.IdentityProvider) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("UpdateIdentityProvider"); err != nil {
@@ -438,7 +438,7 @@ func (c *Casdoor) UpdateIdentityProvider(_ context.Context, provider domain.Iden
 	return nil
 }
 
-func (c *Casdoor) DeleteIdentityProvider(_ context.Context, tenantID ids.UUID, name string) error {
+func (c *Directory) DeleteIdentityProvider(_ context.Context, tenantID ids.UUID, name string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("DeleteIdentityProvider"); err != nil {
@@ -448,7 +448,7 @@ func (c *Casdoor) DeleteIdentityProvider(_ context.Context, tenantID ids.UUID, n
 	return nil
 }
 
-func (c *Casdoor) FindSigningCert(_ context.Context, name string) (domain.SigningCert, error) {
+func (c *Directory) FindSigningCert(_ context.Context, name string) (domain.SigningCert, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("FindSigningCert"); err != nil {
@@ -461,7 +461,7 @@ func (c *Casdoor) FindSigningCert(_ context.Context, name string) (domain.Signin
 	return cert, nil
 }
 
-func (c *Casdoor) AddSigningCert(_ context.Context, cert domain.SigningCert) error {
+func (c *Directory) AddSigningCert(_ context.Context, cert domain.SigningCert) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("AddSigningCert"); err != nil {
@@ -471,7 +471,7 @@ func (c *Casdoor) AddSigningCert(_ context.Context, cert domain.SigningCert) err
 	return nil
 }
 
-func (c *Casdoor) UpdateSigningCert(_ context.Context, cert domain.SigningCert) error {
+func (c *Directory) UpdateSigningCert(_ context.Context, cert domain.SigningCert) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.record("UpdateSigningCert"); err != nil {

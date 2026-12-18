@@ -47,7 +47,7 @@ func (e rotationEnv) run(t *testing.T) domain.SigningCert {
 	if err := e.rotate.Execute(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	return e.Casdoor.Certs[certName]
+	return e.Directory.Certs[certName]
 }
 
 func (e rotationEnv) listKIDs(t *testing.T) []string {
@@ -168,7 +168,7 @@ func TestRotationRecordsAPrepublicationThatDidNotCommit(t *testing.T) {
 	if err = e.rotate.Execute(context.Background()); err == nil {
 		t.Fatal("want the database error")
 	}
-	if e.Casdoor.Certs[certName].PreviousKeyID != created.KID || len(e.Store.Rotations) != 0 {
+	if e.Directory.Certs[certName].PreviousKeyID != created.KID || len(e.Store.Rotations) != 0 {
 		t.Fatal("the key is published in the identity provider but not recorded")
 	}
 	e.Store.FailWrites = nil

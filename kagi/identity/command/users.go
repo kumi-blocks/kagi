@@ -73,7 +73,7 @@ func (uc *CreateUser) checkPassword(ctx context.Context, tenantID ids.UUID, in C
 	if n := uc.d.Settings.MinPasswordLength; utf8.RuneCountInString(in.Password) < n {
 		return errs.Newf(domain.ErrPasswordPolicyViolation, "the password must have at least %d characters", n)
 	}
-	violation, err := uc.d.Casdoor.CheckPassword(ctx, tenantID, in.Username, in.Password)
+	violation, err := uc.d.Directory.CheckPassword(ctx, tenantID, in.Username, in.Password)
 	if err != nil {
 		return err
 	}
@@ -109,7 +109,7 @@ func addUser(ctx context.Context, d Deps, set domain.ProfileSet, tenantID ids.UU
 		}
 		user.Password, user.TemporaryPasswordExpiresAt = temporary.password, temporary.expiresAt
 	}
-	if err = d.Casdoor.AddUser(ctx, user); err != nil {
+	if err = d.Directory.AddUser(ctx, user); err != nil {
 		return domain.User{ID: id}, err
 	}
 	if user.TemporaryPasswordExpiresAt.IsZero() {
@@ -162,7 +162,7 @@ func (uc *UpdateUserAccess) updateAccess(ctx context.Context, in UpdateUserAcces
 	}
 	user.Profiles, user.Scopes = profiles, scopes
 	user.EffectiveScopes = set.ComputeEffectiveScopes(profiles, scopes, uc.d.isPlatform(user.TenantID))
-	return user, uc.d.Casdoor.UpdateUserAccess(ctx, user)
+	return user, uc.d.Directory.UpdateUserAccess(ctx, user)
 }
 
 type UserActionInput struct {
@@ -181,7 +181,7 @@ func (uc *UnlockUser) Execute(ctx context.Context, in UserActionInput) (user dom
 	c := change{actor: in.Actor, action: domain.ActionUserUnlocked, targetType: domain.TargetUser, targetID: in.UserID.String()}
 	user, err = findUser(ctx, uc.d, in.UserID)
 	if err == nil {
-		err = uc.d.Casdoor.UnlockUser(ctx, user)
+		err = uc.d.Directory.UnlockUser(ctx, user)
 		user.FailedSignins = 0
 	}
 	return user, uc.d.finish(ctx, c, err, nil)
@@ -203,7 +203,7 @@ func (uc *DisableUser) Execute(ctx context.Context, in UserActionInput) (user do
 		err = checkNotLastTenantAdmin(ctx, uc.d, user)
 	}
 	if err == nil {
-		err = uc.d.Casdoor.DisableUser(ctx, user)
+		err = uc.d.Directory.DisableUser(ctx, user)
 		user.Enabled = false
 	}
 	return user, uc.d.finish(ctx, c, err, func(ctx context.Context) error {
@@ -223,7 +223,7 @@ func (uc *EnableUser) Execute(ctx context.Context, in UserActionInput) (user dom
 	c := change{actor: in.Actor, action: domain.ActionUserEnabled, targetType: domain.TargetUser, targetID: in.UserID.String()}
 	user, err = findUser(ctx, uc.d, in.UserID)
 	if err == nil {
-		err = uc.d.Casdoor.EnableUser(ctx, user)
+		err = uc.d.Directory.EnableUser(ctx, user)
 		user.Enabled = true
 	}
 	return user, uc.d.finish(ctx, c, err, nil)
@@ -246,7 +246,7 @@ func (uc *ResetUserMFA) Execute(ctx context.Context, in UserActionInput) (user d
 		user, err = findUser(ctx, uc.d, in.UserID)
 	}
 	if err == nil {
-		err = uc.d.Casdoor.ResetUserMFA(ctx, user)
+		err = uc.d.Directory.ResetUserMFA(ctx, user)
 		user.MFAEnrolled = false
 	}
 	return user, uc.d.finish(ctx, c, err, func(ctx context.Context) error {
@@ -259,7 +259,7 @@ func findUser(ctx context.Context, d Deps, userID ids.UUID) (domain.User, error)
 	if err != nil {
 		return domain.User{}, err
 	}
-	return d.Casdoor.FindUser(ctx, tenantID, userID)
+	return d.Directory.FindUser(ctx, tenantID, userID)
 }
 
 // listAdded answers the scopes of next that current lacks: keeping a scope the target has is not granting it.
@@ -273,7 +273,7 @@ func checkNotLastTenantAdmin(ctx context.Context, d Deps, user domain.User) erro
 	if !user.Enabled || !slices.Contains(user.Profiles, domain.ProfileTenantAdmin) {
 		return nil
 	}
-	users, err := d.Casdoor.ListUsers(ctx, user.TenantID)
+	users, err := d.Directory.ListUsers(ctx, user.TenantID)
 	if err != nil {
 		return err
 	}
