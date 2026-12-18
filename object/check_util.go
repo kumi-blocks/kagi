@@ -17,7 +17,6 @@ package object
 import (
 	"fmt"
 	"regexp"
-	"strconv"
 	"time"
 
 	"github.com/kumi-blocks/kagi/i18n"
@@ -89,11 +88,6 @@ func GetFailedSigninConfigByUser(user *User) (int, int, error) {
 }
 
 func recordSigninErrorInfo(user *User, lang string, options ...bool) error {
-	enableCaptcha := false
-	if len(options) > 0 {
-		enableCaptcha = options[0]
-	}
-
 	failedSigninLimit, failedSigninFrozenTime, errSignin := GetFailedSigninConfigByUser(user)
 	if errSignin != nil {
 		return errSignin
@@ -113,11 +107,9 @@ func recordSigninErrorInfo(user *User, lang string, options ...bool) error {
 		return err
 	}
 
-	leftChances := failedSigninLimit - user.SigninWrongTimes
-	if leftChances == 0 && enableCaptcha {
+	// the remaining chances are not told: an unknown user, which has none, must read the same (ADR 28)
+	if leftChances := failedSigninLimit - user.SigninWrongTimes; leftChances >= 0 {
 		return newSigninError(SigninReasonWrongPassword, i18n.Translate(lang, "check:password or code is incorrect"))
-	} else if leftChances >= 0 {
-		return newSigninError(SigninReasonWrongPassword, fmt.Sprintf(i18n.Translate(lang, "check:password or code is incorrect, you have %s remaining chances"), strconv.Itoa(leftChances)))
 	}
 
 	// don't show the chance error message if the user has no chance left

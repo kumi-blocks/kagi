@@ -75,7 +75,7 @@ func (c *ApiController) responseSigninError(err error, fallbackReason string) {
 	if reason != "" {
 		c.Ctx.Input.SetParam("recordDetail", reason)
 	}
-	c.ResponseErrorWithCode(reason, err.Error())
+	c.ResponseErrorWithCode(object.ReadPublicSigninReason(reason), err.Error())
 }
 
 // mergeColumns overwrites only the listed fields of obj with the ones in the request body,
