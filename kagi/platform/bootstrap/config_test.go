@@ -20,9 +20,15 @@ func TestConfigNeedsThePlatformTenantAndTheSchema(t *testing.T) {
 	if err := valid.Validate(); err != nil {
 		t.Fatalf("valid config refused: %v", err)
 	}
+	withBucket := valid
+	withBucket.BrandingBucket = "kagi-branding"
+	if err := withBucket.Validate(); err != nil {
+		t.Fatalf("a branding bucket refused: %v", err)
+	}
 	for name, change := range map[string]func(*Config){
-		"TENANCY_TENANT_ID": func(c *Config) { c.PlatformTenantID = "platform" },
-		"DATABASE_SCHEMA":   func(c *Config) { c.Schema = "public" },
+		"TENANCY_TENANT_ID":    func(c *Config) { c.PlatformTenantID = "platform" },
+		"DATABASE_SCHEMA":      func(c *Config) { c.Schema = "public" },
+		"KAGI_BRANDING_BUCKET": func(c *Config) { c.BrandingBucket = "Kagi_Branding" },
 	} {
 		cfg := valid
 		change(&cfg)

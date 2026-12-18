@@ -71,8 +71,7 @@ func TestLoginPagesInABrowser(t *testing.T) {
 		"kagi:messaging:write kagi:policies:write kagi:branding:write kagi:users:write")
 	enableRecovery(t, f, tenantToken, "no-reply@acme.test", tenantBrand)
 	logoURL := logoServer.url + "/acme.svg"
-	branding := fmt.Sprintf(`{"display_name":%q,"logo_url":%q,"logo_dark_url":%q,"favicon_url":%q,"primary_color":%q}`,
-		tenantBrand, logoURL, logoURL, logoURL, tenantColor)
+	branding := fmt.Sprintf(`{"display_name":%q,"favicon_url":%q,"primary_color":%q}`, tenantBrand, logoURL, tenantColor)
 	callAPI(t, f.api, tenantToken, http.MethodPut, "/v1/branding", branding, http.StatusOK, nil)
 	tenantPassword := "Acme-" + ids.NewV7().String()[:18]
 	user := fmt.Sprintf(`{"username":%q,"display_name":"Ana","email":%q,"password":%q}`, tenantUser, tenantEmail, tenantPassword)
@@ -119,12 +118,11 @@ func TestLoginPagesInABrowser(t *testing.T) {
 			"scope": {"openid"}, "state": {"kum-125"},
 		}.Encode()
 		b.open(t, authorize)
-		b.expectBrand(t, tenantBrand, logoURL)
+		b.expectBrand(t, tenantBrand, "")
 		b.shot(t, "10-tenant-authorize")
 
 		b.signIn(t, tenantUser, tenantPassword)
 		b.waitPath(t, "/mfa/setup")
-		b.expectLogo(t, logoURL)
 		b.shot(t, "11-tenant-mfa-setup")
 		secret := b.completeMFASetup(t)
 		code := callback.waitForCode(t)
@@ -134,11 +132,11 @@ func TestLoginPagesInABrowser(t *testing.T) {
 
 		b.open(t, tenantLogin)
 		b.expectHome(t, "Ana")
-		b.expectBrand(t, tenantBrand, logoURL)
+		b.expectBrand(t, tenantBrand, "")
 		b.shot(t, "12-tenant-home")
 		b.signOut(t, tenantLogin)
 
-		b.expectBrand(t, tenantBrand, logoURL)
+		b.expectBrand(t, tenantBrand, "")
 		b.signIn(t, tenantUser, tenantPassword)
 		b.passMFA(t, secret)
 		b.expectHome(t, "Ana")
@@ -347,6 +345,7 @@ func (b *browser) expectPath(t *testing.T, path string) {
 	b.waitPath(t, path)
 }
 
+// expectBrand checks the tab title and, when given, the logo; a tenant's logo is shown in the console only (ADR 33).
 func (b *browser) expectBrand(t *testing.T, title, logo string) {
 	t.Helper()
 	deadline := time.Now().Add(pageTimeout)
@@ -361,7 +360,9 @@ func (b *browser) expectBrand(t *testing.T, title, logo string) {
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
-	b.expectLogo(t, logo)
+	if logo != "" {
+		b.expectLogo(t, logo)
+	}
 }
 
 func (b *browser) expectLogo(t *testing.T, logo string) {

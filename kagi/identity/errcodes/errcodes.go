@@ -29,6 +29,10 @@ var (
 	IPNotAllowed            = errs.Define("KAGI-0024", "ip_not_allowed", 403, 7, "The IP is not in the tenant's allowlist")
 	AllowlistLocksOut       = errs.Define("KAGI-0025", "allowlist_locks_out", 409, 9, "The allowlist leaves out the caller's own IP")
 	IssuerDiscoveryFailed   = errs.Define("KAGI-0026", "issuer_discovery_failed", 400, 3, "The issuer does not answer a valid OpenID discovery document")
+	LogoUploadOff           = errs.Define("KAGI-0027", "logo_upload_off", 409, 9, "Logo upload is off: the installation has no branding bucket")
+	LogoTypeUnsupported     = errs.Define("KAGI-0028", "logo_type_unsupported", 415, 3, "The logo must be a PNG, JPEG or WebP image")
+	LogoTooLarge            = errs.Define("KAGI-0029", "logo_too_large", 413, 3, "The logo is larger than 512 KiB")
+	LogoDimensionsInvalid   = errs.Define("KAGI-0030", "logo_dimensions_invalid", 400, 3, "The logo must be from 32x32 to 1024x1024 pixels")
 )
 
 // ListCatalog is every code Kagi answers besides the chain ones; the contract test fails when one of them is not
@@ -37,6 +41,7 @@ func ListCatalog() []errs.Definition {
 	return []errs.Definition{
 		ScopeNotInCatalog, PasswordPolicyViolation, SelfMfaReset, RecoveryWithoutProvider, KeyProviderCannotRotate,
 		MessagingDeliveryFailed, TenantVersionBehind, ScopePlatformOnly, ScopeNotHeld, MFARequired, OnboardingClosed,
-		SignInFailed, TemporaryPasswordExpiry, SignInLocked, MfaFailed, FlowExpired, TenantUnavailable, EmailUnavailable, LastTenantAdmin, ProfileInUse, MFAPolicyLocked, IPNotAllowed, AllowlistLocksOut, IssuerDiscoveryFailed, errs.NotFound, errs.Conflict, errs.InvalidCursor,
+		SignInFailed, TemporaryPasswordExpiry, SignInLocked, MfaFailed, FlowExpired, TenantUnavailable, EmailUnavailable, LastTenantAdmin, ProfileInUse, MFAPolicyLocked, IPNotAllowed, AllowlistLocksOut, IssuerDiscoveryFailed,
+		LogoUploadOff, LogoTypeUnsupported, LogoTooLarge, LogoDimensionsInvalid, errs.NotFound, errs.Conflict, errs.InvalidCursor,
 	}
 }

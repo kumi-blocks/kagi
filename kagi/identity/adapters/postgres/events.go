@@ -104,6 +104,7 @@ func toAuditFact(e domain.AuditEntry) auditfact.Fact {
 		ActorLabel: e.Actor.Label,
 		ClientIP:   e.Actor.IP,
 		Channel:    string(e.Actor.Channel),
+		Details:    e.Details,
 		OccurredAt: e.CreatedAt,
 	}
 }

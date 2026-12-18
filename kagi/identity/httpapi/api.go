@@ -6,6 +6,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
@@ -77,6 +78,8 @@ type UseCases struct {
 	TestMessagingProvider    *command.TestMessagingProvider
 	UpdatePasswordRecovery   *command.UpdatePasswordRecovery
 	UpdateBranding           *command.UpdateBranding
+	ReplaceLogo              *command.ReplaceLogo
+	DeleteLogo               *command.DeleteLogo
 	UpdatePasswordPolicy     *command.UpdatePasswordPolicy
 	UpdateMFAPolicy          *command.UpdateMFAPolicy
 	ReplaceIPAllowlist       *command.ReplaceIPAllowlist
@@ -84,6 +87,7 @@ type UseCases struct {
 	SigningKeys              *command.SigningKeys
 	Queries                  *query.Queries
 	Onboardings              *query.Onboardings
+	Logos                    *query.Logos
 	Catalog                  *domain.Catalog
 	// PlatformTenantID is the tenant that sees the platform-only scopes and profiles of the catalog.
 	PlatformTenantID ids.UUID
@@ -140,6 +144,7 @@ func NewAPI(mux humago.Mux, uc UseCases, logger *slog.Logger) huma.API {
 	r.registerProfiles()
 	r.registerMessaging()
 	r.registerLoginSettings()
+	r.registerBrandingLogo()
 	r.registerKeys()
 	r.registerSignIn()
 	return api
@@ -163,6 +168,9 @@ type operation struct {
 	status     int
 	errors     []errs.Definition
 	deprecated bool
+	// requestMedia and responseMedia are the binary media types of a raw body, in place of JSON.
+	requestMedia  []string
+	responseMedia string
 }
 
 func buildOperation(o operation) huma.Operation {
@@ -174,7 +182,7 @@ func buildOperation(o operation) huma.Operation {
 	if o.client {
 		security = []map[string][]string{{ClientScheme: {}}}
 	}
-	return apierr.Declare(huma.Operation{
+	op := huma.Operation{
 		OperationID:   o.id,
 		Method:        o.method,
 		Path:          o.path,
@@ -185,7 +193,20 @@ func buildOperation(o operation) huma.Operation {
 		DefaultStatus: o.status,
 		Security:      security,
 		Extensions:    map[string]any{surfaceKey: o.surface},
-	}, o.errors...)
+	}
+	if len(o.requestMedia) > 0 {
+		op.RequestBody = &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{}}
+		for _, media := range o.requestMedia {
+			op.RequestBody.Content[media] = &huma.MediaType{Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"}}
+		}
+	}
+	if o.responseMedia != "" {
+		op.Responses = map[string]*huma.Response{strconv.Itoa(http.StatusOK): {
+			Description: http.StatusText(http.StatusOK),
+			Content:     map[string]*huma.MediaType{o.responseMedia: {Schema: &huma.Schema{Type: huma.TypeString, Format: "binary"}}},
+		}}
+	}
+	return apierr.Declare(op, o.errors...)
 }
 
 // register traces each call and logs the errors that are not from the catalog, which the problem hides as 500.

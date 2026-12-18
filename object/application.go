@@ -192,7 +192,26 @@ type Application struct {
 
 	RegistrationAccessToken string `xorm:"varchar(100)" json:"registrationAccessToken"`
 	TokenEndpointAuthMethod string `xorm:"varchar(100)" json:"tokenEndpointAuthMethod"`
+
+	// LogoObject and LogoDarkObject are the tenant's logos in Kagi's branding bucket (ADR 33); only
+	// UpdateApplicationBrandImage writes them.
+	LogoObject     *BrandImage `xorm:"json" json:"-"`
+	LogoDarkObject *BrandImage `xorm:"json" json:"-"`
 }
+
+// BrandImage is a brand file of the tenant in object storage: its key under the tenant's prefix, the sha256 of the
+// file, which is its version, and its size in pixels.
+type BrandImage struct {
+	Key    string `json:"key"`
+	SHA256 string `json:"sha256"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+}
+
+const (
+	LogoObjectColumn     = "logo_object"
+	LogoDarkObjectColumn = "logo_dark_object"
+)
 
 func (application *Application) HasSigninMethod(name string) bool {
 	if application == nil {
@@ -504,11 +523,29 @@ func UpdateApplication(id string, application *Application, isGlobalAdmin bool, 
 	if application.ClientSecret == "***" {
 		session = session.Omit("client_secret")
 	}
+	session = session.Omit(LogoObjectColumn, LogoDarkObjectColumn)
 	affected, err := session.Update(application)
 	if err != nil {
 		return false, err
 	}
 
+	return affected != 0, nil
+}
+
+// UpdateApplicationBrandImage points one brand column of the application at an image, or at none, without touching
+// the other columns, so a logo and the rest of the brand can change at the same time.
+func UpdateApplicationBrandImage(id string, column string, image *BrandImage) (bool, error) {
+	if column != LogoObjectColumn && column != LogoDarkObjectColumn {
+		return false, fmt.Errorf("%s is not a brand image column", column)
+	}
+	owner, name, err := util.GetOwnerAndNameFromIdWithError(id)
+	if err != nil {
+		return false, err
+	}
+	affected, err := ormer.Engine.ID(core.PK{owner, name}).Cols(column).Update(&Application{LogoObject: image, LogoDarkObject: image})
+	if err != nil {
+		return false, err
+	}
 	return affected != 0, nil
 }
 

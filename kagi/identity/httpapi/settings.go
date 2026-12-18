@@ -132,13 +132,28 @@ type updatePasswordRecoveryInput struct {
 	Body passwordRecoveryBody
 }
 
-type brandingBody struct {
+type brandingFields struct {
 	DisplayName   string `json:"display_name,omitempty" maxLength:"100" doc:"The name the console shows for the tenant"`
-	LogoURL       string `json:"logo_url,omitempty" maxLength:"200" pattern:"^https://[^\\s]+$"`
-	LogoDarkURL   string `json:"logo_dark_url,omitempty" maxLength:"200" pattern:"^https://[^\\s]+$"`
 	FaviconURL    string `json:"favicon_url,omitempty" maxLength:"200" pattern:"^https://[^\\s]+$"`
 	BackgroundURL string `json:"background_url,omitempty" maxLength:"200" pattern:"^https://[^\\s]+$"`
 	PrimaryColor  string `json:"primary_color,omitempty" pattern:"^#[0-9a-fA-F]{6}$"`
+}
+
+type logoBody struct {
+	Version     string `json:"version" doc:"The sha256 of the PNG; put it in the logo's URL, which is then cached for good"`
+	ContentType string `json:"content_type" enum:"image/png"`
+	Width       int    `json:"width"`
+	Height      int    `json:"height"`
+}
+
+type brandingBody struct {
+	DisplayName   string    `json:"display_name,omitempty" maxLength:"100" doc:"The name the console shows for the tenant"`
+	Logo          *logoBody `json:"logo,omitempty" doc:"The logo for a light background, at GET /v1/branding/logo/light; absent, the console shows the name"`
+	LogoDark      *logoBody `json:"logo_dark,omitempty" doc:"The logo for a dark background, at GET /v1/branding/logo/dark"`
+	LogoUpload    bool      `json:"logo_upload" doc:"false when the installation has no KAGI_BRANDING_BUCKET: no logo is shown and PUT /v1/branding/logo answers 409"`
+	FaviconURL    string    `json:"favicon_url,omitempty" maxLength:"200" pattern:"^https://[^\\s]+$"`
+	BackgroundURL string    `json:"background_url,omitempty" maxLength:"200" pattern:"^https://[^\\s]+$"`
+	PrimaryColor  string    `json:"primary_color,omitempty" pattern:"^#[0-9a-fA-F]{6}$"`
 }
 
 type brandingOutput struct {
@@ -146,7 +161,7 @@ type brandingOutput struct {
 }
 
 type updateBrandingInput struct {
-	Body brandingBody
+	Body brandingFields
 }
 
 type passwordPolicyBody struct {
@@ -407,21 +422,21 @@ func (r registrar) registerLoginSettings() {
 		if err != nil {
 			return nil, err
 		}
-		return &brandingOutput{Body: toBranding(branding)}, nil
+		return &brandingOutput{Body: toBranding(branding, r.uc.Logos.IsUploadOn())}, nil
 	})
 	register(r, operation{
 		id: "updateBranding", method: http.MethodPut, path: "/v1/branding", summary: "Replace the brand of the tenant",
-		description: "Empty fields fall back to the defaults.", tag: tagLogin, scope: "kagi:branding:write", surface: surfaceWrite,
+		description: "Empty fields fall back to the defaults; the logos stay as they are. " + brandingStepUp,
+		tag:         tagLogin, scope: "kagi:branding:write", surface: surfaceWrite, errors: []errs.Definition{errcodes.MFARequired},
 	}, func(ctx context.Context, in *updateBrandingInput) (*brandingOutput, error) {
 		b := in.Body
 		branding, err := r.uc.UpdateBranding.Execute(ctx, command.UpdateBrandingInput{Actor: readActor(ctx), Branding: domain.Branding{
-			DisplayName: b.DisplayName, LogoURL: b.LogoURL, LogoDarkURL: b.LogoDarkURL, FaviconURL: b.FaviconURL,
-			BackgroundURL: b.BackgroundURL, PrimaryColor: b.PrimaryColor,
+			DisplayName: b.DisplayName, FaviconURL: b.FaviconURL, BackgroundURL: b.BackgroundURL, PrimaryColor: b.PrimaryColor,
 		}})
 		if err != nil {
 			return nil, err
 		}
-		return &brandingOutput{Body: toBranding(branding)}, nil
+		return &brandingOutput{Body: toBranding(branding, r.uc.Logos.IsUploadOn())}, nil
 	})
 }
 
@@ -482,11 +497,22 @@ func toPasswordPolicy(p domain.PasswordPolicy) passwordPolicyBody {
 	}
 }
 
-func toBranding(b domain.Branding) brandingBody {
-	return brandingBody{
-		DisplayName: b.DisplayName, LogoURL: b.LogoURL, LogoDarkURL: b.LogoDarkURL, FaviconURL: b.FaviconURL,
-		BackgroundURL: b.BackgroundURL, PrimaryColor: b.PrimaryColor,
+// toBranding leaves the logos out when the upload is off: without a bucket there is no file to show.
+func toBranding(b domain.Branding, logoUpload bool) brandingBody {
+	out := brandingBody{
+		DisplayName: b.DisplayName, LogoUpload: logoUpload, FaviconURL: b.FaviconURL, BackgroundURL: b.BackgroundURL, PrimaryColor: b.PrimaryColor,
 	}
+	if logoUpload {
+		out.Logo, out.LogoDark = toLogo(b.Logo), toLogo(b.LogoDark)
+	}
+	return out
+}
+
+func toLogo(l *domain.Logo) *logoBody {
+	if l == nil {
+		return nil
+	}
+	return &logoBody{Version: l.Version, ContentType: domain.LogoContentType, Width: l.Width, Height: l.Height}
 }
 
 func toSigningKey(k domain.SigningKey) signingKeyBody {

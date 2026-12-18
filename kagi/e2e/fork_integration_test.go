@@ -126,6 +126,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	settingsToken := issueToken(t, f.idp, adminApp.ClientID, adminApp.ClientSecret,
 		"kagi:messaging:read kagi:messaging:write kagi:policies:read kagi:policies:write kagi:branding:read kagi:branding:write kagi:users:write")
 	checkLoginSettings(t, f, tenant, settingsToken)
+	checkLogoUploadOff(t, f, settingsToken)
 	checkSigningKeys(t, f)
 	watched := startWatchedProduct(t, f)
 	checkTokenSecurity(t, f, watched, tenant, adminToken, settingsToken)

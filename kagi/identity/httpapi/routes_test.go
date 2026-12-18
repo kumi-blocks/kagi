@@ -25,9 +25,11 @@ import (
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-keys/go/keys"
 	"github.com/kumi-blocks/libs/kumi-keys/go/keys/keystest"
+	"github.com/kumi-blocks/libs/kumi-storage/go/storage/storagetest"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/adapters/directory"
+	"github.com/kumi-blocks/kagi/kagi/identity/adapters/objectstore"
 	"github.com/kumi-blocks/kagi/kagi/identity/command"
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 	"github.com/kumi-blocks/kagi/kagi/identity/httpapi"
@@ -47,6 +49,7 @@ type server struct {
 	key      *ecdsa.PrivateKey
 	router   http.Handler
 	accesses *accessLog
+	logos    *storagetest.Fake
 }
 
 // accessLog keeps what the middleware hands to the audit trail.
@@ -97,6 +100,28 @@ func newServer(t *testing.T) *server {
 
 func newServerWith(t *testing.T, signer keys.Signer) *server {
 	t.Helper()
+	bucket, logos := storagetest.NewBucket(t, storagetest.BucketOptions{Encryption: true})
+	store, err := objectstore.NewLogoStore(bucket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := buildServer(t, signer, store)
+	s.logos = logos
+	return s
+}
+
+// newServerWithoutLogos is an installation without KAGI_BRANDING_BUCKET.
+func newServerWithoutLogos(t *testing.T) *server {
+	t.Helper()
+	fake := keystest.New()
+	if err := fake.EnsureRing(context.Background(), keyRing, keys.ES256); err != nil {
+		t.Fatal(err)
+	}
+	return buildServer(t, fake, nil)
+}
+
+func buildServer(t *testing.T, signer keys.Signer, logos domain.LogoStore) *server {
+	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -108,6 +133,9 @@ func newServerWith(t *testing.T, signer keys.Signer) *server {
 	env := identitytest.NewEnv()
 	d := env.Deps
 	d.Discovery = directory.NewIssuerDiscovery(true)
+	if logos != nil {
+		d.Logos = logos
+	}
 	signingKeys := command.NewSigningKeys(d, signer, env.Store, command.RotationSettings{Ring: keyRing, CertName: "cert-kumi", ActivationDelay: time.Minute})
 	accesses := &accessLog{}
 	router, err := httpapi.NewRouter(httpapi.RouterConfig{
@@ -121,6 +149,7 @@ func newServerWith(t *testing.T, signer keys.Signer) *server {
 			DeleteIdentityProvider: command.NewDeleteIdentityProvider(d), SaveMessagingProvider: command.NewSaveMessagingProvider(d),
 			DeleteMessagingProvider: command.NewDeleteMessagingProvider(d), TestMessagingProvider: command.NewTestMessagingProvider(d),
 			UpdatePasswordRecovery: command.NewUpdatePasswordRecovery(d), UpdateBranding: command.NewUpdateBranding(d),
+			ReplaceLogo: command.NewReplaceLogo(d), DeleteLogo: command.NewDeleteLogo(d), Logos: query.NewLogos(d.Directory, d.Logos),
 			UpdatePasswordPolicy: command.NewUpdatePasswordPolicy(d), SigningKeys: signingKeys,
 			Queries: query.New(d.Directory, d.Audit, d.Settings.Lockout, d.Clock), Catalog: d.Catalog,
 			PlatformTenantID: d.Settings.PlatformTenantID, ProviderRedirectURI: providerRedirectURI,

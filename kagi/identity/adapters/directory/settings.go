@@ -223,7 +223,7 @@ func (d *Directory) FindBranding(_ context.Context, tenantID ids.UUID) (domain.B
 		return domain.Branding{}, err
 	}
 	b := domain.Branding{
-		DisplayName: console.Title, LogoURL: console.Logo, LogoDarkURL: console.LogoDark, FaviconURL: console.Favicon,
+		DisplayName: console.Title, Logo: toLogo(console.LogoObject), LogoDark: toLogo(console.LogoDarkObject), FaviconURL: console.Favicon,
 		BackgroundURL: console.FormBackgroundUrl,
 	}
 	if console.ThemeData != nil && console.ThemeData.IsEnabled {
@@ -234,7 +234,7 @@ func (d *Directory) FindBranding(_ context.Context, tenantID ids.UUID) (domain.B
 
 func (d *Directory) SaveBranding(_ context.Context, tenantID ids.UUID, b domain.Branding) error {
 	return d.updateConsole(tenantID, func(console *object.Application) {
-		console.Title, console.Logo, console.LogoDark, console.Favicon = b.DisplayName, b.LogoURL, b.LogoDarkURL, b.FaviconURL
+		console.Title, console.Favicon = b.DisplayName, b.FaviconURL
 		console.FormBackgroundUrl = b.BackgroundURL
 		console.ThemeData = nil
 		if b.PrimaryColor != "" {

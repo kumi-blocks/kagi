@@ -28,6 +28,7 @@ import (
 
 	"github.com/kumi-blocks/kagi/kagi/identity/adapters/catalog"
 	"github.com/kumi-blocks/kagi/kagi/identity/adapters/directory"
+	"github.com/kumi-blocks/kagi/kagi/identity/adapters/objectstore"
 	identitypostgres "github.com/kumi-blocks/kagi/kagi/identity/adapters/postgres"
 	"github.com/kumi-blocks/kagi/kagi/identity/command"
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
@@ -86,6 +87,10 @@ func Start(ctx context.Context, version string) (http.Handler, error) {
 		pool.Close()
 		return nil, err
 	}
+	if deps.Logos, err = openLogoStore(ctx, cfg, a.Logger()); err != nil {
+		pool.Close()
+		return nil, err
+	}
 	var api http.Handler
 	if a.RunMode().RunsAPI() {
 		if api, err = addAPI(a, cfg, deps, db); err != nil {
@@ -111,6 +116,28 @@ func Start(ctx context.Context, version string) (http.Handler, error) {
 		os.Exit(0)
 	}()
 	return api, nil
+}
+
+// openLogoStore opens KAGI_BRANDING_BUCKET and checks it before anything starts, so a wrong bucket fails the start
+// and not the first upload. It is not a readiness check: a storage outage stops the logos, never the sign-in.
+func openLogoStore(ctx context.Context, cfg Config, logger *slog.Logger) (domain.LogoStore, error) {
+	if cfg.BrandingBucket == "" {
+		logger.Warn("no branding bucket: the logo upload is off", "variable", "KAGI_BRANDING_BUCKET")
+		return nil, nil
+	}
+	client, err := objectstore.OpenClient(ctx, os.LookupEnv)
+	if err != nil {
+		return nil, err
+	}
+	bucket, err := client.OpenBucket(ctx, cfg.BrandingBucket)
+	if err != nil {
+		return nil, err
+	}
+	store, err := objectstore.NewLogoStore(bucket)
+	if err != nil {
+		return nil, err
+	}
+	return store, store.CheckBucket(ctx)
 }
 
 func migrateSchema(ctx context.Context, cfg Config, logger *slog.Logger) error {
@@ -188,9 +215,12 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		TestMessagingProvider:    command.NewTestMessagingProvider(deps),
 		UpdatePasswordRecovery:   command.NewUpdatePasswordRecovery(deps),
 		UpdateBranding:           command.NewUpdateBranding(deps),
+		ReplaceLogo:              command.NewReplaceLogo(deps),
+		DeleteLogo:               command.NewDeleteLogo(deps),
 		UpdatePasswordPolicy:     command.NewUpdatePasswordPolicy(deps),
 		SigningKeys:              keys,
 		Queries:                  query.New(deps.Directory, deps.Audit, deps.Settings.Lockout, deps.Clock),
+		Logos:                    query.NewLogos(deps.Directory, deps.Logos),
 		Onboardings:              query.NewOnboardings(deps.Tenants, deps.InitialCredentials, deps.Directory, deps.Settings.PlatformTenantID, deps.Clock),
 		Catalog:                  deps.Catalog,
 		PlatformTenantID:         deps.Settings.PlatformTenantID,

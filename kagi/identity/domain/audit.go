@@ -111,5 +111,7 @@ type AuditEntry struct {
 	TargetID   string
 	Result     Result
 	ErrorCode  string
-	CreatedAt  time.Time
+	// Details go only in the audit fact, never in Kagi's audit_log, and never hold personal data.
+	Details   map[string]any
+	CreatedAt time.Time
 }

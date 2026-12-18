@@ -165,6 +165,7 @@ type UpdateBranding struct{ d Deps }
 
 func NewUpdateBranding(d Deps) *UpdateBranding { return &UpdateBranding{d: d} }
 
+// Execute replaces the brand but its logos, which have routes of their own, and answers the brand as stored.
 func (uc *UpdateBranding) Execute(ctx context.Context, in UpdateBrandingInput) (branding domain.Branding, err error) {
 	ctx, span := startSpan(ctx, "update_branding")
 	defer func() { endSpan(span, err) }()
@@ -172,9 +173,15 @@ func (uc *UpdateBranding) Execute(ctx context.Context, in UpdateBrandingInput) (
 	c := change{actor: in.Actor, action: domain.ActionBrandingUpdated, targetType: domain.TargetLoginSettings, targetID: "branding"}
 	tenantID, err := readTenantID(ctx)
 	if err == nil {
+		err = uc.d.checkStepUp(ctx, tenantID, in.Actor)
+	}
+	if err == nil {
 		err = uc.d.Directory.SaveBranding(ctx, tenantID, in.Branding)
 	}
-	return in.Branding, uc.d.finish(ctx, c, err, nil)
+	if err = uc.d.finish(ctx, c, err, nil); err != nil {
+		return domain.Branding{}, err
+	}
+	return uc.d.Directory.FindBranding(ctx, tenantID)
 }
 
 type UpdatePasswordPolicyInput struct {

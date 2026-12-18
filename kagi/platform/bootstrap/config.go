@@ -11,6 +11,7 @@ import (
 	"github.com/kumi-blocks/libs/kumi-auth/go/accessaudit"
 	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-storage/go/storage"
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/command"
@@ -42,6 +43,9 @@ type Config struct {
 	IdPPrivateHosts bool `env:"KAGI_IDP_PRIVATE_HOSTS" envDefault:"false"`
 	// TemporaryPasswordTTL is how long a temporary password Kagi issues signs in before its first change (ADR 29).
 	TemporaryPasswordTTL time.Duration `env:"KAGI_TEMPORARY_PASSWORD_TTL" envDefault:"72h"`
+	// BrandingBucket holds the tenants' logos; STORAGE_* configure the provider (ADR 33). Empty turns the logo
+	// upload off, and the console shows the tenant's name.
+	BrandingBucket string `env:"KAGI_BRANDING_BUCKET"`
 
 	// SignIn are the times and limits of the console's sign-in through /v1/sign-in (ADR 30); the console's client
 	// is verified by the keys at KAGI_CONSOLE_JWKS_URI, and without it /v1/sign-in answers 404.
@@ -171,6 +175,11 @@ func (c Config) Validate() error {
 	}
 	if c.TemporaryPasswordTTL < time.Hour || c.TemporaryPasswordTTL > maxTemporaryPasswordTTL {
 		problems = append(problems, errors.New("KAGI_TEMPORARY_PASSWORD_TTL must be between 1h and 720h"))
+	}
+	if c.BrandingBucket != "" {
+		if err := storage.ValidateBucketName(c.BrandingBucket); err != nil {
+			problems = append(problems, fmt.Errorf("KAGI_BRANDING_BUCKET: %w", err))
+		}
 	}
 	if c.Leeway < 0 || c.Leeway > maxLeeway {
 		problems = append(problems, errors.New("AUTH_LEEWAY must be between 0 and 5m"))

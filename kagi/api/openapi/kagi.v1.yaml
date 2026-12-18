@@ -213,11 +213,33 @@ components:
           maxLength: 200
           pattern: ^https://[^\s]+$
           type: string
-        logo_dark_url:
+        logo:
+          $ref: "#/components/schemas/LogoBody"
+          description: The logo for a light background, at GET /v1/branding/logo/light; absent, the console shows the name
+        logo_dark:
+          $ref: "#/components/schemas/LogoBody"
+          description: The logo for a dark background, at GET /v1/branding/logo/dark
+        logo_upload:
+          description: "false when the installation has no KAGI_BRANDING_BUCKET: no logo is shown and PUT /v1/branding/logo answers 409"
+          type: boolean
+        primary_color:
+          pattern: ^#[0-9a-fA-F]{6}$
+          type: string
+      required:
+        - logo_upload
+      type: object
+    BrandingFields:
+      additionalProperties: false
+      properties:
+        background_url:
           maxLength: 200
           pattern: ^https://[^\s]+$
           type: string
-        logo_url:
+        display_name:
+          description: The name the console shows for the tenant
+          maxLength: 100
+          type: string
+        favicon_url:
           maxLength: 200
           pattern: ^https://[^\s]+$
           type: string
@@ -466,6 +488,28 @@ components:
             - "null"
       required:
         - entries
+      type: object
+    LogoBody:
+      additionalProperties: false
+      properties:
+        content_type:
+          enum:
+            - image/png
+          type: string
+        height:
+          format: int64
+          type: integer
+        version:
+          description: The sha256 of the PNG; put it in the logo's URL, which is then cached for good
+          type: string
+        width:
+          format: int64
+          type: integer
+      required:
+        - version
+        - content_type
+        - width
+        - height
       type: object
     MfaPolicyBody:
       additionalProperties: false
@@ -2863,13 +2907,13 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     put:
-      description: Empty fields fall back to the defaults.
+      description: Empty fields fall back to the defaults; the logos stay as they are. Asks a token with amr mfa from a person, when the tenant requires the second factor.
       operationId: updateBranding
       requestBody:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/BrandingBody"
+              $ref: "#/components/schemas/BrandingFields"
         required: true
       responses:
         "200":
@@ -2878,6 +2922,447 @@ paths:
               schema:
                 $ref: "#/components/schemas/BrandingBody"
           description: OK
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0001:
+                  summary: Validation failed
+                  value:
+                    code: KUMI-0001
+                    status: 400
+                    title: Validation failed
+                    type: https://kumi.dev/errors/KUMI-0001
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0001
+                        type: string
+                    type: object
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0002:
+                  summary: Unauthenticated
+                  value:
+                    code: KUMI-0002
+                    status: 401
+                    title: Unauthenticated
+                    type: https://kumi.dev/errors/KUMI-0002
+                KUMI-0013:
+                  summary: Tenant not resolved
+                  value:
+                    code: KUMI-0013
+                    status: 401
+                    title: Tenant not resolved
+                    type: https://kumi.dev/errors/KUMI-0013
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0002
+                          - KUMI-0013
+                        type: string
+                    type: object
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0012:
+                  summary: Multi-factor authentication required
+                  value:
+                    code: KAGI-0012
+                    status: 403
+                    title: Multi-factor authentication required
+                    type: https://kumi.dev/errors/KAGI-0012
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
+                KUMI-0004:
+                  summary: Insufficient scope
+                  value:
+                    code: KUMI-0004
+                    status: 403
+                    title: Insufficient scope
+                    type: https://kumi.dev/errors/KUMI-0004
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0012
+                          - KUMI-0003
+                          - KUMI-0004
+                        type: string
+                    type: object
+          description: Forbidden
+        "429":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0012:
+                  summary: Quota exceeded
+                  value:
+                    code: KUMI-0012
+                    status: 429
+                    title: Quota exceeded
+                    type: https://kumi.dev/errors/KUMI-0012
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0012
+                        type: string
+                    type: object
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0014:
+                  summary: Internal error
+                  value:
+                    code: KUMI-0014
+                    status: 500
+                    title: Internal error
+                    type: https://kumi.dev/errors/KUMI-0014
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0014
+                        type: string
+                    type: object
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0015:
+                  summary: Service unavailable
+                  value:
+                    code: KUMI-0015
+                    status: 503
+                    title: Service unavailable
+                    type: https://kumi.dev/errors/KUMI-0015
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0015
+                        type: string
+                    type: object
+          description: Service Unavailable
+      security:
+        - bearerAuth:
+            - kagi:branding:write
+      summary: Replace the brand of the tenant
+      tags:
+        - Login settings
+      x-kumi-error-codes:
+        - KAGI-0012
+        - KUMI-0001
+        - KUMI-0002
+        - KUMI-0003
+        - KUMI-0004
+        - KUMI-0012
+        - KUMI-0013
+        - KUMI-0014
+        - KUMI-0015
+      x-kumi-surface: write
+  /v1/branding/logo/{variant}:
+    delete:
+      description: The console shows the name in its place. Asks a token with amr mfa from a person, when the tenant requires the second factor.
+      operationId: deleteBrandingLogo
+      parameters:
+        - in: path
+          name: variant
+          required: true
+          schema:
+            enum:
+              - light
+              - dark
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0001:
+                  summary: Validation failed
+                  value:
+                    code: KUMI-0001
+                    status: 400
+                    title: Validation failed
+                    type: https://kumi.dev/errors/KUMI-0001
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0001
+                        type: string
+                    type: object
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0002:
+                  summary: Unauthenticated
+                  value:
+                    code: KUMI-0002
+                    status: 401
+                    title: Unauthenticated
+                    type: https://kumi.dev/errors/KUMI-0002
+                KUMI-0013:
+                  summary: Tenant not resolved
+                  value:
+                    code: KUMI-0013
+                    status: 401
+                    title: Tenant not resolved
+                    type: https://kumi.dev/errors/KUMI-0013
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0002
+                          - KUMI-0013
+                        type: string
+                    type: object
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0012:
+                  summary: Multi-factor authentication required
+                  value:
+                    code: KAGI-0012
+                    status: 403
+                    title: Multi-factor authentication required
+                    type: https://kumi.dev/errors/KAGI-0012
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
+                KUMI-0004:
+                  summary: Insufficient scope
+                  value:
+                    code: KUMI-0004
+                    status: 403
+                    title: Insufficient scope
+                    type: https://kumi.dev/errors/KUMI-0004
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0012
+                          - KUMI-0003
+                          - KUMI-0004
+                        type: string
+                    type: object
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0005:
+                  summary: Resource not found
+                  value:
+                    code: KUMI-0005
+                    status: 404
+                    title: Resource not found
+                    type: https://kumi.dev/errors/KUMI-0005
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0005
+                        type: string
+                    type: object
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0027:
+                  summary: "Logo upload is off: the installation has no branding bucket"
+                  value:
+                    code: KAGI-0027
+                    status: 409
+                    title: "Logo upload is off: the installation has no branding bucket"
+                    type: https://kumi.dev/errors/KAGI-0027
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0027
+                        type: string
+                    type: object
+          description: Conflict
+        "429":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0012:
+                  summary: Quota exceeded
+                  value:
+                    code: KUMI-0012
+                    status: 429
+                    title: Quota exceeded
+                    type: https://kumi.dev/errors/KUMI-0012
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0012
+                        type: string
+                    type: object
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0014:
+                  summary: Internal error
+                  value:
+                    code: KUMI-0014
+                    status: 500
+                    title: Internal error
+                    type: https://kumi.dev/errors/KUMI-0014
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0014
+                        type: string
+                    type: object
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0015:
+                  summary: Service unavailable
+                  value:
+                    code: KUMI-0015
+                    status: 503
+                    title: Service unavailable
+                    type: https://kumi.dev/errors/KUMI-0015
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0015
+                        type: string
+                    type: object
+          description: Service Unavailable
+      security:
+        - bearerAuth:
+            - kagi:branding:write
+      summary: Remove a logo of the tenant
+      tags:
+        - Login settings
+      x-kumi-error-codes:
+        - KAGI-0012
+        - KAGI-0027
+        - KUMI-0001
+        - KUMI-0002
+        - KUMI-0003
+        - KUMI-0004
+        - KUMI-0005
+        - KUMI-0012
+        - KUMI-0013
+        - KUMI-0014
+        - KUMI-0015
+      x-kumi-surface: write
+    get:
+      description: The PNG Kagi stored. Any token of a usable tenant may read it, as GET /v1/branding; with the version in v the answer is cached for a year.
+      operationId: getBrandingLogo
+      parameters:
+        - in: path
+          name: variant
+          required: true
+          schema:
+            enum:
+              - light
+              - dark
+            type: string
+        - description: "The version of GET /v1/branding: the answer is cached for good only when it matches"
+          explode: false
+          in: query
+          name: v
+          schema:
+            description: "The version of GET /v1/branding: the answer is cached for good only when it matches"
+            type: string
+      responses:
+        "200":
+          content:
+            image/png:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Content-Disposition:
+              schema:
+                type: string
+            Content-Security-Policy:
+              schema:
+                type: string
+            Content-Type:
+              schema:
+                type: string
+            ETag:
+              schema:
+                type: string
+            X-Content-Type-Options:
+              schema:
+                type: string
         "400":
           content:
             application/problem+json:
@@ -2957,6 +3442,324 @@ paths:
                         type: string
                     type: object
           description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0005:
+                  summary: Resource not found
+                  value:
+                    code: KUMI-0005
+                    status: 404
+                    title: Resource not found
+                    type: https://kumi.dev/errors/KUMI-0005
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0005
+                        type: string
+                    type: object
+          description: Not Found
+        "429":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0012:
+                  summary: Quota exceeded
+                  value:
+                    code: KUMI-0012
+                    status: 429
+                    title: Quota exceeded
+                    type: https://kumi.dev/errors/KUMI-0012
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0012
+                        type: string
+                    type: object
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0014:
+                  summary: Internal error
+                  value:
+                    code: KUMI-0014
+                    status: 500
+                    title: Internal error
+                    type: https://kumi.dev/errors/KUMI-0014
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0014
+                        type: string
+                    type: object
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0015:
+                  summary: Service unavailable
+                  value:
+                    code: KUMI-0015
+                    status: 503
+                    title: Service unavailable
+                    type: https://kumi.dev/errors/KUMI-0015
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0015
+                        type: string
+                    type: object
+          description: Service Unavailable
+      security:
+        - bearerAuth: []
+      summary: Get a logo of the tenant
+      tags:
+        - Login settings
+      x-kumi-error-codes:
+        - KUMI-0001
+        - KUMI-0002
+        - KUMI-0003
+        - KUMI-0004
+        - KUMI-0005
+        - KUMI-0012
+        - KUMI-0013
+        - KUMI-0014
+        - KUMI-0015
+      x-kumi-surface: query
+    put:
+      description: "The body is the image itself: PNG, JPEG or WebP, told by its content and not by Content-Type; SVG is refused. At most 512 KiB, from 32x32 to 1024x1024 pixels and 1 million pixels. Kagi decodes it and stores it again as PNG, without metadata, in KAGI_BRANDING_BUCKET; the logo it replaces is removed. Asks a token with amr mfa from a person, when the tenant requires the second factor."
+      operationId: replaceBrandingLogo
+      parameters:
+        - description: light for a light background, dark for a dark one
+          in: path
+          name: variant
+          required: true
+          schema:
+            description: light for a light background, dark for a dark one
+            enum:
+              - light
+              - dark
+            type: string
+      requestBody:
+        content:
+          image/jpeg:
+            schema:
+              contentMediaType: application/octet-stream
+              format: binary
+              type: string
+          image/png:
+            schema:
+              contentMediaType: application/octet-stream
+              format: binary
+              type: string
+          image/webp:
+            schema:
+              contentMediaType: application/octet-stream
+              format: binary
+              type: string
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BrandingBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0030:
+                  summary: The logo must be from 32x32 to 1024x1024 pixels
+                  value:
+                    code: KAGI-0030
+                    status: 400
+                    title: The logo must be from 32x32 to 1024x1024 pixels
+                    type: https://kumi.dev/errors/KAGI-0030
+                KUMI-0001:
+                  summary: Validation failed
+                  value:
+                    code: KUMI-0001
+                    status: 400
+                    title: Validation failed
+                    type: https://kumi.dev/errors/KUMI-0001
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0030
+                          - KUMI-0001
+                        type: string
+                    type: object
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0002:
+                  summary: Unauthenticated
+                  value:
+                    code: KUMI-0002
+                    status: 401
+                    title: Unauthenticated
+                    type: https://kumi.dev/errors/KUMI-0002
+                KUMI-0013:
+                  summary: Tenant not resolved
+                  value:
+                    code: KUMI-0013
+                    status: 401
+                    title: Tenant not resolved
+                    type: https://kumi.dev/errors/KUMI-0013
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0002
+                          - KUMI-0013
+                        type: string
+                    type: object
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0012:
+                  summary: Multi-factor authentication required
+                  value:
+                    code: KAGI-0012
+                    status: 403
+                    title: Multi-factor authentication required
+                    type: https://kumi.dev/errors/KAGI-0012
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
+                KUMI-0004:
+                  summary: Insufficient scope
+                  value:
+                    code: KUMI-0004
+                    status: 403
+                    title: Insufficient scope
+                    type: https://kumi.dev/errors/KUMI-0004
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0012
+                          - KUMI-0003
+                          - KUMI-0004
+                        type: string
+                    type: object
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0005:
+                  summary: Resource not found
+                  value:
+                    code: KUMI-0005
+                    status: 404
+                    title: Resource not found
+                    type: https://kumi.dev/errors/KUMI-0005
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0005
+                        type: string
+                    type: object
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0027:
+                  summary: "Logo upload is off: the installation has no branding bucket"
+                  value:
+                    code: KAGI-0027
+                    status: 409
+                    title: "Logo upload is off: the installation has no branding bucket"
+                    type: https://kumi.dev/errors/KAGI-0027
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0027
+                        type: string
+                    type: object
+          description: Conflict
+        "413":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0029:
+                  summary: The logo is larger than 512 KiB
+                  value:
+                    code: KAGI-0029
+                    status: 413
+                    title: The logo is larger than 512 KiB
+                    type: https://kumi.dev/errors/KAGI-0029
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0029
+                        type: string
+                    type: object
+          description: Request Entity Too Large
+        "415":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0028:
+                  summary: The logo must be a PNG, JPEG or WebP image
+                  value:
+                    code: KAGI-0028
+                    status: 415
+                    title: The logo must be a PNG, JPEG or WebP image
+                    type: https://kumi.dev/errors/KAGI-0028
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0028
+                        type: string
+                    type: object
+          description: Unsupported Media Type
         "429":
           content:
             application/problem+json:
@@ -3023,14 +3826,20 @@ paths:
       security:
         - bearerAuth:
             - kagi:branding:write
-      summary: Replace the brand of the tenant
+      summary: Upload a logo of the tenant
       tags:
         - Login settings
       x-kumi-error-codes:
+        - KAGI-0012
+        - KAGI-0027
+        - KAGI-0028
+        - KAGI-0029
+        - KAGI-0030
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
         - KUMI-0004
+        - KUMI-0005
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
@@ -13788,6 +14597,22 @@ x-kumi-errors:
     name: issuer_discovery_failed
     status: 400
     title: The issuer does not answer a valid OpenID discovery document
+  - code: KAGI-0027
+    name: logo_upload_off
+    status: 409
+    title: "Logo upload is off: the installation has no branding bucket"
+  - code: KAGI-0028
+    name: logo_type_unsupported
+    status: 415
+    title: The logo must be a PNG, JPEG or WebP image
+  - code: KAGI-0029
+    name: logo_too_large
+    status: 413
+    title: The logo is larger than 512 KiB
+  - code: KAGI-0030
+    name: logo_dimensions_invalid
+    status: 400
+    title: The logo must be from 32x32 to 1024x1024 pixels
   - code: KUMI-0001
     name: validation_failed
     status: 400

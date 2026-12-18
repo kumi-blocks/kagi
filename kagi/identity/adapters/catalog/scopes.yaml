@@ -30,7 +30,7 @@ modules:
       - {name: "kagi:messaging:read", description: "Read the email and SMS providers of the tenant", label: {en: "Email and SMS", pt: "E-mail e SMS"}}
       - {name: "kagi:messaging:write", description: "Set, test and remove the email and SMS providers of the tenant", label: {en: "Email and SMS", pt: "E-mail e SMS"}}
       - {name: "kagi:branding:read", description: "Read the branding of the tenant", label: {en: "Brand", pt: "Marca"}}
-      - {name: "kagi:branding:write", description: "Change the branding of the tenant", label: {en: "Brand", pt: "Marca"}}
+      - {name: "kagi:branding:write", description: "Change the branding of the tenant", label: {en: "Brand", pt: "Marca"}, step_up: true}
       - {name: "kagi:audit:read", description: "Read the audit log of the tenant", label: {en: "Audit trail", pt: "Trilha de auditoria"}}
       - {name: "kagi:tenants:write", description: "Apply the state of a tenant from the Kanri and create its first admin app (platform operators only)", label: {en: "Tenants", pt: "Tenants"}, platform_only: true}
       - {name: "kagi:tenants:onboard", description: "Onboard the first people of a customer tenant and follow their first sign-in (platform operators only)", label: {en: "Tenants", pt: "Tenants"}, platform_only: true, step_up: true}

@@ -32,6 +32,10 @@ var (
 	ErrIPNotAllowed            = errcodes.IPNotAllowed
 	ErrAllowlistLocksOut       = errcodes.AllowlistLocksOut
 	ErrIssuerDiscovery         = errcodes.IssuerDiscoveryFailed
+	ErrLogoUploadOff           = errcodes.LogoUploadOff
+	ErrLogoTypeUnsupported     = errcodes.LogoTypeUnsupported
+	ErrLogoTooLarge            = errcodes.LogoTooLarge
+	ErrLogoDimensions          = errcodes.LogoDimensionsInvalid
 )
 
 // ProfileInUseError refuses to delete a profile people have; the caller gets how many.

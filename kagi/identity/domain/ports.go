@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	"io"
 	"time"
 
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -119,7 +120,10 @@ type Directory interface {
 	FindPasswordRecovery(ctx context.Context, tenantID ids.UUID) (PasswordRecovery, error)
 	SavePasswordRecovery(ctx context.Context, tenantID ids.UUID, recovery PasswordRecovery) error
 	FindBranding(ctx context.Context, tenantID ids.UUID) (Branding, error)
+	// SaveBranding leaves the logos as they are; only SaveLogo changes them.
 	SaveBranding(ctx context.Context, tenantID ids.UUID, branding Branding) error
+	// SaveLogo points the variant at the logo, or at none when logo is nil.
+	SaveLogo(ctx context.Context, tenantID ids.UUID, variant LogoVariant, logo *Logo) error
 	FindSystemSettings(ctx context.Context, tenantID ids.UUID) (SystemSettings, error)
 	SaveSystemSettings(ctx context.Context, tenantID ids.UUID, settings SystemSettings) error
 	FindIPAllowlist(ctx context.Context, tenantID ids.UUID) (IPAllowlist, error)
@@ -143,4 +147,13 @@ type IssuerEndpoints struct {
 // not answer, answers no endpoints or names another issuer (OpenID Connect Discovery 1.0, section 4.3).
 type IssuerDiscovery interface {
 	Discover(ctx context.Context, issuer string) (IssuerEndpoints, error)
+}
+
+// LogoStore keeps the tenants' logo files in the branding bucket, each under its tenant's prefix (ADR 33 decision 4).
+type LogoStore interface {
+	// PutLogo never overwrites: a key already there holds the same file, as the key carries its sha256.
+	PutLogo(ctx context.Context, tenantID ids.UUID, logo SanitizedLogo) error
+	OpenLogo(ctx context.Context, tenantID ids.UUID, key string) (io.ReadCloser, error)
+	// DeleteLogo does not fail on a key that is gone.
+	DeleteLogo(ctx context.Context, tenantID ids.UUID, key string) error
 }

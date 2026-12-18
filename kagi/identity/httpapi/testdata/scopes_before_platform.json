@@ -521,7 +521,7 @@
           "name": "kagi:branding:write",
           "platform_only": false,
           "separated": false,
-          "step_up": false
+          "step_up": true
         },
         {
           "baseline": false,

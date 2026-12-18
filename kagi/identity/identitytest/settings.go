@@ -127,7 +127,24 @@ func (c *Directory) SaveBranding(_ context.Context, tenantID ids.UUID, branding 
 	if err := c.record("SaveBranding"); err != nil {
 		return err
 	}
-	c.settingsOf(tenantID).branding = branding
+	stored := &c.settingsOf(tenantID).branding
+	branding.Logo, branding.LogoDark = stored.Logo, stored.LogoDark
+	*stored = branding
+	return nil
+}
+
+func (c *Directory) SaveLogo(_ context.Context, tenantID ids.UUID, variant domain.LogoVariant, logo *domain.Logo) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.record("SaveLogo"); err != nil {
+		return err
+	}
+	stored := &c.settingsOf(tenantID).branding
+	if variant == domain.LogoDark {
+		stored.LogoDark = logo
+	} else {
+		stored.Logo = logo
+	}
 	return nil
 }
 

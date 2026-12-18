@@ -83,12 +83,20 @@ func CheckTimeZone(zone string) error {
 }
 
 type Branding struct {
-	DisplayName   string
-	LogoURL       string
-	LogoDarkURL   string
+	DisplayName string
+	// Logo and LogoDark are files in the branding bucket (ADR 33); nil is no logo, and the console shows the name.
+	Logo          *Logo
+	LogoDark      *Logo
 	FaviconURL    string
 	BackgroundURL string
 	PrimaryColor  string
+}
+
+func (b Branding) FindLogo(variant LogoVariant) *Logo {
+	if variant == LogoDark {
+		return b.LogoDark
+	}
+	return b.Logo
 }
 
 // PasswordPolicy is the password rule of the tenant, the same on the API and on the login pages (ADR 14 §4).

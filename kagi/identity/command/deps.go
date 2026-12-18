@@ -60,6 +60,8 @@ type Deps struct {
 	Logger             *slog.Logger
 	// GenerateSecret makes app client secrets; nil means 32 random bytes.
 	GenerateSecret func() (string, error)
+	// Logos is nil without KAGI_BRANDING_BUCKET: the logo upload is off (ADR 33).
+	Logos domain.LogoStore
 }
 
 // change is one management action of the audit log.
@@ -68,6 +70,7 @@ type change struct {
 	action     string
 	targetType domain.TargetType
 	targetID   string
+	details    map[string]any
 }
 
 func startSpan(ctx context.Context, useCase string) (context.Context, trace.Span) {
@@ -213,6 +216,7 @@ func (d Deps) recordAudit(ctx context.Context, c change, result domain.Result, c
 		TargetID:   c.targetID,
 		Result:     result,
 		ErrorCode:  code,
+		Details:    c.details,
 		CreatedAt:  d.Clock.Now(),
 	})
 }
