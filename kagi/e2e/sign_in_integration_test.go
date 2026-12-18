@@ -1,0 +1,506 @@
+//go:build integration
+
+package e2e
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
+	"github.com/jackc/pgx/v5"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+)
+
+const (
+	consoleKeyID  = "console-e2e"
+	forwardedFor  = "203.0.113.250"
+	signInCodeTTL = 10 * time.Second
+	timingRuns    = 7
+)
+
+// consoleBFF is the console's BFF as Kagi sees it: the keys at KAGI_CONSOLE_JWKS_URI sign its assertions on
+// /v1/sign-in and at the token endpoint.
+type consoleBFF struct {
+	key  *ecdsa.PrivateKey
+	jwks string
+}
+
+func startConsoleBFF(t *testing.T) consoleBFF {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, KeyID: consoleKeyID, Algorithm: string(jose.ES256), Use: "sig"}}}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(set)
+	}))
+	t.Cleanup(server.Close)
+	return consoleBFF{key: key, jwks: server.URL}
+}
+
+func signAssertion(t *testing.T, key *ecdsa.PrivateKey, claims map[string]any) string {
+	t.Helper()
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: jose.JSONWebKey{Key: key, KeyID: consoleKeyID}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := jwt.Signed(signer).Claims(claims).Serialize()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func buildClientClaims(iss string, audience []string, clientIP string, lifetime time.Duration) map[string]any {
+	now := time.Now()
+	return map[string]any{
+		"iss": iss, "sub": iss, "aud": audience, "jti": ids.NewV7().String(), "iat": now.Unix(), "exp": now.Add(lifetime).Unix(),
+		"client_ip": clientIP, "user_agent": "e2e",
+	}
+}
+
+func (c consoleBFF) assert(t *testing.T, f startedFork, clientIP string) string {
+	t.Helper()
+	return signAssertion(t, c.key, buildClientClaims("console", []string{f.idp}, clientIP, 30*time.Second))
+}
+
+type signInAnswer struct {
+	status int
+	body   map[string]any
+	raw    string
+	took   time.Duration
+}
+
+func (a signInAnswer) expect(t *testing.T, status int, code string) signInAnswer {
+	t.Helper()
+	if a.status != status || (code != "" && a.body["code"] != code) {
+		t.Fatalf("status %d (want %d %s): %s", a.status, status, code, a.raw)
+	}
+	return a
+}
+
+func callSignIn(t *testing.T, f startedFork, step, assertion string, body map[string]any) signInAnswer {
+	t.Helper()
+	raw, _ := json.Marshal(body)
+	req, err := http.NewRequest(http.MethodPost, f.api+"/v1/sign-in/"+step, strings.NewReader(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Forwarded-For", forwardedFor)
+	if assertion != "" {
+		req.Header.Set("Kumi-Client-Assertion", assertion)
+	}
+	start := time.Now()
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	out, _ := io.ReadAll(resp.Body)
+	answer := signInAnswer{status: resp.StatusCode, raw: string(out), took: time.Since(start)}
+	_ = json.Unmarshal(out, &answer.body)
+	return answer
+}
+
+func (c consoleBFF) signIn(t *testing.T, f startedFork, step, clientIP string, body map[string]any) signInAnswer {
+	t.Helper()
+	return callSignIn(t, f, step, c.assert(t, f, clientIP), body)
+}
+
+type pkce struct{ verifier, challenge string }
+
+func newPKCE() pkce {
+	verifier := ids.NewV7().String() + ids.NewV7().String()
+	sum := sha256.Sum256([]byte(verifier))
+	return pkce{verifier: verifier, challenge: base64.RawURLEncoding.EncodeToString(sum[:])}
+}
+
+func (c consoleBFF) startSignIn(t *testing.T, f startedFork, clientIP, email, password string, p pkce) signInAnswer {
+	t.Helper()
+	return c.signIn(t, f, "password", clientIP, map[string]any{"email": email, "password": password, "code_challenge": p.challenge, "nonce": "e2e-nonce"})
+}
+
+// exchangeCode trades the code at the token endpoint as the BFF does: PKCE, the tenant console's private_key_jwt and
+// a DPoP proof.
+func (c consoleBFF) exchangeCode(t *testing.T, f startedFork, clientID, code string, p pkce, key dpopKey) tokenResponse {
+	t.Helper()
+	form := url.Values{
+		"grant_type": {"authorization_code"}, "client_id": {clientID}, "code": {code}, "code_verifier": {p.verifier},
+		"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
+		"client_assertion":      {signAssertion(t, c.key, buildClientClaims(clientID, []string{f.idp, f.idp + tokenPath}, "198.51.100.1", 30*time.Second))},
+	}
+	return postToken(t, f.idp, form, key.prove(t, http.MethodPost, f.idp+tokenPath, ""))
+}
+
+// TestConsoleSignInEndToEnd runs the console's sign-in of ADR 30 against the fork: the email finds the tenant, the
+// temporary password changes before the TOTP enrolment, the code is exchanged once with DPoP, and the limits count the
+// assertion's client_ip, never X-Forwarded-For.
+func TestConsoleSignInEndToEnd(t *testing.T) {
+	ctx := context.Background()
+	bff := startConsoleBFF(t)
+	f := startForkWith(t, ctx, forkOptions{env: []string{
+		"KAGI_CONSOLE_JWKS_URI=" + bff.jwks,
+		"KAGI_SIGN_IN_CODE_TTL=" + signInCodeTTL.String(),
+	}})
+	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write kagi:users:read")
+	waitForLog(t, f, "unique email index ensured")
+
+	tenant := ids.NewV7()
+	provisionTenant(t, f, platformToken, tenant)
+	var admin struct {
+		ClientID     string `json:"client_id"`
+		ClientSecret string `json:"client_secret"`
+	}
+	callAPI(t, f.api, platformToken, http.MethodPost, "/v1/tenants/"+tenant.String()+"/admin-apps", `{"name":"first admin"}`, http.StatusCreated, &admin)
+	adminToken := waitForToken(t, f.idp, admin.ClientID, admin.ClientSecret, "kagi:users:write kagi:audit:read")
+
+	anaEmail := "ana@acme.test"
+	var ana struct {
+		TemporaryPassword string `json:"temporary_password"`
+	}
+	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/users", `{"username":"ana","email":"`+anaEmail+`","profiles":["auditor"]}`, http.StatusCreated, &ana)
+	createPerson(t, f, adminToken, "lock", "lock@acme.test")
+	for i := range timingRuns {
+		createPerson(t, f, adminToken, fmt.Sprintf("timing%d", i), fmt.Sprintf("timing%d@acme.test", i))
+	}
+
+	t.Run("email_unavailable on create", func(t *testing.T) {
+		checkEmailUnavailable(t, f, adminToken, " ANA@acme.test ")
+	})
+	t.Run("assertion checks", func(t *testing.T) {
+		checkConsoleAssertion(t, f, bff)
+	})
+	t.Run("discover answers alike", func(t *testing.T) {
+		known := bff.signIn(t, f, "discover", "198.51.100.10", map[string]any{"email": anaEmail}).expect(t, http.StatusOK, "")
+		unknown := bff.signIn(t, f, "discover", "198.51.100.10", map[string]any{"email": "ghost@acme.test"}).expect(t, http.StatusOK, "")
+		if known.raw != unknown.raw || known.body["password"] != true {
+			t.Fatalf("known %s, unknown %s", known.raw, unknown.raw)
+		}
+	})
+
+	var totpSecret, recoveryCode, anaPassword string
+	t.Run("first sign-in changes the password and enrols TOTP", func(t *testing.T) {
+		totpSecret, recoveryCode, anaPassword = checkFirstSignIn(t, f, bff, anaEmail, ana.TemporaryPassword)
+	})
+	t.Run("code is single-use and expires", func(t *testing.T) {
+		checkCodeOnceAndExpiry(t, f, bff, anaEmail, anaPassword, totpSecret)
+	})
+	t.Run("recovery code works once", func(t *testing.T) {
+		p := newPKCE()
+		step := bff.startSignIn(t, f, "198.51.100.23", anaEmail, anaPassword, p).expect(t, http.StatusOK, "")
+		bff.signIn(t, f, "mfa/verify", "198.51.100.23", map[string]any{"flow_token": step.body["flow_token"], "recovery_code": recoveryCode}).expect(t, http.StatusOK, "")
+		step = bff.startSignIn(t, f, "198.51.100.23", anaEmail, anaPassword, p).expect(t, http.StatusOK, "")
+		bff.signIn(t, f, "mfa/verify", "198.51.100.23", map[string]any{"flow_token": step.body["flow_token"], "recovery_code": recoveryCode}).expect(t, http.StatusUnauthorized, "KAGI-0017")
+	})
+	t.Run("expired temporary password", func(t *testing.T) {
+		checkExpiredTemporaryPassword(t, f, bff, adminToken, tenant)
+	})
+	t.Run("wrong password and unknown email answer alike", func(t *testing.T) {
+		checkSameRefusal(t, f, bff)
+	})
+	t.Run("email lockout", func(t *testing.T) {
+		checkEmailLockout(t, f, bff)
+	})
+	t.Run("assertion IP lockout ignores X-Forwarded-For", func(t *testing.T) {
+		p := newPKCE()
+		for i := range 20 {
+			bff.startSignIn(t, f, "198.51.100.99", fmt.Sprintf("ip%d@acme.test", i), "x", p).expect(t, http.StatusUnauthorized, "KAGI-0014")
+		}
+		bff.startSignIn(t, f, "198.51.100.99", "ip-last@acme.test", "x", p).expect(t, http.StatusTooManyRequests, "KAGI-0016")
+		bff.startSignIn(t, f, "198.51.100.98", "ip-last@acme.test", "x", p).expect(t, http.StatusUnauthorized, "KAGI-0014")
+	})
+	t.Run("audit takes the assertion IP", func(t *testing.T) {
+		checkSignInAudit(t, f, adminToken)
+	})
+	t.Run("repeated emails keep the index off", func(t *testing.T) {
+		checkRepeatedEmails(t, f, bff, platformToken)
+	})
+}
+
+func createPerson(t *testing.T, f startedFork, adminToken, username, email string) {
+	t.Helper()
+	body := fmt.Sprintf(`{"username":%q,"email":%q,"password":%q,"profiles":["auditor"]}`, username, email, userPassword)
+	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/users", body, http.StatusCreated, nil)
+}
+
+func checkEmailUnavailable(t *testing.T, f startedFork, adminToken, email string) {
+	t.Helper()
+	var problem struct {
+		Code string `json:"code"`
+	}
+	body := fmt.Sprintf(`{"username":"ana2","email":%q,"profiles":["auditor"]}`, strings.TrimSpace(email))
+	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/users", body, http.StatusConflict, &problem)
+	if problem.Code != "KAGI-0020" {
+		t.Fatalf("code = %s", problem.Code)
+	}
+}
+
+func checkConsoleAssertion(t *testing.T, f startedFork, bff consoleBFF) {
+	t.Helper()
+	body := map[string]any{"email": "ghost@acme.test"}
+	callSignIn(t, f, "discover", "", body).expect(t, http.StatusUnauthorized, "")
+
+	replayed := bff.assert(t, f, "198.51.100.11")
+	callSignIn(t, f, "discover", replayed, body).expect(t, http.StatusOK, "")
+	callSignIn(t, f, "discover", replayed, body).expect(t, http.StatusUnauthorized, "")
+
+	stranger, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	forged := signAssertion(t, stranger, buildClientClaims("console", []string{f.idp}, "198.51.100.11", 30*time.Second))
+	callSignIn(t, f, "discover", forged, body).expect(t, http.StatusUnauthorized, "")
+
+	expired := buildClientClaims("console", []string{f.idp}, "198.51.100.11", 30*time.Second)
+	expired["iat"], expired["exp"] = time.Now().Add(-2*time.Minute).Unix(), time.Now().Add(-time.Minute).Unix()
+	callSignIn(t, f, "discover", signAssertion(t, bff.key, expired), body).expect(t, http.StatusUnauthorized, "")
+
+	longLived := signAssertion(t, bff.key, buildClientClaims("console", []string{f.idp}, "198.51.100.11", 10*time.Minute))
+	callSignIn(t, f, "discover", longLived, body).expect(t, http.StatusUnauthorized, "")
+
+	elsewhere := signAssertion(t, bff.key, buildClientClaims("console", []string{"https://other.kumi.test"}, "198.51.100.11", 30*time.Second))
+	callSignIn(t, f, "discover", elsewhere, body).expect(t, http.StatusUnauthorized, "")
+}
+
+// checkFirstSignIn answers the TOTP secret, the recovery code and the new password of the person.
+func checkFirstSignIn(t *testing.T, f startedFork, bff consoleBFF, email, temporary string) (string, string, string) {
+	t.Helper()
+	const ip = "198.51.100.20"
+	p := newPKCE()
+	step := bff.startSignIn(t, f, ip, email, temporary, p).expect(t, http.StatusOK, "")
+	if step.body["next"] != "password_change" {
+		t.Fatalf("step = %s", step.raw)
+	}
+	token := step.body["flow_token"]
+	bff.signIn(t, f, "mfa/setup", ip, map[string]any{"flow_token": token, "type": "app"}).expect(t, http.StatusUnauthorized, "KAGI-0018")
+	newPassword := "Ana New Passphrase 2026"
+	step = bff.signIn(t, f, "password-change", ip, map[string]any{"flow_token": token, "new_password": newPassword}).expect(t, http.StatusOK, "")
+	if step.body["next"] != "mfa_setup" {
+		t.Fatalf("step = %s", step.raw)
+	}
+	setup := bff.signIn(t, f, "mfa/setup", ip, map[string]any{"flow_token": token, "type": "app"}).expect(t, http.StatusOK, "")
+	secret, _ := setup.body["secret"].(string)
+	if secret == "" {
+		t.Fatalf("setup = %s", setup.raw)
+	}
+	bff.signIn(t, f, "mfa/confirm", ip, map[string]any{"flow_token": token, "passcode": "000000"}).expect(t, http.StatusUnauthorized, "KAGI-0017")
+	done := bff.signIn(t, f, "mfa/confirm", ip, map[string]any{"flow_token": token, "passcode": readTOTP(t, secret)}).expect(t, http.StatusOK, "")
+	codes, _ := done.body["recovery_codes"].([]any)
+	if len(codes) == 0 {
+		t.Fatalf("done = %s", done.raw)
+	}
+	key := newDPoPKey(t)
+	clientID, _ := done.body["client_id"].(string)
+	tokens := bff.exchangeCode(t, f, clientID, done.body["code"].(string), p, key)
+	if tokens.AccessToken == "" {
+		t.Fatalf("exchange = %+v", tokens)
+	}
+	bff.signIn(t, f, "mfa/confirm", ip, map[string]any{"flow_token": token, "passcode": "123456"}).expect(t, http.StatusUnauthorized, "KAGI-0018")
+	claims, _ := readClaims(t, tokens.AccessToken)
+	for _, method := range []string{"pwd", "otp", "mfa"} {
+		if !slices.Contains(claims.AMR, method) {
+			t.Fatalf("amr = %v, want %s", claims.AMR, method)
+		}
+	}
+	if claims.Cnf == nil || claims.Cnf.JKT != key.jkt {
+		t.Fatalf("the token is not bound to the DPoP key: %+v", claims.Cnf)
+	}
+	return secret, codes[0].(string), newPassword
+}
+
+func checkCodeOnceAndExpiry(t *testing.T, f startedFork, bff consoleBFF, email, password, secret string) {
+	t.Helper()
+	const ip = "198.51.100.21"
+	p := newPKCE()
+	step := bff.startSignIn(t, f, ip, email, password, p).expect(t, http.StatusOK, "")
+	if step.body["next"] != "mfa" {
+		t.Fatalf("step = %s", step.raw)
+	}
+	done := bff.signIn(t, f, "mfa/verify", ip, map[string]any{"flow_token": step.body["flow_token"], "passcode": readTOTP(t, secret)}).expect(t, http.StatusOK, "")
+	clientID, code := done.body["client_id"].(string), done.body["code"].(string)
+	key := newDPoPKey(t)
+	if first := bff.exchangeCode(t, f, clientID, code, p, key); first.AccessToken == "" {
+		t.Fatalf("exchange = %+v", first)
+	}
+	if again := bff.exchangeCode(t, f, clientID, code, p, key); again.AccessToken != "" || again.Error == "" {
+		t.Fatalf("the code was exchanged twice: %+v", again)
+	}
+
+	p = newPKCE()
+	step = bff.startSignIn(t, f, ip, email, password, p).expect(t, http.StatusOK, "")
+	done = bff.signIn(t, f, "mfa/verify", ip, map[string]any{"flow_token": step.body["flow_token"], "passcode": readTOTP(t, secret)}).expect(t, http.StatusOK, "")
+	time.Sleep(signInCodeTTL + 2*time.Second)
+	if late := bff.exchangeCode(t, f, clientID, done.body["code"].(string), p, key); late.AccessToken != "" || late.Error == "" {
+		t.Fatalf("the code was exchanged after %s: %+v", signInCodeTTL, late)
+	}
+}
+
+func checkExpiredTemporaryPassword(t *testing.T, f startedFork, bff consoleBFF, adminToken string, tenant ids.UUID) {
+	t.Helper()
+	var bia struct {
+		TemporaryPassword string `json:"temporary_password"`
+	}
+	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/users", `{"username":"bia","email":"bia@acme.test","profiles":["auditor"]}`, http.StatusCreated, &bia)
+	execCasdoorSQL(t, f, `UPDATE "user" SET properties = jsonb_set(properties::jsonb, '{kumi_temporary_password_expires_at}', '"2026-01-01T00:00:00Z"')::text
+		WHERE owner = $1 AND name = 'bia'`, tenant.String())
+
+	p := newPKCE()
+	bff.startSignIn(t, f, "198.51.100.24", "bia@acme.test", "not the password", p).expect(t, http.StatusUnauthorized, "KAGI-0014")
+	bff.startSignIn(t, f, "198.51.100.24", "bia@acme.test", bia.TemporaryPassword, p).expect(t, http.StatusForbidden, "KAGI-0015")
+}
+
+// checkSameRefusal compares a wrong password of a known email with an unknown email: the same status and body, and
+// medians of the time within a margin that only a skipped password check would break.
+func checkSameRefusal(t *testing.T, f startedFork, bff consoleBFF) {
+	t.Helper()
+	p := newPKCE()
+	var wrong, unknown []time.Duration
+	var wrongBody, unknownBody string
+	for i := range timingRuns {
+		w := bff.startSignIn(t, f, fmt.Sprintf("198.51.100.%d", 30+i), fmt.Sprintf("timing%d@acme.test", i), "not the password", p).expect(t, http.StatusUnauthorized, "KAGI-0014")
+		u := bff.startSignIn(t, f, fmt.Sprintf("198.51.100.%d", 40+i), fmt.Sprintf("ghost%d@acme.test", i), "not the password", p).expect(t, http.StatusUnauthorized, "KAGI-0014")
+		wrong, unknown = append(wrong, w.took), append(unknown, u.took)
+		wrongBody, unknownBody = readStableBody(t, w), readStableBody(t, u)
+		if wrongBody != unknownBody {
+			t.Fatalf("wrong password %s, unknown email %s", wrongBody, unknownBody)
+		}
+	}
+	medianWrong, medianUnknown := findMedian(wrong), findMedian(unknown)
+	t.Logf("median wrong password %s, unknown email %s", medianWrong, medianUnknown)
+	margin := max(100*time.Millisecond, max(medianWrong, medianUnknown)/2)
+	if diff := (medianWrong - medianUnknown).Abs(); diff > margin {
+		t.Fatalf("medians differ by %s (margin %s): wrong %s, unknown %s", diff, margin, medianWrong, medianUnknown)
+	}
+}
+
+func readStableBody(t *testing.T, a signInAnswer) string {
+	t.Helper()
+	body := map[string]any{}
+	for k, v := range a.body {
+		if k != "instance" && k != "trace_id" {
+			body[k] = v
+		}
+	}
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func findMedian(values []time.Duration) time.Duration {
+	sorted := slices.Clone(values)
+	slices.Sort(sorted)
+	return sorted[len(sorted)/2]
+}
+
+func checkEmailLockout(t *testing.T, f startedFork, bff consoleBFF) {
+	t.Helper()
+	p := newPKCE()
+	for i := range 5 {
+		bff.startSignIn(t, f, fmt.Sprintf("198.51.100.%d", 50+i), "ghost-lock@acme.test", "x", p).expect(t, http.StatusUnauthorized, "KAGI-0014")
+		bff.startSignIn(t, f, fmt.Sprintf("198.51.100.%d", 60+i), "lock@acme.test", "x", p).expect(t, http.StatusUnauthorized, "KAGI-0014")
+	}
+	bff.startSignIn(t, f, "198.51.100.70", "ghost-lock@acme.test", "x", p).expect(t, http.StatusTooManyRequests, "KAGI-0016")
+	bff.startSignIn(t, f, "198.51.100.71", "lock@acme.test", userPassword, p).expect(t, http.StatusTooManyRequests, "KAGI-0016")
+	bff.startSignIn(t, f, "198.51.100.72", " LOCK@acme.test ", userPassword, p).expect(t, http.StatusTooManyRequests, "KAGI-0016")
+}
+
+func checkSignInAudit(t *testing.T, f startedFork, adminToken string) {
+	t.Helper()
+	var audit struct {
+		Data []struct {
+			Action string `json:"action"`
+			Actor  struct {
+				ClientID string `json:"client_id"`
+			} `json:"actor"`
+			Origin struct {
+				IP string `json:"ip"`
+			} `json:"origin"`
+		} `json:"data"`
+	}
+	callAPI(t, f.api, adminToken, http.MethodGet, "/v1/audit?limit=100", "", http.StatusOK, &audit)
+	seen := map[string]bool{}
+	for _, entry := range audit.Data {
+		if !strings.HasPrefix(entry.Action, "signin.") {
+			continue
+		}
+		seen[entry.Action] = true
+		if entry.Origin.IP == forwardedFor || !strings.HasPrefix(entry.Origin.IP, "198.51.100.") || entry.Actor.ClientID != "console" {
+			t.Fatalf("%s: ip %q, client %q", entry.Action, entry.Origin.IP, entry.Actor.ClientID)
+		}
+	}
+	for _, action := range []string{"signin.succeeded", "signin.failed", "signin.locked", "signin.password_changed", "signin.mfa_enrolled"} {
+		if !seen[action] {
+			t.Fatalf("no %s in the audit: %v", action, seen)
+		}
+	}
+}
+
+// checkRepeatedEmails gives two people one email behind the index's back, as a database from before the index has:
+// the fork warns at start and keeps the index off, the email cannot sign in, and the create still refuses it.
+func checkRepeatedEmails(t *testing.T, f startedFork, bff consoleBFF, platformToken string) {
+	t.Helper()
+	execCasdoorSQL(t, f, `DROP INDEX IF EXISTS kumi_user_console_email`)
+	execCasdoorSQL(t, f, `UPDATE "user" SET email = 'timing0@acme.test' WHERE name = 'timing1' AND owner <> 'built-in'`)
+	f.restart(t)
+	waitForLog(t, f, "unique email index not created")
+	waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write kagi:users:read")
+	out, err := os.ReadFile(f.log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), "email repeated among the tenants' people") || strings.Contains(string(out), "timing0@acme.test") {
+		t.Fatal("the fork must warn of the repeated email by its hash only")
+	}
+	bff.startSignIn(t, f, "198.51.100.80", "timing0@acme.test", userPassword, newPKCE()).expect(t, http.StatusUnauthorized, "KAGI-0014")
+}
+
+func execCasdoorSQL(t *testing.T, f startedFork, sql string, args ...any) {
+	t.Helper()
+	conn, err := pgx.Connect(t.Context(), f.casdoorDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(context.Background())
+	if _, err = conn.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
+func waitForLog(t *testing.T, f startedFork, line string) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Minute)
+	for {
+		out, err := os.ReadFile(f.log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(out), line) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the fork never logged %q", line)
+		}
+		time.Sleep(time.Second)
+	}
+}

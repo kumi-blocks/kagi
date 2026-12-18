@@ -26,6 +26,8 @@ type Env struct {
 	Casdoor *Casdoor
 	Store   *Store
 	Clock   *clock.Fake
+	SignIn  *SignIn
+	SignIns *SignIns
 }
 
 func NewEnv() Env {
@@ -33,11 +35,12 @@ func NewEnv() Env {
 	if err != nil {
 		panic(err)
 	}
-	c, s, clk := NewCasdoor(), NewStore(), clock.NewFake(Start)
+	c, s, clk, signIn, signIns := NewCasdoor(), NewStore(), clock.NewFake(Start), NewSignIn(), NewSignIns()
 	return Env{
-		Casdoor: c, Store: s, Clock: clk,
+		Casdoor: c, Store: s, Clock: clk, SignIn: signIn, SignIns: signIns,
 		Deps: command.Deps{
 			UoW: s, Tenants: s, Audit: s, Events: s, InitialCredentials: s, Casdoor: c, Catalog: scopes,
+			SignIn: signIn, SignIns: signIns,
 			IDs: ids.NewGenerator(clk), Clock: clk, Logger: slog.New(slog.DiscardHandler),
 			GenerateSecret: func() (string, error) { return "secret", nil },
 			Settings: command.Settings{
@@ -45,6 +48,10 @@ func NewEnv() Env {
 				Lockout:              domain.Lockout{MaxFailedSignins: 5, Duration: 15 * time.Minute},
 				ConsoleRedirectURIs:  []string{"https://console.kumi.test/callback"},
 				TemporaryPasswordTTL: 72 * time.Hour,
+				SignIn: domain.SignInLimits{
+					FlowTTL: 5 * time.Minute, CodeTTL: time.Minute, IPAttempts: 20, IPWindow: 5 * time.Minute, EmailFailures: 5,
+					EmailWindow: 15 * time.Minute, FlowMFAAttempts: 5, DiscoverAttempts: 30, DiscoverWindow: time.Minute,
+				},
 			},
 		},
 	}

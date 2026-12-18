@@ -158,7 +158,7 @@ func (r registrar) registerSignIn() {
 		id: "discoverSignIn", method: http.MethodPost, path: signInPrefix + "discover", summary: "Say how an email signs in",
 		description: "The same answer for every email, known or not; it never tells the tenant. " + signInDescription,
 		tag:         tagSignIn, surface: surfaceQuery, client: true,
-		errors: []errs.Definition{errcodes.SignInLocked},
+		errors: []errs.Definition{errcodes.SignInLocked, errs.NotFound},
 	}, func(ctx context.Context, in *discoverSignInInput) (*discoverSignInOutput, error) {
 		options, err := r.uc.DiscoverSignIn.Execute(ctx, command.DiscoverSignInInput{Client: readSignInClient(ctx), Email: in.Body.Email})
 		if err != nil {
@@ -173,7 +173,7 @@ func (r registrar) registerSignIn() {
 		description: "Kagi finds the tenant by the email. A wrong password and an unknown email answer the same sign_in_failed; an expired " +
 			"temporary password and an unavailable tenant are told only after the right password. " + signInDescription,
 		tag: tagSignIn, surface: surfaceWrite, client: true,
-		errors: []errs.Definition{errcodes.SignInFailed, errcodes.SignInLocked, errcodes.TemporaryPasswordExpiry, errcodes.TenantUnavailable},
+		errors: []errs.Definition{errcodes.SignInFailed, errcodes.SignInLocked, errcodes.TemporaryPasswordExpiry, errcodes.TenantUnavailable, errs.NotFound},
 	}, func(ctx context.Context, in *signInWithPasswordInput) (*signInStepOutput, error) {
 		b := in.Body
 		step, err := r.uc.SignInWithPassword.Execute(ctx, command.SignInWithPasswordInput{
@@ -188,7 +188,7 @@ func (r registrar) registerSignIn() {
 		id: "changeSignInPassword", method: http.MethodPost, path: signInPrefix + "password-change", summary: "Change the temporary or expired password",
 		description: "Only when the flow is at password_change, before the second factor. " + signInDescription,
 		tag:         tagSignIn, surface: surfaceWrite, client: true,
-		errors: []errs.Definition{errcodes.FlowExpired, errcodes.PasswordPolicyViolation},
+		errors: []errs.Definition{errcodes.FlowExpired, errcodes.PasswordPolicyViolation, errs.NotFound},
 	}, func(ctx context.Context, in *changeSignInPasswordInput) (*signInStepOutput, error) {
 		step, err := r.uc.ChangeSignInPassword.Execute(ctx, command.ChangeSignInPasswordInput{
 			Client: readSignInClient(ctx), FlowToken: in.Body.FlowToken, NewPassword: in.Body.NewPassword,
@@ -202,7 +202,7 @@ func (r registrar) registerSignIn() {
 		id: "startMfaSetup", method: http.MethodPost, path: signInPrefix + "mfa/setup", summary: "Start the enrolment of the second factor",
 		description: "Only when the flow is at mfa_setup; a new call replaces the secret. " + signInDescription,
 		tag:         tagSignIn, surface: surfaceWrite, client: true,
-		errors: []errs.Definition{errcodes.FlowExpired},
+		errors: []errs.Definition{errcodes.FlowExpired, errs.NotFound},
 	}, func(ctx context.Context, in *startMfaSetupInput) (*startMfaSetupOutput, error) {
 		setup, err := r.uc.StartMfaSetup.Execute(ctx, command.StartMfaSetupInput{Client: readSignInClient(ctx), FlowToken: in.Body.FlowToken, Type: in.Body.Type})
 		if err != nil {
@@ -216,7 +216,7 @@ func (r registrar) registerSignIn() {
 		id: "confirmMfaSetup", method: http.MethodPost, path: signInPrefix + "mfa/confirm", summary: "Confirm the second factor and end the sign-in",
 		description: "Enrols the secret Kagi kept once the passcode proves it; answers the recovery codes once and the code. " + signInDescription,
 		tag:         tagSignIn, surface: surfaceWrite, client: true,
-		errors: []errs.Definition{errcodes.FlowExpired, errcodes.MfaFailed, errcodes.SignInLocked},
+		errors: []errs.Definition{errcodes.FlowExpired, errcodes.MfaFailed, errcodes.SignInLocked, errs.NotFound},
 	}, func(ctx context.Context, in *confirmMfaSetupInput) (*signInCodeOutput, error) {
 		result, err := r.uc.ConfirmMfaSetup.Execute(ctx, command.ConfirmMfaSetupInput{
 			Client: readSignInClient(ctx), FlowToken: in.Body.FlowToken, Passcode: in.Body.Passcode,
@@ -230,7 +230,7 @@ func (r registrar) registerSignIn() {
 		id: "verifySignInMfa", method: http.MethodPost, path: signInPrefix + "mfa/verify", summary: "Verify the second factor and end the sign-in",
 		description: "A TOTP passcode or a recovery code; five wrong codes end the flow. " + signInDescription,
 		tag:         tagSignIn, surface: surfaceWrite, client: true,
-		errors: []errs.Definition{errcodes.FlowExpired, errcodes.MfaFailed, errcodes.SignInLocked},
+		errors: []errs.Definition{errcodes.FlowExpired, errcodes.MfaFailed, errcodes.SignInLocked, errs.NotFound},
 	}, func(ctx context.Context, in *verifySignInMfaInput) (*signInCodeOutput, error) {
 		result, err := r.uc.VerifySignInMfa.Execute(ctx, command.VerifySignInMfaInput{
 			Client: readSignInClient(ctx), FlowToken: in.Body.FlowToken, Passcode: in.Body.Passcode, RecoveryCode: in.Body.RecoveryCode,

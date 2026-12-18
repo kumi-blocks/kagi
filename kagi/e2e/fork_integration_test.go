@@ -159,6 +159,10 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 type startedFork struct {
 	fork
 	broker *kafkatest.Broker
+	// casdoorDB is the admin URL of the identity provider's database.
+	casdoorDB string
+	// restart stops the fork and starts it again over the same databases, writing to the same log.
+	restart func(t *testing.T)
 }
 
 type forkOptions struct {
@@ -187,7 +191,8 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 	if err = broker.CreateTopics(ctx, 1, topics...); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = pg.CreateDatabase(ctx, "casdoor"); err != nil {
+	casdoorDB, err := pg.CreateDatabase(ctx, "casdoor")
+	if err != nil {
 		t.Fatal(err)
 	}
 	kagiDB, err := pg.CreateDatabase(ctx, "kagi")
@@ -217,9 +222,7 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 
 	platform := ids.NewV7()
 	idp := fmt.Sprintf("http://localhost:%d", idpPort)
-	cmd := exec.Command(binary)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(),
+	env := append(os.Environ(),
 		"driverName=postgres",
 		"dataSourceName="+casdoorDataSource(t, pg.AdminURL, "casdoor"),
 		"dbName=casdoor",
@@ -246,15 +249,26 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 		"DATABASE_SCHEMA=kumi",
 		fmt.Sprintf("ADMIN_ADDR=:%d", adminPort),
 	)
-	cmd.Env = append(cmd.Env, opts.env...)
+	env = append(env, opts.env...)
 	logPath := filepath.Join(dir, "fork.log")
 	logFile, err := os.Create(logPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd.Stdout, cmd.Stderr = logFile, logFile
-	if err = cmd.Start(); err != nil {
-		t.Fatal(err)
+	run := func(t *testing.T) *exec.Cmd {
+		cmd := exec.Command(binary)
+		cmd.Dir, cmd.Env = dir, env
+		cmd.Stdout, cmd.Stderr = logFile, logFile
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		return cmd
+	}
+	cmd := run(t)
+	restart := func(t *testing.T) {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		cmd = run(t)
 	}
 	t.Cleanup(func() {
 		_ = cmd.Process.Kill()
@@ -265,7 +279,10 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 			t.Logf("fork log:\n%s", tail(string(out), 8000))
 		}
 	})
-	return startedFork{fork: fork{idp: idp, api: idp, platform: platform, log: logPath, keysDir: keysDir, mailpit: mail}, broker: broker}
+	return startedFork{
+		fork:   fork{idp: idp, api: idp, platform: platform, log: logPath, keysDir: keysDir, mailpit: mail},
+		broker: broker, casdoorDB: casdoorDB.AdminURL, restart: restart,
+	}
 }
 
 // readEventActor answers the actor kumi-auth reads from the token, which the audit fact of its change must carry.

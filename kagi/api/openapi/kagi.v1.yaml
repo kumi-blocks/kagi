@@ -6623,6 +6623,27 @@ paths:
                         type: string
                     type: object
           description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0005:
+                  summary: Resource not found
+                  value:
+                    code: KUMI-0005
+                    status: 404
+                    title: Resource not found
+                    type: https://kumi.dev/errors/KUMI-0005
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0005
+                        type: string
+                    type: object
+          description: Not Found
         "429":
           content:
             application/problem+json:
@@ -6705,6 +6726,7 @@ paths:
         - KUMI-0002
         - KUMI-0003
         - KUMI-0004
+        - KUMI-0005
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
@@ -6826,6 +6848,27 @@ paths:
                         type: string
                     type: object
           description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0005:
+                  summary: Resource not found
+                  value:
+                    code: KUMI-0005
+                    status: 404
+                    title: Resource not found
+                    type: https://kumi.dev/errors/KUMI-0005
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0005
+                        type: string
+                    type: object
+          description: Not Found
         "429":
           content:
             application/problem+json:
@@ -6910,6 +6953,7 @@ paths:
         - KUMI-0002
         - KUMI-0003
         - KUMI-0004
+        - KUMI-0005
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
@@ -7023,6 +7067,27 @@ paths:
                         type: string
                     type: object
           description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0005:
+                  summary: Resource not found
+                  value:
+                    code: KUMI-0005
+                    status: 404
+                    title: Resource not found
+                    type: https://kumi.dev/errors/KUMI-0005
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0005
+                        type: string
+                    type: object
+          description: Not Found
         "429":
           content:
             application/problem+json:
@@ -7097,6 +7162,7 @@ paths:
         - KUMI-0002
         - KUMI-0003
         - KUMI-0004
+        - KUMI-0005
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
@@ -7218,6 +7284,27 @@ paths:
                         type: string
                     type: object
           description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0005:
+                  summary: Resource not found
+                  value:
+                    code: KUMI-0005
+                    status: 404
+                    title: Resource not found
+                    type: https://kumi.dev/errors/KUMI-0005
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0005
+                        type: string
+                    type: object
+          description: Not Found
         "429":
           content:
             application/problem+json:
@@ -7302,6 +7389,7 @@ paths:
         - KUMI-0002
         - KUMI-0003
         - KUMI-0004
+        - KUMI-0005
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
@@ -7431,6 +7519,27 @@ paths:
                         type: string
                     type: object
           description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0005:
+                  summary: Resource not found
+                  value:
+                    code: KUMI-0005
+                    status: 404
+                    title: Resource not found
+                    type: https://kumi.dev/errors/KUMI-0005
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0005
+                        type: string
+                    type: object
+          description: Not Found
         "429":
           content:
             application/problem+json:
@@ -7516,6 +7625,7 @@ paths:
         - KUMI-0002
         - KUMI-0003
         - KUMI-0004
+        - KUMI-0005
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
@@ -7637,6 +7747,27 @@ paths:
                         type: string
                     type: object
           description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0005:
+                  summary: Resource not found
+                  value:
+                    code: KUMI-0005
+                    status: 404
+                    title: Resource not found
+                    type: https://kumi.dev/errors/KUMI-0005
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0005
+                        type: string
+                    type: object
+          description: Not Found
         "429":
           content:
             application/problem+json:
@@ -7712,6 +7843,7 @@ paths:
         - KUMI-0002
         - KUMI-0003
         - KUMI-0004
+        - KUMI-0005
         - KUMI-0012
         - KUMI-0013
         - KUMI-0014
