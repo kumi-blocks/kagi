@@ -46,6 +46,10 @@ func spendPasswordCheck(organization string, password string) {
 	if org, err := getOrganization("admin", organization); err == nil && org != nil {
 		passwordType, salt = cmp.Or(org.PasswordType, passwordType), org.PasswordSalt
 	}
+	spendPasswordCheckOfType(passwordType, salt, password)
+}
+
+func spendPasswordCheckOfType(passwordType string, salt string, password string) {
 	manager := cred.GetCredManager(passwordType)
 	if manager == nil {
 		return

@@ -1,0 +1,240 @@
+// Copyright 2026 The Kumi Authors. All Rights Reserved.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package object
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/kumi-blocks/kagi/conf"
+	"github.com/kumi-blocks/kagi/i18n"
+	"github.com/kumi-blocks/kagi/util"
+)
+
+// The console signs people in through Kagi's own API (ADR 30): the person gives only the email, and the one person of
+// a tenant with that email is the account. The email is unique among the tenants' people, the organizations of the
+// installation and the apps left out.
+
+const (
+	SigninReasonAmbiguousEmail = "ambiguous-email"
+
+	kumiConsoleUserType     = "normal-user"
+	kumiConsolePasswordType = "bcrypt"
+	kumiConsoleEmailIndex   = "kumi_user_console_email"
+	kumiConsoleUserFilter   = "type = 'normal-user' AND owner NOT IN ('built-in', 'admin') AND email <> ''"
+)
+
+func NormalizeKumiConsoleEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
+// FindKumiConsoleUsers answers the tenants' people with the email: none, one or, while the installation still has
+// repeated emails, more.
+func FindKumiConsoleUsers(email string) ([]*User, error) {
+	email = NormalizeKumiConsoleEmail(email)
+	users := []*User{}
+	if email == "" {
+		return users, nil
+	}
+	err := ormer.Engine.Where("lower(email) = ? and type = ? and owner <> ? and owner <> ?", email, kumiConsoleUserType, "built-in", "admin").Find(&users)
+	return users, err
+}
+
+// IsKumiConsoleEmailTaken says a person of any tenant already has the email.
+func IsKumiConsoleEmailTaken(email string) (bool, error) {
+	users, err := FindKumiConsoleUsers(email)
+	return len(users) > 0, err
+}
+
+// CheckKumiConsolePassword checks the password of the one person with the email. It answers the people it found, for
+// the audit of their tenants, and whether the password must change before anything else; a refusal is a SigninError
+// whose reason the client never sees. An unknown, repeated or disabled email spends the time of a password check,
+// so the answer and its time are those of a wrong password.
+func CheckKumiConsolePassword(email string, password string, lang string) ([]*User, bool, error) {
+	users, err := FindKumiConsoleUsers(email)
+	if err != nil {
+		return nil, false, err
+	}
+	incorrect := i18n.Translate(lang, "check:password or code is incorrect")
+	switch {
+	case len(users) == 0:
+		spendPasswordCheckOfType(kumiConsolePasswordType, "", password)
+		return users, false, newSigninError(SigninReasonUserNotFound, incorrect)
+	case len(users) > 1:
+		spendPasswordCheckOfType(kumiConsolePasswordType, "", password)
+		return users, false, newSigninError(SigninReasonAmbiguousEmail, incorrect)
+	}
+	user := users[0]
+	if user.IsDeleted || user.IsForbidden || user.Tag == "guest-user" || user.Ldap != "" {
+		spendPasswordCheckOfType(kumiConsolePasswordType, "", password)
+		return users, false, newSigninError(SigninReasonAccountDisabled, incorrect)
+	}
+	if err = CheckPassword(user, password, lang); err != nil {
+		return users, false, err
+	}
+	return users, user.NeedUpdatePassword || checkPasswordExpired(user, lang) != nil, nil
+}
+
+// ChangeKumiConsolePassword replaces the password the person just proved with a new one the organization's policy
+// accepts, and completes a temporary password. It answers why the policy refuses the new one, or "".
+func ChangeKumiConsolePassword(user *User, newPassword string, lang string) (string, error) {
+	organization, err := GetOrganizationByUser(user)
+	if err != nil {
+		return "", err
+	}
+	if organization == nil {
+		return "", fmt.Errorf("the organization of user %s does not exist", user.GetId())
+	}
+	if msg := CheckPasswordComplexity(user, newPassword, lang); msg != "" {
+		return msg, nil
+	}
+	msg, err := CheckPasswordReuse(user, newPassword, organization, lang)
+	if err != nil || msg != "" {
+		return msg, err
+	}
+	if err = user.AddPasswordHistory(organization); err != nil {
+		return "", err
+	}
+	user.Password = newPassword
+	user.UpdateUserPassword(organization)
+	user.NeedUpdatePassword = false
+	user.LastChangePasswordTime = util.GetCurrentTime()
+	columns := []string{"password", "password_salt", "need_update_password", "password_type", "last_change_password_time"}
+	_, err = UpdateUser(user.GetId(), user, append(columns, CompleteKumiTemporaryPassword(user)...), false)
+	return "", err
+}
+
+// InitiateKumiTotp draws the TOTP secret of an enrolment, labelled with the tenant's console.
+func InitiateKumiTotp(user *User) (*MfaProps, error) {
+	organization, err := GetOrganizationByUser(user)
+	if err != nil {
+		return nil, err
+	}
+	issuer, account := ReadKumiTotpLabel(organization, user)
+	return GetMfaUtil(TotpType, nil).Initiate(account, issuer)
+}
+
+// EnableKumiTotp enrols the secret the server kept once the person proves a passcode of it, and answers the recovery
+// codes, shown once.
+func EnableKumiTotp(user *User, secret string, passcode string, lang string) ([]string, error) {
+	setup := GetMfaUtil(TotpType, &MfaProps{MfaType: TotpType, Secret: secret})
+	if err := VerifyMfaWithLimit(user, func() error { return setup.SetupVerify(passcode, lang) }, lang); err != nil {
+		return nil, newSigninError(SigninReasonMfaFailed, err.Error())
+	}
+	codes := []string{util.GenerateUUID()}
+	if err := GetMfaUtil(TotpType, &MfaProps{MfaType: TotpType, Secret: secret, RecoveryCodes: codes}).Enable(user); err != nil {
+		return nil, err
+	}
+	return codes, nil
+}
+
+// VerifyKumiMfa checks a TOTP passcode or, without one, a recovery code, which is then used up.
+func VerifyKumiMfa(user *User, passcode string, recoveryCode string, lang string) error {
+	verify := func() error { return MfaRecover(user, recoveryCode) }
+	if passcode != "" {
+		props := user.GetMfaProps(TotpType, false)
+		if !props.Enabled {
+			return newSigninError(SigninReasonMfaFailed, "totp is not enabled")
+		}
+		totp := GetMfaUtil(TotpType, props)
+		verify = func() error { return totp.Verify(passcode, lang) }
+	}
+	if err := VerifyMfaWithLimit(user, verify, lang); err != nil {
+		return newSigninError(SigninReasonMfaFailed, err.Error())
+	}
+	return nil
+}
+
+// IssueKumiConsoleCode answers the one-time authorization code of the tenant's console for the person, bound to the
+// caller's PKCE challenge and nonce, valid for ttl, with the amr of the sign-in. The code goes to the console's only
+// redirect URI.
+func IssueKumiConsoleCode(user *User, clientId string, challenge string, nonce string, host string, ttl time.Duration, clientIp string, authMethods []string) (string, error) {
+	application, err := GetApplicationByClientId(clientId)
+	if err != nil {
+		return "", err
+	}
+	if application == nil || len(application.RedirectUris) == 0 {
+		return "", fmt.Errorf("the console application %s does not exist or has no redirect URI", clientId)
+	}
+	code, err := GetOAuthCode(user.GetId(), clientId, "", "Password", "code", application.RedirectUris[0], "openid profile", "", nonce, challenge, "", "",
+		time.Now().Unix(), host, "en", authMethods...)
+	if err != nil {
+		return "", err
+	}
+	if code.Code == "" {
+		return "", errors.New(code.Message)
+	}
+	expiresAt := time.Now().Add(ttl).Unix()
+	if _, err = ormer.Engine.Where("code = ?", code.Code).Cols("code_expire_in").Update(&Token{CodeExpireIn: expiresAt}); err != nil {
+		return "", err
+	}
+	return code.Code, RecordUserSignin(user, clientIp)
+}
+
+// ValidateKumiConsoleAssertion verifies a JWT the console signed for clientId with the keys published at jwksUri,
+// through the cache of the federated credentials: the issuer and the subject are clientId and the expiry is required.
+func ValidateKumiConsoleAssertion(assertion string, clientId string, jwksUri string, leeway time.Duration) (jwt.MapClaims, error) {
+	unverified, _, err := jwt.NewParser().ParseUnverified(assertion, jwt.MapClaims{})
+	if err != nil {
+		return nil, err
+	}
+	kid, _ := unverified.Header["kid"].(string)
+	key, err := getFederatedKey(&FederatedCredential{Issuer: clientId, Subject: clientId, JwksUri: jwksUri}, kid, false)
+	if err != nil {
+		return nil, err
+	}
+	claims := jwt.MapClaims{}
+	_, err = jwt.ParseWithClaims(assertion, claims, func(*jwt.Token) (interface{}, error) { return key, nil },
+		jwt.WithValidMethods(federatedSigningMethods), jwt.WithIssuer(clientId), jwt.WithSubject(clientId),
+		jwt.WithExpirationRequired(), jwt.WithIssuedAt(), jwt.WithLeeway(leeway))
+	if err != nil {
+		return nil, err
+	}
+	return claims, nil
+}
+
+// KumiRepeatedEmail is an email more than one person of the tenants has.
+type KumiRepeatedEmail struct {
+	Email string
+	Count int
+}
+
+// EnsureKumiConsoleEmailIndex makes the database refuse a second person with the same email, once no email repeats.
+// It answers the repeated emails, and creates no index while there is one. Only Postgres has partial expression
+// indexes; on another database the application check is the only one.
+func EnsureKumiConsoleEmailIndex() ([]KumiRepeatedEmail, bool, error) {
+	if conf.GetConfigString("driverName") != "postgres" {
+		return nil, false, nil
+	}
+	rows, err := ormer.Engine.QueryString(`SELECT lower(email) AS email, count(*) AS count FROM "user" WHERE ` + kumiConsoleUserFilter +
+		` GROUP BY lower(email) HAVING count(*) > 1`)
+	if err != nil {
+		return nil, false, err
+	}
+	repeated := make([]KumiRepeatedEmail, 0, len(rows))
+	for _, row := range rows {
+		count, _ := strconv.Atoi(row["count"])
+		repeated = append(repeated, KumiRepeatedEmail{Email: row["email"], Count: count})
+	}
+	if len(repeated) > 0 {
+		return repeated, false, nil
+	}
+	_, err = ormer.Engine.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS ` + kumiConsoleEmailIndex + ` ON "user" (lower(email)) WHERE ` + kumiConsoleUserFilter)
+	return nil, err == nil, err
+}
