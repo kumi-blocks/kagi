@@ -3,7 +3,6 @@ package casdoor
 import (
 	"context"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
@@ -18,7 +17,6 @@ import (
 // the application's tags sign in to it.
 const (
 	tagM2M        = "kumi:m2m"
-	tenantClaim   = "tid"
 	nameClaim     = "name"
 	staticValue   = "Static Value"
 	existingField = "Existing Field"
@@ -79,7 +77,6 @@ func (a *Admin) AddApp(_ context.Context, app domain.App) error {
 		created.EnableSignUp = true
 		created.DisableSelfSignup = true
 		created.EnableAutoSignin = true
-		created.TokenFields = []string{"Properties." + kumi.ScopesClaim}
 		created.SigninMethods = []*object.SigninMethod{{Name: "Password", DisplayName: "Password", Rule: "All"}}
 	}
 	applyApp(created, app)
@@ -135,7 +132,7 @@ func applyApp(o *object.Application, app domain.App) {
 	o.Tags = tags
 	o.GrantTypes = grants
 	o.DisableSignin = !app.Enabled
-	attributes := []*object.JwtItem{{Name: tenantClaim, Category: staticValue, Value: app.TenantID.String(), Type: "String"}}
+	attributes := []*object.JwtItem{}
 	if app.EmitsName {
 		attributes = append(attributes, &object.JwtItem{Name: nameClaim, Category: existingField, Value: "DisplayName", Type: "String"})
 	}
@@ -145,7 +142,6 @@ func applyApp(o *object.Application, app domain.App) {
 			scopes = append(scopes, &object.ScopeItem{Name: s, DisplayName: s, Description: s})
 		}
 		o.Scopes = scopes
-		attributes = append(attributes, &object.JwtItem{Name: kumi.ScopesClaim, Category: staticValue, Value: strings.Join(app.Scopes, " "), Type: "String"})
 		if app.DisplayName != "" {
 			attributes = append(attributes, &object.JwtItem{Name: nameClaim, Category: staticValue, Value: app.DisplayName, Type: "String"})
 		}
@@ -219,11 +215,15 @@ func parseApp(tenantID ids.UUID, o *object.Application) (domain.App, bool) {
 			app.Providers = append(app.Providers, name)
 		}
 	}
+	if app.Kind == domain.AppKindM2M {
+		names := make([]string, 0, len(o.Scopes))
+		for _, s := range o.Scopes {
+			names = append(names, s.Name)
+		}
+		app.Scopes = domain.NormalizeScopes(names)
+	}
 	for _, attr := range o.TokenAttributes {
-		switch {
-		case attr.Name == kumi.ScopesClaim:
-			app.Scopes = domain.NormalizeScopes(strings.Fields(attr.Value))
-		case attr.Name == nameClaim && attr.Category == existingField:
+		if attr.Name == nameClaim && attr.Category == existingField {
 			app.EmitsName = true
 		}
 	}

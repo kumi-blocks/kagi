@@ -133,22 +133,6 @@ func listKumiIdTokenJsonWebKeys() ([]jose.JSONWebKey, error) {
 	return res, nil
 }
 
-// checkKumiTokenTenant refuses an access token whose tid is not the organization that owns the application: a
-// wrong tid attribute, written by Kagi or by the Casdoor administration, never becomes access to another tenant
-func checkKumiTokenTenant(application *Application, token *jwt.Token) error {
-	claims, err := convertClaimsToMap(token.Claims)
-	if err != nil {
-		return err
-	}
-	if !kumi.IsAccessToken(claims) {
-		return nil
-	}
-	if tid, _ := claims["tid"].(string); tid != application.Organization {
-		return fmt.Errorf("kumi: the tid %q of the access token is not the organization %q of the application %s", tid, application.Organization, application.GetId())
-	}
-	return nil
-}
-
 // checkKumiTokenIssuance refuses new tokens for a disabled application or organization: suspending a tenant
 // disables its organization in Kagi, and every grant, not only the sign-in pages, must honor it
 func checkKumiTokenIssuance(application *Application) *TokenError {

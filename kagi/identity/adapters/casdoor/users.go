@@ -3,7 +3,7 @@ package casdoor
 import (
 	"context"
 	"errors"
-	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -11,15 +11,7 @@ import (
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
-	"github.com/kumi-blocks/kagi/kumi"
 	"github.com/kumi-blocks/kagi/object"
-)
-
-// User properties Kagi owns. kumi_scopes is what the console's tokens carry (tokenFields Properties.kumi_scopes);
-// the other two say where it came from, so the catalog can recompute it.
-const (
-	propertyProfiles    = "kumi_profiles"
-	propertyExtraScopes = "kumi_extra_scopes"
 )
 
 func (a *Admin) FindUser(_ context.Context, tenantID, userID ids.UUID) (domain.User, error) {
@@ -68,11 +60,7 @@ func (a *Admin) AddUser(_ context.Context, user domain.User) error {
 			return errs.New(domain.ErrEmailUnavailable, "another person already has the email")
 		}
 	}
-	properties := buildAccessProperties(user)
-	if !user.TemporaryPasswordExpiresAt.IsZero() {
-		properties[kumi.TemporaryPasswordExpiresProperty] = formatTime(user.TemporaryPasswordExpiresAt)
-	}
-	_, err = object.AddUser(&object.User{
+	created := &object.User{
 		Owner:              user.TenantID.String(),
 		Name:               user.Username,
 		Id:                 user.ID.String(),
@@ -83,8 +71,12 @@ func (a *Admin) AddUser(_ context.Context, user domain.User) error {
 		Password:           user.Password,
 		NeedUpdatePassword: !user.TemporaryPasswordExpiresAt.IsZero(),
 		SignupApplication:  domain.BuildConsoleAppName(user.TenantID),
-		Properties:         properties,
-	}, lang)
+	}
+	applyAccess(created, user)
+	if !user.TemporaryPasswordExpiresAt.IsZero() {
+		created.TemporaryPasswordExpiresAt = formatTime(user.TemporaryPasswordExpiresAt)
+	}
+	_, err = object.AddUser(created, lang)
 	if errors.Is(err, object.ErrSignInEmailTaken) {
 		return errs.New(domain.ErrEmailUnavailable, "another person already has the email")
 	}
@@ -106,26 +98,15 @@ func (a *Admin) SetTemporaryPassword(_ context.Context, user domain.User, passwo
 	}
 	stored.Password, stored.NeedUpdatePassword = password, true
 	stored.UpdateUserPassword(org)
-	stored.Properties = maps.Clone(stored.Properties)
-	if stored.Properties == nil {
-		stored.Properties = map[string]string{}
-	}
-	stored.Properties[kumi.TemporaryPasswordExpiresProperty] = formatTime(expiresAt)
+	stored.TemporaryPasswordExpiresAt = formatTime(expiresAt)
 	stored.SigninWrongTimes, stored.LastSigninWrongTime = 0, ""
-	columns := []string{"password", "password_salt", "password_type", "need_update_password", "properties", "signin_wrong_times", "last_signin_wrong_time"}
+	columns := []string{"password", "password_salt", "password_type", "need_update_password", "temporary_password_expires_at", "signin_wrong_times", "last_signin_wrong_time"}
 	_, err = object.UpdateUser(stored.GetId(), stored, columns, true)
 	return err
 }
 
 func (a *Admin) UpdateUserAccess(_ context.Context, user domain.User) error {
-	return a.updateUser(user, []string{"properties"}, func(u *object.User) {
-		if u.Properties == nil {
-			u.Properties = map[string]string{}
-		}
-		for key, value := range buildAccessProperties(user) {
-			u.Properties[key] = value
-		}
-	})
+	return a.updateUser(user, []string{"profiles", "extra_scopes", "effective_scopes"}, func(u *object.User) { applyAccess(u, user) })
 }
 
 func (a *Admin) UnlockUser(_ context.Context, user domain.User) error {
@@ -166,12 +147,8 @@ func (a *Admin) updateUser(user domain.User, columns []string, change func(*obje
 	return err
 }
 
-func buildAccessProperties(user domain.User) map[string]string {
-	return map[string]string{
-		propertyProfiles:    strings.Join(user.Profiles, " "),
-		propertyExtraScopes: strings.Join(user.Scopes, " "),
-		kumi.ScopesClaim:    strings.Join(user.EffectiveScopes, " "),
-	}
+func applyAccess(u *object.User, user domain.User) {
+	u.Profiles, u.ExtraScopes, u.EffectiveScopes = orEmpty(user.Profiles), orEmpty(user.Scopes), orEmpty(user.EffectiveScopes)
 }
 
 // parseUser answers false for a user Kagi cannot address: its id is not a UUID.
@@ -181,24 +158,22 @@ func parseUser(tenantID ids.UUID, u *object.User) (domain.User, bool) {
 		return domain.User{}, false
 	}
 	user := domain.User{
-		ID:                 id,
-		TenantID:           tenantID,
-		Username:           u.Name,
-		DisplayName:        u.DisplayName,
-		Email:              u.Email,
-		Enabled:            !u.IsForbidden,
-		MFAEnrolled:        u.PreferredMfaType != "" || u.TotpSecret != "",
-		Profiles:           strings.Fields(u.Properties[propertyProfiles]),
-		Scopes:             strings.Fields(u.Properties[propertyExtraScopes]),
-		EffectiveScopes:    strings.Fields(u.Properties[kumi.ScopesClaim]),
-		FailedSignins:      u.SigninWrongTimes,
-		LastFailedSigninAt: parseTime(u.LastSigninWrongTime),
-		CreatedAt:          parseTime(u.CreatedTime),
+		ID:                         id,
+		TenantID:                   tenantID,
+		Username:                   u.Name,
+		DisplayName:                u.DisplayName,
+		Email:                      u.Email,
+		Enabled:                    !u.IsForbidden,
+		MFAEnrolled:                u.PreferredMfaType != "" || u.TotpSecret != "",
+		Profiles:                   orEmpty(slices.Clone(u.Profiles)),
+		Scopes:                     orEmpty(slices.Clone(u.ExtraScopes)),
+		EffectiveScopes:            orEmpty(slices.Clone(u.EffectiveScopes)),
+		FailedSignins:              u.SigninWrongTimes,
+		LastFailedSigninAt:         parseTime(u.LastSigninWrongTime),
+		CreatedAt:                  parseTime(u.CreatedTime),
+		TemporaryPasswordExpiresAt: parseTime(u.TemporaryPasswordExpiresAt),
+		ActivatedAt:                parseTime(u.ActivatedAt),
 	}
-	if expiresAt, ok := u.Properties[kumi.TemporaryPasswordExpiresProperty]; ok {
-		user.TemporaryPasswordExpiresAt = parseTime(expiresAt)
-	}
-	user.ActivatedAt = parseTime(u.Properties[kumi.ActivatedProperty])
 	for key := range u.Properties {
 		if strings.HasPrefix(key, "oauth_") {
 			user.Federated = true

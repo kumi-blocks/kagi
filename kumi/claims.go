@@ -10,7 +10,9 @@ import (
 )
 
 const (
-	ScopesClaim          = "kumi_scopes"
+	ScopesClaim = "kumi_scopes"
+	// TenantClaim is the tenant of a token: the organization of the application that asked for it.
+	TenantClaim          = "tid"
 	audienceEnv          = "KUMI_SCOPE_AUDIENCES"
 	defaultAudienceSpecs = "kura=kura,nagare=nagare,kanri=kanri,kagi=kagi,kiroku=kiroku"
 )
@@ -39,8 +41,8 @@ func ApplyTokenRule(claims map[string]any) error {
 		return nil
 	}
 
-	if !tenantIdPattern.MatchString(readString(claims["tid"])) {
-		return fmt.Errorf("kumi: the access token has no valid tid, set the tid attribute of the application")
+	if !tenantIdPattern.MatchString(readString(claims[TenantClaim])) {
+		return fmt.Errorf("kumi: the access token has no valid tid, the organization of the application is not a tenant")
 	}
 	if err := capExpiration(claims); err != nil {
 		return err

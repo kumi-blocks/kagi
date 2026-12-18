@@ -24,8 +24,13 @@ func TestM2MAppRoundTripsThroughTheCasdoorApplication(t *testing.T) {
 	if !slices.Equal(o.GrantTypes, []string{"client_credentials"}) || o.DisableSignin {
 		t.Fatalf("grants = %v, disabled = %v", o.GrantTypes, o.DisableSignin)
 	}
-	if o.TokenAttributes[0].Name != "tid" || o.TokenAttributes[0].Value != tenantID.String() || o.TokenAttributes[1].Name != kumi.ScopesClaim {
-		t.Fatalf("token attributes = %+v %+v", o.TokenAttributes[0], o.TokenAttributes[1])
+	for _, attribute := range o.TokenAttributes {
+		if attribute.Name == kumi.TenantClaim || attribute.Name == kumi.ScopesClaim {
+			t.Fatalf("the tenant and the scopes are columns, not a token attribute: %+v", attribute)
+		}
+	}
+	if len(o.Scopes) != 2 || o.Scopes[0].Name != "kura:read" || o.Scopes[1].Name != "kura:write" {
+		t.Fatalf("scopes = %+v", o.Scopes)
 	}
 	got, ok := parseApp(tenantID, o)
 	if !ok || got.AppID != "payments" || got.Kind != domain.AppKindM2M || !slices.Equal(got.Scopes, app.Scopes) || !got.Enabled || !got.CreatedAt.Equal(app.CreatedAt) {
@@ -63,11 +68,12 @@ func TestOrganizationFollowsTheTenantStatus(t *testing.T) {
 
 func TestUserAndProviderAreReadOnlyForTheirTenant(t *testing.T) {
 	userID := mustParseID("01990000-0000-7000-8000-000000000009")
-	u := &object.User{Owner: tenantID.String(), Name: "ana", Id: userID.String(), Properties: map[string]string{
-		kumi.ScopesClaim: "kura:read", propertyProfiles: "tenant-admin", "oauth_Custom_id": "x",
-	}}
+	u := &object.User{
+		Owner: tenantID.String(), Name: "ana", Id: userID.String(), EffectiveScopes: []string{"kura:read"}, Profiles: []string{"tenant-admin"},
+		Properties: map[string]string{kumi.ScopesClaim: "kura:write", "oauth_Custom_id": "x"},
+	}
 	user, ok := parseUser(tenantID, u)
-	if !ok || user.ID != userID || !slices.Equal(user.EffectiveScopes, []string{"kura:read"}) || !user.Federated {
+	if !ok || user.ID != userID || !slices.Equal(user.EffectiveScopes, []string{"kura:read"}) || !slices.Equal(user.Profiles, []string{"tenant-admin"}) || !user.Federated {
 		t.Fatalf("user = %+v, %v", user, ok)
 	}
 	if _, ok = parseUser(mustParseID("1c6f3a2b-7d2e-4b8f-a011-3a7c9d4e5f60"), u); ok {
@@ -83,6 +89,26 @@ func TestUserAndProviderAreReadOnlyForTheirTenant(t *testing.T) {
 	got, ok := parseProvider(tenantID, p)
 	if !ok || got.Name != "okta" || got.ClientID != "c" {
 		t.Fatalf("provider = %+v, %v", got, ok)
+	}
+}
+
+func TestAccessAndTemporaryPasswordAreColumnsOfTheUser(t *testing.T) {
+	expiresAt := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	u := &object.User{Owner: tenantID.String(), Name: "ana", Id: "01990000-0000-7000-8000-000000000009", Properties: map[string]string{"kept": "x"}}
+	applyAccess(u, domain.User{Profiles: []string{"viewer"}, Scopes: []string{"kura:ledgers:write"}, EffectiveScopes: []string{"kanri:tenant:read", "kura:ledgers:write"}})
+	u.TemporaryPasswordExpiresAt = formatTime(expiresAt)
+	if len(u.Properties) != 1 {
+		t.Fatalf("properties = %v", u.Properties)
+	}
+	user, ok := parseUser(tenantID, u)
+	if !ok || !slices.Equal(user.Profiles, []string{"viewer"}) || !slices.Equal(user.Scopes, []string{"kura:ledgers:write"}) ||
+		!slices.Equal(user.EffectiveScopes, []string{"kanri:tenant:read", "kura:ledgers:write"}) || !user.TemporaryPasswordExpiresAt.Equal(expiresAt) || !user.ActivatedAt.IsZero() {
+		t.Fatalf("user = %+v, %v", user, ok)
+	}
+
+	applyAccess(u, domain.User{})
+	if u.Profiles == nil || u.ExtraScopes == nil || u.EffectiveScopes == nil {
+		t.Fatal("an emptied grant must be written, not skipped as a nil column")
 	}
 }
 

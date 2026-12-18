@@ -369,19 +369,25 @@ func TestKumiRefusesTokensForADisabledApplication(t *testing.T) {
 	}
 }
 
-func TestKumiRefusesAnAccessTokenForAnotherTenant(t *testing.T) {
-	application := &Application{Owner: "admin", Name: "payments", Organization: kumiTestTenant}
-	other := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{"tokenType": "access-token", "tid": "1c6f3a2b-7d2e-4b8f-a011-3a7c9d4e5f60"})
-	if err := checkKumiTokenTenant(application, other); err == nil {
-		t.Fatal("an access token for another tenant was accepted")
+func TestTokenCarriesTheTenantAndTheScopesOfTheColumns(t *testing.T) {
+	application := &Application{Owner: "admin", Name: "payments", Organization: kumiTestTenant, Scopes: []*ScopeItem{{Name: "kura:ledgers:read"}, {Name: "kura:ledgers:write"}}}
+	person := &User{Owner: kumiTestTenant, Name: "ana", Type: "normal-user", EffectiveScopes: []string{"kagi:users:read", "kanri:tenant:read"}}
+	if got := readGrantedScopes(application, person); got != "kagi:users:read kanri:tenant:read" {
+		t.Fatalf("a person's scopes = %q", got)
 	}
-	own := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{"tokenType": "access-token", "tid": kumiTestTenant})
-	if err := checkKumiTokenTenant(application, own); err != nil {
-		t.Fatal(err)
+	if got := readGrantedScopes(application, &User{Type: "application", EffectiveScopes: []string{"kagi:users:read"}}); got != "kura:ledgers:read kura:ledgers:write" {
+		t.Fatalf("an application's scopes = %q", got)
 	}
-	idToken := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{"tokenType": "id-token"})
-	if err := checkKumiTokenTenant(application, idToken); err != nil {
-		t.Fatal(err)
+
+	other := "1c6f3a2b-7d2e-4b8f-a011-3a7c9d4e5f60"
+	person.Properties = map[string]string{kumi.ScopesClaim: "kura:transactions:write"}
+	attributes := []*JwtItem{
+		{Name: kumi.TenantClaim, Category: "Static Value", Value: other, Type: "String"},
+		{Name: kumi.ScopesClaim, Category: "Static Value", Value: "kura:transactions:write", Type: "String"},
+	}
+	claims := getClaimsCustom(Claims{User: person, Tid: application.Organization, GrantedScopes: readGrantedScopes(application, person)}, []string{"Properties." + kumi.ScopesClaim}, attributes)
+	if claims[kumi.TenantClaim] != kumiTestTenant || claims[kumi.ScopesClaim] != "kagi:users:read kanri:tenant:read" {
+		t.Fatalf("a property or an attribute replaced the columns: tid = %v, scopes = %v", claims[kumi.TenantClaim], claims[kumi.ScopesClaim])
 	}
 }
 

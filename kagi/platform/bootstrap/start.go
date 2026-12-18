@@ -264,6 +264,12 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 		return nil, errors.New("KAFKA_BROKERS is required to run the kagi workers")
 	}
 	a.AddWorker(newStartupTask("platform-tenant", a.Logger(), func(ctx context.Context) error {
+		// before the reconciliation, which reads the profiles and the scopes from the columns
+		users, apps, err := casdoor.BackfillAccessColumns(ctx)
+		if err != nil {
+			return err
+		}
+		a.Logger().InfoContext(ctx, "access columns backfilled", "users", users, "applications", apps)
 		if err := command.NewProvisionTenant(deps).Execute(ctx, platform); err != nil {
 			return err
 		}

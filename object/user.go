@@ -24,6 +24,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -33,6 +34,7 @@ import (
 	"github.com/kumi-blocks/kagi/conf"
 	"github.com/kumi-blocks/kagi/faceId"
 	"github.com/kumi-blocks/kagi/i18n"
+	"github.com/kumi-blocks/kagi/kumi"
 	"github.com/kumi-blocks/kagi/util"
 	"github.com/lib/pq"
 	"github.com/lib/pq/pqerror"
@@ -74,61 +76,70 @@ type User struct {
 	UpdatedTime string `xorm:"varchar(100)" json:"updatedTime"`
 	DeletedTime string `xorm:"varchar(100)" json:"deletedTime"`
 
-	Id                   string     `xorm:"varchar(100) index" json:"id"`
-	ExternalId           string     `xorm:"varchar(100) index" json:"externalId"`
-	Type                 string     `xorm:"varchar(100)" json:"type"`
-	Password             string     `xorm:"varchar(150)" json:"password"`
-	PasswordSalt         string     `xorm:"varchar(100)" json:"passwordSalt"`
-	PasswordType         string     `xorm:"varchar(100)" json:"passwordType"`
-	DisplayName          string     `xorm:"varchar(100)" json:"displayName"`
-	FirstName            string     `xorm:"varchar(100)" json:"firstName"`
-	LastName             string     `xorm:"varchar(100)" json:"lastName"`
-	Avatar               string     `xorm:"text" json:"avatar"`
-	AvatarType           string     `xorm:"varchar(100)" json:"avatarType"`
-	PermanentAvatar      string     `xorm:"varchar(500)" json:"permanentAvatar"`
-	Email                string     `xorm:"varchar(100) index" json:"email"`
-	SignInEmail          *string    `xorm:"varchar(100) null unique" json:"-"`
-	EmailVerified        bool       `json:"emailVerified"`
-	Phone                string     `xorm:"varchar(100) index" json:"phone"`
-	CountryCode          string     `xorm:"varchar(6)" json:"countryCode"`
-	Region               string     `xorm:"varchar(100)" json:"region"`
-	Location             string     `xorm:"varchar(100)" json:"location"`
-	Address              []string   `json:"address"`
-	Addresses            []*Address `xorm:"addresses blob" json:"addresses"`
-	Affiliation          string     `xorm:"varchar(100)" json:"affiliation"`
-	Title                string     `xorm:"varchar(100)" json:"title"`
-	IdCardType           string     `xorm:"varchar(100)" json:"idCardType"`
-	IdCard               string     `xorm:"varchar(100) index" json:"idCard"`
-	RealName             string     `xorm:"varchar(100)" json:"realName"`
-	IsVerified           bool       `json:"isVerified"`
-	Homepage             string     `xorm:"varchar(100)" json:"homepage"`
-	Bio                  string     `xorm:"varchar(100)" json:"bio"`
-	Tag                  string     `xorm:"varchar(100)" json:"tag"`
-	Language             string     `xorm:"varchar(100)" json:"language"`
-	Gender               string     `xorm:"varchar(100)" json:"gender"`
-	Birthday             string     `xorm:"varchar(100)" json:"birthday"`
-	Education            string     `xorm:"varchar(100)" json:"education"`
-	Score                int        `json:"score"`
-	Karma                int        `json:"karma"`
-	Ranking              int        `json:"ranking"`
-	Balance              float64    `json:"balance"`
-	BalanceCredit        float64    `json:"balanceCredit"`
-	Currency             string     `xorm:"varchar(100)" json:"currency"`
-	BalanceCurrency      string     `xorm:"varchar(100)" json:"balanceCurrency"`
-	IsDefaultAvatar      bool       `json:"isDefaultAvatar"`
-	IsOnline             bool       `json:"isOnline"`
-	IsAdmin              bool       `json:"isAdmin"`
-	IsForbidden          bool       `json:"isForbidden"`
-	IsDeleted            bool       `json:"isDeleted"`
-	PendingApproval      bool       `json:"pendingApproval"`
-	SignupApplication    string     `xorm:"varchar(100)" json:"signupApplication"`
-	Hash                 string     `xorm:"varchar(100)" json:"hash"`
-	PreHash              string     `xorm:"varchar(100)" json:"preHash"`
-	RegisterType         string     `xorm:"varchar(100)" json:"registerType"`
-	RegisterSource       string     `xorm:"varchar(100)" json:"registerSource"`
-	AccessToken          string     `xorm:"mediumtext" json:"accessToken"`
-	OriginalToken        string     `xorm:"mediumtext" json:"originalToken"`
-	OriginalRefreshToken string     `xorm:"mediumtext" json:"originalRefreshToken"`
+	Id              string  `xorm:"varchar(100) index" json:"id"`
+	ExternalId      string  `xorm:"varchar(100) index" json:"externalId"`
+	Type            string  `xorm:"varchar(100)" json:"type"`
+	Password        string  `xorm:"varchar(150)" json:"password"`
+	PasswordSalt    string  `xorm:"varchar(100)" json:"passwordSalt"`
+	PasswordType    string  `xorm:"varchar(100)" json:"passwordType"`
+	DisplayName     string  `xorm:"varchar(100)" json:"displayName"`
+	FirstName       string  `xorm:"varchar(100)" json:"firstName"`
+	LastName        string  `xorm:"varchar(100)" json:"lastName"`
+	Avatar          string  `xorm:"text" json:"avatar"`
+	AvatarType      string  `xorm:"varchar(100)" json:"avatarType"`
+	PermanentAvatar string  `xorm:"varchar(500)" json:"permanentAvatar"`
+	Email           string  `xorm:"varchar(100) index" json:"email"`
+	SignInEmail     *string `xorm:"varchar(100) null unique" json:"-"`
+	// Profiles and ExtraScopes are what an admin granted the person; EffectiveScopes is what they add up to in the
+	// scope catalog, which the person's tokens carry (ADR 31 decision 2.3).
+	Profiles        []string `xorm:"mediumtext" json:"-"`
+	ExtraScopes     []string `xorm:"mediumtext" json:"-"`
+	EffectiveScopes []string `xorm:"mediumtext" json:"-"`
+	// TemporaryPasswordExpiresAt is set while the person still has the temporary password Kagi issued (ADR 29);
+	// its first change clears it and sets ActivatedAt.
+	TemporaryPasswordExpiresAt string     `xorm:"varchar(100)" json:"-"`
+	ActivatedAt                string     `xorm:"varchar(100)" json:"-"`
+	EmailVerified              bool       `json:"emailVerified"`
+	Phone                      string     `xorm:"varchar(100) index" json:"phone"`
+	CountryCode                string     `xorm:"varchar(6)" json:"countryCode"`
+	Region                     string     `xorm:"varchar(100)" json:"region"`
+	Location                   string     `xorm:"varchar(100)" json:"location"`
+	Address                    []string   `json:"address"`
+	Addresses                  []*Address `xorm:"addresses blob" json:"addresses"`
+	Affiliation                string     `xorm:"varchar(100)" json:"affiliation"`
+	Title                      string     `xorm:"varchar(100)" json:"title"`
+	IdCardType                 string     `xorm:"varchar(100)" json:"idCardType"`
+	IdCard                     string     `xorm:"varchar(100) index" json:"idCard"`
+	RealName                   string     `xorm:"varchar(100)" json:"realName"`
+	IsVerified                 bool       `json:"isVerified"`
+	Homepage                   string     `xorm:"varchar(100)" json:"homepage"`
+	Bio                        string     `xorm:"varchar(100)" json:"bio"`
+	Tag                        string     `xorm:"varchar(100)" json:"tag"`
+	Language                   string     `xorm:"varchar(100)" json:"language"`
+	Gender                     string     `xorm:"varchar(100)" json:"gender"`
+	Birthday                   string     `xorm:"varchar(100)" json:"birthday"`
+	Education                  string     `xorm:"varchar(100)" json:"education"`
+	Score                      int        `json:"score"`
+	Karma                      int        `json:"karma"`
+	Ranking                    int        `json:"ranking"`
+	Balance                    float64    `json:"balance"`
+	BalanceCredit              float64    `json:"balanceCredit"`
+	Currency                   string     `xorm:"varchar(100)" json:"currency"`
+	BalanceCurrency            string     `xorm:"varchar(100)" json:"balanceCurrency"`
+	IsDefaultAvatar            bool       `json:"isDefaultAvatar"`
+	IsOnline                   bool       `json:"isOnline"`
+	IsAdmin                    bool       `json:"isAdmin"`
+	IsForbidden                bool       `json:"isForbidden"`
+	IsDeleted                  bool       `json:"isDeleted"`
+	PendingApproval            bool       `json:"pendingApproval"`
+	SignupApplication          string     `xorm:"varchar(100)" json:"signupApplication"`
+	Hash                       string     `xorm:"varchar(100)" json:"hash"`
+	PreHash                    string     `xorm:"varchar(100)" json:"preHash"`
+	RegisterType               string     `xorm:"varchar(100)" json:"registerType"`
+	RegisterSource             string     `xorm:"varchar(100)" json:"registerSource"`
+	AccessToken                string     `xorm:"mediumtext" json:"accessToken"`
+	OriginalToken              string     `xorm:"mediumtext" json:"originalToken"`
+	OriginalRefreshToken       string     `xorm:"mediumtext" json:"originalRefreshToken"`
 
 	CreatedIp      string `xorm:"varchar(100)" json:"createdIp"`
 	LastSigninTime string `xorm:"varchar(100)" json:"lastSigninTime"`
@@ -1077,6 +1088,100 @@ func updateUser(id string, user *User, columns []string) (int64, error) {
 		return 0, mapSignInEmailError(err)
 	}
 	return affected, nil
+}
+
+// The properties and the token claims that kept Kumi's data before it had columns (ADR 31 decision 2.3).
+const (
+	legacyProfilesProperty          = "kumi_profiles"
+	legacyExtraScopesProperty       = "kumi_extra_scopes"
+	legacyTemporaryPasswordProperty = "kumi_temporary_password_expires_at"
+	legacyActivatedProperty         = "kumi_activated_at"
+)
+
+// BackfillAccessColumns moves what a database from before the columns keeps in the users' properties and in the
+// applications' token claims: a column that is still empty takes the value, and the property or the claim goes. It
+// answers how many users and applications it changed.
+func BackfillAccessColumns() (int, int, error) {
+	users := []*User{}
+	if err := ormer.Engine.Where("properties LIKE ?", "%kumi_%").Find(&users); err != nil {
+		return 0, 0, err
+	}
+	movedUsers := 0
+	for _, user := range users {
+		if !moveLegacyProperties(user) {
+			continue
+		}
+		columns := []string{"profiles", "extra_scopes", "effective_scopes", "temporary_password_expires_at", "activated_at", "properties"}
+		if _, err := ormer.Engine.ID(core.PK{user.Owner, user.Name}).Cols(columns...).Update(user); err != nil {
+			return movedUsers, 0, err
+		}
+		movedUsers++
+	}
+
+	applications := []*Application{}
+	if err := ormer.Engine.Where("token_attributes LIKE ? OR token_attributes LIKE ? OR token_fields LIKE ?",
+		`%"`+kumi.TenantClaim+`"%`, "%"+kumi.ScopesClaim+"%", "%"+kumi.ScopesClaim+"%").Find(&applications); err != nil {
+		return movedUsers, 0, err
+	}
+	movedApplications := 0
+	for _, application := range applications {
+		if !dropLegacyTokenClaims(application) {
+			continue
+		}
+		if _, err := ormer.Engine.ID(core.PK{application.Owner, application.Name}).Cols("token_attributes", "token_fields").Update(application); err != nil {
+			return movedUsers, movedApplications, err
+		}
+		movedApplications++
+	}
+	return movedUsers, movedApplications, nil
+}
+
+// moveLegacyProperties answers whether the user had any of the properties.
+func moveLegacyProperties(user *User) bool {
+	moved := false
+	for key, column := range map[string]*[]string{
+		legacyProfilesProperty: &user.Profiles, legacyExtraScopesProperty: &user.ExtraScopes, kumi.ScopesClaim: &user.EffectiveScopes,
+	} {
+		value, ok := user.Properties[key]
+		if !ok {
+			continue
+		}
+		if len(*column) == 0 {
+			*column = strings.Fields(value)
+		}
+		delete(user.Properties, key)
+		moved = true
+	}
+	for key, column := range map[string]*string{
+		legacyTemporaryPasswordProperty: &user.TemporaryPasswordExpiresAt, legacyActivatedProperty: &user.ActivatedAt,
+	} {
+		value, ok := user.Properties[key]
+		if !ok {
+			continue
+		}
+		if *column == "" {
+			*column = value
+		}
+		delete(user.Properties, key)
+		moved = true
+	}
+	return moved
+}
+
+// dropLegacyTokenClaims removes the tenant and the scopes an application carried as token claims: the token reads
+// them from the application's organization and scopes.
+func dropLegacyTokenClaims(application *Application) bool {
+	attributes := slices.DeleteFunc(slices.Clone(application.TokenAttributes), func(item *JwtItem) bool {
+		return item != nil && (item.Name == kumi.TenantClaim || item.Name == kumi.ScopesClaim)
+	})
+	fields := slices.DeleteFunc(slices.Clone(application.TokenFields), func(field string) bool {
+		return field == "Properties."+kumi.ScopesClaim
+	})
+	if len(attributes) == len(application.TokenAttributes) && len(fields) == len(application.TokenFields) {
+		return false
+	}
+	application.TokenAttributes, application.TokenFields = attributes, fields
+	return true
 }
 
 // setSignInEmail gives a person of a tenant the normalized email, which the unique index keeps to one person of the

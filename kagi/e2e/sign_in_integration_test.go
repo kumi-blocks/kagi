@@ -409,8 +409,10 @@ func checkExpiredTemporaryPassword(t *testing.T, f startedFork, bff consoleBFF, 
 		TemporaryPassword string `json:"temporary_password"`
 	}
 	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/users", `{"username":"bia","email":"bia@acme.test","profiles":["auditor"]}`, http.StatusCreated, &bia)
-	execEngineSQL(t, f, `UPDATE "user" SET properties = jsonb_set(properties::jsonb, '{kumi_temporary_password_expires_at}', '"2026-01-01T00:00:00Z"')::text
-		WHERE owner = $1 AND name = 'bia'`, tenant.String())
+	if got := queryEngineSQL(t, f, `SELECT profiles || (temporary_password_expires_at <> '')::text || (properties LIKE '%kumi_%')::text FROM "user" WHERE name = 'bia' AND owner <> 'built-in'`); got != `["auditor"]truefalse` {
+		t.Fatalf("the profiles and the temporary password of bia are not columns: %s", got)
+	}
+	execEngineSQL(t, f, `UPDATE "user" SET temporary_password_expires_at = '2026-01-01T00:00:00Z' WHERE owner = $1 AND name = 'bia'`, tenant.String())
 
 	p := newPKCE()
 	bff.startSignIn(t, f, "198.51.100.24", "bia@acme.test", "not the password", p).expect(t, http.StatusUnauthorized, "KAGI-0014")
@@ -519,9 +521,12 @@ func checkSignInEmailIndex(t *testing.T, f startedFork, adminToken string) {
 // has: the fork warns at start by hash, the email cannot sign in, and the create still refuses it.
 func checkRepeatedEmails(t *testing.T, f startedFork, bff consoleBFF, adminToken, platformToken string) {
 	t.Helper()
+	execEngineSQL(t, f, legacyUserSQL)
+	execEngineSQL(t, f, legacyApplicationSQL)
 	for range 2 {
 		restartAndBackfill(t, f, platformToken)
 	}
+	checkAccessColumnsBackfilled(t, f)
 	if out := readLog(t, f); strings.Contains(out, "panic") {
 		t.Fatal("the fork panicked on a restart")
 	}
@@ -543,6 +548,36 @@ func checkRepeatedEmails(t *testing.T, f startedFork, bff consoleBFF, adminToken
 	}
 	bff.startSignIn(t, f, "198.51.100.80", "timing0@acme.test", userPassword, newPKCE()).expect(t, http.StatusUnauthorized, "KAGI-0014")
 	checkEmailUnavailable(t, f, adminToken, "timing0@acme.test")
+}
+
+// A person and the console apps as a database from before the columns keeps them (ADR 31 decision 2.3): the profiles,
+// the scopes and the activation in the properties, the tenant and the scopes as token claims of the application.
+const (
+	legacyUserSQL = `UPDATE "user" SET profiles = NULL, extra_scopes = NULL, effective_scopes = NULL, temporary_password_expires_at = '', activated_at = '',
+		properties = '{"kumi_profiles":"auditor","kumi_extra_scopes":"","kumi_scopes":"kiroku:audit:read","kumi_activated_at":"2026-12-01T00:00:00Z"}'
+		WHERE name = 'bia' AND owner <> 'built-in'`
+	legacyApplicationSQL = `UPDATE application SET token_fields = '["Properties.kumi_scopes"]',
+		token_attributes = '[{"name":"tid","category":"Static Value","value":"1c6f3a2b-7d2e-4b8f-a011-3a7c9d4e5f60","type":"String"}]'
+		WHERE name LIKE '%.console'`
+)
+
+// checkAccessColumnsBackfilled reads what the start made of the legacy rows: the values are in the columns, the
+// reconciliation computed the scopes from them, and neither the properties nor the token claims keep a copy.
+func checkAccessColumnsBackfilled(t *testing.T, f startedFork) {
+	t.Helper()
+	for sql, want := range map[string]string{
+		`SELECT profiles || '|' || activated_at || '|' || properties FROM "user" WHERE name = 'bia' AND owner <> 'built-in'`:                                       `["auditor"]|2026-12-01T00:00:00Z|{}`,
+		`SELECT (effective_scopes LIKE '%kiroku:audit:verify%')::text FROM "user" WHERE name = 'bia' AND owner <> 'built-in'`:                                      "true",
+		`SELECT count(*)::text FROM application WHERE token_fields LIKE '%kumi_scopes%' OR token_attributes LIKE '%tid%' OR token_attributes LIKE '%kumi_scopes%'`: "0",
+	} {
+		deadline := time.Now().Add(time.Minute)
+		for got := queryEngineSQL(t, f, sql); got != want; got = queryEngineSQL(t, f, sql) {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: got %q, want %q", sql, got, want)
+			}
+			time.Sleep(time.Second)
+		}
+	}
 }
 
 func restartAndBackfill(t *testing.T, f startedFork, platformToken string) {

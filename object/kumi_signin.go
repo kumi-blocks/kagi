@@ -74,7 +74,7 @@ func ReadPublicSigninReason(reason string) string {
 // checkKumiTemporaryPassword refuses the temporary password Kagi issued once its time is over, at the sign-in and at
 // the change of the password, which checks the old one.
 func checkKumiTemporaryPassword(user *User, lang string) error {
-	if !kumi.IsTemporaryPasswordExpired(user.Properties, time.Now()) {
+	if !kumi.IsTemporaryPasswordExpired(user.TemporaryPasswordExpiresAt, time.Now()) {
 		return nil
 	}
 	return newSigninError(SigninReasonTemporaryPasswordExpired, i18n.Translate(lang, "check:Your temporary password has expired, ask whoever registered you for a new one"))
@@ -83,8 +83,10 @@ func checkKumiTemporaryPassword(user *User, lang string) error {
 // CompleteKumiTemporaryPassword marks that the user replaced the temporary password with its own and answers the
 // columns the change also writes.
 func CompleteKumiTemporaryPassword(user *User) []string {
-	if user.Properties == nil || !kumi.CompleteTemporaryPassword(user.Properties, time.Now()) {
+	if user.TemporaryPasswordExpiresAt == "" {
 		return nil
 	}
-	return []string{"properties"}
+	user.TemporaryPasswordExpiresAt = ""
+	user.ActivatedAt = time.Now().UTC().Format(time.RFC3339)
+	return []string{"temporary_password_expires_at", "activated_at"}
 }

@@ -66,6 +66,10 @@ type Claims struct {
 	Amr []string `json:"amr,omitempty"`
 	// KumiMfa is the second factor policy of a person's tenant, signed for the products (ADR 32)
 	KumiMfa string `json:"kumi_mfa,omitempty"`
+	// Tid is the tenant of the application and GrantedScopes what the token may carry of the scope catalog, read
+	// from the columns of the application and of the person (ADR 31 decision 2.3)
+	Tid           string `json:"-"`
+	GrantedScopes string `json:"-"`
 
 	SigninMethod string `json:"signinMethod,omitempty"`
 	OidcIdTokenClaims
@@ -546,7 +550,24 @@ func getClaimsCustom(claims Claims, tokenField []string, tokenAttributes []*JwtI
 		res[name] = value
 	}
 
+	// after the attributes, so none of them replaces the tenant or the granted scopes
+	res[kumi.TenantClaim] = claims.Tid
+	res[kumi.ScopesClaim] = claims.GrantedScopes
+
 	return res
+}
+
+// readGrantedScopes answers the scopes a token may carry: the application's own for an application, which has no
+// person behind it, and the person's effective ones otherwise.
+func readGrantedScopes(application *Application, user *User) string {
+	if user.Type != "application" {
+		return strings.Join(user.EffectiveScopes, " ")
+	}
+	names := make([]string, 0, len(application.Scopes))
+	for _, scope := range application.Scopes {
+		names = append(names, scope.Name)
+	}
+	return strings.Join(names, " ")
 }
 
 func getTokenAttributeClaims(user *User, tokenAttributes []*JwtItem) map[string]interface{} {
@@ -737,6 +758,8 @@ func generateJwtTokenWithOptions(application *Application, user *User, provider 
 		return "", "", "", "", err
 	}
 	claims.KumiMfa = kumiMfa
+	claims.Tid = application.Organization
+	claims.GrantedScopes = readGrantedScopes(application, user)
 
 	// a URL client_id is kept as it is, the client checks it
 	if application.IsShared && !IsClientIdMetadataUrl(application.ClientId) {
@@ -831,10 +854,6 @@ func generateJwtTokenWithOptions(application *Application, user *User, provider 
 	if err != nil {
 		return "", "", "", "", err
 	}
-	if err = checkKumiTokenTenant(application, token); err != nil {
-		return "", "", "", "", err
-	}
-
 	token.Header["kid"] = cert.GetKeyId()
 	tokenString, err = signJwtToken(token, key)
 	if err != nil {

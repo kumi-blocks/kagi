@@ -232,6 +232,12 @@ func (c *ConsoleClients) useJTI(jti string, until time.Time) bool {
 	return true
 }
 
+// BackfillAccessColumns moves the profiles, the scopes and the temporary password of a database from before their
+// columns (ADR 31 decision 2.3), and answers how many users and applications it changed.
+func BackfillAccessColumns(_ context.Context) (int, int, error) {
+	return object.BackfillAccessColumns()
+}
+
 // BackfillSignInEmails fills the unique sign-in email of the people from before it, and answers the repeated emails
 // and how many people it filled (ADR 30 point 2, ADR 31).
 func BackfillSignInEmails(_ context.Context) ([]object.KumiRepeatedEmail, int, error) {
