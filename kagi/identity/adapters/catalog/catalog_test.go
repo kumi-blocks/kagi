@@ -78,6 +78,25 @@ func TestTenantAdminReadsTheTrailButNeitherExportsNorConfiguresIt(t *testing.T) 
 	}
 }
 
+// TestTenantAdminReadsTheEventStream follows ADR 32 phase 1: the Nagare guards its stream with nagare:events:read, so
+// the catalog must have it and the tenant-admin must hold it.
+func TestTenantAdminReadsTheEventStream(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = c.ValidateScopes([]string{"nagare:events:read"}); err != nil {
+		t.Fatal(err)
+	}
+	admin, _ := c.FindProfile(domain.ProfileTenantAdmin)
+	if !slices.Contains(admin.Scopes, "nagare:events:read") {
+		t.Fatal("tenant-admin lacks nagare:events:read")
+	}
+	if got := c.ListAudiences([]string{"nagare:events:read"}); !slices.Equal(got, []string{"nagare"}) {
+		t.Fatalf("audiences = %v", got)
+	}
+}
+
 func TestParseRejectsBrokenCatalogs(t *testing.T) {
 	cases := map[string]string{
 		"yaml":          "modules: [",

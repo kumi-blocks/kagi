@@ -30,6 +30,7 @@ modules:
       - {name: "nagare:subscriptions:write", description: "Create, change, delete webhook subscriptions and rotate their secret"}
       - {name: "nagare:deliveries:read", description: "Read webhook deliveries and their attempts"}
       - {name: "nagare:deliveries:write", description: "Send a webhook delivery again and replay dead deliveries"}
+      - {name: "nagare:events:read", description: "Read the event stream of the tenant and its retained events"}
   - module: kanri
     block: kanri
     scopes:
@@ -72,7 +73,7 @@ modules:
 profiles:
   - name: tenant-admin
     description: Administers the identities of the tenant, reads its contract and its trail, and uses every product it contracts
-    scopes: ["kagi:users:read", "kagi:users:write", "kagi:users:mfa", "kagi:apps:read", "kagi:apps:write", "kagi:idps:read", "kagi:idps:write", "kagi:audit:read", "kagi:messaging:read", "kagi:messaging:write", "kagi:policies:read", "kagi:policies:write", "kagi:branding:read", "kagi:branding:write", "kiroku:audit:read", "kiroku:audit:verify", "kanri:tenant:read", "kura:ledgers:read", "kura:ledgers:write", "kura:assets:read", "kura:assets:write", "kura:accounts:read", "kura:accounts:write", "kura:balances:read", "kura:balances:write", "kura:statements:read", "kura:transactions:read", "kura:transactions:write", "kura:holds:read", "kura:holds:write", "kura:holders:read", "kura:holders:write", "kura:routes:read", "kura:routes:write", "kura:fees:read", "kura:fees:write", "nagare:subscriptions:read", "nagare:subscriptions:write", "nagare:deliveries:read", "nagare:deliveries:write"]
+    scopes: ["kagi:users:read", "kagi:users:write", "kagi:users:mfa", "kagi:apps:read", "kagi:apps:write", "kagi:idps:read", "kagi:idps:write", "kagi:audit:read", "kagi:messaging:read", "kagi:messaging:write", "kagi:policies:read", "kagi:policies:write", "kagi:branding:read", "kagi:branding:write", "kiroku:audit:read", "kiroku:audit:verify", "kanri:tenant:read", "kura:ledgers:read", "kura:ledgers:write", "kura:assets:read", "kura:assets:write", "kura:accounts:read", "kura:accounts:write", "kura:balances:read", "kura:balances:write", "kura:statements:read", "kura:transactions:read", "kura:transactions:write", "kura:holds:read", "kura:holds:write", "kura:holders:read", "kura:holders:write", "kura:routes:read", "kura:routes:write", "kura:fees:read", "kura:fees:write", "nagare:subscriptions:read", "nagare:subscriptions:write", "nagare:deliveries:read", "nagare:deliveries:write", "nagare:events:read"]
   - name: platform-operator
     description: Operates the Kumi platform; only meaningful in the platform tenant
     scopes: ["kagi:tenants:write", "kagi:tenants:onboard", "kagi:keys:read", "kagi:keys:write", "kanri:tenants:read", "kanri:tenants:write", "kanri:tenants:lifecycle", "kanri:registry:write", "kanri:licenses:read", "kanri:plans:read", "kanri:plans:write"]
