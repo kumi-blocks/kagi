@@ -109,8 +109,7 @@ type Organization struct {
 	// TimeZone is the IANA zone the console shows the tenant's dates in (ADR 32); empty is America/Sao_Paulo.
 	TimeZone string `xorm:"varchar(100)" json:"timeZone"`
 
-	DcrPolicy    string                 `xorm:"varchar(100)" json:"dcrPolicy"`
-	IdJagIssuers []*FederatedCredential `xorm:"mediumtext" json:"idJagIssuers"`
+	DcrPolicy string `xorm:"varchar(100)" json:"dcrPolicy"`
 
 	SecurityPolicy   *SecurityPolicy   `xorm:"json" json:"securityPolicy"`
 	EnterprisePolicy *EnterprisePolicy `xorm:"json" json:"enterprisePolicy"`
@@ -286,7 +285,6 @@ func UpdateOrganization(id string, organization *Organization, isGlobalAdmin boo
 		organization.EnableRadius = org.EnableRadius
 		organization.DisableRadiusMfa = org.DisableRadiusMfa
 		organization.DcrPolicy = org.DcrPolicy
-		organization.IdJagIssuers = org.IdJagIssuers
 	}
 
 	session := ormer.Engine.ID(core.PK{owner, name}).AllCols()

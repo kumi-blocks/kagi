@@ -21,11 +21,10 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/kumi-blocks/kagi/edition"
 	"github.com/kumi-blocks/kagi/util"
 )
 
-func GetOAuthToken(grantType string, clientId string, clientSecret string, code string, verifier string, scope string, nonce string, username string, password string, countryCode string, host string, refreshToken string, tag string, avatar string, phoneCode string, phoneRequired bool, lang string, subjectToken string, subjectTokenType string, actorToken string, actorTokenType string, requestedTokenType string, assertion string, clientAssertion string, clientAssertionType string, audience string, resource string, dpopProof string, clientIp string) (interface{}, error) {
+func GetOAuthToken(grantType string, clientId string, clientSecret string, code string, verifier string, scope string, nonce string, username string, password string, countryCode string, host string, refreshToken string, tag string, avatar string, phoneCode string, phoneRequired bool, lang string, subjectToken string, subjectTokenType string, actorToken string, actorTokenType string, assertion string, clientAssertion string, clientAssertionType string, audience string, resource string, dpopProof string, clientIp string) (interface{}, error) {
 	var (
 		application *Application
 		err         error
@@ -110,33 +109,15 @@ func GetOAuthToken(grantType string, clientId string, clientSecret string, code 
 	case "token", "id_token": // Implicit Grant
 		token, tokenError, err = GetImplicitToken(application, username, password, scope, nonce, host, clientIp, lang)
 	case "urn:ietf:params:oauth:grant-type:jwt-bearer":
-		if IsIdJag(assertion) {
-			tokenError = getEditionTokenError(edition.Commercial, edition.FeatureIdJag)
-			if tokenError == nil {
-				token, tokenError, err = GetIdJagGrantToken(application, clientSecret, assertion, scope, host, clientIp, lang)
-			}
-		} else if isDynamicClient(application) {
+		if isDynamicClient(application) {
 			tokenError = &TokenError{
 				Error:            InvalidGrant,
-				ErrorDescription: "a client that registered itself can only redeem an ID-JAG with the JWT bearer grant",
+				ErrorDescription: "a client that registered itself cannot use the JWT bearer grant",
 			}
 		} else {
 			token, tokenError, err = GetJwtBearerToken(application, assertion, scope, nonce, host, clientIp, lang)
 		}
 	case "urn:ietf:params:oauth:grant-type:token-exchange": // Token Exchange Grant (RFC 8693)
-		if requestedTokenType == IdJagTokenType {
-			if tokenError := getEditionTokenError(edition.Commercial, edition.FeatureIdJag); tokenError != nil {
-				return tokenError, nil
-			}
-			idJag, tokenError, err := GetIdJagToken(application, clientSecret, subjectToken, subjectTokenType, audience, resource, scope, host)
-			if err != nil {
-				return nil, err
-			}
-			if tokenError != nil {
-				return tokenError, nil
-			}
-			return idJag, nil
-		}
 		token, tokenError, err = GetTokenExchangeToken(application, clientSecret, subjectToken, subjectTokenType, actorToken, actorTokenType, audience, resource, scope, host)
 	case "refresh_token":
 		return RefreshToken(application, grantType, refreshToken, scope, clientId, clientSecret, resource, host, dpopProof, "/api/login/oauth/access_token", clientIp)
@@ -1025,15 +1006,4 @@ func getFederatedTokenExchangeToken(application *Application, credential *Federa
 	}
 
 	return token, nil, nil
-}
-
-func getEditionTokenError(required string, feature string) *TokenError {
-	err := edition.Require(required, feature)
-	if err != nil {
-		return &TokenError{
-			Error:            UnauthorizedClient,
-			ErrorDescription: err.Error(),
-		}
-	}
-	return nil
 }

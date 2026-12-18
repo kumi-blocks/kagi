@@ -60,8 +60,7 @@ func AutoSigninFilter(ctx *context.Context) {
 			return
 		}
 
-		// an ID-JAG is a grant to be redeemed at another authorization server, not an access token
-		if token == nil || token.TokenType == "ID-JAG" {
+		if token == nil {
 			responseInvalidToken(ctx, nil, "invalid_token", "Access token doesn't exist in database")
 			return
 		}

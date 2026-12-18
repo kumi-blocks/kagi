@@ -52,7 +52,7 @@ func getTokenExchangeActor(application *Application, user *User, subjectToken st
 		if err != nil {
 			return nil, nil, err
 		}
-		if actorRecord == nil || actorRecord.ExpiresIn <= 0 || actorRecord.TokenType == "ID-JAG" {
+		if actorRecord == nil || actorRecord.ExpiresIn <= 0 {
 			return nil, &TokenError{Error: InvalidGrant, ErrorDescription: "actor_token is revoked or unknown"}, nil
 		}
 		if isExpired, _ := util.IsTokenExpired(actorRecord.CreatedTime, actorRecord.ExpiresIn); isExpired {

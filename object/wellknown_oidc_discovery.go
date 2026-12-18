@@ -53,12 +53,11 @@ type OidcDiscovery struct {
 	RequestUriParameterSupported               bool     `json:"request_uri_parameter_supported"`
 	RequestObjectSigningAlgValuesSupported     []string `json:"request_object_signing_alg_values_supported"`
 	EndSessionEndpoint                         string   `json:"end_session_endpoint"`
-	BackchannelLogoutSupported                 bool     `json:"backchannel_logout_supported"`                     // OIDC Back-Channel Logout 1.0
-	BackchannelLogoutSessionSupported          bool     `json:"backchannel_logout_session_supported"`             // OIDC Back-Channel Logout 1.0
-	DPoPSigningAlgValuesSupported              []string `json:"dpop_signing_alg_values_supported,omitempty"`      // RFC 9449
-	AuthorizationResponseIssParameterSupported bool     `json:"authorization_response_iss_parameter_supported"`   // RFC 9207
-	ClientIdMetadataDocumentSupported          bool     `json:"client_id_metadata_document_supported"`            // draft-ietf-oauth-client-id-metadata-document
-	AuthorizationGrantProfilesSupported        []string `json:"authorization_grant_profiles_supported,omitempty"` // draft-ietf-oauth-identity-assertion-authz-grant
+	BackchannelLogoutSupported                 bool     `json:"backchannel_logout_supported"`                   // OIDC Back-Channel Logout 1.0
+	BackchannelLogoutSessionSupported          bool     `json:"backchannel_logout_session_supported"`           // OIDC Back-Channel Logout 1.0
+	DPoPSigningAlgValuesSupported              []string `json:"dpop_signing_alg_values_supported,omitempty"`    // RFC 9449
+	AuthorizationResponseIssParameterSupported bool     `json:"authorization_response_iss_parameter_supported"` // RFC 9207
+	ClientIdMetadataDocumentSupported          bool     `json:"client_id_metadata_document_supported"`          // draft-ietf-oauth-client-id-metadata-document
 }
 
 var (
@@ -249,12 +248,8 @@ func GetOidcDiscovery(host string, applicationName string) OidcDiscovery {
 		DPoPSigningAlgValuesSupported:              DPoPSigningAlgs,
 		AuthorizationResponseIssParameterSupported: true,
 		ClientIdMetadataDocumentSupported:          IsClientIdMetadataDocumentSupported(cimdOrg),
-		AuthorizationGrantProfilesSupported:        []string{"urn:ietf:params:oauth:grant-profile:id-jag"},
 	}
 
-	if !edition.Has(edition.Commercial) {
-		oidcDiscovery.AuthorizationGrantProfilesSupported = nil
-	}
 	if edition.Has(edition.Enterprise) {
 		oidcDiscovery.IdTokenSigningAlgValuesSupported = append(oidcDiscovery.IdTokenSigningAlgValuesSupported, gm.Alg)
 	}
