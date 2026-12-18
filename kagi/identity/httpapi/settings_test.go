@@ -95,7 +95,30 @@ func TestBrandingAPI(t *testing.T) {
 	if read.body["display_name"] != "Acme" || read.body["primary_color"] != "#1a2b3c" {
 		t.Fatalf("branding = %v", read.body)
 	}
-	s.call("GET", "/v1/branding", "", s.sign(identitytest.TenantID, "reader", "kagi:policies:read")).expect(t, 403, "KUMI-0004")
+	if shown := s.call("GET", "/v1/branding", "", s.sign(identitytest.TenantID, "reader")).expect(t, 200, ""); shown.body["display_name"] != "Acme" {
+		t.Fatalf("the console shows the brand to every person: %v", shown.body)
+	}
+	s.call("PUT", "/v1/branding", body, s.sign(identitytest.TenantID, "reader", "kagi:branding:read")).expect(t, 403, "KUMI-0004")
+}
+
+func TestSystemSettingsAPI(t *testing.T) {
+	s := newServer(t)
+	anyone := s.sign(identitytest.TenantID, "reader")
+	write := s.sign(identitytest.TenantID, adminSubject, "kagi:policies:write")
+
+	if got := s.call("GET", "/v1/system-settings", "", anyone).expect(t, 200, ""); got.body["time_zone"] != "America/Sao_Paulo" {
+		t.Fatalf("default = %v", got.body)
+	}
+	s.call("PUT", "/v1/system-settings", `{"time_zone":"Mars/Olympus"}`, write).expect(t, 400, "KUMI-0001")
+	s.call("PUT", "/v1/system-settings", `{"time_zone":"Europe/Lisbon"}`, anyone).expect(t, 403, "KUMI-0004")
+	s.call("PUT", "/v1/system-settings", `{"time_zone":"Europe/Lisbon"}`, write).expect(t, 200, "")
+	if got := s.call("GET", "/v1/system-settings", "", anyone).expect(t, 200, ""); got.body["time_zone"] != "Europe/Lisbon" {
+		t.Fatalf("saved = %v", got.body)
+	}
+	audit := s.env.Store.Audit[len(s.env.Store.Audit)-1]
+	if audit.Action != domain.ActionSystemUpdated || audit.TargetID != "system_settings" {
+		t.Fatalf("audit = %+v", audit)
+	}
 }
 
 func TestLoginSettingsStayInTheirTenant(t *testing.T) {

@@ -70,6 +70,18 @@ type testMessageInput struct {
 	}
 }
 
+type systemSettingsBody struct {
+	TimeZone string `json:"time_zone" maxLength:"100" doc:"IANA zone the console shows the tenant's dates in; America/Sao_Paulo until the tenant chooses"`
+}
+
+type systemSettingsOutput struct {
+	Body systemSettingsBody
+}
+
+type updateSystemSettingsInput struct {
+	Body systemSettingsBody
+}
+
 type allowlistEntryBody struct {
 	CIDR  string `json:"cidr" maxLength:"50" doc:"A network, at least /8 for IPv4 and /32 for IPv6"`
 	Label string `json:"label,omitempty" maxLength:"100"`
@@ -121,7 +133,7 @@ type updatePasswordRecoveryInput struct {
 }
 
 type brandingBody struct {
-	DisplayName   string `json:"display_name,omitempty" maxLength:"100" doc:"The title of the login page"`
+	DisplayName   string `json:"display_name,omitempty" maxLength:"100" doc:"The name the console shows for the tenant"`
 	LogoURL       string `json:"logo_url,omitempty" maxLength:"200" pattern:"^https://[^\\s]+$"`
 	LogoDarkURL   string `json:"logo_dark_url,omitempty" maxLength:"200" pattern:"^https://[^\\s]+$"`
 	FaviconURL    string `json:"favicon_url,omitempty" maxLength:"200" pattern:"^https://[^\\s]+$"`
@@ -286,6 +298,29 @@ func (r registrar) registerLoginSettings() {
 		return &passwordRecoveryOutput{Body: passwordRecoveryBody{Enabled: recovery.Enabled}}, nil
 	})
 	register(r, operation{
+		id: "getSystemSettings", method: http.MethodGet, path: "/v1/system-settings", summary: "Get the system settings of the tenant",
+		description: "Any token of a usable tenant may read it: every screen of the console shows dates in the tenant's zone.",
+		tag:         tagLogin, surface: surfaceQuery,
+	}, func(ctx context.Context, _ *struct{}) (*systemSettingsOutput, error) {
+		settings, err := r.uc.Queries.GetSystemSettings(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return &systemSettingsOutput{Body: systemSettingsBody{TimeZone: settings.TimeZone}}, nil
+	})
+	register(r, operation{
+		id: "updateSystemSettings", method: http.MethodPut, path: "/v1/system-settings", summary: "Replace the system settings of the tenant",
+		tag: tagLogin, scope: "kagi:policies:write", surface: surfaceWrite,
+	}, func(ctx context.Context, in *updateSystemSettingsInput) (*systemSettingsOutput, error) {
+		settings, err := r.uc.UpdateSystemSettings.Execute(ctx, command.UpdateSystemSettingsInput{
+			Actor: readActor(ctx), Settings: domain.SystemSettings{TimeZone: in.Body.TimeZone},
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &systemSettingsOutput{Body: systemSettingsBody{TimeZone: settings.TimeZone}}, nil
+	})
+	register(r, operation{
 		id: "getIpAllowlist", method: http.MethodGet, path: "/v1/ip-allowlist", summary: "Get the IP allowlist of the tenant",
 		tag: tagLogin, scope: "kagi:allowlist:read", surface: surfaceQuery,
 	}, func(ctx context.Context, _ *struct{}) (*ipAllowlistOutput, error) {
@@ -363,8 +398,10 @@ func (r registrar) registerLoginSettings() {
 		return &passwordPolicyOutput{Body: toPasswordPolicy(policy)}, nil
 	})
 	register(r, operation{
-		id: "getBranding", method: http.MethodGet, path: "/v1/branding", summary: "Get the branding of the login pages",
-		tag: tagLogin, scope: "kagi:branding:read", surface: surfaceQuery,
+		id: "getBranding", method: http.MethodGet, path: "/v1/branding", summary: "Get the brand of the tenant",
+		description: "The console shows the tenant's name and logo once the person signed in; the console's sign-in page stays " +
+			"Kumi's, as it knows the tenant only after the email (ADR 32). Any token of a usable tenant may read it.",
+		tag: tagLogin, surface: surfaceQuery,
 	}, func(ctx context.Context, _ *struct{}) (*brandingOutput, error) {
 		branding, err := r.uc.Queries.GetBranding(ctx)
 		if err != nil {
@@ -373,7 +410,7 @@ func (r registrar) registerLoginSettings() {
 		return &brandingOutput{Body: toBranding(branding)}, nil
 	})
 	register(r, operation{
-		id: "updateBranding", method: http.MethodPut, path: "/v1/branding", summary: "Replace the branding of the login pages",
+		id: "updateBranding", method: http.MethodPut, path: "/v1/branding", summary: "Replace the brand of the tenant",
 		description: "Empty fields fall back to the defaults.", tag: tagLogin, scope: "kagi:branding:write", surface: surfaceWrite,
 	}, func(ctx context.Context, in *updateBrandingInput) (*brandingOutput, error) {
 		b := in.Body

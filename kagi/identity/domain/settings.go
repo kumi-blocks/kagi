@@ -3,6 +3,7 @@ package domain
 import (
 	"time"
 
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 )
 
@@ -63,6 +64,24 @@ type PasswordRecovery struct {
 }
 
 // Branding is what the login pages of the tenant show (ADR 14 §3); empty fields fall back to the defaults.
+// DefaultTimeZone is the zone of a tenant that did not choose one (ADR 32).
+const DefaultTimeZone = "America/Sao_Paulo"
+
+// SystemSettings are the tenant's settings of the console's System area (ADR 32).
+type SystemSettings struct {
+	// TimeZone is the IANA zone the console shows the tenant's dates in.
+	TimeZone string
+}
+
+// CheckTimeZone refuses a zone that is not in the IANA database.
+func CheckTimeZone(zone string) error {
+	if _, err := time.LoadLocation(zone); err != nil || zone == "" || zone == "Local" {
+		return errs.New(errs.ValidationFailed, "the request has invalid fields").
+			WithFields(errs.FieldError{Field: "time_zone", Code: errs.InvalidField.Code, Message: "must be an IANA time zone, such as America/Sao_Paulo"})
+	}
+	return nil
+}
+
 type Branding struct {
 	DisplayName   string
 	LogoURL       string

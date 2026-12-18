@@ -80,6 +80,7 @@ type UseCases struct {
 	UpdatePasswordPolicy     *command.UpdatePasswordPolicy
 	UpdateMFAPolicy          *command.UpdateMFAPolicy
 	ReplaceIPAllowlist       *command.ReplaceIPAllowlist
+	UpdateSystemSettings     *command.UpdateSystemSettings
 	SigningKeys              *command.SigningKeys
 	Queries                  *query.Queries
 	Onboardings              *query.Onboardings

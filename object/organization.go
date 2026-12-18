@@ -107,6 +107,9 @@ type Organization struct {
 	// IpAllowlist are the networks the tenant's people (console) and apps (api) may get tokens from (ADR 32).
 	IpAllowlist []*IpAllowlistEntry `xorm:"mediumtext" json:"ipAllowlist"`
 
+	// TimeZone is the IANA zone the console shows the tenant's dates in (ADR 32); empty is America/Sao_Paulo.
+	TimeZone string `xorm:"varchar(100)" json:"timeZone"`
+
 	// ScopesVersion is the version of Kagi's scope catalog the grants of the organization were migrated to (ADR 32).
 	ScopesVersion int `json:"scopesVersion"`
 

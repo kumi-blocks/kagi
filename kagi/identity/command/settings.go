@@ -277,3 +277,28 @@ func (uc *ReplaceIPAllowlist) Execute(ctx context.Context, in ReplaceIPAllowlist
 	}
 	return allowlist, uc.d.finish(ctx, c, err, nil)
 }
+
+type UpdateSystemSettingsInput struct {
+	Actor    domain.Actor
+	Settings domain.SystemSettings
+}
+
+type UpdateSystemSettings struct{ d Deps }
+
+func NewUpdateSystemSettings(d Deps) *UpdateSystemSettings { return &UpdateSystemSettings{d: d} }
+
+// Execute replaces the settings of the console's System area: the tenant's time zone (ADR 32).
+func (uc *UpdateSystemSettings) Execute(ctx context.Context, in UpdateSystemSettingsInput) (settings domain.SystemSettings, err error) {
+	ctx, span := startSpan(ctx, "update_system_settings")
+	defer func() { endSpan(span, err) }()
+
+	c := change{actor: in.Actor, action: domain.ActionSystemUpdated, targetType: domain.TargetLoginSettings, targetID: "system_settings"}
+	tenantID, err := readTenantID(ctx)
+	if err == nil {
+		err = domain.CheckTimeZone(in.Settings.TimeZone)
+	}
+	if err == nil {
+		err = uc.d.Casdoor.SaveSystemSettings(ctx, tenantID, in.Settings)
+	}
+	return in.Settings, uc.d.finish(ctx, c, err, nil)
+}

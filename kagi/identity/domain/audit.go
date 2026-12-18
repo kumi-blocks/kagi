@@ -71,6 +71,7 @@ const (
 	ActionPolicyUpdated       = "password_policy.updated"
 	ActionMFAPolicyUpdated    = "mfa_policy.updated"
 	ActionAllowlistUpdated    = "allowlist.updated"
+	ActionSystemUpdated       = "system_settings.updated"
 	ActionOnboardingCreated   = "onboarding.person_created"
 	ActionOnboardingReissued  = "onboarding.password_reissued"
 	ActionOnboardingCancelled = "onboarding.cancelled"

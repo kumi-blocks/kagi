@@ -108,6 +108,28 @@ func buildMfaItems(policy domain.MFAPolicy) []*object.MfaItem {
 	return []*object.MfaItem{{Name: "app", Rule: rule}}
 }
 
+func (a *Admin) FindSystemSettings(_ context.Context, tenantID ids.UUID) (domain.SystemSettings, error) {
+	org, err := a.findOrganization(tenantID)
+	if err != nil {
+		return domain.SystemSettings{}, err
+	}
+	zone := org.TimeZone
+	if zone == "" {
+		zone = domain.DefaultTimeZone
+	}
+	return domain.SystemSettings{TimeZone: zone}, nil
+}
+
+func (a *Admin) SaveSystemSettings(_ context.Context, tenantID ids.UUID, settings domain.SystemSettings) error {
+	org, err := a.findOrganization(tenantID)
+	if err != nil {
+		return err
+	}
+	org.TimeZone = settings.TimeZone
+	_, err = object.UpdateOrganization(buildID(org.Name), org, true, lang)
+	return err
+}
+
 func (a *Admin) FindIPAllowlist(_ context.Context, tenantID ids.UUID) (domain.IPAllowlist, error) {
 	org, err := a.findOrganization(tenantID)
 	if err != nil {

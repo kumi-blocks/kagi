@@ -228,6 +228,17 @@ func (q *Queries) GetPasswordPolicy(ctx context.Context) (policy domain.Password
 	return q.casdoor.FindPasswordPolicy(ctx, tenantID)
 }
 
+func (q *Queries) GetSystemSettings(ctx context.Context) (settings domain.SystemSettings, err error) {
+	ctx, span := startSpan(ctx, "get_system_settings")
+	defer func() { endSpan(span, err) }()
+
+	tenantID, err := readTenantID(ctx)
+	if err != nil {
+		return domain.SystemSettings{}, err
+	}
+	return q.casdoor.FindSystemSettings(ctx, tenantID)
+}
+
 func (q *Queries) GetIPAllowlist(ctx context.Context) (allowlist domain.IPAllowlist, err error) {
 	ctx, span := startSpan(ctx, "get_ip_allowlist")
 	defer func() { endSpan(span, err) }()
