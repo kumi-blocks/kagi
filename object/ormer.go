@@ -409,51 +409,6 @@ func (a *Ormer) createTable() {
 		panic(err)
 	}
 
-	err = a.Engine.Sync2(new(Product))
-	if err != nil {
-		panic(err)
-	}
-
-	err = a.Engine.Sync2(new(Payment))
-	if err != nil {
-		panic(err)
-	}
-
-	err = a.Engine.Sync2(new(Order))
-	if err != nil {
-		panic(err)
-	}
-
-	err = a.Engine.Sync2(new(Plan))
-	if err != nil {
-		panic(err)
-	}
-
-	err = a.Engine.Sync2(new(Pricing))
-	if err != nil {
-		panic(err)
-	}
-
-	err = a.Engine.Sync2(new(Subscription))
-	if err != nil {
-		panic(err)
-	}
-
-	err = a.Engine.Sync2(new(Transaction))
-	if err != nil {
-		panic(err)
-	}
-
-	err = a.Engine.Sync2(new(Coupon))
-	if err != nil {
-		panic(err)
-	}
-
-	err = a.Engine.Sync2(new(CouponUsage))
-	if err != nil {
-		panic(err)
-	}
-
 	err = a.Engine.Sync2(new(Integration))
 	if err != nil {
 		panic(err)

@@ -99,7 +99,6 @@ func runServer() {
 	object.InitCleanupCasTickets()
 	object.InitSamlAssertionStore()
 	object.InitExpirePermissions()
-	object.InitUpdateSubscriptionStates()
 	object.InitSecurityPolicyJobs()
 	object.InitPrivilegedAccessJobs()
 	object.InitAccessReviewJobs()

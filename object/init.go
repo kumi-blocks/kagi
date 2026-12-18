@@ -87,8 +87,6 @@ func GetDefaultAccountItems() []*AccountItem {
 		{Name: "Balance", Visible: true, ViewRule: "Self", ModifyRule: "Self"},
 		{Name: "Balance credit", Visible: true, ViewRule: "Self", ModifyRule: "Self"},
 		{Name: "Balance currency", Visible: true, ViewRule: "Self", ModifyRule: "Self"},
-		{Name: "Cart", Visible: true, ViewRule: "Self", ModifyRule: "Self"},
-		{Name: "Transactions", Visible: true, ViewRule: "Self", ModifyRule: "Self"},
 		{Name: "UID number", Visible: true, ViewRule: "Admin", ModifyRule: "Admin"},
 		{Name: "Score", Visible: true, ViewRule: "Public", ModifyRule: "Self"},
 		{Name: "Karma", Visible: true, ViewRule: "Public", ModifyRule: "Self"},
@@ -332,22 +330,6 @@ func initBuiltInProvider() {
 			DisplayName: "Captcha Default",
 			Category:    "Captcha",
 			Type:        "Default",
-		},
-		{
-			Owner:       "admin",
-			Name:        "provider_balance",
-			CreatedTime: util.GetCurrentTime(),
-			DisplayName: "Balance",
-			Category:    "Payment",
-			Type:        "Balance",
-		},
-		{
-			Owner:       "admin",
-			Name:        "provider_payment_dummy",
-			CreatedTime: util.GetCurrentTime(),
-			DisplayName: "Dummy Payment",
-			Category:    "Payment",
-			Type:        "Dummy",
 		},
 	}
 

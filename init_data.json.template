@@ -321,53 +321,6 @@
       "users": []
     }
   ],
-  "payments": [
-    {
-      "currency": "",
-      "detail": "",
-      "displayName": "",
-      "invoiceRemark": "",
-      "invoiceTaxId": "",
-      "invoiceTitle": "",
-      "invoiceType": "",
-      "invoiceUrl": "",
-      "message": "",
-      "name": "",
-      "organization": "",
-      "owner": "",
-      "payUrl": "",
-      "personEmail": "",
-      "personIdCard": "",
-      "personName": "",
-      "personPhone": "",
-      "price": 0,
-      "productDisplayName": "",
-      "productName": "",
-      "provider": "",
-      "returnUrl": "",
-      "state": "",
-      "tag": "",
-      "type": "",
-      "user": ""
-    }
-  ],
-  "products": [
-    {
-      "currency": "",
-      "detail": "",
-      "displayName": "",
-      "image": "",
-      "name": "",
-      "owner": "",
-      "price": 0,
-      "providers": [],
-      "quantity": 0,
-      "returnUrl": "",
-      "sold": 0,
-      "state": "",
-      "tag": ""
-    }
-  ],
   "resources": [
     {
       "owner": "",
@@ -502,33 +455,6 @@
       "model": "",
       "adapter": "",
       "enforcer": ""
-    }
-  ],
-  "plans": [
-    {
-      "owner": "",
-      "name": "",
-      "displayName": "",
-      "description": "",
-      "price": 0,
-      "currency": "",
-      "period": "",
-      "product": "",
-      "paymentProviders": [],
-      "isEnabled": true,
-      "role": ""
-    }
-  ],
-  "pricings": [
-    {
-      "owner": "",
-      "name": "",
-      "displayName": "",
-      "description": "",
-      "plans": [],
-      "isEnabled": true,
-      "trialDuration": 0,
-      "application": ""
     }
   ]
 }
