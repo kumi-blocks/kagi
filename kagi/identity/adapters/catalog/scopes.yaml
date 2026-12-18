@@ -50,8 +50,10 @@ profiles:
     description: Reads and verifies the audit trail of the tenant
     scopes: ["kiroku:audit:read", "kiroku:audit:verify"]
   - name: platform-operator
-    description: Operates the Kumi platform; only meaningful in the platform tenant
+    description: Operates the Kumi platform and reads its audit trail; only meaningful in the platform tenant
+    scopes: ["kagi:audit:read"]
     include: {marks: [platform_only]}
   - name: platform-viewer
-    description: Reads the tenants, plans, registry files and signing keys of the platform; only meaningful in the platform tenant
+    description: Reads the tenants, plans, registry files, signing keys and audit trail of the platform; only meaningful in the platform tenant
+    scopes: ["kagi:audit:read"]
     include: {marks: [platform_only], actions: [read]}

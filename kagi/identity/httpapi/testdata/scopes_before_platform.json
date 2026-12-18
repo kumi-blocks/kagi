@@ -692,7 +692,7 @@
       ]
     },
     {
-      "description": "Operates the Kumi platform; only meaningful in the platform tenant",
+      "description": "Operates the Kumi platform and reads its audit trail; only meaningful in the platform tenant",
       "name": "platform-operator",
       "platform_only": true,
       "rule": {
@@ -704,6 +704,7 @@
         "modules": []
       },
       "scopes": [
+        "kagi:audit:read",
         "kagi:keys:read",
         "kagi:keys:write",
         "kagi:tenants:onboard",
@@ -718,7 +719,7 @@
       ]
     },
     {
-      "description": "Reads the tenants, plans, registry files and signing keys of the platform; only meaningful in the platform tenant",
+      "description": "Reads the tenants, plans, registry files, signing keys and audit trail of the platform; only meaningful in the platform tenant",
       "name": "platform-viewer",
       "platform_only": true,
       "rule": {
@@ -732,6 +733,7 @@
         "modules": []
       },
       "scopes": [
+        "kagi:audit:read",
         "kagi:keys:read",
         "kanri:licenses:read",
         "kanri:plans:read",
