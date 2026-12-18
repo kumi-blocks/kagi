@@ -92,6 +92,14 @@ func Start(ctx context.Context, version string) (http.Handler, error) {
 		pool.Close()
 		return nil, err
 	}
+	if store, ok := deps.Logos.(*objectstore.LogoStore); ok {
+		health := newBrandingHealth(store.CheckBucket, cfg.BrandingCheckEvery, a.Logger())
+		if a.RunMode().RunsAPI() {
+			a.AddAPI(health)
+		} else {
+			a.AddWorker(health)
+		}
+	}
 	var api http.Handler
 	if a.RunMode().RunsAPI() {
 		if api, err = addAPI(a, cfg, deps, db); err != nil {
@@ -120,7 +128,7 @@ func Start(ctx context.Context, version string) (http.Handler, error) {
 }
 
 // openLogoStore opens KAGI_BRANDING_BUCKET and checks it before anything starts, so a wrong bucket fails the start
-// and not the first upload. It is not a readiness check: a storage outage stops the logos, never the sign-in.
+// and not the first upload. After the start brandingHealth watches it, without failing /readyz.
 func openLogoStore(ctx context.Context, cfg Config, logger *slog.Logger) (domain.LogoStore, error) {
 	if cfg.BrandingBucket == "" {
 		logger.Warn("no branding bucket: the logo upload is off", "variable", "KAGI_BRANDING_BUCKET")
@@ -178,6 +186,7 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 			ProviderRedirectURI:  cfg.readProviderRedirectURI(),
 			PublicEmailDomains:   cfg.PublicEmailDomains,
 			DomainRecheckAfter:   cfg.DomainRecheckAfter,
+			TenantPurgeAfter:     cfg.TenantPurgeAfter,
 		},
 	}, nil
 }
@@ -338,6 +347,7 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 	a.AddWorker(app.NewPollingLoop("profile-recompute", cfg.ProfileRecomputeEvery, a.Logger(), command.NewRecomputePendingProfiles(deps).Execute))
 	a.AddWorker(app.NewPollingLoop("sign-in-purge", cfg.SignIn.PurgeEvery, a.Logger(), command.NewPurgeSignIns(deps).Execute))
 	a.AddWorker(app.NewPollingLoop("domain-recheck", cfg.DomainRecheckEvery, a.Logger(), command.NewRecheckIdentityDomains(deps).Execute))
+	a.AddWorker(app.NewPollingLoop("tenant-purge", cfg.TenantPurgeEvery, a.Logger(), command.NewPurgeClosedTenants(deps).Execute))
 	closeRelay := func() {}
 	if slices.Contains(cfg.Workers, workerRelay) {
 		producer, err := relay.NewProducer(cfg.KafkaBrokers)

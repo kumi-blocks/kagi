@@ -44,6 +44,8 @@ type Settings struct {
 	PublicEmailDomains []string
 	// DomainRecheckAfter is how long a verified domain goes before the worker reads its TXT record again.
 	DomainRecheckAfter time.Duration
+	// TenantPurgeAfter is how long a closed tenant keeps its files before Kagi purges them (ADR 33, answer 2).
+	TenantPurgeAfter time.Duration
 }
 
 // Deps are the ports shared by the use cases.

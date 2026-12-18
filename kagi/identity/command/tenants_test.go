@@ -5,9 +5,11 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-storage/go/storage/storagetest"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/command"
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
@@ -245,5 +247,61 @@ func TestPlatformAdminAppTakesTheSecretFromTheSettings(t *testing.T) {
 	}
 	if !slices.Contains(platformAdmin.Scopes, "kagi:tenants:write") || slices.Contains(tenantAdmin.Scopes, "kagi:tenants:write") {
 		t.Fatalf("platform admin scopes = %v, tenant admin scopes = %v", platformAdmin.Scopes, tenantAdmin.Scopes)
+	}
+}
+
+// TestAClosedTenantLosesItsLogosAfterTheRetention follows ADR 33 answer 2: the files of a closed tenant go once the
+// retention passes, audited in the tenant, and a tenant reopened in time keeps them.
+func TestAClosedTenantLosesItsLogosAfterTheRetention(t *testing.T) {
+	env, fake := newLogoEnv(t)
+	mustApplyState(t, env, domain.StatusActive, 1)
+	replace := command.NewReplaceLogo(env.Deps)
+	for _, variant := range []domain.LogoVariant{domain.LogoLight, domain.LogoDark} {
+		if _, err := replace.Execute(tenantCtx(), command.ReplaceLogoInput{Actor: withMFA(admin), Variant: variant, Image: buildLogoPNG(t, 10)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	purge := command.NewPurgeClosedTenants(env.Deps)
+	closed := mustApplyState(t, env, domain.StatusClosed, 2)
+	if closed.ClosedAt == nil || !closed.ClosedAt.Equal(identitytest.Start) {
+		t.Fatalf("closed = %+v", closed)
+	}
+	env.Clock.Advance(env.Deps.Settings.TenantPurgeAfter - time.Hour)
+	if err := purge.Execute(context.Background()); err != nil || fake.CountObjects(storagetest.BucketName) != 2 {
+		t.Fatalf("before the retention: %v, objects = %d", err, fake.CountObjects(storagetest.BucketName))
+	}
+
+	reopened := mustApplyState(t, env, domain.StatusActive, 3)
+	env.Clock.Advance(2 * time.Hour)
+	if err := purge.Execute(context.Background()); err != nil || reopened.ClosedAt != nil || fake.CountObjects(storagetest.BucketName) != 2 {
+		t.Fatalf("a tenant reopened: %v, %+v, objects = %d", err, reopened, fake.CountObjects(storagetest.BucketName))
+	}
+
+	mustApplyState(t, env, domain.StatusClosed, 4)
+	env.Clock.Advance(env.Deps.Settings.TenantPurgeAfter + time.Minute)
+	if err := purge.Execute(context.Background()); err != nil || fake.CountObjects(storagetest.BucketName) != 0 {
+		t.Fatalf("after the retention: %v, objects = %d", err, fake.CountObjects(storagetest.BucketName))
+	}
+	tenant, _ := env.Store.GetTenant(tenantCtx(), identitytest.TenantID)
+	last := env.Store.Audit[len(env.Store.Audit)-1]
+	if tenant.PurgedAt == nil || last.Action != domain.ActionTenantPurged || last.Details["logos_deleted"] != 2 || last.Actor.Channel != domain.ChannelWorker {
+		t.Fatalf("tenant = %+v, audit = %+v", tenant, last)
+	}
+	audits := len(env.Store.Audit)
+	if err := purge.Execute(context.Background()); err != nil || len(env.Store.Audit) != audits {
+		t.Fatalf("a purged tenant is purged again: %v", err)
+	}
+}
+
+func TestThePurgeWaitsForABrandingBucket(t *testing.T) {
+	env := newEnv()
+	mustApplyState(t, env, domain.StatusActive, 1)
+	mustApplyState(t, env, domain.StatusClosed, 2)
+	env.Clock.Advance(env.Deps.Settings.TenantPurgeAfter + time.Hour)
+	if err := command.NewPurgeClosedTenants(env.Deps).Execute(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if tenant, _ := env.Store.GetTenant(tenantCtx(), identitytest.TenantID); tenant.PurgedAt != nil {
+		t.Fatalf("purged without a bucket: %+v", tenant)
 	}
 }

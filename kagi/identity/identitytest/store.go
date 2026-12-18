@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -115,6 +116,22 @@ func (s *Store) ListProvisionedTenants(_ context.Context, after ids.UUID, limit 
 		}
 	}
 	slices.SortFunc(list, func(a, b domain.Tenant) int { return compare(a.ID.String(), b.ID.String()) })
+	if len(list) > limit {
+		list = list[:limit]
+	}
+	return list, nil
+}
+
+func (s *Store) ListPurgeableTenants(_ context.Context, closedBefore time.Time, limit int) ([]domain.Tenant, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var list []domain.Tenant
+	for _, t := range s.Tenants {
+		if t.IsClosed() && t.PurgedAt == nil && t.ClosedAt != nil && t.ClosedAt.Before(closedBefore) {
+			list = append(list, t)
+		}
+	}
+	slices.SortFunc(list, func(a, b domain.Tenant) int { return a.ClosedAt.Compare(*b.ClosedAt) })
 	if len(list) > limit {
 		list = list[:limit]
 	}

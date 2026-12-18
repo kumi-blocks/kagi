@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
@@ -12,7 +13,7 @@ import (
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 )
 
-const tenantColumns = "id, status, products, version, provisioned_at"
+const tenantColumns = "id, status, products, version, provisioned_at, closed_at, purged_at"
 
 func (s *Store) GetTenant(ctx context.Context, id ids.UUID) (domain.Tenant, error) {
 	return s.readTenant(ctx, "get_tenant", "SELECT "+tenantColumns+" FROM tenants WHERE id = $1", id)
@@ -25,10 +26,11 @@ func (s *Store) LockTenant(ctx context.Context, id ids.UUID) (domain.Tenant, err
 func (s *Store) SaveTenant(ctx context.Context, tenant domain.Tenant) error {
 	return s.runOperation(ctx, "save_tenant", func(ctx context.Context, tx pgx.Tx) error {
 		_, err := tx.Exec(ctx,
-			`INSERT INTO tenants (id, status, products, version, provisioned_at) VALUES ($1, $2, coalesce($3::text[], '{}'), $4, $5)
+			`INSERT INTO tenants (id, status, products, version, provisioned_at, closed_at, purged_at)
+			 VALUES ($1, $2, coalesce($3::text[], '{}'), $4, $5, $6, $7)
 			 ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, products = EXCLUDED.products, version = EXCLUDED.version,
-			   provisioned_at = EXCLUDED.provisioned_at, updated_at = now()`,
-			tenant.ID, string(tenant.Status), tenant.Products, tenant.Version, tenant.ProvisionedAt)
+			   provisioned_at = EXCLUDED.provisioned_at, closed_at = EXCLUDED.closed_at, purged_at = EXCLUDED.purged_at, updated_at = now()`,
+			tenant.ID, string(tenant.Status), tenant.Products, tenant.Version, tenant.ProvisionedAt, tenant.ClosedAt, tenant.PurgedAt)
 		return err
 	})
 }
@@ -38,6 +40,21 @@ func (s *Store) ListProvisionedTenants(ctx context.Context, after ids.UUID, limi
 	err := s.runOperation(ctx, "list_provisioned_tenants", func(ctx context.Context, tx pgx.Tx) error {
 		rows, err := tx.Query(ctx,
 			"SELECT "+tenantColumns+" FROM tenants WHERE provisioned_at IS NOT NULL AND id > $1 ORDER BY id LIMIT $2", after, limit)
+		if err != nil {
+			return err
+		}
+		result, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Tenant, error) { return scanTenant(row) })
+		return err
+	})
+	return result, err
+}
+
+func (s *Store) ListPurgeableTenants(ctx context.Context, closedBefore time.Time, limit int) ([]domain.Tenant, error) {
+	var result []domain.Tenant
+	err := s.runOperation(ctx, "list_purgeable_tenants", func(ctx context.Context, tx pgx.Tx) error {
+		rows, err := tx.Query(ctx,
+			"SELECT "+tenantColumns+` FROM tenants WHERE status = 'closed' AND purged_at IS NULL AND closed_at < $1
+			 ORDER BY closed_at LIMIT $2`, closedBefore, limit)
 		if err != nil {
 			return err
 		}
@@ -63,7 +80,7 @@ func (s *Store) readTenant(ctx context.Context, operation, statement string, id 
 func scanTenant(row pgx.Row) (domain.Tenant, error) {
 	var t domain.Tenant
 	var status string
-	err := row.Scan(&t.ID, &status, &t.Products, &t.Version, &t.ProvisionedAt)
+	err := row.Scan(&t.ID, &status, &t.Products, &t.Version, &t.ProvisionedAt, &t.ClosedAt, &t.PurgedAt)
 	t.Status = domain.Status(status)
 	return t, err
 }

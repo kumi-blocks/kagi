@@ -46,6 +46,8 @@ type Config struct {
 	// BrandingBucket holds the tenants' logos; STORAGE_* configure the provider (ADR 33). Empty turns the logo
 	// upload off, and the console shows the tenant's name.
 	BrandingBucket string `env:"KAGI_BRANDING_BUCKET"`
+	// BrandingCheckEvery is how often Kagi reads the branding bucket to report it degraded.
+	BrandingCheckEvery time.Duration `env:"KAGI_BRANDING_CHECK_EVERY" envDefault:"30s"`
 	// PublicEmailDomains replace the built-in list of email domains no tenant may claim (ADR 34 point 6); empty keeps
 	// it. Public suffixes are always refused.
 	PublicEmailDomains []string `env:"KAGI_PUBLIC_EMAIL_DOMAINS"`
@@ -54,6 +56,9 @@ type Config struct {
 	// DomainRecheckEvery is how often the worker looks for verified domains checked longer than DomainRecheckAfter ago.
 	DomainRecheckEvery time.Duration `env:"KAGI_DOMAIN_RECHECK_EVERY" envDefault:"1h"`
 	DomainRecheckAfter time.Duration `env:"KAGI_DOMAIN_RECHECK_AFTER" envDefault:"24h"`
+	// TenantPurgeAfter is how long a closed tenant keeps its logo files; the worker looks every TenantPurgeEvery.
+	TenantPurgeAfter time.Duration `env:"KAGI_TENANT_PURGE_AFTER" envDefault:"2160h"`
+	TenantPurgeEvery time.Duration `env:"KAGI_TENANT_PURGE_EVERY" envDefault:"1h"`
 
 	// SignIn are the times and limits of the console's sign-in through /v1/sign-in (ADR 30); the console's client
 	// is verified by the keys at KAGI_CONSOLE_JWKS_URI, and without it /v1/sign-in answers 404.

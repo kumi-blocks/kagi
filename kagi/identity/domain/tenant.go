@@ -24,6 +24,9 @@ type Tenant struct {
 	Products      []string
 	Version       int64
 	ProvisionedAt *time.Time
+	// ClosedAt is when the tenant entered closed; PurgedAt is when Kagi removed its files after the retention.
+	ClosedAt *time.Time
+	PurgedAt *time.Time
 }
 
 func (t Tenant) IsProvisioned() bool { return t.ProvisionedAt != nil }
@@ -34,6 +37,19 @@ func (t Tenant) IsActive() bool { return t.Status == StatusActive }
 // only when contracted, once Kagi knows the products (version above 0: the state came from the Kanri).
 func (t Tenant) AllowsBlock(block string) bool {
 	return t.Version == 0 || block == IdentityBlock || block == ControlPlaneBlock || slices.Contains(t.Products, block)
+}
+
+func (t Tenant) IsClosed() bool { return t.Status == StatusClosed }
+
+// MarkClosedAt keeps when the tenant entered closed, from the state before next: leaving closed forgets it.
+func (t Tenant) MarkClosedAt(previous Tenant, now time.Time) Tenant {
+	switch {
+	case !t.IsClosed():
+		t.ClosedAt = nil
+	case !previous.IsClosed():
+		t.ClosedAt = &now
+	}
+	return t
 }
 
 func (t Tenant) IsUsable() bool { return t.IsProvisioned() && t.IsActive() }

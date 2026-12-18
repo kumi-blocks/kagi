@@ -29,6 +29,8 @@ const (
 	MaxLogoSide     = 1024
 	MaxLogoPixels   = 1_000_000
 	LogoContentType = "image/png"
+	// LogoPrefix holds every logo file of a tenant, under the tenant's own prefix.
+	LogoPrefix = "logo/"
 )
 
 // Logo is one logo of the tenant in the branding bucket: its key under the tenant's prefix, its version, which is the
@@ -63,7 +65,7 @@ var logoFormats = []imageFormat{
 }
 
 func BuildLogoKey(variant LogoVariant, version string) string {
-	return "logo/" + string(variant) + "-" + version + ".png"
+	return LogoPrefix + string(variant) + "-" + version + ".png"
 }
 
 // SanitizeLogo takes a PNG, JPEG or WebP by its signature, whatever the Content-Type says, checks its size before

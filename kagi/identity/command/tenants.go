@@ -232,10 +232,11 @@ func (uc *ApplyTenantState) saveState(ctx context.Context, in ApplyTenantStateIn
 	if err != nil || !changed {
 		return current, err
 	}
+	now := uc.d.Clock.Now()
 	if !next.IsProvisioned() {
-		now := uc.d.Clock.Now()
 		next.ProvisionedAt = &now
 	}
+	next = next.MarkClosedAt(current, now)
 	if err = uc.d.Tenants.SaveTenant(ctx, next); err != nil {
 		return domain.Tenant{}, err
 	}
@@ -367,4 +368,54 @@ func (uc *ReconcileConsoleApps) Execute(ctx context.Context) (updated int, err e
 		}
 		after = tenants[len(tenants)-1].ID
 	}
+}
+
+type PurgeClosedTenants struct{ d Deps }
+
+func NewPurgeClosedTenants(d Deps) *PurgeClosedTenants { return &PurgeClosedTenants{d: d} }
+
+// Execute removes the logo files of every tenant closed longer than TenantPurgeAfter ago and marks it purged, audited
+// in the tenant. Without a branding bucket it does nothing: the files, if any, wait for one. A tenant that fails is
+// logged and tried again on the next run.
+func (uc *PurgeClosedTenants) Execute(ctx context.Context) (err error) {
+	ctx, span := startSpan(ctx, "purge_closed_tenants")
+	defer func() { endSpan(span, err) }()
+
+	if uc.d.Logos == nil {
+		return nil
+	}
+	platform := uc.d.WithTenant(ctx, uc.d.Settings.PlatformTenantID)
+	tenants, err := uc.d.Tenants.ListPurgeableTenants(platform, uc.d.Clock.Now().Add(-uc.d.Settings.TenantPurgeAfter), reconcilePageSize)
+	if err != nil {
+		return err
+	}
+	for _, tenant := range tenants {
+		if err := uc.purgeTenant(uc.d.WithTenant(ctx, tenant.ID), tenant.ID); err != nil {
+			uc.d.Logger.WarnContext(ctx, "tenant purge failed", "tenant_id", tenant.ID.String(), "error", err)
+		}
+	}
+	return nil
+}
+
+func (uc *PurgeClosedTenants) purgeTenant(ctx context.Context, tenantID ids.UUID) error {
+	deleted, err := uc.d.Logos.DeleteTenantLogos(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	return uc.d.UoW.RunInTx(ctx, func(ctx context.Context) error {
+		tenant, err := uc.d.Tenants.LockTenant(ctx, tenantID)
+		if err != nil || !tenant.IsClosed() || tenant.PurgedAt != nil {
+			return err
+		}
+		now := uc.d.Clock.Now()
+		tenant.PurgedAt = &now
+		if err = uc.d.Tenants.SaveTenant(ctx, tenant); err != nil {
+			return err
+		}
+		c := change{
+			actor: domain.BuildSystemActor(domain.SubjectKagi, domain.ChannelWorker), action: domain.ActionTenantPurged,
+			targetType: domain.TargetTenant, targetID: tenantID.String(), details: map[string]any{"logos_deleted": deleted},
+		}
+		return uc.d.recordAudit(ctx, c, domain.ResultSuccess, "")
+	})
 }

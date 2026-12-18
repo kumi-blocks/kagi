@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-events/go/cloudevent"
@@ -42,7 +43,8 @@ type brandingAnswer struct {
 
 // TestTheBrandingLogoOnMinIO runs ADR 33 decision 4 on the fork's binary with MinIO behind kumi-storage: the logo goes
 // to KAGI_BRANDING_BUCKET under the tenant's prefix as a PNG of its own sha256, the console app's columns point at
-// it, a new one removes the old file, the rest of the brand and a restart keep it, and the delete takes it away.
+// it, a new one removes the old file, the rest of the brand and a restart keep it, the delete takes it away, and the
+// purge of the closed tenant takes the rest.
 func TestTheBrandingLogoOnMinIO(t *testing.T) {
 	ctx := context.Background()
 	minio, err := miniotest.Start(ctx)
@@ -54,7 +56,9 @@ func TestTheBrandingLogoOnMinIO(t *testing.T) {
 		t.Fatal(err)
 	}
 	minio.Configure(t)
-	f := startForkWith(t, ctx, forkOptions{env: []string{"KAGI_BRANDING_BUCKET=" + brandingBucket}})
+	f := startForkWith(t, ctx, forkOptions{env: []string{
+		"KAGI_BRANDING_BUCKET=" + brandingBucket, "KAGI_TENANT_PURGE_AFTER=2s", "KAGI_TENANT_PURGE_EVERY=1s",
+	}})
 	bucket := openBrandingBucket(t, ctx)
 
 	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write")
@@ -100,7 +104,7 @@ func TestTheBrandingLogoOnMinIO(t *testing.T) {
 	}
 
 	f.restart(t)
-	waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write")
+	platformToken = waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write")
 	readLogo(t, f, token, "light", replaced.Logo.Version, 100)
 
 	callAPI(t, f.api, token, http.MethodDelete, "/v1/branding/logo/dark", "", http.StatusNoContent, nil)
@@ -111,6 +115,28 @@ func TestTheBrandingLogoOnMinIO(t *testing.T) {
 	}
 	callAPI(t, f.api, token, http.MethodGet, "/v1/branding/logo/dark", "", http.StatusNotFound, nil)
 	checkLogoObjects(t, ctx, bucket, tenant, "logo/light-"+replaced.Logo.Version+".png")
+
+	applyTenantState(t, f, platformToken, tenant, "closed", 3, http.StatusOK)
+	waitForPurgedLogos(t, ctx, bucket, tenant)
+}
+
+// waitForPurgedLogos waits for the purge of the closed tenant to take its logo files out of the bucket.
+func waitForPurgedLogos(t *testing.T, ctx context.Context, bucket storage.Bucket, tenant ids.UUID) {
+	t.Helper()
+	deadline := time.Now().Add(time.Minute)
+	for {
+		page, err := bucket.List(ctx, tenant.String()+"/", "", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(page.Objects) == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the closed tenant still has %d files", len(page.Objects))
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
 }
 
 // checkLogoUploadOff is the fork without KAGI_BRANDING_BUCKET: the brand says so and the upload answers 409.

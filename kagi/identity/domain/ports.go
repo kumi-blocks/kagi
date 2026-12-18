@@ -21,6 +21,8 @@ type TenantRepository interface {
 	LockTenant(ctx context.Context, id ids.UUID) (Tenant, error)
 	// ListProvisionedTenants answers, in id order after the given one, the provisioned tenants.
 	ListProvisionedTenants(ctx context.Context, after ids.UUID, limit int) ([]Tenant, error)
+	// ListPurgeableTenants answers the closed tenants not purged yet that were closed before closedBefore.
+	ListPurgeableTenants(ctx context.Context, closedBefore time.Time, limit int) ([]Tenant, error)
 }
 
 type AuditRepository interface {
@@ -171,4 +173,6 @@ type LogoStore interface {
 	OpenLogo(ctx context.Context, tenantID ids.UUID, key string) (io.ReadCloser, error)
 	// DeleteLogo does not fail on a key that is gone.
 	DeleteLogo(ctx context.Context, tenantID ids.UUID, key string) error
+	// DeleteTenantLogos removes every file under the tenant's logo prefix and answers how many.
+	DeleteTenantLogos(ctx context.Context, tenantID ids.UUID) (int, error)
 }

@@ -41,6 +41,7 @@ const (
 	ActionTenantActivated     = "tenant.activated"
 	ActionTenantDeactivated   = "tenant.deactivated"
 	ActionTenantClosed        = "tenant.closed"
+	ActionTenantPurged        = "tenant.purged"
 	ActionTenantProducts      = "tenant.products_updated"
 	ActionTenantAdminApp      = "tenant.admin_app_created"
 	ActionUserCreated         = "user.created"

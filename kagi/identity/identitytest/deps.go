@@ -51,6 +51,7 @@ func NewEnv() Env {
 				ConsoleRedirectURIs:  []string{"https://console.kumi.test/callback"},
 				TemporaryPasswordTTL: 72 * time.Hour,
 				DomainRecheckAfter:   24 * time.Hour,
+				TenantPurgeAfter:     90 * 24 * time.Hour,
 				SignIn: domain.SignInLimits{
 					FlowTTL: 5 * time.Minute, CodeTTL: time.Minute, IPAttempts: 20, IPWindow: 5 * time.Minute, EmailFailures: 5,
 					EmailWindow: 15 * time.Minute, FlowMFAAttempts: 5, DiscoverAttempts: 30, DiscoverWindow: time.Minute,

@@ -20,7 +20,10 @@ import (
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 )
 
-const BrandingClass = "kagi-branding"
+const (
+	BrandingClass = "kagi-branding"
+	logoPurgePage = 100
+)
 
 // OpenClient opens the provider of STORAGE_* with every backend the binary carries.
 func OpenClient(ctx context.Context, lookup func(string) (string, bool)) (*storage.Client, error) {
@@ -86,6 +89,29 @@ func (s *LogoStore) DeleteLogo(ctx context.Context, tenantID ids.UUID, key strin
 		return err
 	}
 	return toDomainError("delete", key, scoped.Delete(ctx, key))
+}
+
+func (s *LogoStore) DeleteTenantLogos(ctx context.Context, tenantID ids.UUID) (int, error) {
+	scoped, err := s.scope(tenantID)
+	if err != nil {
+		return 0, err
+	}
+	deleted := 0
+	for {
+		listed, err := scoped.List(ctx, domain.LogoPrefix, "", logoPurgePage)
+		if err != nil {
+			return deleted, toDomainError("list", domain.LogoPrefix, err)
+		}
+		for _, object := range listed.Objects {
+			if err = scoped.Delete(ctx, object.Key); err != nil && !errors.Is(err, storage.ErrNotFound) {
+				return deleted, toDomainError("delete", object.Key, err)
+			}
+			deleted++
+		}
+		if len(listed.Objects) < logoPurgePage {
+			return deleted, nil
+		}
+	}
 }
 
 func (s *LogoStore) scope(tenantID ids.UUID) (storage.Bucket, error) {

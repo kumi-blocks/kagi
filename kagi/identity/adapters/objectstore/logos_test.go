@@ -92,3 +92,30 @@ func buildPNG(t *testing.T) []byte {
 	}
 	return buf.Bytes()
 }
+
+func TestLogoStoreDeletesOnlyTheLogosOfTheTenant(t *testing.T) {
+	ctx := context.Background()
+	store, fake := newStore(t, storagetest.BucketOptions{Encryption: true})
+	for _, variant := range []domain.LogoVariant{domain.LogoLight, domain.LogoDark} {
+		logo, err := domain.SanitizeLogo(variant, buildPNG(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tenant := range []ids.UUID{tenantA, tenantB} {
+			if err = store.PutLogo(ctx, tenant, logo); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	deleted, err := store.DeleteTenantLogos(ctx, tenantA)
+	if err != nil || deleted != 2 || fake.CountObjects(storagetest.BucketName) != 2 {
+		t.Fatalf("deleted = %d, %v, objects = %d", deleted, err, fake.CountObjects(storagetest.BucketName))
+	}
+	if deleted, err = store.DeleteTenantLogos(ctx, tenantA); err != nil || deleted != 0 {
+		t.Fatalf("again = %d, %v", deleted, err)
+	}
+	fake.SetUnavailable(true)
+	if _, err = store.DeleteTenantLogos(ctx, tenantB); !errs.HasCode(err, errs.Unavailable) {
+		t.Fatalf("storage down = %v", err)
+	}
+}
