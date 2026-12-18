@@ -240,12 +240,6 @@ func InitAPI() {
 	web.Router("/api/update-rule", &controllers.ApiController{}, "POST:UpdateRule")
 	web.Router("/api/delete-rule", &controllers.ApiController{}, "POST:DeleteRule")
 
-	web.Router("/api/get-radius-clients", &controllers.ApiController{}, "GET:GetRadiusClients")
-	web.Router("/api/get-radius-client", &controllers.ApiController{}, "GET:GetRadiusClient")
-	web.Router("/api/add-radius-client", &controllers.ApiController{}, "POST:AddRadiusClient")
-	web.Router("/api/update-radius-client", &controllers.ApiController{}, "POST:UpdateRadiusClient")
-	web.Router("/api/delete-radius-client", &controllers.ApiController{}, "POST:DeleteRadiusClient")
-
 	web.Router("/api/get-certs", &controllers.ApiController{}, "GET:GetCerts")
 	web.Router("/api/get-global-certs", &controllers.ApiController{}, "GET:GetGlobalCerts")
 	web.Router("/api/get-cert", &controllers.ApiController{}, "GET:GetCert")
@@ -442,14 +436,6 @@ func InitAPI() {
 	web.Router("/api/get-captcha", &controllers.ApiController{}, "GET:GetCaptcha")
 	web.Router("/api/get-altcha-challenge", &controllers.ApiController{}, "GET:GetAltchaChallenge")
 	web.Router("/api/get-verifications", &controllers.ApiController{}, "GET:GetVerifications")
-
-	web.Router("/api/get-ldap-users", &controllers.ApiController{}, "GET:GetLdapUsers")
-	web.Router("/api/get-ldaps", &controllers.ApiController{}, "GET:GetLdaps")
-	web.Router("/api/get-ldap", &controllers.ApiController{}, "GET:GetLdap")
-	web.Router("/api/add-ldap", &controllers.ApiController{}, "POST:AddLdap")
-	web.Router("/api/update-ldap", &controllers.ApiController{}, "POST:UpdateLdap")
-	web.Router("/api/delete-ldap", &controllers.ApiController{}, "POST:DeleteLdap")
-	web.Router("/api/sync-ldap-users", &controllers.ApiController{}, "POST:SyncLdapUsers")
 
 	web.Router("/api/login/oauth/access_token", &controllers.ApiController{}, "POST:GetOAuthToken")
 	web.Router("/api/login/oauth/refresh_token", &controllers.ApiController{}, "POST:RefreshToken")

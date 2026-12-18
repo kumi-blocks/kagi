@@ -341,12 +341,8 @@ func CheckPasswordComplexity(user *User, password string, lang string) string {
 
 func CheckUserPassword(organization string, username string, password string, lang string, options ...bool) (*User, error) {
 	enableCaptcha := false
-	isSigninViaLdap := false
-	isPasswordWithLdapEnabled := false
 	if len(options) > 0 {
 		enableCaptcha = options[0]
-		isSigninViaLdap = options[1]
-		isPasswordWithLdapEnabled = options[2]
 	}
 	user, err := GetUserByFields(organization, username)
 	if err != nil {
@@ -366,36 +362,18 @@ func CheckUserPassword(organization string, username string, password string, la
 		return nil, newSigninError(SigninReasonAccountDisabled, i18n.Translate(lang, "check:Guest users must upgrade their account by setting a username and password before they can sign in directly"))
 	}
 
-	if isSigninViaLdap {
-		if user.Ldap == "" {
-			return nil, fmt.Errorf(i18n.Translate(lang, "check:The user: %s doesn't exist in LDAP server"), username)
-		}
+	if user.Ldap != "" {
+		return nil, errors.New(i18n.Translate(lang, "check:password or code is incorrect"))
 	}
 
-	if user.Ldap != "" {
-		if !isSigninViaLdap && !isPasswordWithLdapEnabled {
-			return nil, errors.New(i18n.Translate(lang, "check:password or code is incorrect"))
-		}
+	err = CheckPassword(user, password, lang, enableCaptcha)
+	if err != nil {
+		return nil, err
+	}
 
-		// only for LDAP users
-		err = CheckLdapUserPassword(user, password, lang, enableCaptcha)
-		if err != nil {
-			if err.Error() == "user not exist" {
-				return nil, fmt.Errorf(i18n.Translate(lang, "check:The user: %s doesn't exist in LDAP server"), username)
-			}
-
-			return nil, err
-		}
-	} else {
-		err = CheckPassword(user, password, lang, enableCaptcha)
-		if err != nil {
-			return nil, err
-		}
-
-		err = checkPasswordExpired(user, lang)
-		if err != nil {
-			return nil, err
-		}
+	err = checkPasswordExpired(user, lang)
+	if err != nil {
+		return nil, err
 	}
 
 	return user, nil

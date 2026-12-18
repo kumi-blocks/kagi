@@ -89,7 +89,6 @@ func runServer() {
 
 	object.InitDefaultStorageProvider()
 	object.InitLogProviders()
-	object.InitLdapAutoSynchronizer()
 	proxy.InitHttpClient()
 	authz.InitApi()
 	object.InitUserManager()

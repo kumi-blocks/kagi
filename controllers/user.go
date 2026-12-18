@@ -625,9 +625,8 @@ func (c *ApiController) GetEmailAndPhone() {
 		return
 	}
 
-	err = object.CheckLdapPasswordForget(user)
-	if err != nil {
-		c.ResponseError(err.Error())
+	if user.Ldap != "" {
+		c.ResponseError(c.T("user:LDAP is not part of Kagi"))
 		return
 	}
 
@@ -760,13 +759,9 @@ func (c *ApiController) SetPassword() {
 		return
 	}
 
-	// code != "" means the request comes from the forgot-password flow
-	if code != "" {
-		err = object.CheckLdapPasswordForget(targetUser)
-		if err != nil {
-			c.ResponseError(err.Error())
-			return
-		}
+	if user.Ldap != "" {
+		c.ResponseError(c.T("user:LDAP is not part of Kagi"))
+		return
 	}
 
 	isAdmin := c.IsAdmin() || isDelegatedAdmin
@@ -779,12 +774,8 @@ func (c *ApiController) SetPassword() {
 			}
 		}
 	} else if code == "" {
-		if targetUser.Password != "" || user.Ldap != "" {
-			if user.Ldap == "" {
-				err = object.CheckPassword(targetUser, oldPassword, c.GetAcceptLanguage())
-			} else {
-				err = object.CheckLdapUserPassword(targetUser, oldPassword, c.GetAcceptLanguage())
-			}
+		if targetUser.Password != "" {
+			err = object.CheckPassword(targetUser, oldPassword, c.GetAcceptLanguage())
 			if err != nil {
 				c.ResponseError(err.Error())
 				return
@@ -830,12 +821,10 @@ func (c *ApiController) SetPassword() {
 		c.SetSession("verifiedUserId", "")
 	}
 
-	if user.Ldap == "" {
-		err = targetUser.AddPasswordHistory(organization)
-		if err != nil {
-			c.ResponseError(err.Error())
-			return
-		}
+	err = targetUser.AddPasswordHistory(organization)
+	if err != nil {
+		c.ResponseError(err.Error())
+		return
 	}
 
 	targetUser.Password = newPassword
@@ -843,17 +832,8 @@ func (c *ApiController) SetPassword() {
 	targetUser.NeedUpdatePassword = false
 	targetUser.LastChangePasswordTime = util.GetCurrentTime()
 
-	if user.Ldap == "" {
-		columns := []string{"password", "password_salt", "need_update_password", "password_type", "last_change_password_time"}
-		_, err = object.UpdateUser(userId, targetUser, append(columns, object.CompleteKumiTemporaryPassword(targetUser)...), false)
-	} else {
-		if isAdmin {
-			err = object.ResetLdapPassword(targetUser, "", newPassword, c.GetAcceptLanguage())
-		} else {
-			err = object.ResetLdapPassword(targetUser, oldPassword, newPassword, c.GetAcceptLanguage())
-		}
-	}
-
+	columns := []string{"password", "password_salt", "need_update_password", "password_type", "last_change_password_time"}
+	_, err = object.UpdateUser(userId, targetUser, append(columns, object.CompleteKumiTemporaryPassword(targetUser)...), false)
 	if err != nil {
 		c.ResponseError(err.Error())
 		return
@@ -954,7 +934,7 @@ func (c *ApiController) CheckUserPassword() {
 	 * Verified password with user as subject, if field ldap not empty,
 	 * then `isPasswordWithLdapEnabled` is true
 	 */
-	_, err = object.CheckUserPassword(user.Owner, user.Name, user.Password, c.GetAcceptLanguage(), false, false, user.Ldap != "")
+	_, err = object.CheckUserPassword(user.Owner, user.Name, user.Password, c.GetAcceptLanguage())
 	if err != nil {
 		c.ResponseError(err.Error())
 	} else {

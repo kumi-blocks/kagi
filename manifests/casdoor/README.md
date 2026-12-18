@@ -83,13 +83,6 @@ kubectl create secret generic casdoor-admin --from-literal=initAdminPassword='<a
 | `database.schema` | Schema of the engine's tables, owned by `database.user` | `casdoor` |
 | `database.sslMode` | SSL mode for the connection | `disable` |
 
-### LDAP
-
-| Parameter | Description | Default |
-|---|---|---|
-| `ldap.enabled` | Enable the built-in LDAP server | `false` |
-| `ldap.service.port` | LDAP service port | `389` |
-
 ### Declarative configuration (init data)
 
 Organizations, applications, users, providers, roles, permissions and the other Casdoor objects can be kept in the values file, in the [init data](https://casdoor.ai/docs/deployment/data-initialization) format. The chart stores them in a Secret, Casdoor applies them at startup and checks them for changes every `initData.watchInterval` seconds, so a `helm upgrade` that changes them takes effect without restarting the pods.

@@ -706,13 +706,6 @@ func organizationChangeTrigger(oldName string, newName string) error {
 		return err
 	}
 
-	ldap := new(Ldap)
-	ldap.Owner = newName
-	_, err = session.Where("owner=?", oldName).Update(ldap)
-	if err != nil {
-		return err
-	}
-
 	model := new(Model)
 	model.Owner = newName
 	_, err = session.Where("owner=?", oldName).Update(model)

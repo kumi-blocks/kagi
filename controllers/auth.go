@@ -958,10 +958,8 @@ func (c *ApiController) Login() {
 			// not be limited to signinMethod == "Password", otherwise an empty or unknown
 			// signinMethod would bypass the disabled password login
 			if authForm.SigninMethod == "LDAP" {
-				if !application.IsLdapEnabled() {
-					c.ResponseError(c.T("auth:The login method: login with LDAP is not enabled for the application"))
-					return
-				}
+				c.ResponseError(c.T("auth:The login method: login with LDAP is not enabled for the application"))
+				return
 			} else if !application.IsPasswordEnabled() {
 				c.ResponseError(c.T("auth:The login method: login with password is not enabled for the application"))
 				return
@@ -1004,14 +1002,6 @@ func (c *ApiController) Login() {
 				}
 			}
 
-			isSigninViaLdap := authForm.SigninMethod == "LDAP"
-			var isPasswordWithLdapEnabled bool
-			if authForm.SigninMethod == "Password" {
-				isPasswordWithLdapEnabled = application.IsPasswordWithLdapEnabled()
-			} else {
-				isPasswordWithLdapEnabled = false
-			}
-
 			if application.IsShared || len(application.ExternalUsers) > 0 || len(application.ExternalGroups) > 0 {
 				var resolvedUser *object.User
 				resolvedUser, err = object.GetUserByFieldsForSharedApp(application, authForm.Organization, lookupUsername)
@@ -1030,10 +1020,10 @@ func (c *ApiController) Login() {
 
 			err = object.CheckCredentialStuffing(authForm.Organization, clientIp, c.GetAcceptLanguage())
 			if err == nil {
-				_, passwordSpan := c.traceStep("signin.password", attribute.String("casdoor.organization", authForm.Organization), attribute.Bool("casdoor.ldap", isSigninViaLdap))
-				user, err = object.CheckUserPassword(authForm.Organization, lookupUsername, password, c.GetAcceptLanguage(), enableCaptcha, isSigninViaLdap, isPasswordWithLdapEnabled)
+				_, passwordSpan := c.traceStep("signin.password", attribute.String("casdoor.organization", authForm.Organization))
+				user, err = object.CheckUserPassword(authForm.Organization, lookupUsername, password, c.GetAcceptLanguage(), enableCaptcha)
 				tracing.End(passwordSpan, err)
-				if err != nil && !isSigninViaLdap {
+				if err != nil {
 					// a user imported without a password signs in with the one of the old system
 					if migratedUser, migrateErr := object.MigratePasswordOnSignin(authForm.Organization, lookupUsername, password); migrateErr == nil && migratedUser != nil {
 						user, err = migratedUser, nil
@@ -1041,7 +1031,7 @@ func (c *ApiController) Login() {
 				}
 				if err != nil {
 					object.RecordCredentialStuffingFailure(authForm.Organization, clientIp, lookupUsername)
-				} else if !isSigninViaLdap && user.Ldap == "" {
+				} else if user.Ldap == "" {
 					object.MarkWeakPasswordOnSignin(user, password)
 				}
 			}

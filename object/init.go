@@ -36,7 +36,6 @@ func InitDb() {
 		initBuiltInProvider()
 		initBuiltInUser()
 		initBuiltInApplication()
-		initBuiltInLdap()
 	}
 
 	// cert-built-in signs the tokens of the applications without a cert, including app-built-in, so nobody
@@ -386,34 +385,6 @@ func warnPublicBuiltInCert() {
 	hash := sha256.Sum256([]byte(privateKey))
 	if hex.EncodeToString(hash[:]) == publicBuiltInPrivateKeySha256 {
 		fmt.Printf("WARNING: the cert: %s signs tokens with the private key published in the Casdoor repository, anyone can forge its tokens, please generate a new key pair for it\n", cert.GetId())
-	}
-}
-
-func initBuiltInLdap() {
-	ldap, err := GetLdap("ldap-built-in")
-	if err != nil {
-		panic(err)
-	}
-
-	if ldap != nil {
-		return
-	}
-
-	ldap = &Ldap{
-		Id:         "ldap-built-in",
-		Owner:      "built-in",
-		ServerName: "BuildIn LDAP Server",
-		Host:       "example.com",
-		Port:       389,
-		Username:   "cn=buildin,dc=example,dc=com",
-		Password:   "",
-		BaseDn:     "ou=BuildIn,dc=example,dc=com",
-		AutoSync:   0,
-		LastSync:   "",
-	}
-	_, err = AddLdap(ldap)
-	if err != nil {
-		panic(err)
 	}
 }
 

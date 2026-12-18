@@ -32,7 +32,6 @@ type InitData struct {
 	Users         []*User         `json:"users"`
 	Certs         []*Cert         `json:"certs"`
 	Providers     []*Provider     `json:"providers"`
-	Ldaps         []*Ldap         `json:"ldaps"`
 	Models        []*Model        `json:"models"`
 	Permissions   []*Permission   `json:"permissions"`
 	Payments      []*Payment      `json:"payments"`
@@ -176,9 +175,6 @@ func applyInitData(s string) error {
 	}
 	for i, cert := range initData.Certs {
 		initDefinedCert(cert, getInitDataRaw(raws, "certs", i))
-	}
-	for i, ldap := range initData.Ldaps {
-		initDefinedLdap(ldap, getInitDataRaw(raws, "ldaps", i))
 	}
 	for i, model := range initData.Models {
 		initDefinedModel(model, getInitDataRaw(raws, "models", i))
@@ -328,7 +324,6 @@ func parseInitData(s string) (*InitData, error) {
 		Users:         []*User{},
 		Certs:         []*Cert{},
 		Providers:     []*Provider{},
-		Ldaps:         []*Ldap{},
 		Models:        []*Model{},
 		Permissions:   []*Permission{},
 		Payments:      []*Payment{},
@@ -586,36 +581,6 @@ func initDefinedCert(cert *Cert, raw json.RawMessage) {
 	}
 	cert.CreatedTime = util.GetCurrentTime()
 	_, err = AddCert(cert)
-	if err != nil {
-		panic(err)
-	}
-}
-
-func initDefinedLdap(ldap *Ldap, raw json.RawMessage) {
-	existed, err := GetLdap(ldap.Id)
-	if err != nil {
-		panic(err)
-	}
-
-	if existed != nil {
-		if initDataNewOnly {
-			return
-		}
-		if initDataMerge {
-			mergeInitObject(existed, raw, func() (bool, error) {
-				return UpdateLdap(existed)
-			})
-			return
-		}
-		affected, err := DeleteLdap(ldap)
-		if err != nil {
-			panic(err)
-		}
-		if !affected {
-			panic("Fail to delete ldap")
-		}
-	}
-	_, err = AddLdap(ldap)
 	if err != nil {
 		panic(err)
 	}

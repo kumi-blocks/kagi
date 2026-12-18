@@ -64,8 +64,6 @@ func GetSyncerProvider(syncer *Syncer) SyncerProvider {
 		return &AzureAdSyncerProvider{Syncer: syncer}
 	case "Google Workspace":
 		return &GoogleWorkspaceSyncerProvider{Syncer: syncer}
-	case "Active Directory":
-		return &ActiveDirectorySyncerProvider{Syncer: syncer}
 	case "DingTalk":
 		return &DingtalkSyncerProvider{Syncer: syncer}
 	case "Lark":

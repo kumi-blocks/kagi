@@ -295,7 +295,7 @@ func getObject(ctx *context.Context) (string, string, error) {
 			organization = ctx.Input.Query("organization")
 		}
 
-		if !(strings.HasPrefix(path, "/api/get-") && strings.HasSuffix(path, "s")) || path == "/api/get-ldap-users" {
+		if !(strings.HasPrefix(path, "/api/get-") && strings.HasSuffix(path, "s")) {
 			// query == "?id=built-in/admin"
 			id := ctx.Input.Query("id")
 			if id != "" {

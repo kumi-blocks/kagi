@@ -298,20 +298,6 @@
       "privateKey": ""
     }
   ],
-  "ldaps": [
-    {
-      "id": "",
-      "owner": "",
-      "serverName": "",
-      "host": "",
-      "port": 389,
-      "username": "",
-      "password": "",
-      "baseDn": "",
-      "autoSync": 0,
-      "lastSync": ""
-    }
-  ],
   "models": [
     {
       "owner": "",

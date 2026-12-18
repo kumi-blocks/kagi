@@ -822,19 +822,6 @@ func (application *Application) IsPasswordEnabled() bool {
 	return application.HasSigninMethod("Password")
 }
 
-func (application *Application) IsPasswordWithLdapEnabled() bool {
-	if len(application.SigninMethods) == 0 {
-		return application.EnablePassword
-	} else {
-		for _, signinMethod := range application.SigninMethods {
-			if signinMethod.Name == "Password" && signinMethod.Rule == "All" {
-				return true
-			}
-		}
-		return false
-	}
-}
-
 func (application *Application) IsCodeSigninViaEmailEnabled() bool {
 	if len(application.SigninMethods) == 0 {
 		return application.EnableCodeSignin
@@ -914,10 +901,6 @@ func (application *Application) IsSignupAllowedFor(organization string) bool {
 		return true
 	}
 	return organization == application.Organization
-}
-
-func (application *Application) IsLdapEnabled() bool {
-	return application.HasSigninMethod("LDAP")
 }
 
 func (application *Application) IsWebAuthnEnabled() bool {

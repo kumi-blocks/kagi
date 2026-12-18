@@ -16,5 +16,5 @@
 
 package main
 
-// Kagi is built with -tags kumi (ADR 14), which leaves the LDAP and RADIUS clients out of the binary.
+// Kagi is built with -tags kumi (ADR 14).
 var _ = kagiIsBuiltWithTheKumiTag

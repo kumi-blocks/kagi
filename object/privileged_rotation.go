@@ -266,8 +266,6 @@ func runPamConnector(account *PrivilegedAccount, credentials *pamCredentials) er
 		return rotateMysqlPassword(account, credentials)
 	case PamTypePostgresql:
 		return rotatePostgresqlPassword(account, credentials)
-	case PamTypeLdap, PamTypeAd:
-		return rotateLdapPassword(account, credentials)
 	}
 	return fmt.Errorf("passwords of the type: %s cannot be rotated by Casdoor", account.Type)
 }

@@ -46,11 +46,6 @@ func writeInitDataToFile(filePath string) error {
 		return err
 	}
 
-	ldaps, err := GetLdaps("")
-	if err != nil {
-		return err
-	}
-
 	models, err := GetModels("")
 	if err != nil {
 		return err
@@ -162,7 +157,6 @@ func writeInitDataToFile(filePath string) error {
 		Users:         users,
 		Certs:         certs,
 		Providers:     providers,
-		Ldaps:         ldaps,
 		Models:        models,
 		Permissions:   permissions,
 		Payments:      payments,

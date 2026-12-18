@@ -387,11 +387,9 @@ func (c *ApiController) SendVerificationCode() {
 				return
 			}
 
-			if vform.Method == ForgetVerification {
-				if err = object.CheckLdapPasswordForget(user); err != nil {
-					c.ResponseError(err.Error())
-					return
-				}
+			if vform.Method == ForgetVerification && user != nil && user.Ldap != "" {
+				c.ResponseError(c.T("user:LDAP is not part of Kagi"))
+				return
 			}
 		} else if vform.Method == MagicLinkVerification {
 			if !application.IsMagicLinkEnabled() {
@@ -479,11 +477,9 @@ func (c *ApiController) SendVerificationCode() {
 				return
 			}
 
-			if vform.Method == ForgetVerification {
-				if err = object.CheckLdapPasswordForget(user); err != nil {
-					c.ResponseError(err.Error())
-					return
-				}
+			if vform.Method == ForgetVerification && user != nil && user.Ldap != "" {
+				c.ResponseError(c.T("user:LDAP is not part of Kagi"))
+				return
 			}
 
 			if user != nil {

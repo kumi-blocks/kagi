@@ -125,7 +125,7 @@ func (c *ApiController) DeleteOwnAccount() {
 
 	if user.Password != "" {
 		password := c.Ctx.Request.Form.Get("password")
-		if _, err := object.CheckUserPassword(user.Owner, user.Name, password, c.GetAcceptLanguage(), false, false, user.Ldap != ""); err != nil {
+		if _, err := object.CheckUserPassword(user.Owner, user.Name, password, c.GetAcceptLanguage()); err != nil {
 			c.ResponseError(err.Error())
 			return
 		}
