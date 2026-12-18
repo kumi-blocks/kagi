@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
@@ -33,16 +34,26 @@ type RouterConfig struct {
 	UseCases UseCases
 	// AccessRecorder takes each authenticated request to the audit trail (ADR 23); nil records nothing.
 	AccessRecorder auth.AccessRecorder
+	// ConsoleClients verifies the console's assertion on /v1/sign-in; nil answers 404 there (no console).
+	ConsoleClients domain.ConsoleClientVerifier
+	// SignInRate is the ceiling of /v1/sign-in calls per second of the console, on each replica.
+	SignInRate float64
 }
 
 // authMux puts kumi-auth in front of every route huma registers, so the middleware sees r.Pattern, the key of the
 // route policy, and keeps the caller's address for the audit log.
 type authMux struct {
 	*http.ServeMux
-	authenticate func(http.Handler) http.Handler
+	authenticate       func(http.Handler) http.Handler
+	authenticateClient func(http.Handler) http.Handler
 }
 
+// HandleFunc puts the console's client authentication, not kumi-auth, in front of /v1/sign-in.
 func (m authMux) HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request)) {
+	if _, path, _ := strings.Cut(pattern, " "); strings.HasPrefix(path, signInPrefix) {
+		m.Handle(pattern, m.authenticateClient(http.HandlerFunc(handler)))
+		return
+	}
 	m.Handle(pattern, m.authenticate(withPeer(http.HandlerFunc(handler))))
 }
 
@@ -63,7 +74,8 @@ func NewRouter(cfg RouterConfig) (http.Handler, error) {
 	}
 	authenticate := auth.NewMiddleware(cfg.Verifier, policy, cfg.Resolver, cfg.Logger, opts...)
 	mux := http.NewServeMux()
-	NewAPI(authMux{ServeMux: mux, authenticate: authenticate}, cfg.UseCases, cfg.Logger)
+	clients := newClientAuthenticator(cfg.ConsoleClients, cfg.SignInRate, cfg.Logger)
+	NewAPI(authMux{ServeMux: mux, authenticate: authenticate, authenticateClient: clients.authenticate}, cfg.UseCases, cfg.Logger)
 
 	mux.HandleFunc("GET /v1/ping", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -133,9 +145,12 @@ func NewRoutePolicy() (*auth.RoutePolicy, error) {
 			if op == nil {
 				continue
 			}
+			scopes, bearer := op.Security[0][SecurityScheme]
+			if !bearer {
+				continue
+			}
 			pattern := method + " " + path
 			operations[pattern] = op.OperationID
-			scopes := op.Security[0][SecurityScheme]
 			if len(scopes) == 0 {
 				authenticatedOnly = append(authenticatedOnly, pattern)
 				continue

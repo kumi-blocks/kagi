@@ -1,0 +1,253 @@
+package httpapi
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"golang.org/x/time/rate"
+
+	"github.com/kumi-blocks/kagi/kagi/identity/command"
+	"github.com/kumi-blocks/kagi/kagi/identity/domain"
+	"github.com/kumi-blocks/kagi/kagi/identity/errcodes"
+)
+
+const (
+	signInPrefix      = "/v1/sign-in/"
+	signInDescription = "Only the console's BFF calls it, with its client assertion; the browser's IP is the assertion's " +
+		"client_ip, never X-Forwarded-For."
+)
+
+type clientKey struct{}
+
+// clientAuthenticator lets only the console call /v1/sign-in: under the ceiling of calls of this replica and with a
+// valid assertion, whose browser IP and user agent the handlers read.
+type clientAuthenticator struct {
+	verifier domain.ConsoleClientVerifier
+	limiter  *rate.Limiter
+	logger   *slog.Logger
+}
+
+func newClientAuthenticator(verifier domain.ConsoleClientVerifier, perSecond float64, logger *slog.Logger) clientAuthenticator {
+	limit := rate.Limit(perSecond)
+	if perSecond <= 0 {
+		limit = rate.Inf
+	}
+	return clientAuthenticator{verifier: verifier, limiter: rate.NewLimiter(limit, max(int(perSecond), 1)), logger: logger}
+}
+
+func (a clientAuthenticator) authenticate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if a.verifier == nil {
+			writeProblem(w, r, a.logger, errs.Newf(errs.NotFound, "route %s %s does not exist", r.Method, r.URL.Path))
+			return
+		}
+		if !a.limiter.Allow() {
+			writeProblem(w, r, a.logger, errs.New(errs.QuotaExceeded, "the console calls the sign-in too often"))
+			return
+		}
+		client, err := a.verifier.VerifyConsoleAssertion(r.Context(), r.Header.Get(ClientHeader))
+		if err != nil {
+			a.logger.InfoContext(r.Context(), "console client assertion refused", "error", err)
+			kerr, ok := errs.As(err)
+			if !ok {
+				kerr = errs.New(errs.Unauthenticated, "")
+			}
+			writeProblem(w, r, a.logger, kerr)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), clientKey{}, client)))
+	})
+}
+
+func readSignInClient(ctx context.Context) domain.SignInClient {
+	client, _ := ctx.Value(clientKey{}).(domain.SignInClient)
+	return client
+}
+
+type discoverSignInInput struct {
+	Body struct {
+		Email string `json:"email" format:"email" maxLength:"100"`
+	}
+}
+
+type signInProviderBody struct {
+	ID          string `json:"id"`
+	DisplayName string `json:"display_name"`
+}
+
+type discoverSignInOutput struct {
+	Body struct {
+		Password bool                `json:"password" doc:"Always true for now"`
+		SSO      *signInProviderBody `json:"sso" required:"false" doc:"The SSO of the email's verified domain; always null until the SSO exists"`
+		Passkey  bool                `json:"passkey"`
+	}
+}
+
+type signInWithPasswordInput struct {
+	Body struct {
+		Email         string `json:"email" format:"email" maxLength:"100"`
+		Password      string `json:"password" minLength:"1" maxLength:"200"`
+		CodeChallenge string `json:"code_challenge" pattern:"^[A-Za-z0-9_-]{43}$" doc:"S256 PKCE challenge of the BFF, which the code is bound to"`
+		Nonce         string `json:"nonce" minLength:"1" maxLength:"255" doc:"Nonce of the id token"`
+	}
+}
+
+type signInStepBody struct {
+	Next      string   `json:"next" enum:"mfa,mfa_setup,password_change" doc:"The step the flow goes to"`
+	FlowToken string   `json:"flow_token" doc:"Token of the flow, for the next steps; valid 5 minutes from the password. It never leaves the BFF"`
+	Methods   []string `json:"methods" doc:"Second factors the person may use or enrol"`
+}
+
+type signInStepOutput struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         signInStepBody
+}
+
+type changeSignInPasswordInput struct {
+	Body struct {
+		FlowToken   string `json:"flow_token" minLength:"1" maxLength:"100"`
+		NewPassword string `json:"new_password" minLength:"1" maxLength:"200"`
+	}
+}
+
+type startMfaSetupInput struct {
+	Body struct {
+		FlowToken string `json:"flow_token" minLength:"1" maxLength:"100"`
+		Type      string `json:"type" enum:"app"`
+	}
+}
+
+type startMfaSetupOutput struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         struct {
+		Secret     string `json:"secret" doc:"TOTP secret, shown once; Kagi keeps its own copy for the confirmation"`
+		OtpauthURL string `json:"otpauth_url" doc:"otpauth:// URL of the secret, for the QR code"`
+	}
+}
+
+type confirmMfaSetupInput struct {
+	Body struct {
+		FlowToken string `json:"flow_token" minLength:"1" maxLength:"100"`
+		Passcode  string `json:"passcode" pattern:"^[0-9]{6}$"`
+	}
+}
+
+type verifySignInMfaInput struct {
+	Body struct {
+		FlowToken    string `json:"flow_token" minLength:"1" maxLength:"100"`
+		Passcode     string `json:"passcode,omitempty" pattern:"^[0-9]{6}$" doc:"TOTP passcode; or recovery_code"`
+		RecoveryCode string `json:"recovery_code,omitempty" maxLength:"100" doc:"A recovery code, used up; or passcode"`
+	}
+}
+
+type signInCodeBody struct {
+	Code          string   `json:"code" doc:"One-time authorization code of client_id, valid 60 seconds; exchange it at /api/login/oauth/access_token with grant_type authorization_code, the PKCE verifier, client_id's private_key_jwt assertion and a DPoP proof"`
+	ClientID      string   `json:"client_id" doc:"The tenant's console, <tenant_id>.console"`
+	RecoveryCodes []string `json:"recovery_codes,omitempty" doc:"Only at the enrolment, once"`
+}
+
+type signInCodeOutput struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         signInCodeBody
+}
+
+func (r registrar) registerSignIn() {
+	register(r, operation{
+		id: "discoverSignIn", method: http.MethodPost, path: signInPrefix + "discover", summary: "Say how an email signs in",
+		description: "The same answer for every email, known or not; it never tells the tenant. " + signInDescription,
+		tag:         tagSignIn, surface: surfaceQuery, client: true,
+		errors: []errs.Definition{errcodes.SignInLocked},
+	}, func(ctx context.Context, in *discoverSignInInput) (*discoverSignInOutput, error) {
+		options, err := r.uc.DiscoverSignIn.Execute(ctx, command.DiscoverSignInInput{Client: readSignInClient(ctx), Email: in.Body.Email})
+		if err != nil {
+			return nil, err
+		}
+		out := &discoverSignInOutput{}
+		out.Body.Password, out.Body.Passkey = options.Password, options.Passkey
+		return out, nil
+	})
+	register(r, operation{
+		id: "signInWithPassword", method: http.MethodPost, path: signInPrefix + "password", summary: "Sign in with the email and the password",
+		description: "Kagi finds the tenant by the email. A wrong password and an unknown email answer the same sign_in_failed; an expired " +
+			"temporary password and an unavailable tenant are told only after the right password. " + signInDescription,
+		tag: tagSignIn, surface: surfaceWrite, client: true,
+		errors: []errs.Definition{errcodes.SignInFailed, errcodes.SignInLocked, errcodes.TemporaryPasswordExpiry, errcodes.TenantUnavailable},
+	}, func(ctx context.Context, in *signInWithPasswordInput) (*signInStepOutput, error) {
+		b := in.Body
+		step, err := r.uc.SignInWithPassword.Execute(ctx, command.SignInWithPasswordInput{
+			Client: readSignInClient(ctx), Email: b.Email, Password: b.Password, CodeChallenge: b.CodeChallenge, Nonce: b.Nonce,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return toSignInStep(step), nil
+	})
+	register(r, operation{
+		id: "changeSignInPassword", method: http.MethodPost, path: signInPrefix + "password-change", summary: "Change the temporary or expired password",
+		description: "Only when the flow is at password_change, before the second factor. " + signInDescription,
+		tag:         tagSignIn, surface: surfaceWrite, client: true,
+		errors: []errs.Definition{errcodes.FlowExpired, errcodes.PasswordPolicyViolation},
+	}, func(ctx context.Context, in *changeSignInPasswordInput) (*signInStepOutput, error) {
+		step, err := r.uc.ChangeSignInPassword.Execute(ctx, command.ChangeSignInPasswordInput{
+			Client: readSignInClient(ctx), FlowToken: in.Body.FlowToken, NewPassword: in.Body.NewPassword,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return toSignInStep(step), nil
+	})
+	register(r, operation{
+		id: "startMfaSetup", method: http.MethodPost, path: signInPrefix + "mfa/setup", summary: "Start the enrolment of the second factor",
+		description: "Only when the flow is at mfa_setup; a new call replaces the secret. " + signInDescription,
+		tag:         tagSignIn, surface: surfaceWrite, client: true,
+		errors: []errs.Definition{errcodes.FlowExpired},
+	}, func(ctx context.Context, in *startMfaSetupInput) (*startMfaSetupOutput, error) {
+		setup, err := r.uc.StartMfaSetup.Execute(ctx, command.StartMfaSetupInput{Client: readSignInClient(ctx), FlowToken: in.Body.FlowToken, Type: in.Body.Type})
+		if err != nil {
+			return nil, err
+		}
+		out := &startMfaSetupOutput{CacheControl: cacheNoStore}
+		out.Body.Secret, out.Body.OtpauthURL = setup.Secret, setup.OtpauthURL
+		return out, nil
+	})
+	register(r, operation{
+		id: "confirmMfaSetup", method: http.MethodPost, path: signInPrefix + "mfa/confirm", summary: "Confirm the second factor and end the sign-in",
+		description: "Enrols the secret Kagi kept once the passcode proves it; answers the recovery codes once and the code. " + signInDescription,
+		tag:         tagSignIn, surface: surfaceWrite, client: true,
+		errors: []errs.Definition{errcodes.FlowExpired, errcodes.MfaFailed, errcodes.SignInLocked},
+	}, func(ctx context.Context, in *confirmMfaSetupInput) (*signInCodeOutput, error) {
+		result, err := r.uc.ConfirmMfaSetup.Execute(ctx, command.ConfirmMfaSetupInput{
+			Client: readSignInClient(ctx), FlowToken: in.Body.FlowToken, Passcode: in.Body.Passcode,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return toSignInCode(result), nil
+	})
+	register(r, operation{
+		id: "verifySignInMfa", method: http.MethodPost, path: signInPrefix + "mfa/verify", summary: "Verify the second factor and end the sign-in",
+		description: "A TOTP passcode or a recovery code; five wrong codes end the flow. " + signInDescription,
+		tag:         tagSignIn, surface: surfaceWrite, client: true,
+		errors: []errs.Definition{errcodes.FlowExpired, errcodes.MfaFailed, errcodes.SignInLocked},
+	}, func(ctx context.Context, in *verifySignInMfaInput) (*signInCodeOutput, error) {
+		result, err := r.uc.VerifySignInMfa.Execute(ctx, command.VerifySignInMfaInput{
+			Client: readSignInClient(ctx), FlowToken: in.Body.FlowToken, Passcode: in.Body.Passcode, RecoveryCode: in.Body.RecoveryCode,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return toSignInCode(result), nil
+	})
+}
+
+func toSignInStep(step command.SignInStep) *signInStepOutput {
+	return &signInStepOutput{CacheControl: cacheNoStore, Body: signInStepBody{Next: string(step.Next), FlowToken: step.FlowToken, Methods: step.Methods}}
+}
+
+func toSignInCode(result command.SignInResult) *signInCodeOutput {
+	return &signInCodeOutput{CacheControl: cacheNoStore, Body: signInCodeBody{
+		Code: result.Code.Code, ClientID: result.Code.ClientID, RecoveryCodes: result.RecoveryCodes,
+	}}
+}

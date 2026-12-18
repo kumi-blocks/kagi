@@ -38,7 +38,7 @@ type createOnboardingPersonInput struct {
 	Body     struct {
 		Username    string `json:"username" pattern:"^[a-zA-Z0-9][a-zA-Z0-9._@-]{0,99}$"`
 		DisplayName string `json:"display_name,omitempty" maxLength:"100"`
-		Email       string `json:"email,omitempty" format:"email" maxLength:"100"`
+		Email       string `json:"email" format:"email" maxLength:"100" doc:"Required and unique among the people of every tenant: the console signs in by it"`
 		Profile     string `json:"profile" enum:"tenant-admin,auditor"`
 	}
 }
@@ -79,7 +79,7 @@ func (r registrar) registerOnboarding() {
 		id: "createOnboardingPerson", method: http.MethodPost, path: onboardingPeoplePath, summary: "Onboard a person into a customer tenant",
 		description: "Creates a tenant-admin or an auditor of the customer tenant with a temporary password, answered only once. " + onboardingDescription,
 		tag:         tagTenants, scope: onboardingScope, surface: surfaceWrite, status: http.StatusCreated,
-		errors: []errs.Definition{errcodes.MFARequired, errcodes.PasswordPolicyViolation, errs.Conflict, errs.NotFound},
+		errors: []errs.Definition{errcodes.MFARequired, errcodes.PasswordPolicyViolation, errcodes.EmailUnavailable, errs.Conflict, errs.NotFound},
 	}, func(ctx context.Context, in *createOnboardingPersonInput) (*onboardingWithPasswordOutput, error) {
 		b := in.Body
 		onboarding, err := r.uc.CreateOnboardingPerson.Execute(ctx, command.CreateOnboardingPersonInput{

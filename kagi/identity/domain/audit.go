@@ -66,6 +66,12 @@ const (
 	ActionOnboardingCreated   = "onboarding.person_created"
 	ActionOnboardingReissued  = "onboarding.password_reissued"
 	ActionOnboardingCancelled = "onboarding.cancelled"
+	ActionSignInSucceeded     = "signin.succeeded"
+	ActionSignInFailed        = "signin.failed"
+	ActionSignInLocked        = "signin.locked"
+	ActionSignInPassword      = "signin.password_changed"
+	ActionSignInMFAEnrolled   = "signin.mfa_enrolled"
+	ActionSignInAmbiguous     = "signin.ambiguous_email"
 )
 
 // Actor is who asked for a change: the caller's token, or a system subject for events and workers.

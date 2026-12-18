@@ -80,7 +80,7 @@ func TestPasswordPolicyAPI(t *testing.T) {
 	if saved.body["min_length"] != float64(16) || saved.body["max_age_days"] != float64(90) {
 		t.Fatalf("saved = %v", saved.body)
 	}
-	s.call("POST", "/v1/users", `{"username":"maria","password":"fourteen chars"}`, token).expect(t, 400, "KAGI-0004")
+	s.call("POST", "/v1/users", `{"username":"maria","email":"maria@acme.test","password":"fourteen chars"}`, token).expect(t, 400, "KAGI-0004")
 }
 
 func TestBrandingAPI(t *testing.T) {

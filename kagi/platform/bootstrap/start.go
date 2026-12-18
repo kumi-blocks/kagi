@@ -4,6 +4,7 @@ package bootstrap
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -80,6 +81,7 @@ func Start(ctx context.Context, version string) (http.Handler, error) {
 	a.AddReadinessCheck("postgres", postgres.NewReadinessCheck(pool))
 	db := postgres.NewDB(pool, postgres.WithSchema(cfg.Schema, SchemaSuffix))
 	deps, err := NewDeps(cfg, platform, identitypostgres.NewStore(db), casdoor.NewAdmin(cfg.SigningCert), a.Logger())
+	deps.SignIn = casdoor.NewSignIn(cfg.readIssuerHost())
 	if err != nil {
 		pool.Close()
 		return nil, err
@@ -131,7 +133,7 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 		return command.Deps{}, err
 	}
 	return command.Deps{
-		UoW: store, Tenants: store, Audit: store, Events: store, InitialCredentials: store, Casdoor: admin, Catalog: scopes,
+		UoW: store, Tenants: store, Audit: store, Events: store, InitialCredentials: store, Casdoor: admin, SignIns: store, Catalog: scopes,
 		IDs: ids.NewGenerator(clock.System()), Clock: clock.System(), Logger: logger,
 		Settings: command.Settings{
 			PlatformTenantID:     platform,
@@ -141,6 +143,7 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 			ConsoleJWKSURI:       cfg.ConsoleJWKSURI,
 			PlatformAdminSecret:  cfg.PlatformAdminSecret,
 			TemporaryPasswordTTL: cfg.TemporaryPasswordTTL,
+			SignIn:               cfg.SignIn.toLimits(),
 		},
 	}, nil
 }
@@ -160,6 +163,12 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		CreateOnboardingPerson:   command.NewCreateOnboardingPerson(deps),
 		ReissueTemporaryPassword: command.NewReissueTemporaryPassword(deps),
 		CancelOnboarding:         command.NewCancelOnboarding(deps),
+		DiscoverSignIn:           command.NewDiscoverSignIn(deps),
+		SignInWithPassword:       command.NewSignInWithPassword(deps),
+		ChangeSignInPassword:     command.NewChangeSignInPassword(deps),
+		StartMfaSetup:            command.NewStartMfaSetup(deps),
+		ConfirmMfaSetup:          command.NewConfirmMfaSetup(deps),
+		VerifySignInMfa:          command.NewVerifySignInMfa(deps),
 		ApplyTenantState:         command.NewApplyTenantState(deps),
 		CreateIdentityProvider:   command.NewCreateIdentityProvider(deps),
 		ReplaceIdentityProvider:  command.NewReplaceIdentityProvider(deps),
@@ -213,9 +222,13 @@ func addAPI(a *app.App, cfg Config, deps command.Deps, db *postgres.DB) (http.Ha
 	if err != nil {
 		return nil, err
 	}
+	var consoleClients domain.ConsoleClientVerifier
+	if cfg.ConsoleJWKSURI != "" {
+		consoleClients = casdoor.NewConsoleClients(cfg.ConsoleJWKSURI, cfg.Issuer, cfg.SignIn.AssertionMaxAge)
+	}
 	return httpapi.NewRouter(httpapi.RouterConfig{
 		Verifier: verifier, Resolver: NewTenantResolver(deps), Logger: a.Logger(), DocsMode: cfg.APIDocs,
-		UseCases: NewUseCases(deps, keys), AccessRecorder: recorder,
+		UseCases: NewUseCases(deps, keys), AccessRecorder: recorder, ConsoleClients: consoleClients, SignInRate: cfg.SignIn.ClientRate,
 	})
 }
 
@@ -263,6 +276,10 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 		}
 		return err
 	}))
+	a.AddWorker(newStartupTask("unique-emails", a.Logger(), func(ctx context.Context) error {
+		return ensureUniqueEmails(ctx, a.Logger())
+	}))
+	a.AddWorker(app.NewPollingLoop("sign-in-purge", cfg.SignIn.PurgeEvery, a.Logger(), command.NewPurgeSignIns(deps).Execute))
 	closeRelay := func() {}
 	if slices.Contains(cfg.Workers, workerRelay) {
 		producer, err := relay.NewProducer(cfg.KafkaBrokers)
@@ -284,6 +301,27 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 		}
 	}
 	return closeRelay, nil
+}
+
+// ensureUniqueEmails makes the identity provider's database refuse a repeated email of a person once none repeats
+// (ADR 30 point 2). The identity provider keeps its own database, so this is no migration of Kagi's schema. While
+// emails repeat, the people with them do not sign in to the console and the log names them by hash.
+func ensureUniqueEmails(ctx context.Context, logger *slog.Logger) error {
+	repeated, created, err := casdoor.EnsureUniqueEmails(ctx)
+	if err != nil {
+		return err
+	}
+	for _, r := range repeated {
+		logger.WarnContext(ctx, "email repeated among the tenants' people: they cannot sign in to the console until an admin fixes it",
+			"email_hash", hex.EncodeToString(domain.HashSignInKey(r.Email)), "people", r.Count)
+	}
+	if len(repeated) > 0 {
+		logger.WarnContext(ctx, "unique email index not created", "kagi_duplicate_emails", len(repeated))
+	}
+	if created {
+		logger.InfoContext(ctx, "unique email index ensured")
+	}
+	return nil
 }
 
 // addRotation rotates the access token ring of the key port the identity provider already opened, so Kagi

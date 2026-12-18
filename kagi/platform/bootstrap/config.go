@@ -14,6 +14,7 @@ import (
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/command"
+	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 	"github.com/kumi-blocks/kagi/kagi/identity/httpapi"
 	"github.com/kumi-blocks/kagi/kumi"
 )
@@ -34,6 +35,10 @@ type Config struct {
 	PlatformAdminSecret string `env:"KAGI_PLATFORM_ADMIN_SECRET"`
 	// TemporaryPasswordTTL is how long a temporary password Kagi issues signs in before its first change (ADR 29).
 	TemporaryPasswordTTL time.Duration `env:"KAGI_TEMPORARY_PASSWORD_TTL" envDefault:"72h"`
+
+	// SignIn are the times and limits of the console's sign-in through /v1/sign-in (ADR 30); the console's client
+	// is verified by the keys at KAGI_CONSOLE_JWKS_URI, and without it /v1/sign-in answers 404.
+	SignIn SignInConfig
 
 	// BootstrapAdmin is the first console admin of the platform tenant, created at the start when missing. The
 	// identity provider has no administration of its own to create it from.
@@ -76,6 +81,48 @@ type BootstrapAdmin struct {
 	Password string `env:"KAGI_BOOTSTRAP_ADMIN_PASSWORD"`
 }
 
+type SignInConfig struct {
+	FlowTTL          time.Duration `env:"KAGI_SIGN_IN_FLOW_TTL" envDefault:"5m"`
+	CodeTTL          time.Duration `env:"KAGI_SIGN_IN_CODE_TTL" envDefault:"60s"`
+	AssertionMaxAge  time.Duration `env:"KAGI_SIGN_IN_ASSERTION_MAX_AGE" envDefault:"60s"`
+	IPAttempts       int           `env:"KAGI_SIGN_IN_IP_ATTEMPTS" envDefault:"20"`
+	IPWindow         time.Duration `env:"KAGI_SIGN_IN_IP_WINDOW" envDefault:"5m"`
+	EmailFailures    int           `env:"KAGI_SIGN_IN_EMAIL_FAILURES" envDefault:"5"`
+	EmailWindow      time.Duration `env:"KAGI_SIGN_IN_EMAIL_WINDOW" envDefault:"15m"`
+	FlowMFAAttempts  int           `env:"KAGI_SIGN_IN_FLOW_MFA_ATTEMPTS" envDefault:"5"`
+	DiscoverAttempts int           `env:"KAGI_SIGN_IN_DISCOVER_ATTEMPTS" envDefault:"30"`
+	DiscoverWindow   time.Duration `env:"KAGI_SIGN_IN_DISCOVER_WINDOW" envDefault:"1m"`
+	ClientRate       float64       `env:"KAGI_SIGN_IN_CLIENT_RATE" envDefault:"50"`
+	PurgeEvery       time.Duration `env:"KAGI_SIGN_IN_PURGE_EVERY" envDefault:"1m"`
+}
+
+func (s SignInConfig) toLimits() domain.SignInLimits {
+	return domain.SignInLimits{
+		FlowTTL: s.FlowTTL, CodeTTL: s.CodeTTL, IPAttempts: s.IPAttempts, IPWindow: s.IPWindow, EmailFailures: s.EmailFailures,
+		EmailWindow: s.EmailWindow, FlowMFAAttempts: s.FlowMFAAttempts, DiscoverAttempts: s.DiscoverAttempts, DiscoverWindow: s.DiscoverWindow,
+	}
+}
+
+func (s SignInConfig) validate() error {
+	var problems []error
+	if s.FlowTTL < time.Minute || s.FlowTTL > 15*time.Minute {
+		problems = append(problems, errors.New("KAGI_SIGN_IN_FLOW_TTL must be between 1m and 15m"))
+	}
+	if s.CodeTTL < 10*time.Second || s.CodeTTL > 5*time.Minute {
+		problems = append(problems, errors.New("KAGI_SIGN_IN_CODE_TTL must be between 10s and 5m"))
+	}
+	if s.AssertionMaxAge < 10*time.Second || s.AssertionMaxAge > 5*time.Minute {
+		problems = append(problems, errors.New("KAGI_SIGN_IN_ASSERTION_MAX_AGE must be between 10s and 5m"))
+	}
+	if s.IPWindow <= 0 || s.EmailWindow <= 0 || s.DiscoverWindow <= 0 || s.PurgeEvery <= 0 {
+		problems = append(problems, errors.New("the KAGI_SIGN_IN_*_WINDOW and KAGI_SIGN_IN_PURGE_EVERY must be positive"))
+	}
+	if s.FlowMFAAttempts < 1 {
+		problems = append(problems, errors.New("KAGI_SIGN_IN_FLOW_MFA_ATTEMPTS must be at least 1"))
+	}
+	return errors.Join(problems...)
+}
+
 func (b BootstrapAdmin) isSet() bool { return b.Username != "" || b.Email != "" || b.Password != "" }
 
 const (
@@ -112,6 +159,9 @@ func (c Config) Validate() error {
 	if err := c.checkConsoleJWKSURI(); err != nil {
 		problems = append(problems, err)
 	}
+	if err := c.SignIn.validate(); err != nil {
+		problems = append(problems, err)
+	}
 	if c.TemporaryPasswordTTL < time.Hour || c.TemporaryPasswordTTL > maxTemporaryPasswordTTL {
 		problems = append(problems, errors.New("KAGI_TEMPORARY_PASSWORD_TTL must be between 1h and 720h"))
 	}
@@ -146,6 +196,15 @@ func (c Config) readPlatformTenant() (ids.UUID, error) {
 		return ids.Nil, fmt.Errorf("TENANCY_TENANT_ID must be the UUID of the platform tenant: %q", c.PlatformTenantID)
 	}
 	return id, nil
+}
+
+// readIssuerHost is the host the identity provider reads the iss of a sign-in's tokens from.
+func (c Config) readIssuerHost() string {
+	u, err := url.Parse(c.Issuer)
+	if err != nil {
+		return ""
+	}
+	return u.Host
 }
 
 func (c Config) resolveMigrationURL() string {

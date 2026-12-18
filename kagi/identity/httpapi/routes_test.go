@@ -218,8 +218,8 @@ func TestUsersAPI(t *testing.T) {
 	s := newServer(t)
 	token := s.sign(identitytest.TenantID, adminSubject, allScopes...)
 
-	s.call("POST", "/v1/users", `{"username":"maria","password":"short"}`, token).expect(t, 400, "KAGI-0004")
-	s.call("POST", "/v1/users", `{"username":"maria","password":"correct horse battery","scopes":["kagi:roles:read"]}`, token).expect(t, 400, "KAGI-0003")
+	s.call("POST", "/v1/users", `{"username":"maria","email":"maria@acme.test","password":"short"}`, token).expect(t, 400, "KAGI-0004")
+	s.call("POST", "/v1/users", `{"username":"maria","email":"maria@acme.test","password":"correct horse battery","scopes":["kagi:roles:read"]}`, token).expect(t, 400, "KAGI-0003")
 	s.call("POST", "/v1/users", `{"username":"bad name","password":"x","extra":1}`, token).expect(t, 400, "KUMI-0001")
 	created := s.call("POST", "/v1/users", `{"username":"maria","display_name":"Maria","email":"maria@acme.test","password":"correct horse battery","profiles":["tenant-admin"]}`, token).expect(t, 201, "")
 	userID := created.body["user_id"].(string)

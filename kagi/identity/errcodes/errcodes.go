@@ -16,6 +16,13 @@ var (
 	ScopeNotHeld            = errs.Define("KAGI-0011", "scope_not_held", 403, 7, "Scope or profile the caller does not hold")
 	MFARequired             = errs.Define("KAGI-0012", "mfa_required", 403, 7, "Multi-factor authentication required")
 	OnboardingClosed        = errs.Define("KAGI-0013", "onboarding_closed", 409, 9, "The person already signed in for the first time or the onboarding was cancelled")
+	SignInFailed            = errs.Define("KAGI-0014", "sign_in_failed", 401, 16, "The email or the password is wrong")
+	TemporaryPasswordExpiry = errs.Define("KAGI-0015", "temporary_password_expired", 403, 7, "The temporary password expired; ask whoever registered you for a new one")
+	SignInLocked            = errs.Define("KAGI-0016", "sign_in_locked", 429, 8, "Too many sign-in attempts; try again later")
+	MfaFailed               = errs.Define("KAGI-0017", "mfa_failed", 401, 16, "The code is wrong")
+	FlowExpired             = errs.Define("KAGI-0018", "flow_expired", 401, 16, "The sign-in expired; start again")
+	TenantUnavailable       = errs.Define("KAGI-0019", "tenant_unavailable", 403, 7, "The organization is not available")
+	EmailUnavailable        = errs.Define("KAGI-0020", "email_unavailable", 409, 9, "The email is not available")
 )
 
 // ListCatalog is every code Kagi answers besides the chain ones; the contract test fails when one of them is not
@@ -23,6 +30,7 @@ var (
 func ListCatalog() []errs.Definition {
 	return []errs.Definition{
 		ScopeNotInCatalog, PasswordPolicyViolation, SelfMfaReset, RecoveryWithoutProvider, KeyProviderCannotRotate,
-		MessagingDeliveryFailed, TenantVersionBehind, ScopePlatformOnly, ScopeNotHeld, MFARequired, OnboardingClosed, errs.NotFound, errs.Conflict, errs.InvalidCursor,
+		MessagingDeliveryFailed, TenantVersionBehind, ScopePlatformOnly, ScopeNotHeld, MFARequired, OnboardingClosed,
+		SignInFailed, TemporaryPasswordExpiry, SignInLocked, MfaFailed, FlowExpired, TenantUnavailable, EmailUnavailable, errs.NotFound, errs.Conflict, errs.InvalidCursor,
 	}
 }

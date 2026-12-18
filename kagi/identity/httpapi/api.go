@@ -23,10 +23,13 @@ import (
 
 const (
 	SecurityScheme = "bearerAuth"
-	surfaceKey     = "x-kumi-surface"
-	surfaceQuery   = "query"
-	surfaceWrite   = "write"
-	cacheNoStore   = "no-store"
+	// ClientScheme is the console's signed assertion of /v1/sign-in, in the Kumi-Client-Assertion header (ADR 30).
+	ClientScheme = "consoleClientAssertion"
+	ClientHeader = "Kumi-Client-Assertion"
+	surfaceKey   = "x-kumi-surface"
+	surfaceQuery = "query"
+	surfaceWrite = "write"
+	cacheNoStore = "no-store"
 
 	tagUsers     = "Users"
 	tagApps      = "Apps"
@@ -36,6 +39,7 @@ const (
 	tagMessaging = "Messaging"
 	tagLogin     = "Login settings"
 	tagKeys      = "Signing keys"
+	tagSignIn    = "Sign-in"
 )
 
 var identityTracer = otel.Tracer("github.com/kumi-blocks/kagi/kagi/identity/httpapi")
@@ -53,6 +57,12 @@ type UseCases struct {
 	CreateOnboardingPerson   *command.CreateOnboardingPerson
 	ReissueTemporaryPassword *command.ReissueTemporaryPassword
 	CancelOnboarding         *command.CancelOnboarding
+	DiscoverSignIn           *command.DiscoverSignIn
+	SignInWithPassword       *command.SignInWithPassword
+	ChangeSignInPassword     *command.ChangeSignInPassword
+	StartMfaSetup            *command.StartMfaSetup
+	ConfirmMfaSetup          *command.ConfirmMfaSetup
+	VerifySignInMfa          *command.VerifySignInMfa
 	ApplyTenantState         *command.ApplyTenantState
 	CreateIdentityProvider   *command.CreateIdentityProvider
 	ReplaceIdentityProvider  *command.ReplaceIdentityProvider
@@ -81,6 +91,11 @@ func NewConfig() huma.Config {
 	config.Servers = []*huma.Server{{URL: "https://auth.kumi.dev", Description: "Kagi"}}
 	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
 		SecurityScheme: {Type: "http", Scheme: "bearer", BearerFormat: "JWT"},
+		ClientScheme: {
+			Type: "apiKey", In: "header", Name: ClientHeader,
+			Description: "A JWT the console's BFF signs per call with the keys at KAGI_CONSOLE_JWKS_URI: iss and sub console, aud Kagi's issuer, " +
+				"iat, exp at most 60s later, a unique jti, and the browser's client_ip and user_agent.",
+		},
 	}
 	config.Tags = []*huma.Tag{
 		{Name: tagUsers, Description: "Console users of the tenant."},
@@ -91,6 +106,7 @@ func NewConfig() huma.Config {
 		{Name: tagMessaging, Description: "The email and SMS providers the login pages send codes through."},
 		{Name: tagLogin, Description: "Password recovery, password policy and branding of the login pages."},
 		{Name: tagKeys, Description: "The access token signing keys of the installation (platform tenant only)."},
+		{Name: tagSignIn, Description: "The console's sign-in: only the console's BFF calls it, with its client assertion instead of a token."},
 	}
 	config.DocsPath = ""
 	config.OpenAPIPath = ""
@@ -114,6 +130,7 @@ func NewAPI(mux humago.Mux, uc UseCases, logger *slog.Logger) huma.API {
 	r.registerMessaging()
 	r.registerLoginSettings()
 	r.registerKeys()
+	r.registerSignIn()
 	return api
 }
 
@@ -130,15 +147,21 @@ type registrar struct {
 
 type operation struct {
 	id, method, path, summary, description, tag, scope, surface string
-	status                                                      int
-	errors                                                      []errs.Definition
-	deprecated                                                  bool
+	// client authenticates the operation with the console's assertion instead of a bearer token.
+	client     bool
+	status     int
+	errors     []errs.Definition
+	deprecated bool
 }
 
 func buildOperation(o operation) huma.Operation {
 	scopes := []string{}
 	if o.scope != "" {
 		scopes = []string{o.scope}
+	}
+	security := []map[string][]string{{SecurityScheme: scopes}}
+	if o.client {
+		security = []map[string][]string{{ClientScheme: {}}}
 	}
 	return apierr.Declare(huma.Operation{
 		OperationID:   o.id,
@@ -149,7 +172,7 @@ func buildOperation(o operation) huma.Operation {
 		Deprecated:    o.deprecated,
 		Tags:          []string{o.tag},
 		DefaultStatus: o.status,
-		Security:      []map[string][]string{{SecurityScheme: scopes}},
+		Security:      security,
 		Extensions:    map[string]any{surfaceKey: o.surface},
 	}, o.errors...)
 }

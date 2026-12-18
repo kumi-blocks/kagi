@@ -34,6 +34,8 @@ type Settings struct {
 	PlatformAdminSecret string
 	// TemporaryPasswordTTL is how long a temporary password Kagi issues signs in before its first change.
 	TemporaryPasswordTTL time.Duration
+	// SignIn are the times and limits of the console's sign-in (ADR 30).
+	SignIn domain.SignInLimits
 }
 
 // Deps are the ports shared by the use cases.
@@ -44,6 +46,8 @@ type Deps struct {
 	Events             domain.EventRecorder
 	InitialCredentials domain.InitialCredentialRepository
 	Casdoor            domain.CasdoorAdmin
+	SignIn             domain.SignInAuthority
+	SignIns            domain.SignInRepository
 	Catalog            *domain.Catalog
 	IDs                *ids.Generator
 	Clock              clock.Clock

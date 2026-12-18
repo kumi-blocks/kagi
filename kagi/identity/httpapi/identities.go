@@ -73,7 +73,7 @@ type createUserInput struct {
 	Body struct {
 		Username    string   `json:"username" pattern:"^[a-zA-Z0-9][a-zA-Z0-9._@-]{0,99}$"`
 		DisplayName string   `json:"display_name,omitempty" maxLength:"100"`
-		Email       string   `json:"email,omitempty" format:"email" maxLength:"100"`
+		Email       string   `json:"email" format:"email" maxLength:"100" doc:"Required and unique among the people of every tenant: the console signs in by it"`
 		Password    string   `json:"password,omitempty" required:"false" minLength:"1" maxLength:"200" doc:"For the tenant's own automation, checked against the tenant's password policy. Left out, Kagi issues a temporary password the first sign-in must change"`
 		Profiles    []string `json:"profiles,omitempty" maxItems:"20"`
 		Scopes      []string `json:"scopes,omitempty" maxItems:"200"`
@@ -296,7 +296,7 @@ func (r registrar) registerUsers() {
 		description: "Without a password Kagi issues a temporary one, answered only once: the user's first sign-in must change it " +
 			"before temporary_password_expires_at, after which it no longer signs in.",
 		scope: "kagi:users:write", surface: surfaceWrite, status: http.StatusCreated,
-		errors: []errs.Definition{errcodes.PasswordPolicyViolation, errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld, errs.Conflict},
+		errors: []errs.Definition{errcodes.PasswordPolicyViolation, errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld, errcodes.EmailUnavailable, errs.Conflict},
 	}, func(ctx context.Context, in *createUserInput) (*createdUserOutput, error) {
 		b := in.Body
 		user, err := r.uc.CreateUser.Execute(ctx, command.CreateUserInput{

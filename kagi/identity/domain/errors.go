@@ -19,6 +19,13 @@ var (
 	ErrScopeNotHeld            = errcodes.ScopeNotHeld
 	ErrMFARequired             = errcodes.MFARequired
 	ErrOnboardingClosed        = errcodes.OnboardingClosed
+	ErrSignInFailed            = errcodes.SignInFailed
+	ErrTemporaryPasswordExpiry = errcodes.TemporaryPasswordExpiry
+	ErrSignInLocked            = errcodes.SignInLocked
+	ErrMfaFailed               = errcodes.MfaFailed
+	ErrFlowExpired             = errcodes.FlowExpired
+	ErrTenantUnavailable       = errcodes.TenantUnavailable
+	ErrEmailUnavailable        = errcodes.EmailUnavailable
 )
 
 // StaleVersionError refuses a tenant state older than the one Kagi applied; the caller gets AppliedVersion back.

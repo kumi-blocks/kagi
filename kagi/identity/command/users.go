@@ -3,6 +3,7 @@ package command
 import (
 	"context"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
@@ -89,7 +90,7 @@ func addUser(ctx context.Context, d Deps, tenantID ids.UUID, in CreateUserInput)
 		TenantID:        tenantID,
 		Username:        in.Username,
 		DisplayName:     in.DisplayName,
-		Email:           in.Email,
+		Email:           strings.TrimSpace(in.Email),
 		Password:        in.Password,
 		Enabled:         true,
 		Profiles:        in.Profiles,

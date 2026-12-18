@@ -58,6 +58,15 @@ func (a *Admin) AddUser(_ context.Context, user domain.User) error {
 	if existing != nil {
 		return errs.Newf(errs.Conflict, "user %s already exists", user.Username)
 	}
+	if user.Email != "" {
+		taken, err := object.IsKumiConsoleEmailTaken(user.Email)
+		if err != nil {
+			return err
+		}
+		if taken {
+			return errs.New(domain.ErrEmailUnavailable, "another person already has the email")
+		}
+	}
 	properties := buildAccessProperties(user)
 	if !user.TemporaryPasswordExpiresAt.IsZero() {
 		properties[kumi.TemporaryPasswordExpiresProperty] = formatTime(user.TemporaryPasswordExpiresAt)

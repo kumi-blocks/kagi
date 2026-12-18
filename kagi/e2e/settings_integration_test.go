@@ -78,9 +78,9 @@ func checkLoginSettings(t *testing.T, f startedFork, tenant ids.UUID, token stri
 	if read.MinLength != 16 || read.MaxAge != 90 {
 		t.Fatalf("policy = %+v", read)
 	}
-	callAPI(t, f.api, token, http.MethodPost, "/v1/users", `{"username":"maria","password":"only fourteen1"}`, http.StatusBadRequest, nil)
-	callAPI(t, f.api, token, http.MethodPost, "/v1/users", `{"username":"maria","password":"no upper case or digit"}`, http.StatusBadRequest, nil)
-	callAPI(t, f.api, token, http.MethodPost, "/v1/users", `{"username":"maria","password":"Correct Horse 2026"}`, http.StatusCreated, nil)
+	callAPI(t, f.api, token, http.MethodPost, "/v1/users", `{"username":"maria","email":"maria@acme.test","password":"only fourteen1"}`, http.StatusBadRequest, nil)
+	callAPI(t, f.api, token, http.MethodPost, "/v1/users", `{"username":"maria","email":"maria@acme.test","password":"no upper case or digit"}`, http.StatusBadRequest, nil)
+	callAPI(t, f.api, token, http.MethodPost, "/v1/users", `{"username":"maria","email":"maria@acme.test","password":"Correct Horse 2026"}`, http.StatusCreated, nil)
 
 	callAPI(t, f.api, token, http.MethodPut, "/v1/branding", `{"display_name":"Acme login","primary_color":"#1a2b3c"}`, http.StatusOK, nil)
 	var app struct {
