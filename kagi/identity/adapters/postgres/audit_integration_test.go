@@ -139,7 +139,12 @@ func TestEveryAuditEntryIsAlsoAnAuditFactInTheSameTransaction(t *testing.T) {
 	h := startHarness(t)
 	ctx := identitytest.WithTenant(context.Background(), identitytest.TenantID)
 
-	user := domain.Actor{Subject: "admin-subject", ClientID: "acme.console", Channel: domain.ChannelAPI, IP: "10.0.0.1"}
+	adminID := ids.NewV7()
+	held := h.env.Deps.Catalog.ComputeEffectiveScopes([]string{domain.ProfileTenantAdmin}, nil, false)
+	h.env.Directory.Users[adminID] = domain.User{
+		ID: adminID, TenantID: identitytest.TenantID, Username: "admin", Enabled: true, Profiles: []string{domain.ProfileTenantAdmin}, EffectiveScopes: held,
+	}
+	user := domain.Actor{Subject: adminID.String(), ClientID: "acme.console", Channel: domain.ChannelAPI, IP: "10.0.0.1"}
 	created, err := command.NewCreateUser(h.env.Deps).Execute(ctx, command.CreateUserInput{
 		Actor: user, Username: "maria", Password: "correct horse battery", Profiles: []string{domain.ProfileTenantAdmin},
 	})
@@ -162,7 +167,7 @@ func TestEveryAuditEntryIsAlsoAnAuditFactInTheSameTransaction(t *testing.T) {
 	if found != 2 || a != (auditRow{action: domain.ActionUserCreated, result: "success"}) {
 		t.Fatalf("success: found %d, audit_log = %+v", found, a)
 	}
-	expectFact(t, f, domain.ActionUserCreated, auditfact.ResultSuccess, "", cloudevent.Actor{ID: "admin-subject", Type: cloudevent.ActorUser})
+	expectFact(t, f, domain.ActionUserCreated, auditfact.ResultSuccess, "", cloudevent.Actor{ID: adminID.String(), Type: cloudevent.ActorUser})
 	if f.fact.ID.String() != success || f.fact.TargetType != string(domain.TargetUser) || f.fact.TargetID != created.ID.String() || f.fact.ClientIP != "10.0.0.1" || f.fact.ActorLabel != "" {
 		t.Fatalf("success fact = %+v", f.fact)
 	}
