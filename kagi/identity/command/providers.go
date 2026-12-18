@@ -81,6 +81,8 @@ func NewDeleteIdentityProvider(d Deps) *DeleteIdentityProvider {
 	return &DeleteIdentityProvider{d: d}
 }
 
+// Execute detaches the provider from the console, deletes it and, with it, the links of the tenant's people to its
+// accounts (ADR 34 point 2).
 func (uc *DeleteIdentityProvider) Execute(ctx context.Context, in DeleteIdentityProviderInput) (err error) {
 	ctx, span := startSpan(ctx, "delete_identity_provider")
 	defer func() { endSpan(span, err) }()
@@ -93,7 +95,13 @@ func (uc *DeleteIdentityProvider) Execute(ctx context.Context, in DeleteIdentity
 	if err == nil {
 		err = uc.d.Directory.DeleteIdentityProvider(ctx, provider.TenantID, provider.Name)
 	}
-	return uc.d.finish(ctx, c, err, nil)
+	return uc.d.finish(ctx, c, err, func(ctx context.Context) error {
+		if uc.d.FederatedIdentities == nil {
+			return nil
+		}
+		_, err := uc.d.FederatedIdentities.DeleteProviderFederatedIdentities(ctx, in.Name)
+		return err
+	})
 }
 
 // discoverEndpoints checks the fields of the provider's type and, for an oidc provider, takes the endpoints of the

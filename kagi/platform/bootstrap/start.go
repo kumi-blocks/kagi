@@ -171,7 +171,7 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 	}
 	return command.Deps{
 		UoW: store, Tenants: store, Audit: store, Events: store, InitialCredentials: store, Directory: admin, SignIns: store, Catalog: scopes,
-		Domains: store, DNS: dns.NewResolver(cfg.DNSServer),
+		Domains: store, DNS: dns.NewResolver(cfg.DNSServer), FederatedIdentities: store, SSO: directory.NewSSO(cfg.readProviderRedirectURI(), nil),
 		Discovery: directory.NewIssuerDiscovery(cfg.IdPPrivateHosts),
 		IDs:       ids.NewGenerator(clock.System()), Clock: clock.System(), Logger: logger,
 		Settings: command.Settings{
@@ -221,6 +221,9 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		StartMfaSetup:            command.NewStartMfaSetup(deps),
 		ConfirmMfaSetup:          command.NewConfirmMfaSetup(deps),
 		VerifySignInMfa:          command.NewVerifySignInMfa(deps),
+		StartSsoSignIn:           command.NewStartSsoSignIn(deps),
+		FinishSsoSignIn:          command.NewFinishSsoSignIn(deps),
+		UnlinkFederatedIdentity:  command.NewUnlinkFederatedIdentity(deps),
 		RequestPasswordReset:     command.NewRequestPasswordReset(deps),
 		ConfirmPasswordReset:     command.NewConfirmPasswordReset(deps),
 		ApplyTenantState:         command.NewApplyTenantState(deps),
@@ -243,6 +246,7 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		Queries:                  query.New(deps.Directory, deps.Audit, deps.Settings.Lockout, deps.Clock),
 		Logos:                    query.NewLogos(deps.Directory, deps.Logos),
 		Domains:                  query.NewDomains(deps.Domains),
+		FederatedIdentities:      query.NewFederatedIdentities(deps.Directory, deps.FederatedIdentities),
 		Onboardings:              query.NewOnboardings(deps.Tenants, deps.InitialCredentials, deps.Directory, deps.Settings.PlatformTenantID, deps.Clock),
 		Catalog:                  deps.Catalog,
 		PlatformTenantID:         deps.Settings.PlatformTenantID,

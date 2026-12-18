@@ -80,7 +80,7 @@ type signInProviderBody struct {
 type discoverSignInOutput struct {
 	Body struct {
 		Password      bool                `json:"password" doc:"Always true for now"`
-		SSO           *signInProviderBody `json:"sso" required:"false" doc:"The SSO of the email's verified domain; always null until the SSO exists"`
+		SSO           *signInProviderBody `json:"sso" required:"false" doc:"The provider of the email's verified domain, decided by the domain and never by the person; null without one"`
 		Passkey       bool                `json:"passkey"`
 		PasswordReset bool                `json:"password_reset" doc:"The installation sends reset links: the console shows \"Forgot password\""`
 	}
@@ -106,6 +106,33 @@ type signInWithPasswordInput struct {
 		CodeChallenge string `json:"code_challenge" pattern:"^[A-Za-z0-9_-]{43}$" doc:"S256 PKCE challenge of the BFF, which the code is bound to"`
 		Nonce         string `json:"nonce" minLength:"1" maxLength:"255" doc:"Nonce of the id token"`
 		DPoPJkt       string `json:"dpop_jkt" pattern:"^[A-Za-z0-9_-]{43}$" doc:"RFC 7638 thumbprint of the console's DPoP key: only a proof of that key redeems the code (RFC 9449 section 10)"`
+	}
+}
+
+type startSsoSignInInput struct {
+	Body struct {
+		Email         string `json:"email" format:"email" maxLength:"100" doc:"The email the person typed; its verified domain picks the provider, never the caller"`
+		CodeChallenge string `json:"code_challenge" pattern:"^[A-Za-z0-9_-]{43}$" doc:"S256 PKCE challenge of the BFF, which the code is bound to"`
+		Nonce         string `json:"nonce" minLength:"1" maxLength:"255" doc:"Nonce of the id token"`
+		DPoPJkt       string `json:"dpop_jkt" pattern:"^[A-Za-z0-9_-]{43}$" doc:"RFC 7638 thumbprint of the console's DPoP key: only a proof of that key redeems the code"`
+	}
+}
+
+type startSsoSignInOutput struct {
+	CacheControl string `header:"Cache-Control"`
+	Body         struct {
+		AuthorizeURL string `json:"authorize_url" doc:"The provider's authorization request, with Kagi's state, nonce and S256 PKCE challenge and the email as login_hint; send the browser there"`
+		FlowToken    string `json:"flow_token" doc:"Token of the flow, for the finish; valid 5 minutes. It never leaves the BFF"`
+		State        string `json:"state" doc:"The state of the request, which the BFF compares with the one the provider sends back before it calls the finish"`
+	}
+}
+
+type finishSsoSignInInput struct {
+	Body struct {
+		FlowToken string `json:"flow_token" minLength:"1" maxLength:"100"`
+		State     string `json:"state" minLength:"1" maxLength:"100" doc:"The state the provider sent back; taken once"`
+		Code      string `json:"code,omitempty" maxLength:"2048" doc:"The provider's authorization code; absent with error"`
+		Error     string `json:"error,omitempty" maxLength:"100" doc:"The provider's error, for the audit; the answer is sign_in_failed"`
 	}
 }
 
@@ -183,6 +210,9 @@ func (r registrar) registerSignIn() {
 		}
 		out := &discoverSignInOutput{}
 		out.Body.Password, out.Body.Passkey, out.Body.PasswordReset = options.Password, options.Passkey, options.PasswordReset
+		if options.SSO != nil {
+			out.Body.SSO = &signInProviderBody{ID: options.SSO.Name, DisplayName: options.SSO.DisplayName}
+		}
 		return out, nil
 	})
 	register(r, operation{
@@ -275,6 +305,47 @@ func (r registrar) registerSignIn() {
 			return nil, err
 		}
 		return toSignInCode(result), nil
+	})
+}
+
+func (r registrar) registerSsoSignIn() {
+	register(r, operation{
+		id: "startSsoSignIn", method: http.MethodPost, path: signInPrefix + "sso/start", summary: "Start a sign-in through the tenant's identity provider",
+		description: "Kagi finds the provider of the email's verified domain again and opens a flow at sso; a domain without SSO answers " +
+			"sso_unavailable, the same for every email. The provider sends the browser back to the console's /bff/sso/callback. " +
+			"Counts in the discover limit of the IP. " + signInDescription,
+		tag: tagSignIn, surface: surfaceWrite, client: true,
+		errors: []errs.Definition{errcodes.SSOUnavailable, errcodes.SignInLocked, errs.NotFound},
+	}, func(ctx context.Context, in *startSsoSignInInput) (*startSsoSignInOutput, error) {
+		b := in.Body
+		start, err := r.uc.StartSsoSignIn.Execute(ctx, command.StartSsoSignInInput{
+			Client: readSignInClient(ctx), Email: b.Email, CodeChallenge: b.CodeChallenge, Nonce: b.Nonce, DPoPJkt: b.DPoPJkt,
+		})
+		if err != nil {
+			return nil, err
+		}
+		out := &startSsoSignInOutput{CacheControl: cacheNoStore}
+		out.Body.AuthorizeURL, out.Body.FlowToken, out.Body.State = start.AuthorizeURL, start.FlowToken, start.State
+		return out, nil
+	})
+	register(r, operation{
+		id: "finishSsoSignIn", method: http.MethodPost, path: signInPrefix + "sso/finish", summary: "Finish a sign-in through the tenant's identity provider",
+		description: "Takes the state once, redeems the code at the provider and checks its id token, then finds the person: by the " +
+			"subject linked before or, the first time, by an email the provider confirms in a verified domain of the tenant. Only people " +
+			"who already exist sign in. Then the tenant's allowlist with this call's IP and the second factor of the tenant's policy, as " +
+			"after the password: next mfa, mfa_setup or done with the code. A refusal of the provider or of the person is sign_in_failed. " +
+			signInDescription,
+		tag: tagSignIn, surface: surfaceWrite, client: true,
+		errors: []errs.Definition{errcodes.SignInFailed, errcodes.FlowExpired, errcodes.SignInLocked, errcodes.TenantUnavailable, errcodes.IPNotAllowed, errs.NotFound},
+	}, func(ctx context.Context, in *finishSsoSignInInput) (*signInStepOutput, error) {
+		b := in.Body
+		step, err := r.uc.FinishSsoSignIn.Execute(ctx, command.FinishSsoSignInInput{
+			Client: readSignInClient(ctx), FlowToken: b.FlowToken, State: b.State, Code: b.Code, Error: b.Error,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return toSignInStep(step), nil
 	})
 }
 

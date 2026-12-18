@@ -18,9 +18,14 @@ type CreateUserInput struct {
 	DisplayName string
 	Email       string
 	Password    string
-	Profiles    []string
-	Scopes      []string
+	// InitialCredential sso creates the person without a usable password, to sign in through the tenant's provider.
+	InitialCredential string
+	Profiles          []string
+	Scopes            []string
 }
+
+// InitialCredentialSSO is the person who signs in only through the tenant's provider (ADR 34 decision 3).
+const InitialCredentialSSO = "sso"
 
 type CreateUser struct{ d Deps }
 
@@ -49,7 +54,11 @@ func (uc *CreateUser) createUser(ctx context.Context, in CreateUserInput) (domai
 	if err != nil {
 		return domain.User{}, err
 	}
-	if in.Password != "" {
+	if in.InitialCredential == InitialCredentialSSO {
+		if in.Password, err = uc.drawUnusablePassword(ctx, tenantID, in); err != nil {
+			return domain.User{}, err
+		}
+	} else if in.Password != "" {
 		if err = uc.checkPassword(ctx, tenantID, in); err != nil {
 			return domain.User{}, err
 		}
@@ -67,6 +76,22 @@ func (uc *CreateUser) createUser(ctx context.Context, in CreateUserInput) (domai
 	}
 	in.Profiles, in.Scopes = profiles, scopes
 	return addUser(ctx, uc.d, set, tenantID, in)
+}
+
+// drawUnusablePassword answers a random password nobody is told, for a person whose email is in a verified domain of
+// the tenant with a provider on its console; any other is a validation error.
+func (uc *CreateUser) drawUnusablePassword(ctx context.Context, tenantID ids.UUID, in CreateUserInput) (string, error) {
+	if in.Password != "" {
+		return "", errs.New(errs.ValidationFailed, "initial_credential sso takes no password")
+	}
+	target, ok, err := uc.d.findSSO(ctx, in.Email)
+	if err != nil {
+		return "", err
+	}
+	if !ok || target.tenantID != tenantID {
+		return "", errs.New(errs.ValidationFailed, "initial_credential sso needs a provider on the console and an email in a verified domain of the tenant")
+	}
+	return generateFlowToken()
 }
 
 func (uc *CreateUser) checkPassword(ctx context.Context, tenantID ids.UUID, in CreateUserInput) error {

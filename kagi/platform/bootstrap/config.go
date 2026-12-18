@@ -299,9 +299,17 @@ func (c Config) readPlatformTenant() (ids.UUID, error) {
 	return id, nil
 }
 
-// readProviderRedirectURI is the engine's callback page, where an identity provider sends the person back.
+// readProviderRedirectURI is the console's callback, under the origin of its redirect URI, where every identity
+// provider sends the browser back to the BFF (ADR 34 point 1); empty without a console.
 func (c Config) readProviderRedirectURI() string {
-	return strings.TrimSuffix(c.Issuer, "/") + "/callback"
+	if len(c.ConsoleRedirectURIs) == 0 {
+		return ""
+	}
+	u, err := url.Parse(c.ConsoleRedirectURIs[0])
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host + domain.SSOCallbackPath
 }
 
 // readIssuerHost is the host the identity provider reads the iss of a sign-in's tokens from.

@@ -40,6 +40,8 @@ var (
 	ErrDomainRefused           = errcodes.DomainRefused
 	ErrDomainUnverified        = errcodes.DomainUnverified
 	ErrResetLinkExpired        = errcodes.ResetLinkExpired
+	ErrSSOUnavailable          = errcodes.SSOUnavailable
+	ErrIdPTokenInvalid         = errcodes.IdPTokenInvalid
 )
 
 // ProfileInUseError refuses to delete a profile people have; the caller gets how many.

@@ -40,6 +40,14 @@ type SignInFlow struct {
 	Nonce         string
 	// DPoPJkt is the thumbprint of the console's DPoP key, which the code is bound to (ADR 31, RFC 9449 section 10).
 	DPoPJkt string
+	// ProviderName, SSODomain, IdPStateHash, IdPNonce and IdPVerifier are the request to the tenant's provider of a
+	// flow at sso: the provider, the verified domain of the email, the hash of the state, which is taken once, the
+	// nonce of the id token and the sealed PKCE verifier (ADR 34 point 1).
+	ProviderName string
+	SSODomain    string
+	IdPStateHash []byte
+	IdPNonce     string
+	IdPVerifier  []byte
 	// PendingSecret is the TOTP secret of an enrolment, sealed by Kagi's key port; it never leaves the server.
 	PendingSecret []byte
 	ClientIP      string
@@ -156,6 +164,9 @@ type SignInRepository interface {
 	FindSignInFlow(ctx context.Context, idHash []byte, now time.Time) (SignInFlow, error)
 	// ConsumeSignInFlow deletes the flow and answers it, so only one call ends it; NotFound as FindSignInFlow.
 	ConsumeSignInFlow(ctx context.Context, idHash []byte, now time.Time) (SignInFlow, error)
+	// ConsumeSignInState takes the provider's state of a flow at sso once: it answers the flow and clears the state, or
+	// NotFound when the flow does not exist, expired or has no such state.
+	ConsumeSignInState(ctx context.Context, idHash, stateHash []byte, now time.Time) (SignInFlow, error)
 	// IncrementSignInFlowAttempts answers the failed codes of the flow, this one included.
 	IncrementSignInFlowAttempts(ctx context.Context, idHash []byte) (int, error)
 	DeleteSignInFlow(ctx context.Context, idHash []byte) error

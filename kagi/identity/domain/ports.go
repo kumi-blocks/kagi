@@ -153,6 +153,8 @@ type DomainRepository interface {
 	AddTenantDomain(ctx context.Context, domain TenantDomain) error
 	SaveTenantDomain(ctx context.Context, domain TenantDomain) error
 	DeleteTenantDomain(ctx context.Context, domain string) error
+	// FindVerifiedDomainTenant reads, outside any tenant, which tenant verified the domain; NotFound when none did.
+	FindVerifiedDomainTenant(ctx context.Context, domain string) (ids.UUID, error)
 }
 
 // DNSResolver reads the TXT records of a name; a name without them answers none and no error.

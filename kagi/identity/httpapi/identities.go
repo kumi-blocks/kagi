@@ -71,12 +71,13 @@ type userListOutput struct {
 
 type createUserInput struct {
 	Body struct {
-		Username    string   `json:"username" pattern:"^[a-zA-Z0-9][a-zA-Z0-9._@-]{0,99}$"`
-		DisplayName string   `json:"display_name,omitempty" maxLength:"100"`
-		Email       string   `json:"email" format:"email" maxLength:"100" doc:"Required and unique among the people of every tenant: the console signs in by it"`
-		Password    string   `json:"password,omitempty" required:"false" minLength:"1" maxLength:"200" doc:"For the tenant's own automation, checked against the tenant's password policy. Left out, Kagi issues a temporary password the first sign-in must change"`
-		Profiles    []string `json:"profiles,omitempty" maxItems:"20"`
-		Scopes      []string `json:"scopes,omitempty" maxItems:"200"`
+		Username          string   `json:"username" pattern:"^[a-zA-Z0-9][a-zA-Z0-9._@-]{0,99}$"`
+		DisplayName       string   `json:"display_name,omitempty" maxLength:"100"`
+		Email             string   `json:"email" format:"email" maxLength:"100" doc:"Required and unique among the people of every tenant: the console signs in by it"`
+		Password          string   `json:"password,omitempty" required:"false" minLength:"1" maxLength:"200" doc:"For the tenant's own automation, checked against the tenant's password policy. Left out, Kagi issues a temporary password the first sign-in must change"`
+		InitialCredential string   `json:"initial_credential,omitempty" required:"false" enum:"sso" doc:"sso: the person signs in through the tenant's provider and has no usable password; needs a provider on the console and an email in a verified domain of the tenant"`
+		Profiles          []string `json:"profiles,omitempty" maxItems:"20"`
+		Scopes            []string `json:"scopes,omitempty" maxItems:"200"`
 	}
 }
 
@@ -333,14 +334,15 @@ func (r registrar) registerUsers() {
 	register(r, operation{
 		id: "createUser", method: http.MethodPost, path: "/v1/users", summary: "Create a console user", tag: tagUsers,
 		description: "Without a password Kagi issues a temporary one, answered only once: the user's first sign-in must change it " +
-			"before temporary_password_expires_at, after which it no longer signs in.",
+			"before temporary_password_expires_at, after which it no longer signs in. With initial_credential sso the person has " +
+			"no usable password and the answer no credential: the first sign-in through the tenant's provider links them.",
 		scope: "kagi:users:write", surface: surfaceWrite, status: http.StatusCreated,
 		errors: []errs.Definition{errcodes.PasswordPolicyViolation, errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld, errcodes.EmailUnavailable, errs.Conflict},
 	}, func(ctx context.Context, in *createUserInput) (*createdUserOutput, error) {
 		b := in.Body
 		user, err := r.uc.CreateUser.Execute(ctx, command.CreateUserInput{
 			Actor: readActor(ctx), Username: b.Username, DisplayName: b.DisplayName, Email: b.Email, Password: b.Password,
-			Profiles: b.Profiles, Scopes: b.Scopes,
+			InitialCredential: b.InitialCredential, Profiles: b.Profiles, Scopes: b.Scopes,
 		})
 		if err != nil {
 			return nil, err
@@ -398,6 +400,60 @@ func (r registrar) registerUsers() {
 }
 
 type userAction func(ctx context.Context, in command.UserActionInput) (domain.User, error)
+
+type federatedIdentityBody struct {
+	Provider    string    `json:"provider" doc:"Name of the tenant's identity provider"`
+	Issuer      string    `json:"issuer" doc:"Issuer of the provider's id tokens"`
+	Subject     string    `json:"subject" doc:"The person's immutable subject at the provider: sub, or oid for a Microsoft directory"`
+	EmailAtLink string    `json:"email_at_link" doc:"The email the provider confirmed when the subject was linked"`
+	LastEmail   string    `json:"last_email" doc:"The email the provider answered at the last sign-in; Kagi never changes the person's email by it"`
+	LinkedAt    time.Time `json:"linked_at"`
+	LastSeenAt  time.Time `json:"last_seen_at"`
+}
+
+type federatedIdentityListOutput struct {
+	Body struct {
+		Items []federatedIdentityBody `json:"items" nullable:"false"`
+	}
+}
+
+type federatedIdentityPath struct {
+	userPath
+	ProviderName string `path:"provider_name" maxLength:"100" doc:"Name of the identity provider"`
+}
+
+func (r registrar) registerFederatedIdentities() {
+	register(r, operation{
+		id: "listFederatedIdentities", method: http.MethodGet, path: "/v1/users/{user_id}/federated-identities",
+		summary: "List the links of a user to the provider's accounts", tag: tagUsers, scope: "kagi:users:read", surface: surfaceQuery,
+		errors: []errs.Definition{errs.NotFound},
+	}, func(ctx context.Context, in *userPath) (*federatedIdentityListOutput, error) {
+		links, err := r.uc.FederatedIdentities.ListFederatedIdentities(ctx, in.toID())
+		if err != nil {
+			return nil, err
+		}
+		out := &federatedIdentityListOutput{}
+		out.Body.Items = make([]federatedIdentityBody, 0, len(links))
+		for _, l := range links {
+			out.Body.Items = append(out.Body.Items, federatedIdentityBody{
+				Provider: l.ProviderName, Issuer: l.Issuer, Subject: l.Subject, EmailAtLink: l.EmailAtLink, LastEmail: l.LastEmail,
+				LinkedAt: l.LinkedAt, LastSeenAt: l.LastSeenAt,
+			})
+		}
+		return out, nil
+	})
+	register(r, operation{
+		id: "unlinkFederatedIdentity", method: http.MethodDelete, path: "/v1/users/{user_id}/federated-identities/{provider_name}",
+		summary:     "Unlink a user from the provider's account",
+		description: "The next sign-in through the provider links again by the rules of the first: a verified email in a verified domain.",
+		tag:         tagUsers, scope: "kagi:users:write", surface: surfaceWrite, status: http.StatusNoContent,
+		errors: []errs.Definition{errs.NotFound, errcodes.MFARequired},
+	}, func(ctx context.Context, in *federatedIdentityPath) (*noContent, error) {
+		return nil, r.uc.UnlinkFederatedIdentity.Execute(ctx, command.UnlinkFederatedIdentityInput{
+			Actor: readActor(ctx), UserID: in.toID(), ProviderName: in.ProviderName,
+		})
+	})
+}
 
 func (r registrar) registerUserAction(id, path, summary, scope string, action func() userAction, extra ...errs.Definition) {
 	register(r, operation{

@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 )
@@ -82,6 +83,21 @@ func (s *Store) DeleteTenantDomain(ctx context.Context, name string) error {
 		}
 		return err
 	})
+}
+
+// FindVerifiedDomainTenant reads through find_verified_domain_tenant, which sees the verified domains of every tenant.
+func (s *Store) FindVerifiedDomainTenant(ctx context.Context, name string) (ids.UUID, error) {
+	var tenantID *ids.UUID
+	err := s.runOperation(ctx, "find_verified_domain_tenant", func(ctx context.Context, tx pgx.Tx) error {
+		return tx.QueryRow(ctx, "SELECT find_verified_domain_tenant($1)", name).Scan(&tenantID)
+	})
+	if err != nil {
+		return ids.Nil, err
+	}
+	if tenantID == nil {
+		return ids.Nil, errs.Newf(errs.NotFound, "no tenant verified %s", name)
+	}
+	return *tenantID, nil
 }
 
 func translateDomainError(err error, name string) error {

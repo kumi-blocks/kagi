@@ -74,6 +74,9 @@ type Deps struct {
 	// Domains and DNS are the tenants' claimed email domains and the resolver that proves them (ADR 34 point 6).
 	Domains domain.DomainRepository
 	DNS     domain.DNSResolver
+	// SSO and FederatedIdentities are the console's sign-in through the tenant's provider and its links (ADR 34).
+	SSO                 domain.SSOAuthority
+	FederatedIdentities domain.FederatedIdentityRepository
 }
 
 // change is one management action of the audit log.

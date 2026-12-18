@@ -14,16 +14,18 @@ import (
 
 var _ domain.SignInRepository = (*Store)(nil)
 
-const signInFlowColumns = "id_hash, stage, tenant_id, user_id, first_factor, code_challenge, nonce, dpop_jkt, pending_secret, host(client_ip), attempts, expires_at"
+const signInFlowColumns = "id_hash, stage, tenant_id, user_id, first_factor, code_challenge, nonce, dpop_jkt, pending_secret, host(client_ip), attempts, " +
+	"expires_at, coalesce(provider_name, ''), coalesce(sso_domain, ''), idp_state_hash, coalesce(idp_nonce, ''), idp_verifier"
 
 func (s *Store) SaveSignInFlow(ctx context.Context, f domain.SignInFlow) error {
 	return s.runOperation(ctx, "save_sign_in_flow", func(ctx context.Context, tx pgx.Tx) error {
 		_, err := tx.Exec(ctx,
-			`INSERT INTO sign_in_flows (id_hash, stage, tenant_id, user_id, first_factor, code_challenge, nonce, dpop_jkt, pending_secret, client_ip, attempts, expires_at)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::inet, $11, $12)
-			 ON CONFLICT (id_hash) DO UPDATE SET stage = EXCLUDED.stage, pending_secret = EXCLUDED.pending_secret`,
+			`INSERT INTO sign_in_flows (id_hash, stage, tenant_id, user_id, first_factor, code_challenge, nonce, dpop_jkt, pending_secret, client_ip, attempts,
+			 expires_at, provider_name, sso_domain, idp_state_hash, idp_nonce, idp_verifier)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::inet, $11, $12, NULLIF($13, ''), NULLIF($14, ''), $15, NULLIF($16, ''), $17)
+			 ON CONFLICT (id_hash) DO UPDATE SET stage = EXCLUDED.stage, user_id = EXCLUDED.user_id, pending_secret = EXCLUDED.pending_secret`,
 			f.IDHash, string(f.Stage), nullID(f.TenantID), nullID(f.UserID), f.FirstFactor, f.CodeChallenge, f.Nonce, f.DPoPJkt, f.PendingSecret,
-			f.ClientIP, f.Attempts, f.ExpiresAt)
+			f.ClientIP, f.Attempts, f.ExpiresAt, f.ProviderName, f.SSODomain, f.IdPStateHash, f.IdPNonce, f.IdPVerifier)
 		return err
 	})
 }
@@ -36,6 +38,12 @@ func (s *Store) FindSignInFlow(ctx context.Context, idHash []byte, now time.Time
 func (s *Store) ConsumeSignInFlow(ctx context.Context, idHash []byte, now time.Time) (domain.SignInFlow, error) {
 	return s.readSignInFlow(ctx, "consume_sign_in_flow",
 		"DELETE FROM sign_in_flows WHERE id_hash = $1 AND expires_at > $2 RETURNING "+signInFlowColumns, idHash, now)
+}
+
+func (s *Store) ConsumeSignInState(ctx context.Context, idHash, stateHash []byte, now time.Time) (domain.SignInFlow, error) {
+	return s.readSignInFlow(ctx, "consume_sign_in_state",
+		`UPDATE sign_in_flows SET idp_state_hash = NULL WHERE id_hash = $1 AND expires_at > $2 AND stage = 'sso' AND idp_state_hash = $3
+		 RETURNING `+signInFlowColumns, idHash, now, stateHash)
 }
 
 func (s *Store) IncrementSignInFlowAttempts(ctx context.Context, idHash []byte) (int, error) {
@@ -100,13 +108,14 @@ func (s *Store) DeleteExpiredSignIns(ctx context.Context, now, attemptsBefore ti
 	return deleted, err
 }
 
-func (s *Store) readSignInFlow(ctx context.Context, operation, statement string, idHash []byte, now time.Time) (domain.SignInFlow, error) {
+func (s *Store) readSignInFlow(ctx context.Context, operation, statement string, args ...any) (domain.SignInFlow, error) {
 	var f domain.SignInFlow
 	err := s.runOperation(ctx, operation, func(ctx context.Context, tx pgx.Tx) error {
 		var stage string
 		var tenantID, userID *ids.UUID
-		err := tx.QueryRow(ctx, statement, idHash, now).Scan(&f.IDHash, &stage, &tenantID, &userID, &f.FirstFactor, &f.CodeChallenge,
-			&f.Nonce, &f.DPoPJkt, &f.PendingSecret, &f.ClientIP, &f.Attempts, &f.ExpiresAt)
+		err := tx.QueryRow(ctx, statement, args...).Scan(&f.IDHash, &stage, &tenantID, &userID, &f.FirstFactor, &f.CodeChallenge,
+			&f.Nonce, &f.DPoPJkt, &f.PendingSecret, &f.ClientIP, &f.Attempts, &f.ExpiresAt, &f.ProviderName, &f.SSODomain, &f.IdPStateHash,
+			&f.IdPNonce, &f.IdPVerifier)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errs.New(errs.NotFound, "sign-in flow not found or expired")
 		}

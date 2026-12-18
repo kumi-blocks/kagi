@@ -69,6 +69,9 @@ type UseCases struct {
 	StartMfaSetup            *command.StartMfaSetup
 	ConfirmMfaSetup          *command.ConfirmMfaSetup
 	VerifySignInMfa          *command.VerifySignInMfa
+	StartSsoSignIn           *command.StartSsoSignIn
+	FinishSsoSignIn          *command.FinishSsoSignIn
+	UnlinkFederatedIdentity  *command.UnlinkFederatedIdentity
 	RequestPasswordReset     *command.RequestPasswordReset
 	ConfirmPasswordReset     *command.ConfirmPasswordReset
 	ApplyTenantState         *command.ApplyTenantState
@@ -95,6 +98,7 @@ type UseCases struct {
 	Onboardings              *query.Onboardings
 	Logos                    *query.Logos
 	Domains                  *query.Domains
+	FederatedIdentities      *query.FederatedIdentities
 	Catalog                  *domain.Catalog
 	// PlatformTenantID is the tenant that sees the platform-only scopes and profiles of the catalog.
 	PlatformTenantID ids.UUID
@@ -155,6 +159,8 @@ func NewAPI(mux humago.Mux, uc UseCases, logger *slog.Logger) huma.API {
 	r.registerBrandingLogo()
 	r.registerKeys()
 	r.registerSignIn()
+	r.registerSsoSignIn()
+	r.registerFederatedIdentities()
 	return api
 }
 

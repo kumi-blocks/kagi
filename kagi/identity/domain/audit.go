@@ -89,6 +89,9 @@ const (
 	ActionDomainReleased      = "domain.released"
 	ActionPasswordResetAsked  = "signin.password_reset_requested"
 	ActionPasswordReset       = "signin.password_reset"
+	ActionUserSSOLinked       = "user.sso_linked"
+	ActionUserSSOUnlinked     = "user.sso_unlinked"
+	ActionUserSSOEmail        = "user.sso_email_changed"
 )
 
 // Actor is who asked for a change: the caller's token, or a system subject for events and workers.

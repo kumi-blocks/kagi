@@ -17,10 +17,12 @@ import (
 // temporary password changes before the second factor is enrolled, and the second factor ends the flow with a
 // one-time code of the tenant's console, which the console exchanges at the token endpoint.
 
-// SignInOptions say how an email signs in; the same for every email until the SSO by domain exists.
+// SignInOptions say how an email signs in, by its domain and never by the person (ADR 30 point 4, ADR 34 point 1).
 type SignInOptions struct {
 	Password bool
-	Passkey  bool
+	// SSO is the provider of the email's verified domain, or nil.
+	SSO     *SignInProvider
+	Passkey bool
 	// PasswordReset says the installation sends reset links: the console shows "Forgot password".
 	PasswordReset bool
 }
@@ -79,9 +81,13 @@ func (d Deps) checkCodeAttempt(ctx context.Context, client domain.SignInClient) 
 // auditSignIn writes the sign-in into the audit of the person's tenant, with the browser's IP and the console as the
 // client; cause makes it a failure with its code.
 func (d Deps) auditSignIn(ctx context.Context, account domain.SignInAccount, client domain.SignInClient, action string, cause error) {
+	d.auditSignInWith(ctx, account, client, action, cause, nil)
+}
+
+func (d Deps) auditSignInWith(ctx context.Context, account domain.SignInAccount, client domain.SignInClient, action string, cause error, details map[string]any) {
 	c := change{
 		actor:  domain.Actor{Subject: account.UserID.String(), ClientID: domain.ConsoleClientID, Channel: domain.ChannelAPI, IP: client.IP},
-		action: action, targetType: domain.TargetUser, targetID: account.UserID.String(),
+		action: action, targetType: domain.TargetUser, targetID: account.UserID.String(), details: details,
 	}
 	scope := d.WithTenant(ctx, account.TenantID)
 	if cause != nil {
@@ -151,7 +157,11 @@ func (d Deps) finishSignIn(ctx context.Context, flow domain.SignInFlow, account 
 	if err != nil {
 		return domain.SignInCode{}, err
 	}
-	d.auditSignIn(ctx, account, client, domain.ActionSignInSucceeded, nil)
+	var details map[string]any
+	if flow.ProviderName != "" {
+		details = map[string]any{"provider": flow.ProviderName, "amr": flow.FirstFactor}
+	}
+	d.auditSignInWith(ctx, account, client, domain.ActionSignInSucceeded, nil, details)
 	return code, nil
 }
 
@@ -172,9 +182,9 @@ type DiscoverSignIn struct{ d Deps }
 
 func NewDiscoverSignIn(d Deps) *DiscoverSignIn { return &DiscoverSignIn{d: d} }
 
-// Execute answers the same for every email, known or not: a password, no passkey and no SSO until the SSO by
-// verified domain exists (ADR 30 phase C), and the reset when the installation has its provider. Only the browser's
-// IP is limited.
+// Execute answers the same for every email of a domain, known or not: a password, no passkey, the provider of the
+// email's verified domain (ADR 34), and the reset when the installation has its provider. It fails open: a lookup of
+// the domain that fails answers no SSO. Only the browser's IP is limited.
 func (uc *DiscoverSignIn) Execute(ctx context.Context, in DiscoverSignInInput) (options SignInOptions, err error) {
 	ctx, span := startSpan(ctx, "discover_sign_in")
 	defer func() { endSpan(span, err) }()
@@ -190,7 +200,16 @@ func (uc *DiscoverSignIn) Execute(ctx context.Context, in DiscoverSignInInput) (
 	if err != nil {
 		return SignInOptions{}, err
 	}
-	return SignInOptions{Password: true, PasswordReset: reset}, nil
+	options = SignInOptions{Password: true, PasswordReset: reset}
+	target, ok, err := uc.d.findSSO(ctx, in.Email)
+	if err != nil {
+		uc.d.Logger.WarnContext(ctx, "console sign-in discover answered without SSO", "error", err)
+		return options, nil
+	}
+	if ok {
+		options.SSO = &SignInProvider{Name: target.provider.Name, DisplayName: target.provider.DisplayName}
+	}
+	return options, nil
 }
 
 type SignInWithPasswordInput struct {
@@ -237,9 +256,9 @@ func (uc *SignInWithPassword) Execute(ctx context.Context, in SignInWithPassword
 		return SignInStep{}, uc.refuse(ctx, emailKey, in.Client, check)
 	}
 	account := check.Accounts[0]
-	err = uc.checkTenant(ctx, account)
+	err = uc.d.checkTenant(ctx, account)
 	if err == nil {
-		err = uc.checkAllowlist(ctx, account, in.Client)
+		err = uc.d.checkAllowlist(ctx, account, in.Client)
 	}
 	if err != nil {
 		uc.d.auditSignIn(ctx, account, in.Client, domain.ActionSignInFailed, err)
@@ -299,8 +318,8 @@ func (d Deps) moveToSecondFactor(ctx context.Context, flow domain.SignInFlow, to
 
 // checkAllowlist lets the person in only from the networks of the tenant's console allowlist (ADR 32); the browser's
 // IP is the assertion's client_ip.
-func (uc *SignInWithPassword) checkAllowlist(ctx context.Context, account domain.SignInAccount, client domain.SignInClient) error {
-	allowlist, err := uc.d.Directory.FindIPAllowlist(ctx, account.TenantID)
+func (d Deps) checkAllowlist(ctx context.Context, account domain.SignInAccount, client domain.SignInClient) error {
+	allowlist, err := d.Directory.FindIPAllowlist(ctx, account.TenantID)
 	if err != nil {
 		return err
 	}
@@ -311,8 +330,8 @@ func (uc *SignInWithPassword) checkAllowlist(ctx context.Context, account domain
 }
 
 // checkTenant lets only a provisioned and active tenant sign in.
-func (uc *SignInWithPassword) checkTenant(ctx context.Context, account domain.SignInAccount) error {
-	tenant, err := uc.d.Tenants.GetTenant(uc.d.signInScope(ctx), account.TenantID)
+func (d Deps) checkTenant(ctx context.Context, account domain.SignInAccount) error {
+	tenant, err := d.Tenants.GetTenant(d.signInScope(ctx), account.TenantID)
 	if errs.HasCode(err, errs.NotFound) || (err == nil && !tenant.IsUsable()) {
 		return errs.New(domain.ErrTenantUnavailable, "")
 	}

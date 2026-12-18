@@ -37,6 +37,9 @@ var (
 	DomainTaken             = errs.Define("KAGI-0040", "domain_taken", 409, 9, "Another tenant of the installation verified the domain")
 	DomainRefused           = errs.Define("KAGI-0041", "domain_refused", 400, 3, "The domain is a public email domain or a public suffix")
 	DomainUnverified        = errs.Define("KAGI-0042", "domain_unverified", 409, 9, "The domain does not answer the TXT record of its challenge")
+	SSOUnavailable          = errs.Define("KAGI-0043", "sso_unavailable", 409, 9, "The email's domain has no single sign-on")
+	// IdPTokenInvalid stays inside Kagi: the sign-in answers sign_in_failed and audits the reason.
+	IdPTokenInvalid = errs.Define("KAGI-0044", "idp_token_invalid", 502, 14, "The identity provider refused the code or answered an id token that fails its checks")
 )
 
 // ListCatalog is every code Kagi answers besides the chain ones; the contract test fails when one of them is not
@@ -47,6 +50,7 @@ func ListCatalog() []errs.Definition {
 		MessagingDeliveryFailed, TenantVersionBehind, ScopePlatformOnly, ScopeNotHeld, MFARequired, OnboardingClosed,
 		SignInFailed, TemporaryPasswordExpiry, SignInLocked, MfaFailed, FlowExpired, TenantUnavailable, EmailUnavailable, LastTenantAdmin, ProfileInUse, MFAPolicyLocked, IPNotAllowed, AllowlistLocksOut, IssuerDiscoveryFailed,
 		LogoUploadOff, LogoTypeUnsupported, LogoTooLarge, LogoDimensionsInvalid, ResetLinkExpired, DomainTaken, DomainRefused, DomainUnverified,
+		SSOUnavailable,
 		errs.NotFound, errs.Conflict, errs.InvalidCursor,
 	}
 }

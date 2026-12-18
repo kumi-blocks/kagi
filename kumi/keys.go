@@ -25,6 +25,7 @@ const (
 	PurposeAppSecret = "app-secret"
 	PurposeIdpSecret = "idp-secret"
 	PurposeToken     = "token"
+	PurposeSSO       = "sso-verifier"
 
 	ciphertextPrefix = "kk1."
 	callTimeout      = 10 * time.Second

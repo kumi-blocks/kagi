@@ -31,6 +31,8 @@ type Env struct {
 	Discovery *Discovery
 	DNS       *DNS
 	Mailer    *Mailer
+	SSO       *SSO
+	Links     *FederatedIdentities
 }
 
 func NewEnv() Env {
@@ -39,12 +41,12 @@ func NewEnv() Env {
 		panic(err)
 	}
 	c, s, clk, signIn, signIns, discovery, dns := NewDirectory(), NewStore(), clock.NewFake(Start), NewSignIn(), NewSignIns(), NewDiscovery(), NewDNS()
-	mailer := &Mailer{}
+	mailer, sso, links := &Mailer{}, NewSSO(), &FederatedIdentities{}
 	return Env{
-		Directory: c, Store: s, Clock: clk, SignIn: signIn, SignIns: signIns, Discovery: discovery, DNS: dns, Mailer: mailer,
+		Directory: c, Store: s, Clock: clk, SignIn: signIn, SignIns: signIns, Discovery: discovery, DNS: dns, Mailer: mailer, SSO: sso, Links: links,
 		Deps: command.Deps{
 			UoW: s, Tenants: s, Audit: s, Events: s, InitialCredentials: s, Directory: c, Discovery: discovery, Catalog: scopes,
-			SignIn: signIn, SignIns: signIns, Domains: s, DNS: dns, Mailer: mailer,
+			SignIn: signIn, SignIns: signIns, Domains: s, DNS: dns, Mailer: mailer, SSO: sso, FederatedIdentities: links,
 			IDs: ids.NewGenerator(clk), Clock: clk, Logger: slog.New(slog.DiscardHandler),
 			GenerateSecret: func() (string, error) { return "secret", nil },
 			Settings: command.Settings{
