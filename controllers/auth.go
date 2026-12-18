@@ -47,27 +47,6 @@ func codeToResponse(code *object.Code) *Response {
 	return &Response{Status: "ok", Msg: "", Data: code.Code}
 }
 
-// codeToResponseWithTokens returns the code together with the tokens a hybrid flow asks for, never the refresh token
-func codeToResponseWithTokens(code *object.Code, responseType object.ResponseType) *Response {
-	resp := codeToResponse(code)
-	if resp.Status == "ok" && !responseType.IsCodeOnly() && code.Token != nil {
-		if responseType.Token {
-			resp.Data2 = code.Token.AccessToken
-		}
-		if responseType.IdToken {
-			resp.Data3 = code.Token.IdToken
-		}
-	}
-	return resp
-}
-
-func tokenToResponse(token *object.Token) *Response {
-	if token.AccessToken == "" {
-		return &Response{Status: "error", Msg: "fail to get accessToken", Data: token.AccessToken}
-	}
-	return &Response{Status: "ok", Msg: "", Data: token.AccessToken, Data2: token.RefreshToken, Data3: token.IdToken}
-}
-
 func (c *ApiController) checkUserOfApplication(user *object.User, application *object.Application) bool {
 	isUserOfApplication, err := object.IsUserOfApplication(user, application)
 	if err != nil {
@@ -90,7 +69,7 @@ func (c *ApiController) checkCredentialApplication(user *object.User, applicatio
 		return false
 	}
 
-	if rt, ok := object.ParseResponseType(form.Type); !ok || !rt.Code {
+	if !object.IsCodeResponseType(form.Type) {
 		return true
 	}
 
@@ -145,7 +124,6 @@ func (c *ApiController) HandleLoggedIn(application *object.Application, user *ob
 	c.renewSessionIdForUser(userId)
 	clientIp := util.GetClientIpFromRequest(c.Ctx.Request)
 	authTime := c.getAuthTime()
-	responseType, isResponseType := object.ParseResponseType(form.Type)
 	var err error
 
 	// a paid user needs a subscription, which Kagi does not sell (ADR 31); admins are never locked out by it
@@ -173,7 +151,7 @@ func (c *ApiController) HandleLoggedIn(application *object.Application, user *ob
 		c.SetSessionUsername(userId)
 		util.LogInfo(c.Ctx, "API: [%s] signed in", userId)
 		resp = &Response{Status: "ok", Msg: "", Data: userId}
-	} else if isResponseType && responseType.Code { // authorization code and hybrid flows
+	} else if object.IsCodeResponseType(form.Type) {
 		clientId := c.Ctx.Input.Query("clientId")
 		redirectUri := c.Ctx.Input.Query("redirectUri")
 		scope := c.Ctx.Input.Query("scope")
@@ -209,38 +187,10 @@ func (c *ApiController) HandleLoggedIn(application *object.Application, user *ob
 				return
 			}
 
-			resp = codeToResponseWithTokens(code, responseType)
+			resp = codeToResponse(code)
 			if resp.Status == "ok" && resp.Data3 == nil && application.HasPromptPage() {
 				// makes the lightweight callback page hand over to the React one, which shows the prompt page
 				resp.Data3 = true
-			}
-		}
-	} else if isResponseType { // implicit flow
-		redirectUri := c.Ctx.Input.Query("redirectUri")
-		scope := c.Ctx.Input.Query("scope")
-		nonce := c.Ctx.Input.Query("nonce")
-		if (responseType.Token && !object.IsGrantTypeValid(ResponseTypeToken, application.GrantTypes)) ||
-			(responseType.IdToken && !object.IsGrantTypeValid(ResponseTypeIdToken, application.GrantTypes)) {
-			resp = &Response{Status: "error", Msg: fmt.Sprintf("error: grant_type: %s is not supported in this application", form.Type), Data: ""}
-		} else if redirectUri != "" && !application.IsRedirectUriValid(redirectUri) {
-			resp = &Response{Status: "error", Msg: fmt.Sprintf(c.T("token:Redirect URI: %s doesn't exist in the allowed Redirect URI list"), redirectUri), Data: ""}
-		} else if nonce == "" && responseType.IsNonceRequired(scope) {
-			resp = &Response{Status: "error", Msg: c.T("token:The nonce parameter is required for this response type"), Data: ""}
-		} else {
-			expandedScope, valid := object.IsScopeValidAndExpand(scope, application)
-			if !valid {
-				resp = &Response{Status: "error", Msg: "error: invalid_scope", Data: ""}
-			} else {
-				token, err := object.GetTokenByUserWithAuth(application, user, expandedScope, nonce, c.Ctx.Input.CruSession.SessionID(context.Background()), c.Ctx.Request.Host, authTime, responseType.Token && responseType.IdToken, "")
-				if err != nil {
-					c.ResponseError(err.Error(), nil)
-					return
-				}
-				resp = tokenToResponse(token)
-
-				if application.EnableSigninSession || application.HasPromptPage() {
-					c.SetSessionUsername(userId)
-				}
 			}
 		}
 	} else {

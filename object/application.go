@@ -114,7 +114,6 @@ type Application struct {
 	EnableSignUp           bool            `json:"enableSignUp"`
 	DisableSelfSignup      bool            `json:"disableSelfSignup"`
 	SignupApproval         bool            `json:"signupApproval"`
-	EnableGuestSignin      bool            `json:"enableGuestSignin"`
 	DisableSignin          bool            `json:"disableSignin"`
 	EnableSigninSession    bool            `json:"enableSigninSession"`
 	EnableAutoSignin       bool            `json:"enableAutoSignin"`

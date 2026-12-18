@@ -22,7 +22,6 @@ import (
 	"strings"
 
 	"github.com/casdoor/casdoor-go-sdk/casdoorsdk"
-	"github.com/kumi-blocks/kagi/conf"
 	"github.com/kumi-blocks/kagi/object"
 	"github.com/kumi-blocks/kagi/util"
 )
@@ -104,7 +103,7 @@ func handleSiteCallback(w http.ResponseWriter, r *http.Request, site *object.Sit
 		return
 	}
 
-	token, tokenError, err := object.GetAuthorizationCodeToken(application, application.ClientSecret, code, "", "", "", conf.GetAcceptLanguage(r.Header.Get("Accept-Language")))
+	token, tokenError, err := object.GetAuthorizationCodeToken(application, application.ClientSecret, code, "", "", "")
 	if tokenError != nil {
 		responseError(w, "Casdoor site error: casdoorClient.GetOAuthToken() error: %s", tokenError.Error)
 		return

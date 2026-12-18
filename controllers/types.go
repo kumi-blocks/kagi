@@ -15,7 +15,6 @@
 package controllers
 
 type TokenRequest struct {
-	Assertion           string `json:"assertion"`
 	ClientId            string `json:"client_id"`
 	ClientSecret        string `json:"client_secret"`
 	ClientAssertion     string `json:"client_assertion"`
@@ -24,19 +23,6 @@ type TokenRequest struct {
 	Code                string `json:"code"`
 	Verifier            string `json:"code_verifier"`
 	Scope               string `json:"scope"`
-	Nonce               string `json:"nonce"`
-	Username            string `json:"username"`
-	Password            string `json:"password"`
-	CountryCode         string `json:"country_code"`
-	Tag                 string `json:"tag"`
-	Avatar              string `json:"avatar"`
-	PhoneCode           string `json:"phone_code"`
-	PhoneRequired       bool   `json:"phone_required"`
 	RefreshToken        string `json:"refresh_token"`
-	SubjectToken        string `json:"subject_token"`
-	SubjectTokenType    string `json:"subject_token_type"`
-	ActorToken          string `json:"actor_token"`
-	ActorTokenType      string `json:"actor_token_type"`
-	Audience            string `json:"audience"`
 	Resource            string `json:"resource"` // RFC 8707 Resource Indicator
 }

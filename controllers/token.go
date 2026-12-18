@@ -32,9 +32,6 @@ import (
 // @Param   client_id     query    string  true        "OAuth client id"
 // @Param   client_secret     query    string  true        "OAuth client secret"
 // @Param   code     query    string  true        "OAuth code"
-// @Param   tag     query    string  false        "set to wechat_miniprogram for WeChat Mini Program login, code is then the wx.login code"
-// @Param   phone_code     query    string  false        "WeChat Mini Program only: code from the getPhoneNumber button, used to link or create the user by phone number"
-// @Param   phone_required     query    bool  false        "WeChat Mini Program only: return phone_required instead of creating a user without a phone number"
 // @Success 200 {object} object.TokenWrapper The Response object
 // @Success 400 {object} object.TokenError The Response object
 // @Success 401 {object} object.TokenError The Response object
@@ -45,27 +42,13 @@ func (c *ApiController) GetOAuthToken() {
 
 	clientId := c.Ctx.Input.Query("client_id")
 	clientSecret := c.Ctx.Input.Query("client_secret")
-	assertion := c.Ctx.Input.Query("assertion")
 	clientAssertion := c.Ctx.Input.Query("client_assertion")
 	clientAssertionType := c.Ctx.Input.Query("client_assertion_type")
 	grantType := c.Ctx.Input.Query("grant_type")
 	code := c.Ctx.Input.Query("code")
 	verifier := c.Ctx.Input.Query("code_verifier")
 	scope := c.Ctx.Input.Query("scope")
-	nonce := c.Ctx.Input.Query("nonce")
-	username := c.Ctx.Input.Query("username")
-	password := c.Ctx.Input.Query("password")
-	countryCode := c.Ctx.Input.Query("country_code")
-	tag := c.Ctx.Input.Query("tag")
-	avatar := c.Ctx.Input.Query("avatar")
-	phoneCode := c.Ctx.Input.Query("phone_code")
-	phoneRequired := c.Ctx.Input.Query("phone_required") == "true"
 	refreshToken := c.Ctx.Input.Query("refresh_token")
-	subjectToken := c.Ctx.Input.Query("subject_token")
-	subjectTokenType := c.Ctx.Input.Query("subject_token_type")
-	actorToken := c.Ctx.Input.Query("actor_token")
-	actorTokenType := c.Ctx.Input.Query("actor_token_type")
-	audience := c.Ctx.Input.Query("audience")
 	resource := c.Ctx.Input.Query("resource")
 
 	if clientId == "" && clientSecret == "" {
@@ -101,53 +84,11 @@ func (c *ApiController) GetOAuthToken() {
 			if scope == "" {
 				scope = tokenRequest.Scope
 			}
-			if nonce == "" {
-				nonce = tokenRequest.Nonce
-			}
-			if username == "" {
-				username = tokenRequest.Username
-			}
-			if password == "" {
-				password = tokenRequest.Password
-			}
-			if countryCode == "" {
-				countryCode = tokenRequest.CountryCode
-			}
-			if tag == "" {
-				tag = tokenRequest.Tag
-			}
-			if avatar == "" {
-				avatar = tokenRequest.Avatar
-			}
-			if phoneCode == "" {
-				phoneCode = tokenRequest.PhoneCode
-			}
-			if !phoneRequired {
-				phoneRequired = tokenRequest.PhoneRequired
-			}
 			if refreshToken == "" {
 				refreshToken = tokenRequest.RefreshToken
 			}
-			if subjectToken == "" {
-				subjectToken = tokenRequest.SubjectToken
-			}
-			if subjectTokenType == "" {
-				subjectTokenType = tokenRequest.SubjectTokenType
-			}
-			if actorToken == "" {
-				actorToken = tokenRequest.ActorToken
-			}
-			if actorTokenType == "" {
-				actorTokenType = tokenRequest.ActorTokenType
-			}
-			if audience == "" {
-				audience = tokenRequest.Audience
-			}
 			if resource == "" {
 				resource = tokenRequest.Resource
-			}
-			if assertion == "" {
-				assertion = tokenRequest.Assertion
 			}
 		}
 	}
@@ -156,7 +97,7 @@ func (c *ApiController) GetOAuthToken() {
 	dpopProof := c.Ctx.Request.Header.Get("DPoP")
 
 	host := c.Ctx.Request.Host
-	token, err := object.GetOAuthToken(grantType, clientId, clientSecret, code, verifier, scope, nonce, username, password, countryCode, host, refreshToken, tag, avatar, phoneCode, phoneRequired, c.GetAcceptLanguage(), subjectToken, subjectTokenType, actorToken, actorTokenType, assertion, clientAssertion, clientAssertionType, audience, resource, dpopProof, util.GetClientIpFromRequest(c.Ctx.Request))
+	token, err := object.GetOAuthToken(grantType, clientId, clientSecret, code, verifier, scope, host, refreshToken, clientAssertion, clientAssertionType, resource, dpopProof, util.GetClientIpFromRequest(c.Ctx.Request))
 	if err != nil {
 		c.ResponseError(err.Error())
 		return

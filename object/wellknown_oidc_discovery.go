@@ -211,7 +211,7 @@ func GetOidcDiscovery(host string, applicationName string) OidcDiscovery {
 		IntrospectionEndpoint:                      fmt.Sprintf("%s/api/login/oauth/introspect", originBackend),
 		RevocationEndpoint:                         fmt.Sprintf("%s/api/login/oauth/revoke", originBackend),
 		ResponseTypesSupported:                     []string{"code"},
-		ResponseModesSupported:                     []string{"query", "fragment", "form_post"},
+		ResponseModesSupported:                     []string{"query", "form_post"},
 		GrantTypesSupported:                        kumi.ListAllowedGrantTypes(),
 		SubjectTypesSupported:                      []string{"public"},
 		IdTokenSigningAlgValuesSupported:           []string{"RS256", "RS512", "ES256", "ES384", "ES512"},

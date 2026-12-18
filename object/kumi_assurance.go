@@ -74,20 +74,6 @@ func checkKumiResource(resource string) *TokenError {
 	return nil
 }
 
-// checkKumiIssuedToken refuses the access token of a grant that writes it before its DPoP binding when it carries a
-// money scope without the binding, or no scope for the resource asked; the refused token is deleted. The grants of
-// Kumi's apps are checked before the write: the code at the authorize step, client_credentials before AddToken.
-func checkKumiIssuedToken(token *Token, resource string) (*TokenError, error) {
-	tokenError := buildKumiIssuedTokenError(token.AccessToken, resource)
-	if tokenError == nil {
-		return nil, nil
-	}
-	if _, err := DeleteToken(token); err != nil {
-		return nil, err
-	}
-	return tokenError, nil
-}
-
 func buildKumiIssuedTokenError(accessToken string, resource string) *TokenError {
 	return buildKumiTokenError(accessToken, func(claims jwt.MapClaims) error { return kumi.CheckIssuedToken(claims, resource) })
 }

@@ -67,17 +67,6 @@ func (token *Token) GetActor() *ActClaim {
 	return actor
 }
 
-func getActorJson(actor *ActClaim) string {
-	if actor == nil {
-		return ""
-	}
-	data, err := json.Marshal(actor)
-	if err != nil {
-		return ""
-	}
-	return string(data)
-}
-
 func GetTokens(owner string, organization string) ([]*Token, error) {
 	tokens := []*Token{}
 	err := ormer.Engine.Desc("created_time").Find(&tokens, &Token{Owner: owner, Organization: organization})

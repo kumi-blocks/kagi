@@ -25,7 +25,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/kumi-blocks/kagi/i18n"
 	"github.com/kumi-blocks/kagi/kumi"
 	"github.com/kumi-blocks/kagi/util"
@@ -47,60 +46,12 @@ const (
 type Code struct {
 	Message string `xorm:"varchar(100)" json:"message"`
 	Code    string `xorm:"varchar(100)" json:"code"`
-	// Token holds the tokens a hybrid flow returns together with the code
-	Token *Token `xorm:"-" json:"-"`
 }
 
-// ResponseType is a parsed OAuth 2.0 / OIDC response_type: a space-separated set of
-// "code", "token" and "id_token", see https://openid.net/specs/oauth-v2-multiple-response-types-1_0.html
-type ResponseType struct {
-	Code    bool
-	Token   bool
-	IdToken bool
-}
-
-func ParseResponseType(responseType string) (ResponseType, bool) {
-	res := ResponseType{}
-	values := strings.Fields(responseType)
-	if len(values) == 0 {
-		return res, false
-	}
-
-	for _, value := range values {
-		switch value {
-		case "code":
-			if res.Code {
-				return res, false
-			}
-			res.Code = true
-		case "token":
-			if res.Token {
-				return res, false
-			}
-			res.Token = true
-		case "id_token":
-			if res.IdToken {
-				return res, false
-			}
-			res.IdToken = true
-		default:
-			return res, false
-		}
-	}
-	return res, true
-}
-
-func (rt ResponseType) IsCodeOnly() bool {
-	return rt.Code && !rt.Token && !rt.IdToken
-}
-
-// IsNonceRequired tells whether the request has to carry a nonce: OIDC requires it whenever a token
-// comes back from the authorization endpoint, i.e. for the implicit and hybrid flows
-func (rt ResponseType) IsNonceRequired(scope string) bool {
-	if !util.InSlice(strings.Fields(scope), "openid") {
-		return false
-	}
-	return rt.IdToken || (rt.Code && rt.Token)
+// IsCodeResponseType answers whether the authorization request asks for a code, the only response type Kumi serves:
+// the implicit and hybrid flows, which return tokens from the authorization endpoint, are gone (ADR 31)
+func IsCodeResponseType(responseType string) bool {
+	return responseType == "code"
 }
 
 // IsSessionAuthFresh tells whether signing in with an existing session satisfies the prompt and
@@ -116,18 +67,6 @@ func IsSessionAuthFresh(prompt string, maxAge string, authTime int64) bool {
 		return true
 	}
 	return authTime != 0 && time.Now().Unix()-authTime <= seconds
-}
-
-// checkResponseTypeGrant checks the parts of the response type returning tokens from the
-// authorization endpoint against the grant types the application allows
-func checkResponseTypeGrant(rt ResponseType, grantTypes []string) string {
-	if rt.Token && !IsGrantTypeValid("token", grantTypes) {
-		return "token"
-	}
-	if rt.IdToken && !IsGrantTypeValid("id_token", grantTypes) {
-		return "id_token"
-	}
-	return ""
 }
 
 type TokenWrapper struct {
@@ -339,8 +278,7 @@ func RevokeToken(application *Application, clientSecret string, tokenValue strin
 }
 
 func CheckOAuthLogin(clientId string, responseType string, redirectUri string, scope string, state string, nonce string, lang string) (string, *Application, error) {
-	rt, ok := ParseResponseType(responseType)
-	if !ok {
+	if !IsCodeResponseType(responseType) {
 		return fmt.Sprintf(i18n.Translate(lang, "token:Grant_type: %s is not supported in this application"), responseType), nil, nil
 	}
 
@@ -359,14 +297,6 @@ func CheckOAuthLogin(clientId string, responseType string, redirectUri string, s
 
 	if !IsScopeValid(scope, application) {
 		return i18n.Translate(lang, "token:Invalid scope"), application, nil
-	}
-
-	if grantType := checkResponseTypeGrant(rt, application.GrantTypes); grantType != "" {
-		return fmt.Sprintf(i18n.Translate(lang, "token:Grant_type: %s is not supported in this application"), grantType), application, nil
-	}
-
-	if nonce == "" && rt.IsNonceRequired(scope) {
-		return i18n.Translate(lang, "token:The nonce parameter is required for this response type"), application, nil
 	}
 
 	// Mask application for /api/get-app-login
@@ -420,6 +350,14 @@ func GetOAuthCode(userId string, clientId string, provider string, signinMethod 
 		}, nil
 	}
 
+	// Kumi (ADR 31): a code is issued only bound to a PKCE challenge
+	if challenge == "" || challenge == "null" {
+		return &Code{
+			Message: "code_challenge is required",
+			Code:    "",
+		}, nil
+	}
+
 	msg, err = checkOAuthCodeUser(user, application, lang)
 	if err != nil {
 		return nil, err
@@ -456,13 +394,8 @@ func GetOAuthCode(userId string, clientId string, provider string, signinMethod 
 		return nil, err
 	}
 
-	// the code is generated first: an ID token returned together with it carries its c_hash
-	rt, _ := ParseResponseType(responseType)
 	code := util.GenerateAuthorizationCode()
-	options := jwtTokenOptions{AuthTime: authTime, WithAtHash: rt.IsCodeOnly() || rt.Token, SessionId: sessionId, AuthMethods: authMethods}
-	if rt.IdToken {
-		options.Code = code
-	}
+	options := jwtTokenOptions{AuthTime: authTime, WithAtHash: true, SessionId: sessionId, AuthMethods: authMethods}
 	accessToken, refreshToken, idToken, tokenName, err := generateJwtTokenWithOptions(application, user, provider, signinMethod, nonce, scope, resource, host, options)
 	if err != nil {
 		return nil, err
@@ -474,10 +407,6 @@ func GetOAuthCode(userId string, clientId string, provider string, signinMethod 
 			Message: tokenError.ErrorDescription,
 			Code:    "",
 		}, nil
-	}
-
-	if challenge == "null" {
-		challenge = ""
 	}
 
 	token := &Token{
@@ -508,7 +437,6 @@ func GetOAuthCode(userId string, clientId string, provider string, signinMethod 
 	return &Code{
 		Message: "",
 		Code:    token.Code,
-		Token:   token,
 	}, nil
 }
 
@@ -762,7 +690,7 @@ func RefreshToken(application *Application, grantType string, refreshToken strin
 
 // clientAuthenticatedGrantTypes mark the tokens of a client that authenticated with its secret,
 // their refresh tokens are of no use without the secret either
-var clientAuthenticatedGrantTypes = []string{"authorization_code", "urn:ietf:params:oauth:grant-type:token-exchange"}
+var clientAuthenticatedGrantTypes = []string{"authorization_code"}
 
 func checkRefreshClientSecret(application *Application, token *Token, clientSecret string) *TokenError {
 	// a token of PKCE was got without the client secret, by a public client that has none (like RevokeToken)
@@ -851,247 +779,4 @@ func ValidateClientAssertion(clientAssertion string, clientId string, host strin
 	}
 
 	return true, application, nil
-}
-
-// mintImplicitToken mints a token for an already-authenticated user.
-// Callers must verify user identity before calling this function.
-func mintImplicitToken(application *Application, username string, scope string, nonce string, host string, clientIp string, lang string) (*Token, *TokenError, error) {
-	user, err := GetUserByFieldsForSharedApp(application, application.Organization, username)
-	if err != nil {
-		return nil, nil, err
-	}
-	if user != nil {
-		if tokenError := checkGrantUserSignin(application, user, clientIp, lang); tokenError != nil {
-			return nil, tokenError, nil
-		}
-	}
-	return mintTokenForUser(application, user, scope, nonce, host, "")
-}
-
-func mintTokenForUser(application *Application, user *User, scope string, nonce string, host string, resource string) (*Token, *TokenError, error) {
-	expandedScope, ok := IsScopeValidAndExpand(scope, application)
-	if !ok {
-		return nil, &TokenError{
-			Error:            InvalidScope,
-			ErrorDescription: "the requested scope is invalid or not defined in the application",
-		}, nil
-	}
-	scope = expandedScope
-
-	if user == nil {
-		return nil, &TokenError{
-			Error:            InvalidGrant,
-			ErrorDescription: "the user does not exist",
-		}, nil
-	}
-	if user.IsForbidden {
-		return nil, &TokenError{
-			Error:            InvalidGrant,
-			ErrorDescription: "the user is forbidden to sign in, please contact the administrator",
-		}, nil
-	}
-
-	token, err := GetTokenByUserWithAuth(application, user, scope, nonce, "", host, 0, false, resource)
-	if err != nil {
-		return nil, nil, err
-	}
-	return token, nil, nil
-}
-
-func getUnverifiedSubjectTokenAzp(subjectToken string) (string, *TokenError) {
-	claims := jwt.MapClaims{}
-	_, _, err := jwt.NewParser().ParseUnverified(subjectToken, claims)
-	if err != nil {
-		return "", &TokenError{Error: InvalidGrant, ErrorDescription: fmt.Sprintf("invalid subject_token: %s", err.Error())}
-	}
-
-	azp, _ := claims["azp"].(string)
-	if azp == "" {
-		return "", &TokenError{Error: InvalidGrant, ErrorDescription: "subject_token is missing the azp claim"}
-	}
-	return azp, nil
-}
-
-// parseAndValidateSubjectToken validates a subject_token for RFC 8693 token exchange.
-// It uses the ISSUING application's certificate (not the requesting client's) and
-// enforces audience binding to prevent cross-client token reuse.
-func parseAndValidateSubjectToken(subjectToken string, requestingClientId string) (owner, name, scope string, tokenErr *TokenError, err error) {
-	azp, tokenErr := getUnverifiedSubjectTokenAzp(subjectToken)
-	if tokenErr != nil {
-		return "", "", "", tokenErr, nil
-	}
-
-	issuingApp, err := GetApplicationByClientId(azp)
-	if err != nil {
-		return "", "", "", nil, err
-	}
-	if issuingApp == nil {
-		return "", "", "", &TokenError{Error: InvalidGrant, ErrorDescription: fmt.Sprintf("subject_token issuing application not found: %s", azp)}, nil
-	}
-
-	cert, err := getCertByApplication(issuingApp)
-	if err != nil {
-		return "", "", "", nil, err
-	}
-	if cert == nil {
-		return "", "", "", &TokenError{Error: EndpointError, ErrorDescription: fmt.Sprintf("cert for issuing application %s cannot be found", azp)}, nil
-	}
-
-	var audience []string
-	if issuingApp.TokenFormat == "JWT-Standard" {
-		standardClaims, err := ParseStandardJwtToken(subjectToken, cert)
-		if err != nil {
-			return "", "", "", &TokenError{Error: InvalidGrant, ErrorDescription: fmt.Sprintf("invalid subject_token: %s", err.Error())}, nil
-		}
-		if standardClaims.UserStandard == nil {
-			return "", "", "", &TokenError{Error: InvalidGrant, ErrorDescription: "subject_token has no user"}, nil
-		}
-		owner, name, scope = standardClaims.Owner, standardClaims.Name, standardClaims.Scope
-		audience = standardClaims.Audience
-	} else {
-		claims, err := ParseJwtToken(subjectToken, cert)
-		if err != nil {
-			return "", "", "", &TokenError{Error: InvalidGrant, ErrorDescription: fmt.Sprintf("invalid subject_token: %s", err.Error())}, nil
-		}
-		if claims.User == nil {
-			return "", "", "", &TokenError{Error: InvalidGrant, ErrorDescription: "subject_token has no user"}, nil
-		}
-		owner, name, scope = claims.Owner, claims.Name, claims.Scope
-		audience = claims.Audience
-	}
-
-	// Audience binding: requesting client must be the issuer itself or appear in token's aud.
-	// Prevents an attacker from exchanging App A's token to obtain an App B token (RFC 8693 §2.1).
-	if issuingApp.ClientId != requestingClientId && !util.InSlice(audience, requestingClientId) {
-		return "", "", "", &TokenError{Error: InvalidGrant, ErrorDescription: fmt.Sprintf("subject_token audience does not include the requesting client '%s'", requestingClientId)}, nil
-	}
-
-	return owner, name, scope, nil, nil
-}
-
-// createGuestUserToken creates a new guest user and returns a token for them.
-func createGuestUserToken(application *Application, clientSecret string, verifier string, lang string) (*Token, *TokenError, error) {
-	if clientSecret != "" && application.ClientSecret != clientSecret {
-		return nil, &TokenError{
-			Error:            InvalidClient,
-			ErrorDescription: "client_secret is invalid",
-		}, nil
-	}
-
-	guestUsername := generateGuestUsername()
-	guestPassword := util.GenerateId()
-
-	organization, err := GetOrganization(util.GetId("admin", application.Organization))
-	if err != nil {
-		return nil, &TokenError{
-			Error:            EndpointError,
-			ErrorDescription: fmt.Sprintf("failed to get organization: %s", err.Error()),
-		}, nil
-	}
-	if organization == nil {
-		return nil, &TokenError{
-			Error:            InvalidClient,
-			ErrorDescription: fmt.Sprintf("organization: %s does not exist", application.Organization),
-		}, nil
-	}
-
-	initScore, err := organization.GetInitScore()
-	if err != nil {
-		return nil, &TokenError{
-			Error:            EndpointError,
-			ErrorDescription: fmt.Sprintf("failed to get init score: %s", err.Error()),
-		}, nil
-	}
-
-	newUserId, idErr := GenerateIdForNewUser(application)
-	if idErr != nil {
-		newUserId = util.GenerateId()
-	}
-
-	guestUser := &User{
-		Owner:             application.Organization,
-		Name:              guestUsername,
-		CreatedTime:       util.GetCurrentTime(),
-		Id:                newUserId,
-		Type:              "normal-user",
-		Password:          guestPassword,
-		Tag:               "guest-user",
-		DisplayName:       fmt.Sprintf("Guest_%s", guestUsername[:8]),
-		Avatar:            "",
-		Address:           []string{},
-		Email:             "",
-		Phone:             "",
-		Score:             initScore,
-		IsAdmin:           false,
-		IsForbidden:       false,
-		IsDeleted:         false,
-		SignupApplication: application.Name,
-		Properties:        map[string]string{},
-		RegisterType:      "Guest Signup",
-		RegisterSource:    fmt.Sprintf("%s/%s", application.Organization, application.Name),
-	}
-
-	affected, err := AddUser(guestUser, lang)
-	if err != nil {
-		return nil, &TokenError{
-			Error:            EndpointError,
-			ErrorDescription: fmt.Sprintf("failed to create guest user: %s", err.Error()),
-		}, nil
-	}
-	if !affected {
-		return nil, &TokenError{
-			Error:            EndpointError,
-			ErrorDescription: "failed to create guest user",
-		}, nil
-	}
-
-	err = ExtendUserWithRolesAndPermissions(guestUser)
-	if err != nil {
-		return nil, &TokenError{
-			Error:            EndpointError,
-			ErrorDescription: fmt.Sprintf("failed to extend user: %s", err.Error()),
-		}, nil
-	}
-
-	accessToken, refreshToken, idToken, tokenName, err := generateJwtToken(application, guestUser, "", "", "", "", "", "")
-	if err != nil {
-		return nil, &TokenError{
-			Error:            EndpointError,
-			ErrorDescription: fmt.Sprintf("failed to generate token: %s", err.Error()),
-		}, nil
-	}
-
-	token := &Token{
-		Owner:         application.Owner,
-		Name:          tokenName,
-		CreatedTime:   util.GetCurrentTime(),
-		Application:   application.Name,
-		Organization:  guestUser.Owner,
-		User:          guestUser.Name,
-		Code:          util.GenerateAuthorizationCode(),
-		AccessToken:   accessToken,
-		RefreshToken:  refreshToken,
-		IdToken:       idToken,
-		ExpiresIn:     int(application.ExpireInHours * float64(hourSeconds)),
-		Scope:         "",
-		TokenType:     "Bearer",
-		CodeChallenge: "",
-		CodeIsUsed:    true,
-		CodeExpireIn:  0,
-	}
-
-	_, err = AddToken(token)
-	if err != nil {
-		return nil, &TokenError{
-			Error:            EndpointError,
-			ErrorDescription: fmt.Sprintf("failed to add token: %s", err.Error()),
-		}, nil
-	}
-
-	return token, nil, nil
-}
-
-// generateGuestUsername generates a unique username for guest users.
-func generateGuestUsername() string {
-	return fmt.Sprintf("guest_%s", util.GenerateUUID())
 }

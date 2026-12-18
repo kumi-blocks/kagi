@@ -36,7 +36,6 @@ import (
 type OidcIdTokenClaims struct {
 	AuthTime *jwt.NumericDate `json:"auth_time,omitempty"`
 	AtHash   string           `json:"at_hash,omitempty"`
-	CHash    string           `json:"c_hash,omitempty"`
 	// the hashed Casdoor session id, the same "sid" as in the Back-Channel Logout token
 	Sid string `json:"sid,omitempty"`
 }
@@ -468,9 +467,6 @@ func getClaimsCustom(claims Claims, tokenField []string, tokenAttributes []*JwtI
 	if claims.AtHash != "" {
 		res["at_hash"] = claims.AtHash
 	}
-	if claims.CHash != "" {
-		res["c_hash"] = claims.CHash
-	}
 	if claims.Sid != "" {
 		res["sid"] = claims.Sid
 	}
@@ -665,8 +661,6 @@ func getTokenUser(application *Application, user *User) (*User, error) {
 type jwtTokenOptions struct {
 	// AuthTime is when the user last entered credentials, 0 if unknown
 	AuthTime int64
-	// Code is the authorization code returned together with the ID token, for its c_hash
-	Code string
 	// WithAtHash adds the at_hash of the access token issued together with the ID token
 	WithAtHash bool
 	// RefreshScope is the scope of the grant when a refresh asks for a narrower access token
@@ -698,10 +692,6 @@ func getOidcHash(value string, method jwt.SigningMethod) string {
 	h.Write([]byte(value))
 	sum := h.Sum(nil)
 	return base64.RawURLEncoding.EncodeToString(sum[:len(sum)/2])
-}
-
-func generateJwtToken(application *Application, user *User, provider string, signinMethod string, nonce string, scope string, resource string, host string) (string, string, string, string, error) {
-	return generateJwtTokenWithOptions(application, user, provider, signinMethod, nonce, scope, resource, host, jwtTokenOptions{})
 }
 
 func generateJwtTokenWithOptions(application *Application, user *User, provider string, signinMethod string, nonce string, scope string, resource string, host string, options jwtTokenOptions) (string, string, string, string, error) {
@@ -859,9 +849,6 @@ func generateJwtTokenWithOptions(application *Application, user *User, provider 
 		return "", "", "", "", err
 	}
 
-	if options.Code != "" {
-		idClaims.CHash = getOidcHash(options.Code, jwtMethod)
-	}
 	if options.WithAtHash {
 		idClaims.AtHash = getOidcHash(tokenString, jwtMethod)
 	}
