@@ -22,10 +22,6 @@ import (
 	"github.com/kumi-blocks/kagi/conf"
 )
 
-func GetClientIp(r *http.Request) string {
-	return GetClientIpFromRequest(r)
-}
-
 func getRemoteIp(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

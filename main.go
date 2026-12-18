@@ -28,7 +28,6 @@ import (
 	"github.com/kumi-blocks/kagi/object"
 	"github.com/kumi-blocks/kagi/proxy"
 	"github.com/kumi-blocks/kagi/routers"
-	"github.com/kumi-blocks/kagi/service"
 	"github.com/kumi-blocks/kagi/tlsserver"
 	"github.com/kumi-blocks/kagi/tracing"
 	"github.com/kumi-blocks/kagi/upgrade"
@@ -100,12 +99,6 @@ func runServer() {
 	object.InitAccessReviewJobs()
 	tracing.Init()
 
-	object.InitSiteMap()
-	if len(object.SiteMap) != 0 {
-		object.InitRuleMap()
-		object.StartMonitorSitesLoop()
-	}
-
 	if err := object.CloseKumiBuiltIn(); err != nil {
 		panic(fmt.Sprintf("kumi: the built-in organization could not be closed: %v", err))
 	}
@@ -119,7 +112,6 @@ func runServer() {
 	// https://studygolang.com/articles/2303
 	web.InsertFilter("*", web.BeforeStatic, routers.TracingFilter)
 	web.InsertFilter("*", web.BeforeStatic, routers.NewKumiSurfaceFilter(kagiAPI))
-	web.InsertFilter("/api/forward-auth", web.BeforeStatic, routers.ForwardAuthFilter)
 	web.InsertFilter("*", web.BeforeStatic, routers.RequestBodyFilter)
 	web.InsertFilter("*", web.BeforeStatic, routers.ContentTypeFilter)
 	web.InsertFilter("*", web.BeforeStatic, routers.UploadedFileFilter)
@@ -167,10 +159,6 @@ func runServer() {
 
 	// Start webhook delivery worker
 	object.StartWebhookDeliveryWorker()
-
-	if len(object.SiteMap) != 0 {
-		service.Start()
-	}
 
 	tlsserver.Start(port, routers.RequestPathMiddleware)
 

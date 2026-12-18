@@ -22,7 +22,6 @@ import (
 	"time"
 
 	"github.com/kumi-blocks/kagi/gm"
-	"golang.org/x/net/publicsuffix"
 )
 
 func GetCertExpireTime(s string) (string, error) {
@@ -43,12 +42,4 @@ func GetCertExpireTime(s string) (string, error) {
 
 	t := certificate.NotAfter
 	return t.Local().Format(time.RFC3339), nil
-}
-
-func GetBaseDomain(domain string) (string, error) {
-	// abc.com -> abc.com
-	// abc.com.it -> abc.com.it
-	// subdomain.abc.io -> abc.io
-	// subdomain.abc.org.us -> abc.org.us
-	return publicsuffix.EffectiveTLDPlusOne(domain)
 }

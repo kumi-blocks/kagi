@@ -200,25 +200,6 @@ func newRestrictedHttpTransport(timeout time.Duration, isRefused func(address st
 	}
 }
 
-func ResolveDomainToIp(domain string) string {
-	ips, err := net.LookupIP(domain)
-	if err != nil {
-		if strings.Contains(err.Error(), "no such host") {
-			return "(empty)"
-		}
-
-		fmt.Printf("resolveDomainToIp() error: %s\n", err.Error())
-		return err.Error()
-	}
-
-	for _, ip := range ips {
-		if ipv4 := ip.To4(); ipv4 != nil {
-			return ipv4.String()
-		}
-	}
-	return "(empty)"
-}
-
 func PingUrl(url string) (bool, string) {
 	client := http.Client{
 		Timeout: 5 * time.Second,
@@ -233,16 +214,4 @@ func PingUrl(url string) (bool, string) {
 		return true, ""
 	}
 	return false, fmt.Sprintf("Status: %s", resp.Status)
-}
-
-func IsIntranetIp(ip string) bool {
-	addr, ok := parseAddr(ip)
-	if !ok {
-		return false
-	}
-
-	return addr.IsPrivate() ||
-		addr.IsLoopback() ||
-		addr.IsLinkLocalUnicast() ||
-		addr.IsLinkLocalMulticast()
 }

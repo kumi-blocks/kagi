@@ -41,6 +41,7 @@ func TestKumiSurfaceHidesTheIdentityProviderAdministration(t *testing.T) {
 		"/api/get-init-admin-status",
 		"/api/get-email-and-phone", "/api/get-email-and-phone?organization=built-in&username=admin", "/api/get-ldaps", "/api/add-ldap",
 		"/cas/admin/app/serviceValidate", "/scim/v2/Users", "/.well-known/webfinger", "/.well-known/app/openid-configuration",
+		"/api/forward-auth", "/caswaf-handler",
 		"/files/x", "/assets/../conf/app.conf",
 	}
 	for _, path := range paths {

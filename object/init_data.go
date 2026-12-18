@@ -44,8 +44,6 @@ type InitData struct {
 	Invitations   []*Invitation   `json:"invitations"`
 	Records       []*Record       `json:"records"`
 	Sessions      []*Session      `json:"sessions"`
-	Sites         []*Site         `json:"sites"`
-	Rules         []*Rule         `json:"rules"`
 
 	ThirdPartyLinks []*ThirdPartyLink `json:"third_party_links"`
 
@@ -206,12 +204,6 @@ func applyInitData(s string) error {
 	for _, session := range initData.Sessions {
 		initDefinedSession(session)
 	}
-	for i, rule := range initData.Rules {
-		initDefinedRule(rule, getInitDataRaw(raws, "rules", i))
-	}
-	for i, site := range initData.Sites {
-		initDefinedSite(site, getInitDataRaw(raws, "sites", i))
-	}
 	for _, link := range initData.ThirdPartyLinks {
 		initThirdPartyLinks(link)
 	}
@@ -308,8 +300,6 @@ func parseInitData(s string) (*InitData, error) {
 		Invitations:   []*Invitation{},
 		Records:       []*Record{},
 		Sessions:      []*Session{},
-		Sites:         []*Site{},
-		Rules:         []*Rule{},
 
 		ThirdPartyLinks: []*ThirdPartyLink{},
 
@@ -915,66 +905,6 @@ func initDefinedSession(session *Session) {
 
 	session.CreatedTime = util.GetCurrentTime()
 	_, err := AddSession(session)
-	if err != nil {
-		panic(err)
-	}
-}
-
-func initDefinedSite(site *Site, raw json.RawMessage) {
-	existed, err := getSite(site.Owner, site.Name)
-	if err != nil {
-		panic(err)
-	}
-	if existed != nil {
-		if initDataNewOnly {
-			return
-		}
-		if initDataMerge {
-			mergeInitObject(existed, raw, func() (bool, error) {
-				return UpdateSite(util.GetId(site.Owner, site.Name), existed)
-			})
-			return
-		}
-		affected, err := DeleteSite(site)
-		if err != nil {
-			panic(err)
-		}
-		if !affected {
-			panic("Fail to delete site")
-		}
-	}
-	site.CreatedTime = util.GetCurrentTime()
-	_, err = AddSite(site)
-	if err != nil {
-		panic(err)
-	}
-}
-
-func initDefinedRule(rule *Rule, raw json.RawMessage) {
-	existed, err := getRule(rule.Owner, rule.Name)
-	if err != nil {
-		panic(err)
-	}
-	if existed != nil {
-		if initDataNewOnly {
-			return
-		}
-		if initDataMerge {
-			mergeInitObject(existed, raw, func() (bool, error) {
-				return UpdateRule(util.GetId(rule.Owner, rule.Name), existed)
-			})
-			return
-		}
-		affected, err := DeleteRule(rule)
-		if err != nil {
-			panic(err)
-		}
-		if !affected {
-			panic("Fail to delete rule")
-		}
-	}
-	rule.CreatedTime = util.GetCurrentTime()
-	_, err = AddRule(rule)
 	if err != nil {
 		panic(err)
 	}
