@@ -44,8 +44,6 @@ type ScopeEntry struct {
 	StepUp bool
 	// Separated scopes stay out of every system profile and are granted one by one.
 	Separated bool
-	// SplitFrom are the scopes this one was taken out of: who held one gets this one too when the grants are migrated.
-	SplitFrom []string
 }
 
 func (s ScopeEntry) HasMark(mark string) bool {
@@ -106,7 +104,6 @@ type Profile struct {
 
 // Catalog is the scope catalog (KUM-104) and the profiles built from it; scopes outside it are refused.
 type Catalog struct {
-	version  int
 	modules  []Module
 	profiles []Profile
 	blocks   map[string]string
@@ -149,14 +146,6 @@ func NewCatalog(modules []Module, profiles []Profile) (*Catalog, error) {
 	}
 	return c, nil
 }
-
-// WithVersion sets the version of the catalog's names: a tenant whose grants are behind it has them migrated.
-func (c *Catalog) WithVersion(version int) *Catalog {
-	c.version = version
-	return c
-}
-
-func (c *Catalog) Version() int { return c.version }
 
 func (c *Catalog) expandRule(rule ProfileRule) []string {
 	var scopes []string
@@ -219,28 +208,6 @@ func (c *Catalog) ValidateScopes(scopes []string) error {
 		}
 	}
 	return nil
-}
-
-// MigrateScopes rewrites stored grants once to the catalog of this version: who held a scope that was split keeps it
-// and gets the scopes split from it (ADR 32 section 2.6).
-func (c *Catalog) MigrateScopes(scopes []string) []string {
-	out := slices.Clone(scopes)
-	for _, s := range scopes {
-		out = append(out, c.listSplitFrom(s)...)
-	}
-	return NormalizeScopes(out)
-}
-
-func (c *Catalog) listSplitFrom(source string) []string {
-	var split []string
-	for _, m := range c.modules {
-		for _, s := range m.Scopes {
-			if slices.Contains(s.SplitFrom, source) {
-				split = append(split, s.Name)
-			}
-		}
-	}
-	return split
 }
 
 func (c *Catalog) ValidateProfiles(profiles []string) error {

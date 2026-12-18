@@ -67,24 +67,6 @@ func (a *Admin) SetOrganizationEnabled(_ context.Context, tenantID ids.UUID, ena
 	return err
 }
 
-func (a *Admin) FindScopesVersion(_ context.Context, tenantID ids.UUID) (int, error) {
-	org, err := a.findOrganization(tenantID)
-	if err != nil {
-		return 0, err
-	}
-	return org.ScopesVersion, nil
-}
-
-func (a *Admin) SaveScopesVersion(_ context.Context, tenantID ids.UUID, version int) error {
-	org, err := a.findOrganization(tenantID)
-	if err != nil {
-		return err
-	}
-	org.ScopesVersion = version
-	_, err = object.UpdateOrganization(buildID(org.Name), org, true, lang)
-	return err
-}
-
 // applyOrganization sets the login policy of ADR-0031 §5: the second factor of a new organization, which the tenant
 // may turn off later (ADR 32) unless it is locked, and the installation's password floor until the tenant saves its
 // own policy (ADR 14 §4), which a later run keeps. A disabled organization signs nobody in and gets no token (kumi

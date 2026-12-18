@@ -1,9 +1,7 @@
 # Scope catalog (KUM-104, ADR 32 point 2) and the system profiles built from it (ADR 32 point 3). A scope outside it
 # is refused. The marks of a scope: platform_only is granted only in the platform tenant (ADR 26 part B); money moves
 # money (DPoP and amr mfa in the products); step_up asks the second factor before the console sends it; separated stays
-# out of every system profile. split_from lists the scopes a scope was taken out of: who held one gets the new scope
-# too, once per tenant, when its scopes_version is behind version (ADR 32 section 2.6).
-version: 2
+# out of every system profile.
 modules:
   - module: kura
     block: kura
@@ -21,7 +19,7 @@ modules:
       - {name: "kura:statements:read", description: "Read account statements and daily closings"}
       - {name: "kura:transactions:read", description: "Read transactions and scheduled transactions"}
       - {name: "kura:transactions:write", description: "Post transactions, and schedule and cancel scheduled transactions", money: true}
-      - {name: "kura:transactions:reverse", description: "Reverse transactions", money: true, split_from: ["kura:transactions:write"]}
+      - {name: "kura:transactions:reverse", description: "Reverse transactions", money: true}
       - {name: "kura:holds:read", description: "Read holds"}
       - {name: "kura:holds:write", description: "Create, commit and cancel holds", money: true}
       - {name: "kura:routes:read", description: "Read routes"}
@@ -59,7 +57,7 @@ modules:
     scopes:
       - {name: "kagi:users:read", description: "Read the people of the tenant"}
       - {name: "kagi:users:write", description: "Create people and change their profiles and scopes", step_up: true}
-      - {name: "kagi:users:status", description: "Disable, enable and unlock people", split_from: ["kagi:users:write"]}
+      - {name: "kagi:users:status", description: "Disable, enable and unlock people"}
       - {name: "kagi:users:mfa", description: "Reset the second factor of other people", step_up: true}
       - {name: "kagi:profiles:read", description: "Read the profiles of the tenant"}
       - {name: "kagi:profiles:write", description: "Create, change and delete the profiles of the tenant", step_up: true}

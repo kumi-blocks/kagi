@@ -231,13 +231,12 @@ func (p *staleVersionProblem) GetStatus() int            { return p.Status }
 func (p *staleVersionProblem) ContentType(string) string { return errs.ProblemContentType }
 
 type scopeBody struct {
-	Name         string   `json:"name"`
-	Description  string   `json:"description"`
-	PlatformOnly bool     `json:"platform_only" doc:"Granted only in the platform tenant; a customer tenant never sees it"`
-	Money        bool     `json:"money" doc:"Moves money: the products ask a DPoP-bound token and, when the tenant requires it, the second factor"`
-	StepUp       bool     `json:"step_up" doc:"The console asks the second factor before it sends a call that needs it"`
-	Separated    bool     `json:"separated" doc:"Out of every system profile; granted scope by scope"`
-	SplitFrom    []string `json:"split_from" doc:"Scopes this one was taken out of; who held them got this one too"`
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	PlatformOnly bool   `json:"platform_only" doc:"Granted only in the platform tenant; a customer tenant never sees it"`
+	Money        bool   `json:"money" doc:"Moves money: the products ask a DPoP-bound token and, when the tenant requires it, the second factor"`
+	StepUp       bool   `json:"step_up" doc:"The console asks the second factor before it sends a call that needs it"`
+	Separated    bool   `json:"separated" doc:"Out of every system profile; granted scope by scope"`
 }
 
 type moduleBody struct {
@@ -638,7 +637,7 @@ func (r registrar) toScopeCatalog(platform bool) *scopeCatalogOutput {
 		scopes := mapList(m.Scopes, func(s domain.ScopeEntry) scopeBody {
 			return scopeBody{
 				Name: s.Name, Description: s.Description, PlatformOnly: s.PlatformOnly, Money: s.Money, StepUp: s.StepUp,
-				Separated: s.Separated, SplitFrom: orEmpty(s.SplitFrom),
+				Separated: s.Separated,
 			}
 		})
 		return moduleBody{Module: m.Name, Block: m.Block, Scopes: scopes}

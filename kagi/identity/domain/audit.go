@@ -54,7 +54,6 @@ const (
 	ActionProfileDeleted      = "profile.deleted"
 	ActionAppCreated          = "app.created"
 	ActionAppScopesUpdated    = "app.scopes_updated"
-	ActionAppScopesRecompute  = "app.scopes_recomputed"
 	ActionAppDeleted          = "app.deleted"
 	ActionConsoleUpdated      = "console.trust_updated"
 	ActionProviderCreated     = "identity_provider.created"

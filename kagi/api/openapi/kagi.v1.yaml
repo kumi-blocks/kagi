@@ -928,13 +928,6 @@ components:
         separated:
           description: Out of every system profile; granted scope by scope
           type: boolean
-        split_from:
-          description: Scopes this one was taken out of; who held them got this one too
-          items:
-            type: string
-          type:
-            - array
-            - "null"
         step_up:
           description: The console asks the second factor before it sends a call that needs it
           type: boolean
@@ -945,7 +938,6 @@ components:
         - money
         - step_up
         - separated
-        - split_from
       type: object
     ScopeCatalogOutputBody:
       additionalProperties: false

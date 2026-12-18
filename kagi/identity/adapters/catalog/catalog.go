@@ -13,18 +13,16 @@ import (
 var scopesYAML []byte
 
 type file struct {
-	Version int `yaml:"version"`
 	Modules []struct {
 		Module string `yaml:"module"`
 		Block  string `yaml:"block"`
 		Scopes []struct {
-			Name         string   `yaml:"name"`
-			Description  string   `yaml:"description"`
-			PlatformOnly bool     `yaml:"platform_only"`
-			Money        bool     `yaml:"money"`
-			StepUp       bool     `yaml:"step_up"`
-			Separated    bool     `yaml:"separated"`
-			SplitFrom    []string `yaml:"split_from"`
+			Name         string `yaml:"name"`
+			Description  string `yaml:"description"`
+			PlatformOnly bool   `yaml:"platform_only"`
+			Money        bool   `yaml:"money"`
+			StepUp       bool   `yaml:"step_up"`
+			Separated    bool   `yaml:"separated"`
 		} `yaml:"scopes"`
 	} `yaml:"modules"`
 	Profiles []struct {
@@ -56,7 +54,7 @@ func Parse(data []byte) (*domain.Catalog, error) {
 		for _, s := range m.Scopes {
 			module.Scopes = append(module.Scopes, domain.ScopeEntry{
 				Name: s.Name, Description: s.Description, PlatformOnly: s.PlatformOnly, Money: s.Money, StepUp: s.StepUp,
-				Separated: s.Separated, SplitFrom: s.SplitFrom,
+				Separated: s.Separated,
 			})
 		}
 		modules = append(modules, module)
@@ -71,9 +69,5 @@ func Parse(data []byte) (*domain.Catalog, error) {
 		}
 		profiles = append(profiles, profile)
 	}
-	c, err := domain.NewCatalog(modules, profiles)
-	if err != nil {
-		return nil, err
-	}
-	return c.WithVersion(f.Version), nil
+	return domain.NewCatalog(modules, profiles)
 }

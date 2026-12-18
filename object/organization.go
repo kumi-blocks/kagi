@@ -110,9 +110,6 @@ type Organization struct {
 	// TimeZone is the IANA zone the console shows the tenant's dates in (ADR 32); empty is America/Sao_Paulo.
 	TimeZone string `xorm:"varchar(100)" json:"timeZone"`
 
-	// ScopesVersion is the version of Kagi's scope catalog the grants of the organization were migrated to (ADR 32).
-	ScopesVersion int `json:"scopesVersion"`
-
 	DcrPolicy    string                 `xorm:"varchar(100)" json:"dcrPolicy"`
 	IdJagIssuers []*FederatedCredential `xorm:"mediumtext" json:"idJagIssuers"`
 

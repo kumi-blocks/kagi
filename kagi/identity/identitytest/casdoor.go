@@ -35,8 +35,6 @@ type Casdoor struct {
 	Allowlists map[ids.UUID]domain.IPAllowlist
 	// MFAPolicies are the second factor policies of the tenants; a tenant without one requires it.
 	MFAPolicies map[ids.UUID]domain.MFAPolicy
-	// ScopesVersions are the catalog versions the tenants' grants were migrated to.
-	ScopesVersions map[ids.UUID]int
 }
 
 var _ domain.CasdoorAdmin = (*Casdoor)(nil)
@@ -45,7 +43,7 @@ func NewCasdoor() *Casdoor {
 	return &Casdoor{
 		Orgs: map[ids.UUID]domain.Organization{}, Apps: map[string]domain.App{}, Users: map[ids.UUID]domain.User{},
 		Providers: map[string]domain.IdentityProvider{}, Certs: map[string]domain.SigningCert{}, failures: map[string]error{},
-		ScopesVersions: map[ids.UUID]int{}, MFAPolicies: map[ids.UUID]domain.MFAPolicy{}, Allowlists: map[ids.UUID]domain.IPAllowlist{}, Systems: map[ids.UUID]domain.SystemSettings{}, Profiles: map[ids.UUID]map[string]domain.TenantProfile{},
+		MFAPolicies: map[ids.UUID]domain.MFAPolicy{}, Allowlists: map[ids.UUID]domain.IPAllowlist{}, Systems: map[ids.UUID]domain.SystemSettings{}, Profiles: map[ids.UUID]map[string]domain.TenantProfile{},
 	}
 }
 
@@ -152,25 +150,6 @@ func (c *Casdoor) SetOrganizationEnabled(_ context.Context, tenantID ids.UUID, e
 	}
 	org.Enabled = enabled
 	c.Orgs[tenantID] = org
-	return nil
-}
-
-func (c *Casdoor) FindScopesVersion(_ context.Context, tenantID ids.UUID) (int, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if err := c.record("FindScopesVersion"); err != nil {
-		return 0, err
-	}
-	return c.ScopesVersions[tenantID], nil
-}
-
-func (c *Casdoor) SaveScopesVersion(_ context.Context, tenantID ids.UUID, version int) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if err := c.record("SaveScopesVersion"); err != nil {
-		return err
-	}
-	c.ScopesVersions[tenantID] = version
 	return nil
 }
 

@@ -126,25 +126,6 @@ func TestPlatformProfilesHoldOnlyPlatformScopes(t *testing.T) {
 	}
 }
 
-// TestSplitScopesAreGivenToWhoHeldTheSource follows ADR 32 section 2.6.
-func TestSplitScopesAreGivenToWhoHeldTheSource(t *testing.T) {
-	c, err := Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c.Version() != 2 {
-		t.Fatalf("version = %d", c.Version())
-	}
-	got := c.MigrateScopes([]string{"kura:transactions:write", "kagi:users:write", "kura:limits:write"})
-	want := []string{"kagi:users:status", "kagi:users:write", "kura:limits:write", "kura:transactions:reverse", "kura:transactions:write"}
-	if !slices.Equal(got, want) {
-		t.Fatalf("migrated = %v", got)
-	}
-	if _, ok := c.FindScope("kura:balances:write"); ok {
-		t.Fatal("kura:balances:write is now kura:limits:write")
-	}
-}
-
 func TestMarksOfTheCatalog(t *testing.T) {
 	c, err := Load()
 	if err != nil {
