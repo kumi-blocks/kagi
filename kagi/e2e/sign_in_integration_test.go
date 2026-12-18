@@ -18,6 +18,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 	"github.com/jackc/pgx/v5"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/pquerna/otp/totp"
 )
 
 const (
@@ -645,6 +647,24 @@ func waitForLog(t *testing.T, f startedFork, line string) {
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("the fork never logged %q", line)
+		}
+		time.Sleep(time.Second)
+	}
+}
+
+var lastTOTP sync.Map
+
+// readTOTP waits for a code the secret has not used yet: the identity provider takes each code once
+func readTOTP(t *testing.T, secret string) string {
+	t.Helper()
+	for {
+		code, err := totp.GenerateCode(secret, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if previous, ok := lastTOTP.Load(secret); !ok || previous != code {
+			lastTOTP.Store(secret, code)
+			return code
 		}
 		time.Sleep(time.Second)
 	}

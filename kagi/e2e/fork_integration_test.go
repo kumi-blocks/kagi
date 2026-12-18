@@ -71,10 +71,11 @@ type mailpit struct {
 // through /v1, and a suspension through the same PUT stops the issuance.
 func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	ctx := context.Background()
-	f := startFork(t, ctx)
+	bff := startConsoleBFF(t)
+	f := startForkWith(t, ctx, forkOptions{env: []string{"KAGI_CONSOLE_JWKS_URI=" + bff.jwks}})
 
 	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write kagi:users:read")
-	checkOneAPI(t, f.idp)
+	checkOneAPI(t, f.idp, f.platform)
 	checkOneDatabaseTwoSchemas(t, f)
 	var users struct {
 		Data []struct {
@@ -129,7 +130,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	checkLogoUploadOff(t, f, settingsToken)
 	checkSigningKeys(t, f)
 	watched := startWatchedProduct(t, f)
-	checkTokenSecurity(t, f, watched, tenant, adminToken, settingsToken)
+	checkTokenSecurity(t, f, bff, watched, adminToken, settingsToken)
 
 	live := issueToken(t, f.idp, m2m.ClientID, m2m.ClientSecret, kuraScope)
 	watched.accept(t, live)
@@ -161,13 +162,7 @@ type startedFork struct {
 }
 
 type forkOptions struct {
-	webBuild string
-	env      []string
-}
-
-func startFork(t *testing.T, ctx context.Context) startedFork {
-	t.Helper()
-	return startForkWith(t, ctx, forkOptions{})
+	env []string
 }
 
 func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedFork {
@@ -208,13 +203,6 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 	}
 	idpPort, adminPort := freePort(t), freePort(t)
 	writeConf(t, dir, idpPort)
-	if opts.webBuild == "" {
-		writeFile(t, filepath.Join(dir, "web", "build", "index.html"), []byte("<!doctype html><title>login</title>"))
-	} else if err = os.MkdirAll(filepath.Join(dir, "web"), 0o700); err != nil {
-		t.Fatal(err)
-	} else if err = os.Symlink(opts.webBuild, filepath.Join(dir, "web", "build")); err != nil {
-		t.Fatal(err)
-	}
 	keysDir := writeKeys(t, dir)
 
 	platform := ids.NewV7()
@@ -238,6 +226,9 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 		"KAGI_KEYS_ACTIVATION_DELAY=3s",
 		"KAGI_CONSOLE_REDIRECT_URIS="+consoleURI,
 		"KAGI_MESSAGING_PRIVATE_HOSTS=true",
+		"KAGI_PASSWORD_RESET_SMTP_HOST="+mail.host,
+		fmt.Sprintf("KAGI_PASSWORD_RESET_SMTP_PORT=%d", mail.smtpPort),
+		"KAGI_PASSWORD_RESET_FROM_ADDRESS="+resetFrom,
 		"KAGI_IDP_PRIVATE_HOSTS=true",
 		"KAGI_BOOTSTRAP_ADMIN_USERNAME="+bootstrapAdmin,
 		"KAGI_BOOTSTRAP_ADMIN_EMAIL=root@example.com",
@@ -333,12 +324,16 @@ func checkAuditFact(t *testing.T, f startedFork, tenant ids.UUID, action string,
 }
 
 // checkOneAPI proves the identity provider's administration is gone for everyone while the protocol stays.
-func checkOneAPI(t *testing.T, idp string) {
+// checkOneAPI finds no administration of the identity provider and no login page of its own: the console signs people
+// in through /v1 (ADR 30 phase B).
+func checkOneAPI(t *testing.T, idp string, platform ids.UUID) {
 	t.Helper()
 	paths := []string{
 		"/api/get-organizations?owner=admin", "/api/get-users?owner=built-in", "/api/get-certs?owner=admin", "/api/add-application",
 		"/organizations", "/swagger/", "/api/get-ldaps?owner=built-in", "/api/sync-ldap-users", "/ldap/built-in/x",
 		"/api/get-email-and-phone?organization=built-in&username=" + bootstrapAdmin,
+		"/", "/login", "/login/" + platform.String(), "/login/oauth/authorize", "/forget", "/update-password", "/mfa/setup",
+		"/api/login", "/api/get-app-login", "/api/set-password", "/api/mfa/setup/initiate", "/api/send-verification-code",
 	}
 	for _, path := range paths {
 		resp, err := http.Get(idp + path)

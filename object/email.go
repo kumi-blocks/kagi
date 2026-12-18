@@ -18,7 +18,8 @@ package object
 
 import "github.com/kumi-blocks/kagi/email"
 
-func SendEmail(provider *Provider, title string, content string, dest []string, sender string) error {
+// SendEmail sends content as HTML and text, when not empty, as its plain-text alternative.
+func SendEmail(provider *Provider, title string, content string, text string, dest []string, sender string) error {
 	if provider.Type != "Resend" && provider.Type != "Custom HTTP Email" {
 		if err := checkTenantProviderHost(provider, provider.Host); err != nil {
 			return err
@@ -39,7 +40,7 @@ func SendEmail(provider *Provider, title string, content string, dest []string, 
 		fromName = sender
 	}
 
-	return emailProvider.Send(fromAddress, fromName, dest, title, content)
+	return emailProvider.Send(fromAddress, fromName, dest, title, content, text)
 }
 
 // getSslMode returns the SSL mode for the provider, with backward compatibility for DisableSsl

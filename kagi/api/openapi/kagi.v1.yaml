@@ -287,6 +287,22 @@ components:
         - flow_token
         - passcode
       type: object
+    ConfirmPasswordResetInputBody:
+      additionalProperties: false
+      properties:
+        new_password:
+          maxLength: 200
+          minLength: 1
+          type: string
+        reset_token:
+          description: The token of the reset link
+          maxLength: 100
+          minLength: 1
+          type: string
+      required:
+        - reset_token
+        - new_password
+      type: object
     CreateAdminAppInputBody:
       additionalProperties: false
       properties:
@@ -417,12 +433,16 @@ components:
         password:
           description: Always true for now
           type: boolean
+        password_reset:
+          description: "The installation sends reset links: the console shows \"Forgot password\""
+          type: boolean
         sso:
           $ref: "#/components/schemas/SignInProviderBody"
           description: The SSO of the email's verified domain; always null until the SSO exists
       required:
         - password
         - passkey
+        - password_reset
       type: object
     DomainBody:
       additionalProperties: false
@@ -703,7 +723,7 @@ components:
       additionalProperties: false
       properties:
         enabled:
-          description: Shows "Forgot password?" on the login page; the code goes by the channel of what the user types
+          description: Lets the tenant's people ask the console for a reset link, which the installation's email provider sends
           type: boolean
       required:
         - enabled
@@ -992,6 +1012,16 @@ components:
             - "null"
       required:
         - scopes
+      type: object
+    RequestPasswordResetInputBody:
+      additionalProperties: false
+      properties:
+        email:
+          format: email
+          maxLength: 100
+          type: string
+      required:
+        - email
       type: object
     RotationOutputBody:
       additionalProperties: false
@@ -6639,7 +6669,6 @@ paths:
       x-kumi-surface: write
   /v1/messaging/email:
     delete:
-      description: Refused while password recovery is on and this is the tenant's last provider.
       operationId: deleteEmailProvider
       responses:
         "204":
@@ -6744,27 +6773,6 @@ paths:
                         type: string
                     type: object
           description: Not Found
-        "409":
-          content:
-            application/problem+json:
-              examples:
-                KAGI-0006:
-                  summary: Password recovery needs an email or SMS provider
-                  value:
-                    code: KAGI-0006
-                    status: 409
-                    title: Password recovery needs an email or SMS provider
-                    type: https://kumi.dev/errors/KAGI-0006
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/Problem"
-                  - properties:
-                      code:
-                        enum:
-                          - KAGI-0006
-                        type: string
-                    type: object
-          description: Conflict
         "429":
           content:
             application/problem+json:
@@ -6835,7 +6843,6 @@ paths:
       tags:
         - Messaging
       x-kumi-error-codes:
-        - KAGI-0006
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -7425,7 +7432,6 @@ paths:
       x-kumi-surface: write
   /v1/messaging/sms:
     delete:
-      description: Refused while password recovery is on and this is the tenant's last provider.
       operationId: deleteSmsProvider
       responses:
         "204":
@@ -7530,27 +7536,6 @@ paths:
                         type: string
                     type: object
           description: Not Found
-        "409":
-          content:
-            application/problem+json:
-              examples:
-                KAGI-0006:
-                  summary: Password recovery needs an email or SMS provider
-                  value:
-                    code: KAGI-0006
-                    status: 409
-                    title: Password recovery needs an email or SMS provider
-                    type: https://kumi.dev/errors/KAGI-0006
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/Problem"
-                  - properties:
-                      code:
-                        enum:
-                          - KAGI-0006
-                        type: string
-                    type: object
-          description: Conflict
         "429":
           content:
             application/problem+json:
@@ -7621,7 +7606,6 @@ paths:
       tags:
         - Messaging
       x-kumi-error-codes:
-        - KAGI-0006
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -9079,7 +9063,7 @@ paths:
       security:
         - bearerAuth:
             - kagi:policies:read
-      summary: Get the password recovery of the login pages
+      summary: Get the password recovery of the console
       tags:
         - Login settings
       x-kumi-error-codes:
@@ -9093,7 +9077,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     put:
-      description: Turning it on needs an email or SMS provider.
+      description: Turning it on needs the installation's email provider (KAGI_PASSWORD_RESET_EMAIL); a tenant's own provider does not send reset links.
       operationId: updatePasswordRecovery
       requestBody:
         content:
@@ -9192,11 +9176,11 @@ paths:
             application/problem+json:
               examples:
                 KAGI-0006:
-                  summary: Password recovery needs an email or SMS provider
+                  summary: Password recovery needs the installation's email provider
                   value:
                     code: KAGI-0006
                     status: 409
-                    title: Password recovery needs an email or SMS provider
+                    title: Password recovery needs the installation's email provider
                     type: https://kumi.dev/errors/KAGI-0006
               schema:
                 allOf:
@@ -11875,6 +11859,426 @@ paths:
       x-kumi-error-codes:
         - KAGI-0004
         - KAGI-0018
+        - KUMI-0001
+        - KUMI-0002
+        - KUMI-0003
+        - KUMI-0004
+        - KUMI-0005
+        - KUMI-0012
+        - KUMI-0013
+        - KUMI-0014
+        - KUMI-0015
+      x-kumi-surface: write
+  /v1/sign-in/password-reset:
+    post:
+      description: "Always 202, for a known email or not: the installation's email provider sends the link to the one active person with the email when the tenant's recovery is on. The link opens the console's /reset-password and works once. Only the console's BFF calls it, with its client assertion; the browser's IP is the assertion's client_ip, never X-Forwarded-For."
+      operationId: requestPasswordReset
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestPasswordResetInputBody"
+        required: true
+      responses:
+        "202":
+          description: Accepted
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0001:
+                  summary: Validation failed
+                  value:
+                    code: KUMI-0001
+                    status: 400
+                    title: Validation failed
+                    type: https://kumi.dev/errors/KUMI-0001
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0001
+                        type: string
+                    type: object
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0002:
+                  summary: Unauthenticated
+                  value:
+                    code: KUMI-0002
+                    status: 401
+                    title: Unauthenticated
+                    type: https://kumi.dev/errors/KUMI-0002
+                KUMI-0013:
+                  summary: Tenant not resolved
+                  value:
+                    code: KUMI-0013
+                    status: 401
+                    title: Tenant not resolved
+                    type: https://kumi.dev/errors/KUMI-0013
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0002
+                          - KUMI-0013
+                        type: string
+                    type: object
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
+                KUMI-0004:
+                  summary: Insufficient scope
+                  value:
+                    code: KUMI-0004
+                    status: 403
+                    title: Insufficient scope
+                    type: https://kumi.dev/errors/KUMI-0004
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0003
+                          - KUMI-0004
+                        type: string
+                    type: object
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0005:
+                  summary: Resource not found
+                  value:
+                    code: KUMI-0005
+                    status: 404
+                    title: Resource not found
+                    type: https://kumi.dev/errors/KUMI-0005
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0005
+                        type: string
+                    type: object
+          description: Not Found
+        "429":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0016:
+                  summary: Too many sign-in attempts; try again later
+                  value:
+                    code: KAGI-0016
+                    status: 429
+                    title: Too many sign-in attempts; try again later
+                    type: https://kumi.dev/errors/KAGI-0016
+                KUMI-0012:
+                  summary: Quota exceeded
+                  value:
+                    code: KUMI-0012
+                    status: 429
+                    title: Quota exceeded
+                    type: https://kumi.dev/errors/KUMI-0012
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0016
+                          - KUMI-0012
+                        type: string
+                    type: object
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0014:
+                  summary: Internal error
+                  value:
+                    code: KUMI-0014
+                    status: 500
+                    title: Internal error
+                    type: https://kumi.dev/errors/KUMI-0014
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0014
+                        type: string
+                    type: object
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0015:
+                  summary: Service unavailable
+                  value:
+                    code: KUMI-0015
+                    status: 503
+                    title: Service unavailable
+                    type: https://kumi.dev/errors/KUMI-0015
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0015
+                        type: string
+                    type: object
+          description: Service Unavailable
+      security:
+        - consoleClientAssertion: []
+      summary: Ask for a password reset link
+      tags:
+        - Sign-in
+      x-kumi-error-codes:
+        - KAGI-0016
+        - KUMI-0001
+        - KUMI-0002
+        - KUMI-0003
+        - KUMI-0004
+        - KUMI-0005
+        - KUMI-0012
+        - KUMI-0013
+        - KUMI-0014
+        - KUMI-0015
+      x-kumi-surface: write
+  /v1/sign-in/password-reset/confirm:
+    post:
+      description: Uses the link up and ends the person's tokens; a password the policy refuses keeps the link. Only the console's BFF calls it, with its client assertion; the browser's IP is the assertion's client_ip, never X-Forwarded-For.
+      operationId: confirmPasswordReset
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmPasswordResetInputBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0004:
+                  summary: Password does not meet the login policy
+                  value:
+                    code: KAGI-0004
+                    status: 400
+                    title: Password does not meet the login policy
+                    type: https://kumi.dev/errors/KAGI-0004
+                KUMI-0001:
+                  summary: Validation failed
+                  value:
+                    code: KUMI-0001
+                    status: 400
+                    title: Validation failed
+                    type: https://kumi.dev/errors/KUMI-0001
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0004
+                          - KUMI-0001
+                        type: string
+                    type: object
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0031:
+                  summary: The reset link expired or was already used; ask for a new one
+                  value:
+                    code: KAGI-0031
+                    status: 401
+                    title: The reset link expired or was already used; ask for a new one
+                    type: https://kumi.dev/errors/KAGI-0031
+                KUMI-0002:
+                  summary: Unauthenticated
+                  value:
+                    code: KUMI-0002
+                    status: 401
+                    title: Unauthenticated
+                    type: https://kumi.dev/errors/KUMI-0002
+                KUMI-0013:
+                  summary: Tenant not resolved
+                  value:
+                    code: KUMI-0013
+                    status: 401
+                    title: Tenant not resolved
+                    type: https://kumi.dev/errors/KUMI-0013
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0031
+                          - KUMI-0002
+                          - KUMI-0013
+                        type: string
+                    type: object
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
+                KUMI-0004:
+                  summary: Insufficient scope
+                  value:
+                    code: KUMI-0004
+                    status: 403
+                    title: Insufficient scope
+                    type: https://kumi.dev/errors/KUMI-0004
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0003
+                          - KUMI-0004
+                        type: string
+                    type: object
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0005:
+                  summary: Resource not found
+                  value:
+                    code: KUMI-0005
+                    status: 404
+                    title: Resource not found
+                    type: https://kumi.dev/errors/KUMI-0005
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0005
+                        type: string
+                    type: object
+          description: Not Found
+        "429":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0016:
+                  summary: Too many sign-in attempts; try again later
+                  value:
+                    code: KAGI-0016
+                    status: 429
+                    title: Too many sign-in attempts; try again later
+                    type: https://kumi.dev/errors/KAGI-0016
+                KUMI-0012:
+                  summary: Quota exceeded
+                  value:
+                    code: KUMI-0012
+                    status: 429
+                    title: Quota exceeded
+                    type: https://kumi.dev/errors/KUMI-0012
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0016
+                          - KUMI-0012
+                        type: string
+                    type: object
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0014:
+                  summary: Internal error
+                  value:
+                    code: KUMI-0014
+                    status: 500
+                    title: Internal error
+                    type: https://kumi.dev/errors/KUMI-0014
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0014
+                        type: string
+                    type: object
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0015:
+                  summary: Service unavailable
+                  value:
+                    code: KUMI-0015
+                    status: 503
+                    title: Service unavailable
+                    type: https://kumi.dev/errors/KUMI-0015
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0015
+                        type: string
+                    type: object
+          description: Service Unavailable
+      security:
+        - consoleClientAssertion: []
+      summary: Set a new password with a reset link
+      tags:
+        - Sign-in
+      x-kumi-error-codes:
+        - KAGI-0004
+        - KAGI-0016
+        - KAGI-0031
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -15591,9 +15995,9 @@ tags:
     name: Tenants
   - description: The scope catalog and the audit log of the tenant.
     name: Scopes and audit
-  - description: The email and SMS providers the login pages send codes through.
+  - description: The tenant's email and SMS providers. The platform tenant's email provider sends the console's reset links when KAGI_PASSWORD_RESET_EMAIL is platform, as in BYOC.
     name: Messaging
-  - description: Password recovery, password policy and branding of the login pages.
+  - description: Password recovery, password policy and branding of the tenant.
     name: Login settings
   - description: The access token signing keys of the installation (platform tenant only).
     name: Signing keys
@@ -15615,7 +16019,7 @@ x-kumi-errors:
   - code: KAGI-0006
     name: recovery_without_provider
     status: 409
-    title: Password recovery needs an email or SMS provider
+    title: Password recovery needs the installation's email provider
   - code: KAGI-0007
     name: key_provider_cannot_rotate
     status: 409
@@ -15712,6 +16116,10 @@ x-kumi-errors:
     name: logo_dimensions_invalid
     status: 400
     title: The logo must be from 32x32 to 1024x1024 pixels
+  - code: KAGI-0031
+    name: reset_link_expired
+    status: 401
+    title: The reset link expired or was already used; ask for a new one
   - code: KAGI-0040
     name: domain_taken
     status: 409

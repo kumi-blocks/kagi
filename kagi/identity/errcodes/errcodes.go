@@ -8,7 +8,7 @@ var (
 	ScopeNotInCatalog       = errs.Define("KAGI-0003", "scope_not_in_catalog", 400, 3, "Scope not in the catalog")
 	PasswordPolicyViolation = errs.Define("KAGI-0004", "password_policy_violation", 400, 3, "Password does not meet the login policy")
 	SelfMfaReset            = errs.Define("KAGI-0005", "self_mfa_reset", 403, 7, "Cannot reset the caller's own MFA")
-	RecoveryWithoutProvider = errs.Define("KAGI-0006", "recovery_without_provider", 409, 9, "Password recovery needs an email or SMS provider")
+	RecoveryWithoutProvider = errs.Define("KAGI-0006", "recovery_without_provider", 409, 9, "Password recovery needs the installation's email provider")
 	KeyProviderCannotRotate = errs.Define("KAGI-0007", "key_provider_cannot_rotate", 409, 9, "The key provider does not rotate")
 	MessagingDeliveryFailed = errs.Define("KAGI-0008", "messaging_delivery_failed", 502, 14, "The messaging provider refused the message")
 	TenantVersionBehind     = errs.Define("KAGI-0009", "tenant_version_behind", 409, 9, "The tenant already has a newer version")
@@ -33,6 +33,7 @@ var (
 	LogoTypeUnsupported     = errs.Define("KAGI-0028", "logo_type_unsupported", 415, 3, "The logo must be a PNG, JPEG or WebP image")
 	LogoTooLarge            = errs.Define("KAGI-0029", "logo_too_large", 413, 3, "The logo is larger than 512 KiB")
 	LogoDimensionsInvalid   = errs.Define("KAGI-0030", "logo_dimensions_invalid", 400, 3, "The logo must be from 32x32 to 1024x1024 pixels")
+	ResetLinkExpired        = errs.Define("KAGI-0031", "reset_link_expired", 401, 16, "The reset link expired or was already used; ask for a new one")
 	DomainTaken             = errs.Define("KAGI-0040", "domain_taken", 409, 9, "Another tenant of the installation verified the domain")
 	DomainRefused           = errs.Define("KAGI-0041", "domain_refused", 400, 3, "The domain is a public email domain or a public suffix")
 	DomainUnverified        = errs.Define("KAGI-0042", "domain_unverified", 409, 9, "The domain does not answer the TXT record of its challenge")
@@ -45,7 +46,7 @@ func ListCatalog() []errs.Definition {
 		ScopeNotInCatalog, PasswordPolicyViolation, SelfMfaReset, RecoveryWithoutProvider, KeyProviderCannotRotate,
 		MessagingDeliveryFailed, TenantVersionBehind, ScopePlatformOnly, ScopeNotHeld, MFARequired, OnboardingClosed,
 		SignInFailed, TemporaryPasswordExpiry, SignInLocked, MfaFailed, FlowExpired, TenantUnavailable, EmailUnavailable, LastTenantAdmin, ProfileInUse, MFAPolicyLocked, IPNotAllowed, AllowlistLocksOut, IssuerDiscoveryFailed,
-		LogoUploadOff, LogoTypeUnsupported, LogoTooLarge, LogoDimensionsInvalid, DomainTaken, DomainRefused, DomainUnverified,
+		LogoUploadOff, LogoTypeUnsupported, LogoTooLarge, LogoDimensionsInvalid, ResetLinkExpired, DomainTaken, DomainRefused, DomainUnverified,
 		errs.NotFound, errs.Conflict, errs.InvalidCursor,
 	}
 }

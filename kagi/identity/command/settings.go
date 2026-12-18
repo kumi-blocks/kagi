@@ -48,7 +48,6 @@ func NewDeleteMessagingProvider(d Deps) *DeleteMessagingProvider {
 	return &DeleteMessagingProvider{d: d}
 }
 
-// Execute refuses to remove the last provider the password recovery sends through.
 func (uc *DeleteMessagingProvider) Execute(ctx context.Context, in MessagingChannelInput) (err error) {
 	ctx, span := startSpan(ctx, "delete_messaging_provider")
 	defer func() { endSpan(span, err) }()
@@ -57,9 +56,6 @@ func (uc *DeleteMessagingProvider) Execute(ctx context.Context, in MessagingChan
 	tenantID, err := readTenantID(ctx)
 	if err == nil {
 		_, err = uc.d.Directory.FindMessagingProvider(ctx, tenantID, in.Channel)
-	}
-	if err == nil {
-		err = refuseLastRecoveryProvider(ctx, uc.d, tenantID, in.Channel)
 	}
 	if err == nil {
 		err = uc.d.Directory.DeleteMessagingProvider(ctx, tenantID, in.Channel)
@@ -98,35 +94,6 @@ func (uc *TestMessagingProvider) Execute(ctx context.Context, in TestMessagingPr
 	return uc.d.finish(ctx, c, err, nil)
 }
 
-func listMessagingChannels(ctx context.Context, d Deps, tenantID ids.UUID) ([]domain.MessagingChannel, error) {
-	var channels []domain.MessagingChannel
-	for _, channel := range []domain.MessagingChannel{domain.ChannelEmail, domain.ChannelSMS} {
-		_, err := d.Directory.FindMessagingProvider(ctx, tenantID, channel)
-		switch {
-		case err == nil:
-			channels = append(channels, channel)
-		case !errs.HasCode(err, errs.NotFound):
-			return nil, err
-		}
-	}
-	return channels, nil
-}
-
-func refuseLastRecoveryProvider(ctx context.Context, d Deps, tenantID ids.UUID, channel domain.MessagingChannel) error {
-	recovery, err := d.Directory.FindPasswordRecovery(ctx, tenantID)
-	if err != nil || !recovery.Enabled {
-		return err
-	}
-	channels, err := listMessagingChannels(ctx, d, tenantID)
-	if err != nil {
-		return err
-	}
-	if len(channels) == 1 && channels[0] == channel {
-		return errs.Newf(domain.ErrRecoveryWithoutProvider, "the password recovery sends only through the %s provider: turn it off first", channel)
-	}
-	return nil
-}
-
 type UpdatePasswordRecoveryInput struct {
 	Actor    domain.Actor
 	Recovery domain.PasswordRecovery
@@ -136,7 +103,8 @@ type UpdatePasswordRecovery struct{ d Deps }
 
 func NewUpdatePasswordRecovery(d Deps) *UpdatePasswordRecovery { return &UpdatePasswordRecovery{d: d} }
 
-// Execute turns the "forgot password" of the login pages on or off; on needs an email or SMS provider.
+// Execute turns the console's "forgot password" on or off for the tenant's people; on needs the installation's email
+// provider, which sends the links of every tenant (ADR 30 phase B).
 func (uc *UpdatePasswordRecovery) Execute(ctx context.Context, in UpdatePasswordRecoveryInput) (recovery domain.PasswordRecovery, err error) {
 	ctx, span := startSpan(ctx, "update_password_recovery")
 	defer func() { endSpan(span, err) }()
@@ -145,9 +113,9 @@ func (uc *UpdatePasswordRecovery) Execute(ctx context.Context, in UpdatePassword
 	c := change{actor: in.Actor, action: domain.ActionRecoveryUpdated, targetType: domain.TargetLoginSettings, targetID: "password_recovery"}
 	tenantID, err := readTenantID(ctx)
 	if err == nil && recovery.Enabled {
-		var channels []domain.MessagingChannel
-		if channels, err = listMessagingChannels(ctx, uc.d, tenantID); err == nil && len(channels) == 0 {
-			err = errs.New(domain.ErrRecoveryWithoutProvider, "configure an email or SMS provider before turning the recovery on")
+		var sends bool
+		if sends, err = uc.d.Mailer.HasPasswordResetProvider(ctx); err == nil && !sends {
+			err = errs.New(domain.ErrRecoveryWithoutProvider, "the installation has no email provider for the reset links")
 		}
 	}
 	if err == nil {

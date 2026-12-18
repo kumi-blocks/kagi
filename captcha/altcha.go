@@ -41,15 +41,6 @@ type AltchaProvider struct {
 	endpoint string
 }
 
-func NewAltchaProvider(endpoint string) *AltchaProvider {
-	return &AltchaProvider{endpoint: strings.TrimRight(strings.TrimSpace(endpoint), "/")}
-}
-
-func GetAltchaChallengeUrl(endpoint string, clientId string) string {
-	endpoint = strings.TrimRight(strings.TrimSpace(endpoint), "/")
-	return fmt.Sprintf("%s/challenge?apiKey=%s", endpoint, url.QueryEscape(clientId))
-}
-
 func CreateAltchaChallenge(secret string) (*altcha.Challenge, error) {
 	if secret == "" {
 		return nil, errors.New("the secret key of the ALTCHA provider is empty")

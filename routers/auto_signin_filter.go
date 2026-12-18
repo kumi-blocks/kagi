@@ -28,9 +28,6 @@ func AutoSigninFilter(ctx *context.Context) {
 	if strings.HasPrefix(urlPath, "/api/login/oauth/access_token") {
 		return
 	}
-	if refuseKumiNonSessionCredential(ctx) {
-		return
-	}
 	//if getSessionUser(ctx) != "" {
 	//	return
 	//}

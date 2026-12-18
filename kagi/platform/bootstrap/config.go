@@ -14,6 +14,7 @@ import (
 	"github.com/kumi-blocks/libs/kumi-storage/go/storage"
 	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
 
+	"github.com/kumi-blocks/kagi/kagi/identity/adapters/directory"
 	"github.com/kumi-blocks/kagi/kagi/identity/command"
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 	"github.com/kumi-blocks/kagi/kagi/identity/httpapi"
@@ -63,6 +64,8 @@ type Config struct {
 	// SignIn are the times and limits of the console's sign-in through /v1/sign-in (ADR 30); the console's client
 	// is verified by the keys at KAGI_CONSOLE_JWKS_URI, and without it /v1/sign-in answers 404.
 	SignIn SignInConfig
+	// PasswordReset is the console's "forgot password" (ADR 30 phase B).
+	PasswordReset PasswordResetConfig
 
 	// BootstrapAdmin is the first console admin of the platform tenant, created at the start when missing. The
 	// identity provider has no administration of its own to create it from.
@@ -118,6 +121,67 @@ type SignInConfig struct {
 	DiscoverWindow   time.Duration `env:"KAGI_SIGN_IN_DISCOVER_WINDOW" envDefault:"1m"`
 	ClientRate       float64       `env:"KAGI_SIGN_IN_CLIENT_RATE" envDefault:"50"`
 	PurgeEvery       time.Duration `env:"KAGI_SIGN_IN_PURGE_EVERY" envDefault:"1m"`
+}
+
+// PasswordResetConfig says where the reset links go out from and the console page they open. Email is off, env
+// (the SaaS: Kumi's own SMTP server, from the KAGI_PASSWORD_RESET_SMTP_* below) or platform (BYOC: the email provider
+// the platform tenant sets through PUT /v1/messaging/email); one source, never both.
+type PasswordResetConfig struct {
+	Email         string        `env:"KAGI_PASSWORD_RESET_EMAIL" envDefault:"off"`
+	ConsoleURL    string        `env:"KAGI_CONSOLE_URL"`
+	TTL           time.Duration `env:"KAGI_PASSWORD_RESET_TTL" envDefault:"30m"`
+	EmailRequests int           `env:"KAGI_PASSWORD_RESET_EMAIL_REQUESTS" envDefault:"3"`
+	EmailWindow   time.Duration `env:"KAGI_PASSWORD_RESET_EMAIL_WINDOW" envDefault:"1h"`
+	SMTP          ResetSMTPConfig
+}
+
+type ResetSMTPConfig struct {
+	Host        string `env:"KAGI_PASSWORD_RESET_SMTP_HOST"`
+	Port        int    `env:"KAGI_PASSWORD_RESET_SMTP_PORT" envDefault:"587"`
+	Username    string `env:"KAGI_PASSWORD_RESET_SMTP_USERNAME"`
+	Password    string `env:"KAGI_PASSWORD_RESET_SMTP_PASSWORD"`
+	TLS         string `env:"KAGI_PASSWORD_RESET_SMTP_TLS" envDefault:"starttls"`
+	FromAddress string `env:"KAGI_PASSWORD_RESET_FROM_ADDRESS"`
+	FromName    string `env:"KAGI_PASSWORD_RESET_FROM_NAME" envDefault:"Kumi"`
+}
+
+func (p PasswordResetConfig) toSettings() domain.PasswordResetSettings {
+	return domain.PasswordResetSettings{TTL: p.TTL, EmailRequests: p.EmailRequests, EmailWindow: p.EmailWindow, ConsoleURL: p.ConsoleURL}
+}
+
+func (p PasswordResetConfig) toEmailSettings() domain.EmailSettings {
+	s := p.SMTP
+	return domain.EmailSettings{
+		Host: s.Host, Port: s.Port, Username: s.Username, Password: s.Password, FromAddress: s.FromAddress, FromName: s.FromName, TLS: s.TLS,
+	}
+}
+
+func (p PasswordResetConfig) validate(issuer string) error {
+	if !slices.Contains([]string{directory.ResetEmailOff, directory.ResetEmailEnv, directory.ResetEmailPlatform}, p.Email) {
+		return errors.New("KAGI_PASSWORD_RESET_EMAIL must be off, env or platform")
+	}
+	var problems []error
+	if p.TTL < 5*time.Minute || p.TTL > 24*time.Hour {
+		problems = append(problems, errors.New("KAGI_PASSWORD_RESET_TTL must be between 5m and 24h"))
+	}
+	if p.EmailRequests < 1 || p.EmailWindow <= 0 {
+		problems = append(problems, errors.New("KAGI_PASSWORD_RESET_EMAIL_REQUESTS must be at least 1 and KAGI_PASSWORD_RESET_EMAIL_WINDOW positive"))
+	}
+	if p.Email == directory.ResetEmailOff {
+		return errors.Join(problems...)
+	}
+	if err := checkHTTPSURL("KAGI_CONSOLE_URL", p.ConsoleURL, issuer); err != nil {
+		problems = append(problems, err)
+	}
+	if p.Email == directory.ResetEmailEnv {
+		if p.SMTP.Host == "" || p.SMTP.FromAddress == "" || p.SMTP.Port < 1 || p.SMTP.Port > 65535 {
+			problems = append(problems, errors.New("KAGI_PASSWORD_RESET_SMTP_HOST, KAGI_PASSWORD_RESET_SMTP_PORT and KAGI_PASSWORD_RESET_FROM_ADDRESS are required with KAGI_PASSWORD_RESET_EMAIL=env"))
+		}
+		if p.SMTP.TLS != domain.TLSStartTLS && p.SMTP.TLS != domain.TLSImplicit {
+			problems = append(problems, errors.New("KAGI_PASSWORD_RESET_SMTP_TLS must be starttls or tls"))
+		}
+	}
+	return errors.Join(problems...)
 }
 
 func (s SignInConfig) toLimits() domain.SignInLimits {
@@ -186,6 +250,9 @@ func (c Config) Validate() error {
 	if err := c.SignIn.validate(); err != nil {
 		problems = append(problems, err)
 	}
+	if err := c.PasswordReset.validate(c.Issuer); err != nil {
+		problems = append(problems, err)
+	}
 	if c.TemporaryPasswordTTL < time.Hour || c.TemporaryPasswordTTL > maxTemporaryPasswordTTL {
 		problems = append(problems, errors.New("KAGI_TEMPORARY_PASSWORD_TTL must be between 1h and 720h"))
 	}
@@ -209,12 +276,17 @@ func (c Config) checkConsoleJWKSURI() error {
 	if c.ConsoleJWKSURI == "" {
 		return nil
 	}
-	u, err := url.Parse(c.ConsoleJWKSURI)
+	return checkHTTPSURL("KAGI_CONSOLE_JWKS_URI", c.ConsoleJWKSURI, c.Issuer)
+}
+
+// checkHTTPSURL asks for an absolute https URL, or http when the issuer itself is http (development).
+func checkHTTPSURL(name, raw, issuer string) error {
+	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
-		return fmt.Errorf("KAGI_CONSOLE_JWKS_URI must be an absolute URL: %q", c.ConsoleJWKSURI)
+		return fmt.Errorf("%s must be an absolute URL: %q", name, raw)
 	}
-	if u.Scheme != "https" && (u.Scheme != "http" || !strings.HasPrefix(c.Issuer, "http://")) {
-		return errors.New("KAGI_CONSOLE_JWKS_URI must be https, or http when AUTH_ISSUER is http")
+	if u.Scheme != "https" && (u.Scheme != "http" || !strings.HasPrefix(issuer, "http://")) {
+		return fmt.Errorf("%s must be https, or http when AUTH_ISSUER is http", name)
 	}
 	return nil
 }

@@ -89,8 +89,12 @@ func (s *Store) DeleteExpiredSignIns(ctx context.Context, now, attemptsBefore ti
 		if err != nil {
 			return err
 		}
+		resets, err := tx.Exec(ctx, "DELETE FROM password_resets WHERE expires_at <= $1", now)
+		if err != nil {
+			return err
+		}
 		attempts, err := tx.Exec(ctx, "DELETE FROM sign_in_attempts WHERE attempted_at <= $1", attemptsBefore)
-		deleted = flows.RowsAffected() + attempts.RowsAffected()
+		deleted = flows.RowsAffected() + resets.RowsAffected() + attempts.RowsAffected()
 		return err
 	})
 	return deleted, err

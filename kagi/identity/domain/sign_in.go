@@ -56,6 +56,8 @@ type SignInAccount struct {
 	TenantID    ids.UUID
 	UserID      ids.UUID
 	MFAEnrolled bool
+	Email       string
+	Disabled    bool
 }
 
 type SignInReason string
@@ -113,6 +115,9 @@ type SignInAuthority interface {
 	// ConfirmTotpSetup enrols the sealed secret once the passcode proves it and answers the recovery codes.
 	ConfirmTotpSetup(ctx context.Context, account SignInAccount, sealedSecret []byte, passcode string) ([]string, error)
 	VerifySignInMFA(ctx context.Context, account SignInAccount, passcode, recoveryCode string) error
+	// ResetSignInPassword sets the password of a reset link and expires the person's tokens; it answers why the
+	// tenant's policy refuses the new password, or "".
+	ResetSignInPassword(ctx context.Context, account SignInAccount, newPassword string) (string, error)
 	IssueSignInCode(ctx context.Context, req SignInCodeRequest) (SignInCode, error)
 }
 
@@ -128,6 +133,8 @@ const (
 	SignInKeyIP       SignInKeyKind = "ip"
 	SignInKeyEmail    SignInKeyKind = "email"
 	SignInKeyDiscover SignInKeyKind = "discover"
+	// SignInKeyReset counts the reset links asked for an email, known or not.
+	SignInKeyReset SignInKeyKind = "reset"
 )
 
 // SignInAttempt is one try of a sign-in, counted by the hash of its key: the browser's IP or the email, known or not.
@@ -152,7 +159,14 @@ type SignInRepository interface {
 	RecordSignInAttempt(ctx context.Context, attempt SignInAttempt) error
 	CountSignInAttempts(ctx context.Context, kind SignInKeyKind, keyHash []byte, since time.Time, onlyFailed bool) (int, error)
 	ClearSignInFailures(ctx context.Context, kind SignInKeyKind, keyHash []byte) error
-	// DeleteExpiredSignIns removes the flows that expired and the attempts older than attemptsBefore.
+	// SavePasswordReset keeps the reset link of a person in place of the ones the person asked before.
+	SavePasswordReset(ctx context.Context, reset PasswordReset) error
+	// FindPasswordReset answers the reset link and holds it until the transaction ends, so a second call with the
+	// same token waits for the first; NotFound when it does not exist or expired.
+	FindPasswordReset(ctx context.Context, tokenHash []byte, now time.Time) (PasswordReset, error)
+	DeletePasswordReset(ctx context.Context, tokenHash []byte) error
+	// DeleteExpiredSignIns removes the flows and the reset links that expired and the attempts older than
+	// attemptsBefore.
 	DeleteExpiredSignIns(ctx context.Context, now, attemptsBefore time.Time) (int64, error)
 }
 

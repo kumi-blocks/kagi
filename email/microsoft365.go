@@ -99,11 +99,11 @@ func (p *Microsoft365EmailProvider) Dial(mailbox string) (gomail.SendCloser, err
 	return p.smtp.Dialer.Dial()
 }
 
-func (p *Microsoft365EmailProvider) Send(fromAddress string, fromName string, toAddresses []string, subject string, content string) error {
+func (p *Microsoft365EmailProvider) Send(fromAddress string, fromName string, toAddresses []string, subject string, content string, text string) error {
 	if err := p.authorize(fromAddress); err != nil {
 		return err
 	}
-	return p.smtp.Send(fromAddress, fromName, toAddresses, subject, content)
+	return p.smtp.Send(fromAddress, fromName, toAddresses, subject, content, text)
 }
 
 type xoauth2Auth struct {

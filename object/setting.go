@@ -66,15 +66,6 @@ type headHtmlState struct {
 
 var currentHeadHtml atomic.Pointer[headHtmlState]
 
-// GetHeadHtml returns the head HTML of the global setting and when the setting was last saved
-func GetHeadHtml() (string, time.Time) {
-	state := currentHeadHtml.Load()
-	if state == nil {
-		return "", time.Time{}
-	}
-	return state.html, state.updatedTime
-}
-
 func GetSetting() (*Setting, error) {
 	setting := Setting{Owner: settingOwner, Name: settingName}
 	existed, err := ormer.Engine.Get(&setting)

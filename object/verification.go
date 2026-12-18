@@ -15,21 +15,14 @@
 package object
 
 import (
-	"crypto/rand"
-	"errors"
 	"fmt"
-	"math"
-	"math/big"
-	"net/url"
 	"regexp"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/kumi-blocks/kagi/conf"
 	"github.com/kumi-blocks/kagi/i18n"
-	"github.com/kumi-blocks/kagi/util"
 	"github.com/xorm-io/core"
 )
 
@@ -78,144 +71,6 @@ type VerificationRecord struct {
 	Code       string `xorm:"varchar(10) notnull" json:"code"`
 	Time       int64  `xorm:"notnull" json:"time"`
 	IsUsed     bool   `xorm:"notnull" json:"isUsed"`
-}
-
-func IsAllowSend(user *User, remoteAddr, recordType string, application *Application, lang string) error {
-	userId := ""
-	if user != nil {
-		userId = user.GetId()
-	}
-
-	// the "user" condition has to be spelled out: as a struct field an empty user is
-	// dropped from the WHERE, and an anonymous send is then throttled by every other
-	// user's record coming from the same address
-	record := VerificationRecord{}
-	has, err := ormer.Engine.Where("remote_addr = ? and type = ?", remoteAddr, recordType).
-		And(fmt.Sprintf("%s = ?", quoteColumn("user")), userId).
-		Desc("created_time").Get(&record)
-	if err != nil {
-		return err
-	}
-
-	// Get timeout from application, or use default
-	resendTimeoutInSeconds := int64(60)
-	if application != nil && application.CodeResendTimeout > 0 {
-		resendTimeoutInSeconds = int64(application.CodeResendTimeout)
-	}
-
-	now := time.Now().Unix()
-	if has && now-record.Time < resendTimeoutInSeconds {
-		return fmt.Errorf(i18n.Translate(lang, "verification:you can only send one code in %ds"), resendTimeoutInSeconds)
-	}
-
-	return nil
-}
-
-func SendVerificationCodeToEmail(organization *Organization, user *User, provider *Provider, remoteAddr string, dest string, method string, host string, applicationName string, application *Application, lang string) error {
-	sender := organization.DisplayName
-	title := provider.Title
-
-	code := getRandomCode(6)
-	// if organization.MasterVerificationCode != "" {
-	//	code = organization.MasterVerificationCode
-	// }
-
-	// "You have requested a verification code at Casdoor. Here is your code: %s, please enter in 10 minutes."
-	content := strings.Replace(provider.Content, "%s", code, 1)
-
-	originFrontend, isOriginTrusted := getTrustedOriginFrontend(host)
-	if method == "forget" && isOriginTrusted {
-		query := url.Values{}
-		query.Add("code", code)
-		query.Add("username", user.Name)
-		query.Add("dest", util.GetMaskedEmail(dest))
-		forgetURL := originFrontend + "/forget/" + applicationName + "?" + query.Encode()
-
-		content = strings.Replace(content, "%link", forgetURL, -1)
-		content = strings.Replace(content, "<reset-link>", "", -1)
-		content = strings.Replace(content, "</reset-link>", "", -1)
-	} else {
-		matchContent := ResetLinkReg.Find([]byte(content))
-		content = strings.Replace(content, string(matchContent), "", -1)
-	}
-
-	userString := "Hi"
-	if user != nil {
-		userString = user.GetFriendlyName()
-	}
-	content = strings.Replace(content, "%{user.friendlyName}", userString, 1)
-
-	err := IsAllowSend(user, remoteAddr, provider.Category, application, lang)
-	if err != nil {
-		return err
-	}
-
-	err = SendEmail(provider, title, content, []string{dest}, sender)
-	if err != nil {
-		return err
-	}
-
-	err = AddToVerificationRecord(user, provider, organization, remoteAddr, provider.Category, dest, code)
-	if err != nil {
-		return err
-	}
-
-	return nil
-}
-
-func SendVerificationCodeToPhone(organization *Organization, user *User, provider *Provider, remoteAddr string, dest string, application *Application, lang string) error {
-	err := IsAllowSend(user, remoteAddr, provider.Category, application, lang)
-	if err != nil {
-		return err
-	}
-
-	err = checkSmsSecurityPolicy(organization, dest, lang)
-	if err != nil {
-		return err
-	}
-
-	code := getRandomCode(6)
-	// if organization.MasterVerificationCode != "" {
-	//	code = organization.MasterVerificationCode
-	// }
-
-	err = SendSms(provider, code, dest)
-	if err != nil {
-		return err
-	}
-
-	err = AddToVerificationRecord(user, provider, organization, remoteAddr, provider.Category, dest, code)
-	if err != nil {
-		return err
-	}
-
-	checkSmsVolume(organization)
-	return nil
-}
-
-func AddToVerificationRecord(user *User, provider *Provider, organization *Organization, remoteAddr, recordType, dest, code string) error {
-	var record VerificationRecord
-	record.RemoteAddr = remoteAddr
-	record.Type = recordType
-	if user != nil {
-		record.User = user.GetId()
-	}
-	record.Owner = organization.Name
-	record.Name = util.GenerateId()
-	record.CreatedTime = util.GetCurrentTime()
-
-	record.Provider = provider.Name
-	record.Receiver = dest
-	record.Code = code
-	record.Time = time.Now().Unix()
-	record.IsUsed = false
-
-	_, err := ormer.Engine.Insert(record)
-	if err != nil {
-		return err
-	}
-
-	return nil
 }
 
 func filterRecordIn24Hours(record *VerificationRecord) *VerificationRecord {
@@ -342,28 +197,6 @@ func DisableVerificationCode(dest string) error {
 	return err
 }
 
-func CheckSigninCode(user *User, dest, code, lang string) error {
-	// check the login error times
-	err := checkSigninErrorTimes(user, lang)
-	if err != nil {
-		return err
-	}
-
-	result, err := CheckVerificationCode(dest, code, lang)
-	if err != nil {
-		return err
-	}
-
-	switch result.Code {
-	case VerificationSuccess:
-		return resetUserSigninErrorTimes(user)
-	case wrongCodeError:
-		return recordSigninErrorInfo(user, lang)
-	default:
-		return errors.New(result.Msg)
-	}
-}
-
 // getVerifyCodeErrorKey builds the in-memory key for verify-code failed attempt tracking
 func getVerifyCodeErrorKey(user *User, dest string) string {
 	if user == nil {
@@ -442,80 +275,4 @@ func resetVerifyCodeErrorTimes(user *User, dest string) {
 	defer verifyCodeErrorMapLock.Unlock()
 
 	delete(verifyCodeErrorMap, key)
-}
-
-func CheckFaceIdWithLimit(user *User, check func() error, lang string) error {
-	err := checkSigninErrorTimes(user, lang)
-	if err != nil {
-		return err
-	}
-
-	err = check()
-	if err != nil {
-		if recordErr := recordSigninErrorInfo(user, lang); recordErr != nil {
-			return fmt.Errorf("%s, %s", err.Error(), recordErr.Error())
-		}
-		return err
-	}
-
-	return resetUserSigninErrorTimes(user)
-}
-
-func CheckFaceId(user *User, faceId []float64, lang string) error {
-	if len(user.FaceIds) == 0 {
-		return errors.New(i18n.Translate(lang, "check:Face data does not exist, cannot log in"))
-	}
-
-	for _, userFaceId := range user.FaceIds {
-		if len(faceId) == 0 || len(userFaceId.FaceIdData) != len(faceId) {
-			continue
-		}
-		var sumOfSquares float64
-		for i := 0; i < len(userFaceId.FaceIdData); i++ {
-			diff := userFaceId.FaceIdData[i] - faceId[i]
-			sumOfSquares += diff * diff
-		}
-		if math.Sqrt(sumOfSquares) < 0.25 {
-			return nil
-		}
-	}
-
-	return errors.New(i18n.Translate(lang, "check:Face data mismatch"))
-}
-
-// IsUserVerifyDest checks that dest, the email or E.164 phone a code is checked against, is the
-// user's own: the user is looked up by name first, so it may not be the owner of the typed address
-func IsUserVerifyDest(user *User, dest string, countryCode string) bool {
-	if strings.Contains(dest, "@") {
-		return user.Email != "" && strings.EqualFold(user.Email, dest)
-	}
-
-	if user.CountryCode != "" {
-		countryCode = user.CountryCode
-	}
-	phone, _ := util.GetE164Number(user.Phone, countryCode)
-	return user.Phone != "" && phone == dest
-}
-
-func GetVerifyType(username string) (verificationCodeType string) {
-	if strings.Contains(username, "@") {
-		return VerifyTypeEmail
-	} else {
-		return VerifyTypePhone
-	}
-}
-
-// From Casnode/object/validateCode.go line 116
-var stdNums = []byte("0123456789")
-
-func getRandomCode(length int) string {
-	result := make([]byte, length)
-	for i := 0; i < length; i++ {
-		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(stdNums))))
-		if err != nil {
-			panic(err)
-		}
-		result[i] = stdNums[n.Int64()]
-	}
-	return string(result)
 }

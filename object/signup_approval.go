@@ -16,15 +16,6 @@ package object
 
 import "github.com/kumi-blocks/kagi/i18n"
 
-// ApplySignupApproval keeps a user who signs up through an application that needs approval forbidden until an
-// administrator approves the user by turning off "Is forbidden"
-func (application *Application) ApplySignupApproval(user *User) {
-	if application.SignupApproval {
-		user.IsForbidden = true
-		user.PendingApproval = true
-	}
-}
-
 func GetUserForbiddenMessage(user *User, lang string) string {
 	if user.PendingApproval {
 		return i18n.Translate(lang, "check:Your account is waiting for the administrator's approval")

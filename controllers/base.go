@@ -15,8 +15,6 @@
 package controllers
 
 import (
-	"context"
-	"net/http"
 	"path"
 	"strings"
 	"time"
@@ -24,10 +22,7 @@ import (
 	"github.com/beego/beego/v2/core/logs"
 	"github.com/beego/beego/v2/server/web"
 	"github.com/kumi-blocks/kagi/object"
-	"github.com/kumi-blocks/kagi/tracing"
 	"github.com/kumi-blocks/kagi/util"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/trace"
 )
 
 // ApiController
@@ -128,17 +123,6 @@ func (c *ApiController) IsAdmin() bool {
 	return isGlobalAdmin || user.IsAdmin
 }
 
-// IsAdminOf checks that the current user administers user2: a global admin does, an
-// org admin only for the users of their own organization.
-func (c *ApiController) IsAdminOf(user2 *object.User) bool {
-	isGlobalAdmin, user := c.isGlobalAdmin()
-	if isGlobalAdmin {
-		return true
-	}
-
-	return user != nil && user2 != nil && user.IsAdmin && user.Owner == user2.Owner
-}
-
 // IsAdminOfOrganization checks that the current user administers the organization: a
 // global admin does, an org admin only their own organization.
 func (c *ApiController) IsAdminOfOrganization(organization string) bool {
@@ -148,19 +132,6 @@ func (c *ApiController) IsAdminOfOrganization(organization string) bool {
 	}
 
 	return user != nil && user.IsAdmin && user.Owner == organization
-}
-
-func (c *ApiController) IsAdminOrSelf(user2 *object.User) bool {
-	isGlobalAdmin, user := c.isGlobalAdmin()
-	if isGlobalAdmin {
-		return true
-	}
-
-	if user == nil || user2 == nil {
-		return false
-	}
-
-	return user.Owner == user2.Owner && (user.IsAdmin || user.Name == user2.Name)
 }
 
 func (c *ApiController) isGlobalAdmin() (bool, *object.User) {
@@ -246,37 +217,10 @@ func (c *ApiController) GetPaidUsername() string {
 	return user.(string)
 }
 
-func (c *ApiController) GetSessionToken() string {
-	accessToken := c.GetSession("accessToken")
-	if accessToken == nil {
-		return ""
-	}
-
-	return accessToken.(string)
-}
-
-func (c *ApiController) GetSessionApplication() *object.Application {
-	clientId := c.GetSession("aud")
-	if clientId == nil {
-		return nil
-	}
-	application, err := object.GetApplicationByClientId(clientId.(string))
-	if err != nil {
-		c.ResponseError(err.Error())
-		return nil
-	}
-
-	return application
-}
-
 func (c *ApiController) ClearUserSession() {
 	c.SetSessionUsername("")
 	c.SetSessionData(nil)
 	_ = c.SessionRegenerateID()
-}
-
-func (c *ApiController) ClearTokenSession() {
-	c.SetSessionToken("")
 }
 
 func (c *ApiController) GetSessionOidc() (string, string) {
@@ -300,33 +244,6 @@ func (c *ApiController) GetSessionOidc() (string, string) {
 	return scope, aud
 }
 
-func (c *ApiController) renewSessionIdForUser(userId string) {
-	if sessionUser, _ := c.GetSession("username").(string); sessionUser == userId {
-		return
-	}
-
-	if c.isSessionCreatedInRequest() {
-		return
-	}
-
-	err := c.SessionRegenerateID()
-	if err != nil {
-		logs.Error("SessionRegenerateID failed, error: %s", err)
-	}
-}
-
-// isSessionCreatedInRequest reports whether the session ID was generated for this request and is already being set in the response
-func (c *ApiController) isSessionCreatedInRequest() bool {
-	sessionId := c.StartSession().SessionID(context.Background())
-	cookies := (&http.Response{Header: c.Ctx.ResponseWriter.Header()}).Cookies()
-	for _, cookie := range cookies {
-		if cookie.Name == web.BConfig.WebConfig.Session.SessionName && cookie.Value == sessionId {
-			return true
-		}
-	}
-	return false
-}
-
 // SetSessionUsername ...
 func (c *ApiController) SetSessionUsername(user string) {
 	c.SetSession("username", user)
@@ -338,10 +255,6 @@ func (c *ApiController) clearSessionOidc() {
 	c.DelSession("scope")
 	c.DelSession("aud")
 	c.DelSession(object.SessionSigninTokenId)
-}
-
-func (c *ApiController) SetSessionToken(accessToken string) {
-	c.SetSession("accessToken", accessToken)
 }
 
 // GetSessionData ...
@@ -371,37 +284,6 @@ func (c *ApiController) SetSessionData(s *SessionData) {
 	c.SetSession("SessionData", util.StructToJson(s))
 }
 
-func (c *ApiController) setMfaUserSession(userId string) {
-	c.SetSession(object.MfaSessionUserId, userId)
-}
-
-func (c *ApiController) getMfaUserSession() string {
-	userId := c.Ctx.Input.CruSession.Get(context.Background(), object.MfaSessionUserId)
-	if userId == nil {
-		return ""
-	}
-	return userId.(string)
-}
-
-func (c *ApiController) setExpireForSession(cookieExpireInHours int64) {
-	timestamp := time.Now().Unix()
-	if cookieExpireInHours == 0 {
-		cookieExpireInHours = 720
-	}
-	timestamp += 3600 * cookieExpireInHours
-	c.SetSessionData(&SessionData{
-		ExpireTime: timestamp,
-	})
-}
-
-func wrapErrorResponse(err error) *Response {
-	if err == nil {
-		return &Response{Status: "ok", Msg: ""}
-	} else {
-		return &Response{Status: "error", Msg: err.Error()}
-	}
-}
-
 func (c *ApiController) Finish() {
 	if strings.HasPrefix(c.Ctx.Input.URL(), "/api") {
 		startTime := c.Ctx.Input.GetData("startTime")
@@ -411,10 +293,4 @@ func (c *ApiController) Finish() {
 		}
 	}
 	c.Controller.Finish()
-}
-
-// traceStep starts a child span of the request's trace, for the steps of the sign-in
-func (c *ApiController) traceStep(name string, attributes ...attribute.KeyValue) (context.Context, trace.Span) {
-	parent, _ := c.Ctx.Input.GetData("otelContext").(context.Context)
-	return tracing.Start(parent, name, attributes...)
 }

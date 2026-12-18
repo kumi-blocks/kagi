@@ -76,6 +76,7 @@ func newSignInServer(t *testing.T, verifier domain.ConsoleClientVerifier, perSec
 			DiscoverSignIn: command.NewDiscoverSignIn(d), SignInWithPassword: command.NewSignInWithPassword(d),
 			ChangeSignInPassword: command.NewChangeSignInPassword(d), StartMfaSetup: command.NewStartMfaSetup(d),
 			ConfirmMfaSetup: command.NewConfirmMfaSetup(d), VerifySignInMfa: command.NewVerifySignInMfa(d),
+			RequestPasswordReset: command.NewRequestPasswordReset(d), ConfirmPasswordReset: command.NewConfirmPasswordReset(d),
 			Catalog: d.Catalog, PlatformTenantID: d.Settings.PlatformTenantID,
 		},
 	})
@@ -182,5 +183,34 @@ func TestSignInAPIRunsTheFirstSignInWithTheAssertionIP(t *testing.T) {
 	}
 	if len(s.env.Store.Audit) == 0 {
 		t.Fatal("nothing audited")
+	}
+}
+
+func TestPasswordResetAPIAcceptsEveryEmailAndSetsThePasswordOnce(t *testing.T) {
+	s := newSignInServer(t, consoleVerifier{}, 0)
+	s.env.Mailer.Sends = true
+	if err := s.env.Directory.SavePasswordRecovery(context.Background(), identitytest.TenantID, domain.PasswordRecovery{Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if s.call("discover", `{"email":"ghost@acme.test"}`, goodAssertion).expect(t, 200, "").body["password_reset"] != true {
+		t.Fatal("discover does not offer the reset")
+	}
+
+	s.call("password-reset", `{"email":"ana@acme.test"}`, "").expect(t, 401, "")
+	known := s.call("password-reset", `{"email":"ana@acme.test"}`, goodAssertion).expect(t, 202, "")
+	unknown := s.call("password-reset", `{"email":"ghost@acme.test"}`, goodAssertion).expect(t, 202, "")
+	if known.body != nil || unknown.body != nil || len(s.env.Mailer.Sent) != 1 {
+		t.Fatalf("known = %v, unknown = %v, sent = %d", known.body, unknown.body, len(s.env.Mailer.Sent))
+	}
+	_, token, _ := strings.Cut(s.env.Mailer.Sent[0].Text, "#token=")
+	token = strings.Fields(token)[0]
+
+	s.call("password-reset/confirm", `{"reset_token":"`+token+`","new_password":"short"}`, goodAssertion).expect(t, 400, "KAGI-0004")
+	s.call("password-reset/confirm", `{"reset_token":"`+token+`","new_password":"a brand new passphrase"}`, goodAssertion).expect(t, 204, "")
+	s.call("password-reset/confirm", `{"reset_token":"`+token+`","new_password":"another passphrase"}`, goodAssertion).expect(t, 401, "KAGI-0031")
+	for _, entry := range s.env.Store.Audit {
+		if entry.Actor.IP != assertionIP {
+			t.Fatalf("audit %s took the IP %q, not the assertion's", entry.Action, entry.Actor.IP)
+		}
 	}
 }

@@ -18,7 +18,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kumi-blocks/kagi/i18n"
 	"github.com/kumi-blocks/kagi/util"
 	"github.com/xorm-io/core"
 )
@@ -158,61 +157,6 @@ func (invitation *Invitation) checkExpireTime() error {
 		return fmt.Errorf("invalid expireTime: %s, it should be in RFC 3339 format like 2026-01-02T15:04:05+08:00", invitation.ExpireTime)
 	}
 	return nil
-}
-
-func (invitation *Invitation) isExpired() bool {
-	if invitation.ExpireTime == "" {
-		return false
-	}
-
-	expireTime, err := time.Parse(time.RFC3339, invitation.ExpireTime)
-	if err != nil {
-		return false
-	}
-	return time.Now().After(expireTime)
-}
-
-func (invitation *Invitation) SimpleCheckInvitationCode(invitationCode string, lang string) (bool, string) {
-	if matched, err := util.IsInvitationCodeMatch(invitation.Code, invitationCode); err != nil {
-		return false, err.Error()
-	} else if !matched {
-		return false, ""
-	}
-
-	if invitation.State != "Active" {
-		return false, i18n.Translate(lang, "check:Invitation code suspended")
-	}
-	if invitation.isExpired() {
-		return false, i18n.Translate(lang, "check:Invitation code expired")
-	}
-	if invitation.UsedCount >= invitation.Quota {
-		return false, i18n.Translate(lang, "check:Invitation code exhausted")
-	}
-
-	// Determine whether the invitation code is in the form of a regular expression other than pure numbers and letters
-	if invitation.IsRegexp {
-		user, _ := GetUserByInvitationCode(invitation.Owner, invitationCode)
-		if user != nil {
-			return false, i18n.Translate(lang, "check:The invitation code has already been used")
-		}
-	}
-	return true, ""
-}
-
-func (invitation *Invitation) IsInvitationCodeValid(application *Application, invitationCode string, username string, email string, phone string, lang string) (bool, string) {
-	if isValid, msg := invitation.SimpleCheckInvitationCode(invitationCode, lang); !isValid {
-		return false, msg
-	}
-	if application.IsSignupItemRequired("Username") && invitation.Username != "" && invitation.Username != username {
-		return false, i18n.Translate(lang, "check:Please register using the username corresponding to the invitation code")
-	}
-	if application.IsSignupItemRequired("Email") && invitation.Email != "" && invitation.Email != email {
-		return false, i18n.Translate(lang, "check:Please register using the email corresponding to the invitation code")
-	}
-	if application.IsSignupItemRequired("Phone") && invitation.Phone != "" && invitation.Phone != phone {
-		return false, i18n.Translate(lang, "check:Please register using the phone  corresponding to the invitation code")
-	}
-	return true, ""
 }
 
 func (invitation *Invitation) GetInvitationLink(host string, application string) string {

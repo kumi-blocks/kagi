@@ -36,6 +36,8 @@ type Settings struct {
 	TemporaryPasswordTTL time.Duration
 	// SignIn are the times and limits of the console's sign-in (ADR 30).
 	SignIn domain.SignInLimits
+	// PasswordReset are the console's reset links (ADR 30 phase B).
+	PasswordReset domain.PasswordResetSettings
 	// MaxProfiles is how many profiles of its own a tenant may have (ADR 32 point 4).
 	MaxProfiles int
 	// ProviderRedirectURI is where the identity providers send the person back, which the admin registers there.
@@ -59,6 +61,7 @@ type Deps struct {
 	Discovery          domain.IssuerDiscovery
 	SignIn             domain.SignInAuthority
 	SignIns            domain.SignInRepository
+	Mailer             domain.PasswordResetMailer
 	Catalog            *domain.Catalog
 	IDs                *ids.Generator
 	Clock              clock.Clock

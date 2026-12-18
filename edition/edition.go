@@ -141,11 +141,6 @@ var (
 	rejectedErr error
 )
 
-func init() {
-	conf.SetEditionGetter(Get)
-	conf.SetHideUpgradesGetter(HidesUpgrades)
-}
-
 func mustDecodeBase64(s string) []byte {
 	res, err := base64.StdEncoding.DecodeString(s)
 	if err != nil {
@@ -365,13 +360,6 @@ func FindRequired(message string) (*RequiredError, int, int) {
 		Edition: strings.ToUpper(message[match[4]:match[4]+1]) + message[match[4]+1:match[5]],
 	}
 	return required, match[0], match[1]
-}
-
-// HidesUpgrades tells whether the console should leave out the offers of higher editions: an on-premise deployment
-// bought its edition by contract and does not upgrade from the console, while a hosted instance can
-func HidesUpgrades() bool {
-	license, _, _ := getState()
-	return license != nil && license.Kind == KindOnPremise
 }
 
 // GetFeatures returns the features that the license grants on their own

@@ -63,14 +63,6 @@ func spendPasswordCheckOfType(passwordType string, salt string, password string)
 	manager.IsPasswordCorrect(password, hash.(string), salt)
 }
 
-// ReadPublicSigninReason is the reason the client sees: an unknown user reads as a wrong password.
-func ReadPublicSigninReason(reason string) string {
-	if reason == SigninReasonUserNotFound {
-		return SigninReasonWrongPassword
-	}
-	return reason
-}
-
 // checkKumiTemporaryPassword refuses the temporary password Kagi issued once its time is over, at the sign-in and at
 // the change of the password, which checks the old one.
 func checkKumiTemporaryPassword(user *User, lang string) error {

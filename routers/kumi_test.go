@@ -17,12 +17,9 @@ package routers
 import (
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/beego/beego/v2/server/web/context"
-
-	"github.com/kumi-blocks/kagi/object"
 )
 
 func runKumiSurfaceFilter(req *http.Request, api http.Handler) *httptest.ResponseRecorder {
@@ -56,17 +53,32 @@ func TestKumiSurfaceHidesTheIdentityProviderAdministration(t *testing.T) {
 	}
 }
 
-func TestKumiSurfaceLetsTheProtocolAndTheLoginPagesThrough(t *testing.T) {
+func TestKumiSurfaceLetsOnlyTheProtocolThrough(t *testing.T) {
 	paths := []string{
-		"/api/login/oauth/access_token", "/api/userinfo", "/.well-known/openid-configuration", "/.well-known/access-token-jwks",
-		"/api/login", "/api/get-app-login", "/api/set-password", "/api/mfa/setup/initiate",
-		"/", "/login/oauth/authorize", "/login/tenant", "/callback", "/update-password/app", "/assets/index.js", "/favicon.ico", "/favicon.svg",
-		"/forget", "/forget/tenant-console",
+		"/api/login/oauth/access_token", "/api/login/oauth/revoke", "/api/userinfo", "/.well-known/openid-configuration",
+		"/.well-known/access-token-jwks",
 	}
 	for _, path := range paths {
 		recorder := runKumiSurfaceFilter(httptest.NewRequest(http.MethodGet, path, nil), nil)
 		if recorder.Code != http.StatusOK || recorder.Body.Len() != 0 {
 			t.Errorf("%s was answered by the filter: %d", path, recorder.Code)
+		}
+	}
+}
+
+func TestKumiSurfaceServesNoLoginPage(t *testing.T) {
+	paths := []string{
+		"/", "/login", "/login/4417fd65-3ac9-40d8-b26a-3f85bd036b39", "/login/oauth/authorize", "/callback", "/captcha",
+		"/mfa/setup", "/update-password", "/update-password/app", "/forget", "/forget/tenant-console", "/assets/index.js",
+		"/favicon.ico", "/favicon.svg", "/manifest.webmanifest", "/robots.txt",
+		"/api/login", "/api/logout", "/api/get-account", "/api/get-app-login", "/api/get-application", "/api/get-default-application",
+		"/api/callback", "/api/set-password", "/api/get-captcha", "/api/get-captcha-status", "/api/verify-captcha",
+		"/api/send-verification-code", "/api/verify-code", "/api/webauthn/signin/begin", "/api/mfa/setup/initiate",
+		"/api/check-user-password", "/api/get-user-application", "/api/get-email-and-phone?organization=acme&username=ana",
+	}
+	for _, path := range paths {
+		if got := runKumiSurfaceFilter(httptest.NewRequest(http.MethodGet, path, nil), nil).Code; got != http.StatusNotFound {
+			t.Errorf("%s = %d, want 404", path, got)
 		}
 	}
 }
@@ -81,76 +93,18 @@ func TestKumiSurfaceServesTheKagiAPI(t *testing.T) {
 	}
 }
 
-func TestKumiLoginPagesRefuseTokensAndKeys(t *testing.T) {
-	for _, path := range []string{"/api/get-account", "/api/set-password"} {
-		req := httptest.NewRequest(http.MethodGet, path, nil)
-		req.Header.Set("Authorization", "Bearer eyJ")
-		recorder := httptest.NewRecorder()
-		ctx := context.NewContext()
-		ctx.Reset(recorder, req)
-		if !refuseKumiNonSessionCredential(ctx) || recorder.Code != http.StatusUnauthorized {
-			t.Errorf("%s with a bearer token was not refused", path)
-		}
-	}
-	req := httptest.NewRequest(http.MethodPost, "/api/login/oauth/introspect", nil)
-	req.Header.Set("Authorization", "Bearer eyJ")
-	ctx := context.NewContext()
-	ctx.Reset(httptest.NewRecorder(), req)
-	if refuseKumiNonSessionCredential(ctx) {
-		t.Fatal("the protocol endpoint was refused")
-	}
-}
-
-func TestKumiSurfaceSendsLoginToThePlatformTenant(t *testing.T) {
-	previous := kumiPlatformTenant
-	t.Cleanup(func() { kumiPlatformTenant = previous })
-
-	kumiPlatformTenant = "4417fd65-3ac9-40d8-b26a-3f85bd036b39"
-	recorder := runKumiSurfaceFilter(httptest.NewRequest(http.MethodGet, "/login?from=%2Fapps", nil), nil)
-	if recorder.Code != http.StatusFound || recorder.Header().Get("Location") != "/login/4417fd65-3ac9-40d8-b26a-3f85bd036b39?from=%2Fapps" {
-		t.Fatalf("/login = %d %q", recorder.Code, recorder.Header().Get("Location"))
-	}
-
-	kumiPlatformTenant = ""
-	if got := runKumiSurfaceFilter(httptest.NewRequest(http.MethodGet, "/login", nil), nil).Code; got != http.StatusNotFound {
-		t.Fatalf("/login without a platform tenant = %d, want 404", got)
-	}
-}
-
 func TestKumiSurfaceHidesTheBuiltInOrganization(t *testing.T) {
 	paths := []string{
-		"/login/built-in", "/forget/app-built-in", "/update-password/app-built-in",
-		"/api/get-application?id=admin/app-built-in", "/api/get-default-application?id=admin/built-in",
-		"/api/get-app-login?id=admin%2Fapp-built-in", "/api/get-captcha-status?id=built-in/admin", "/api/get-account?organization=built-in",
+		"/api/login/oauth/access_token?client_id=app-built-in", "/api/userinfo?organization=built-in",
+		"/.well-known/openid-configuration?id=admin/built-in",
 	}
 	for _, path := range paths {
 		if got := runKumiSurfaceFilter(httptest.NewRequest(http.MethodGet, path, nil), nil).Code; got != http.StatusNotFound {
 			t.Errorf("%s = %d, want 404", path, got)
 		}
 	}
-	for _, path := range []string{"/api/get-default-application?id=admin/built-in-bank", "/login/app-built-in-x"} {
-		recorder := runKumiSurfaceFilter(httptest.NewRequest(http.MethodGet, path, nil), nil)
-		if recorder.Code != http.StatusOK || recorder.Body.Len() != 0 {
-			t.Errorf("%s was answered by the filter: %d", path, recorder.Code)
-		}
-	}
-}
-
-func TestKumiBrandFillsWhatTheTenantLeftEmpty(t *testing.T) {
-	cookie := &OrganizationThemeCookie{DisplayName: "4417fd65-3ac9-40d8-b26a-3f85bd036b39", Favicon: "https://org.example/f.png"}
-	applyKumiBrandDefaults(cookie, &object.Application{})
-	if cookie.DisplayName != "Kumi" || cookie.Description != "Kumi" || cookie.Favicon != "/favicon.svg" {
-		t.Fatalf("unbranded = %+v", cookie)
-	}
-
-	cookie = &OrganizationThemeCookie{}
-	applyKumiBrandDefaults(cookie, &object.Application{Title: "Acme", Favicon: "https://acme.example/f.png"})
-	if cookie.DisplayName != "Acme" || cookie.Description != "Acme" || cookie.Favicon != "https://acme.example/f.png" {
-		t.Fatalf("branded = %+v", cookie)
-	}
-
-	html := addBrandingToHtml(`<link rel="icon" href="/favicon.svg" /><title>Kumi</title></head>`, cookie)
-	if !strings.Contains(html, `href="https://acme.example/f.png"`) || !strings.Contains(html, "<title>Acme</title>") {
-		t.Fatalf("index.html = %s", html)
+	recorder := runKumiSurfaceFilter(httptest.NewRequest(http.MethodGet, "/api/login/oauth/access_token?client_id=app-built-in-x", nil), nil)
+	if recorder.Code != http.StatusOK || recorder.Body.Len() != 0 {
+		t.Errorf("a client named like the built-in app was answered by the filter: %d", recorder.Code)
 	}
 }

@@ -151,19 +151,6 @@ func GetTokenByRefreshToken(refreshToken string) (*Token, error) {
 	return &token, nil
 }
 
-func GetTokenByIdToken(idToken string) (*Token, error) {
-	token := Token{IdTokenHash: getTokenHash(idToken)}
-	existed, err := ormer.Engine.Get(&token)
-	if err != nil {
-		return nil, err
-	}
-
-	if !existed {
-		return nil, nil
-	}
-	return &token, nil
-}
-
 // GetTokenByTokenValue looks the token up as the hinted type first and then as the other type (RFC 7009 and RFC 7662 section 2.1)
 func GetTokenByTokenValue(tokenValue, tokenTypeHint string) (*Token, error) {
 	getters := []func(string) (*Token, error){GetTokenByAccessToken, GetTokenByRefreshToken}
@@ -304,29 +291,6 @@ func ExpireTokensBySessionIds(owner string, username string, sessionIds []string
 	}
 
 	affected, err := ormer.Engine.In("session_id", ids).Where(fmt.Sprintf("organization = ? and %s = ? and expires_in > 0", quoteColumn("user")), owner, username).Cols("expires_in").Update(&Token{ExpiresIn: 0})
-	if err != nil {
-		return false, err
-	}
-
-	return affected != 0, nil
-}
-
-func ExpireTokensByApplicationAndSessionIds(owner string, username string, application string, sessionIds []string) (bool, error) {
-	if len(sessionIds) == 0 {
-		return false, nil
-	}
-
-	affected, err := ormer.Engine.In("session_id", sessionIds).Where(fmt.Sprintf("organization = ? and %s = ? and application = ? and expires_in > 0", quoteColumn("user")), owner, username, application).Cols("expires_in").Update(&Token{ExpiresIn: 0})
-	if err != nil {
-		return false, err
-	}
-
-	return affected != 0, nil
-}
-
-// ExpireTokenByUserAndApplication expires the user's tokens in one application, "owner" is the organization of the user
-func ExpireTokenByUserAndApplication(owner string, username string, application string) (bool, error) {
-	affected, err := ormer.Engine.Where(fmt.Sprintf("organization = ? and %s = ? and application = ? and expires_in > 0", quoteColumn("user")), owner, username, application).Cols("expires_in").Update(&Token{ExpiresIn: 0})
 	if err != nil {
 		return false, err
 	}

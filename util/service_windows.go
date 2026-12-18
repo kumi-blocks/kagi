@@ -54,7 +54,7 @@ func RunAsService(run func()) bool {
 		return false
 	}
 
-	// Windows services start in C:\Windows\System32, while conf/, web/build/ and logs/ are relative paths
+	// Windows services start in C:\Windows\System32, while conf/ and logs/ are relative paths
 	exePath, err := os.Executable()
 	if err != nil {
 		panic(err)

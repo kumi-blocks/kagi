@@ -15,20 +15,14 @@
 package routers
 
 import (
-	"fmt"
-	"html"
 	"net/http"
 	"path"
-	"regexp"
 	"strings"
 
 	"github.com/kumi-blocks/kagi/conf"
 )
 
-var (
-	basePath          = conf.GetBasePath()
-	reRootRelativeUrl = regexp.MustCompile(`\b(src|href|data-casdoor-local)="/([^/"])`)
-)
+var basePath = conf.GetBasePath()
 
 // RequestPathMiddleware cleans the request path, so the filters see the same path as the router. It also lets Casdoor
 // run under a path like "https://example.com/casdoor": the prefix is removed before routing, so it works both when the
@@ -70,19 +64,4 @@ func cleanRequestPath(r *http.Request) {
 	r.URL.Path = cleanPath
 	r.URL.RawPath = ""
 	r.RequestURI = r.URL.RequestURI()
-}
-
-// addBasePathToHtml prefixes the root-relative script, stylesheet and link URLs of a page with the base path, and
-// tells the frontend the base path, which it uses for its routes and API calls
-func addBasePathToHtml(content string) string {
-	if basePath == "" {
-		return content
-	}
-
-	content = reRootRelativeUrl.ReplaceAllStringFunc(content, func(s string) string {
-		i := strings.Index(s, `="/`)
-		return s[:i+2] + basePath + s[i+2:]
-	})
-	meta := fmt.Sprintf(`<meta name="casdoor-base-path" content="%s" />`, html.EscapeString(basePath))
-	return strings.Replace(content, "<head>", "<head>\n    "+meta, 1)
 }

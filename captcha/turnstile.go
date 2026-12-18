@@ -27,11 +27,6 @@ const CloudflareTurnstileVerifyUrl = "https://challenges.cloudflare.com/turnstil
 
 type CloudflareTurnstileProvider struct{}
 
-func NewCloudflareTurnstileProvider() *CloudflareTurnstileProvider {
-	captcha := &CloudflareTurnstileProvider{}
-	return captcha
-}
-
 func (captcha *CloudflareTurnstileProvider) VerifyCaptcha(token, clientId, clientSecret, clientId2 string) (bool, error) {
 	reqData := url.Values{
 		"secret":   {clientSecret},

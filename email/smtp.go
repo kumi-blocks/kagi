@@ -50,7 +50,12 @@ func NewSmtpEmailProvider(userName string, password string, host string, port in
 	return &SmtpEmailProvider{Dialer: dialer}
 }
 
-func (s *SmtpEmailProvider) Send(fromAddress string, fromName string, toAddresses []string, subject string, content string) error {
+func (s *SmtpEmailProvider) Send(fromAddress string, fromName string, toAddresses []string, subject string, content string, text string) error {
+	return s.Dialer.DialAndSend(buildMessage(fromAddress, fromName, toAddresses, subject, content, text))
+}
+
+// buildMessage sends content as HTML, or as the HTML alternative of text when there is one.
+func buildMessage(fromAddress string, fromName string, toAddresses []string, subject string, content string, text string) *gomail.Message {
 	message := gomail.NewMessage()
 
 	message.SetAddressHeader("From", fromAddress, fromName)
@@ -60,8 +65,13 @@ func (s *SmtpEmailProvider) Send(fromAddress string, fromName string, toAddresse
 	}
 	message.SetHeader("To", addresses...)
 	message.SetHeader("Subject", subject)
-	message.SetBody("text/html", content)
+	if text == "" {
+		message.SetBody("text/html", content)
+	} else {
+		message.SetBody("text/plain", text)
+		message.AddAlternative("text/html", content)
+	}
 
 	message.SkipUsernameCheck = true
-	return s.Dialer.DialAndSend(message)
+	return message
 }

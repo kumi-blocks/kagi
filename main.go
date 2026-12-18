@@ -115,13 +115,6 @@ func runServer() {
 		panic(fmt.Sprintf("kagi: could not start: %v", err))
 	}
 
-	// web.DelStaticPath("/static")
-	// web.SetStaticPath("/assets", "web/build/assets")
-
-	web.BConfig.WebConfig.DirectoryIndex = true
-	if web.BConfig.RunMode == "dev" {
-		web.SetStaticPath("/swagger", routers.GetSwaggerFolder())
-	}
 	web.SetStaticPath("/files", "files")
 	// https://studygolang.com/articles/2303
 	web.InsertFilter("*", web.BeforeStatic, routers.TracingFilter)
@@ -131,7 +124,6 @@ func runServer() {
 	web.InsertFilter("*", web.BeforeStatic, routers.ContentTypeFilter)
 	web.InsertFilter("*", web.BeforeStatic, routers.UploadedFileFilter)
 	web.InsertFilter("*", web.BeforeRouter, routers.SessionCookieFilter)
-	web.InsertFilter("*", web.BeforeRouter, routers.StaticFilter)
 	web.InsertFilter("*", web.BeforeRouter, routers.AutoSigninFilter)
 	web.InsertFilter("*", web.BeforeRouter, routers.CorsFilter)
 	web.InsertFilter("*", web.BeforeRouter, routers.TimeoutFilter)

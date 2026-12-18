@@ -87,6 +87,8 @@ const (
 	ActionDomainLost          = "domain.lost"
 	ActionDomainDeleted       = "domain.deleted"
 	ActionDomainReleased      = "domain.released"
+	ActionPasswordResetAsked  = "signin.password_reset_requested"
+	ActionPasswordReset       = "signin.password_reset"
 )
 
 // Actor is who asked for a change: the caller's token, or a system subject for events and workers.

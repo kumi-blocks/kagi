@@ -29,10 +29,6 @@ type ThirdPartyLink struct {
 	CreatedTime  string `xorm:"varchar(100)" json:"createdTime"`
 }
 
-func IsFlexibleCustomProvider(providerType string) bool {
-	return providerType == "Custom Flexible"
-}
-
 func IsCustomOAuthProvider(providerType string) bool {
 	return strings.HasPrefix(providerType, "Custom") || providerType == "OIDC"
 }
@@ -56,24 +52,6 @@ func GetThirdPartyLink(owner string, userName string, providerName string) (*Thi
 		return &link, nil
 	}
 	return nil, nil
-}
-
-func GetUserByThirdPartyLink(owner string, providerName string, providerId string) (*User, error) {
-	if owner == "" || providerName == "" || providerId == "" {
-		return nil, nil
-	}
-
-	link := ThirdPartyLink{}
-	existed, err := ormer.Engine.Where("owner = ? AND provider_name = ? AND provider_id = ?", owner, providerName, providerId).Get(&link)
-	if err != nil {
-		return nil, err
-	}
-
-	if !existed {
-		return nil, nil
-	}
-
-	return getUser(link.Owner, link.UserName)
 }
 
 func AddThirdPartyLink(link *ThirdPartyLink) (bool, error) {

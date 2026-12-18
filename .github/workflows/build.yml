@@ -126,13 +126,6 @@ jobs:
       - *checkout-kagi
       - *checkout-libs
       - *setup-go
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: "yarn"
-          cache-dependency-path: kagi/web/yarn.lock
-      - name: The Kumi login pages
-        run: make -C kagi web-kumi
       - name: The fork on Postgres and Kafka in Testcontainers
         run: make -C kagi e2e
         env:

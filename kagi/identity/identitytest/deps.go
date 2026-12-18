@@ -30,6 +30,7 @@ type Env struct {
 	SignIns   *SignIns
 	Discovery *Discovery
 	DNS       *DNS
+	Mailer    *Mailer
 }
 
 func NewEnv() Env {
@@ -38,11 +39,12 @@ func NewEnv() Env {
 		panic(err)
 	}
 	c, s, clk, signIn, signIns, discovery, dns := NewDirectory(), NewStore(), clock.NewFake(Start), NewSignIn(), NewSignIns(), NewDiscovery(), NewDNS()
+	mailer := &Mailer{}
 	return Env{
-		Directory: c, Store: s, Clock: clk, SignIn: signIn, SignIns: signIns, Discovery: discovery, DNS: dns,
+		Directory: c, Store: s, Clock: clk, SignIn: signIn, SignIns: signIns, Discovery: discovery, DNS: dns, Mailer: mailer,
 		Deps: command.Deps{
 			UoW: s, Tenants: s, Audit: s, Events: s, InitialCredentials: s, Directory: c, Discovery: discovery, Catalog: scopes,
-			SignIn: signIn, SignIns: signIns, Domains: s, DNS: dns,
+			SignIn: signIn, SignIns: signIns, Domains: s, DNS: dns, Mailer: mailer,
 			IDs: ids.NewGenerator(clk), Clock: clk, Logger: slog.New(slog.DiscardHandler),
 			GenerateSecret: func() (string, error) { return "secret", nil },
 			Settings: command.Settings{
@@ -55,6 +57,9 @@ func NewEnv() Env {
 				SignIn: domain.SignInLimits{
 					FlowTTL: 5 * time.Minute, CodeTTL: time.Minute, IPAttempts: 20, IPWindow: 5 * time.Minute, EmailFailures: 5,
 					EmailWindow: 15 * time.Minute, FlowMFAAttempts: 5, DiscoverAttempts: 30, DiscoverWindow: time.Minute,
+				},
+				PasswordReset: domain.PasswordResetSettings{
+					TTL: 30 * time.Minute, EmailRequests: 3, EmailWindow: time.Hour, ConsoleURL: "https://console.kumi.test",
 				},
 			},
 		},

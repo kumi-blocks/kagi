@@ -31,16 +31,6 @@ type ReCaptchaProvider struct {
 	MinScore float64
 }
 
-func NewReCaptchaProvider() *ReCaptchaProvider {
-	captcha := &ReCaptchaProvider{}
-	return captcha
-}
-
-func NewReCaptchaV3Provider() *ReCaptchaProvider {
-	captcha := &ReCaptchaProvider{MinScore: ReCaptchaV3MinScore}
-	return captcha
-}
-
 func (captcha *ReCaptchaProvider) VerifyCaptcha(token, clientId, clientSecret, clientId2 string) (bool, error) {
 	reqData := url.Values{
 		"secret":   {clientSecret},

@@ -212,20 +212,6 @@ const (
 	LogoDarkObjectColumn = "logo_dark_object"
 )
 
-func (application *Application) HasSigninMethod(name string) bool {
-	if application == nil {
-		return false
-	}
-
-	for _, signinMethod := range application.SigninMethods {
-		if signinMethod != nil && signinMethod.Name == name && !signinMethod.IsHidden() {
-			return true
-		}
-	}
-
-	return false
-}
-
 func GetOrganizationApplicationCount(owner, organization, field, value string) (int64, error) {
 	session := GetSession(owner, -1, -1, field, value, "", "")
 	return session.Where("organization = ? or is_shared = ? ", organization, true).Count(&Application{})

@@ -32,9 +32,7 @@ type SecurityPolicy struct {
 	DisableInactiveUserDays int `json:"disableInactiveUserDays"`
 
 	// the installed actions of kind "password-check", such as the checks against leaked or common passwords
-	PasswordCheckPlugins     []string `json:"passwordCheckPlugins"`
-	StuffingFailureThreshold int      `json:"stuffingFailureThreshold"`
-	StuffingBlockMinutes     int      `json:"stuffingBlockMinutes"`
+	PasswordCheckPlugins []string `json:"passwordCheckPlugins"`
 
 	AlertOnNewLocation bool `json:"alertOnNewLocation"`
 	AlertOnNewDevice   bool `json:"alertOnNewDevice"`
@@ -61,18 +59,6 @@ type SecurityPolicy struct {
 	RecordMcpToolCalls bool `json:"recordMcpToolCalls"`
 
 	AlertEmails []string `json:"alertEmails"`
-}
-
-// getPublic keeps only what the pages of a signed-in user need
-func (policy *SecurityPolicy) getPublic() *SecurityPolicy {
-	if policy == nil {
-		return nil
-	}
-	return &SecurityPolicy{
-		AllowAccountDeletion: policy.AllowAccountDeletion,
-		AllowDataExport:      policy.AllowDataExport,
-		MaskSensitiveData:    policy.MaskSensitiveData,
-	}
 }
 
 // GetSecurityPolicy returns the organization's security policy, or nil when there is none or the license
@@ -170,7 +156,7 @@ func sendOrganizationEmail(organization *Organization, title string, content str
 	if sender == "" {
 		sender = organization.Name
 	}
-	return SendEmail(provider, title, content, dest, sender)
+	return SendEmail(provider, title, content, "", dest, sender)
 }
 
 // SendSecurityAlert emails the organization's alert addresses

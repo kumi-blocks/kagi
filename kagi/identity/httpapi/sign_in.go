@@ -79,9 +79,23 @@ type signInProviderBody struct {
 
 type discoverSignInOutput struct {
 	Body struct {
-		Password bool                `json:"password" doc:"Always true for now"`
-		SSO      *signInProviderBody `json:"sso" required:"false" doc:"The SSO of the email's verified domain; always null until the SSO exists"`
-		Passkey  bool                `json:"passkey"`
+		Password      bool                `json:"password" doc:"Always true for now"`
+		SSO           *signInProviderBody `json:"sso" required:"false" doc:"The SSO of the email's verified domain; always null until the SSO exists"`
+		Passkey       bool                `json:"passkey"`
+		PasswordReset bool                `json:"password_reset" doc:"The installation sends reset links: the console shows \"Forgot password\""`
+	}
+}
+
+type requestPasswordResetInput struct {
+	Body struct {
+		Email string `json:"email" format:"email" maxLength:"100"`
+	}
+}
+
+type confirmPasswordResetInput struct {
+	Body struct {
+		ResetToken  string `json:"reset_token" minLength:"1" maxLength:"100" doc:"The token of the reset link"`
+		NewPassword string `json:"new_password" minLength:"1" maxLength:"200"`
 	}
 }
 
@@ -167,8 +181,27 @@ func (r registrar) registerSignIn() {
 			return nil, err
 		}
 		out := &discoverSignInOutput{}
-		out.Body.Password, out.Body.Passkey = options.Password, options.Passkey
+		out.Body.Password, out.Body.Passkey, out.Body.PasswordReset = options.Password, options.Passkey, options.PasswordReset
 		return out, nil
+	})
+	register(r, operation{
+		id: "requestPasswordReset", method: http.MethodPost, path: signInPrefix + "password-reset", summary: "Ask for a password reset link",
+		description: "Always 202, for a known email or not: the installation's email provider sends the link to the one active person with " +
+			"the email when the tenant's recovery is on. The link opens the console's /reset-password and works once. " + signInDescription,
+		tag: tagSignIn, surface: surfaceWrite, client: true, status: http.StatusAccepted,
+		errors: []errs.Definition{errcodes.SignInLocked, errs.NotFound},
+	}, func(ctx context.Context, in *requestPasswordResetInput) (*noContent, error) {
+		return nil, r.uc.RequestPasswordReset.Execute(ctx, command.RequestPasswordResetInput{Client: readSignInClient(ctx), Email: in.Body.Email})
+	})
+	register(r, operation{
+		id: "confirmPasswordReset", method: http.MethodPost, path: signInPrefix + "password-reset/confirm", summary: "Set a new password with a reset link",
+		description: "Uses the link up and ends the person's tokens; a password the policy refuses keeps the link. " + signInDescription,
+		tag:         tagSignIn, surface: surfaceWrite, client: true, status: http.StatusNoContent,
+		errors: []errs.Definition{errcodes.ResetLinkExpired, errcodes.PasswordPolicyViolation, errcodes.SignInLocked, errs.NotFound},
+	}, func(ctx context.Context, in *confirmPasswordResetInput) (*noContent, error) {
+		return nil, r.uc.ConfirmPasswordReset.Execute(ctx, command.ConfirmPasswordResetInput{
+			Client: readSignInClient(ctx), Token: in.Body.ResetToken, NewPassword: in.Body.NewPassword,
+		})
 	})
 	register(r, operation{
 		id: "signInWithPassword", method: http.MethodPost, path: signInPrefix + "password", summary: "Sign in with the email and the password",

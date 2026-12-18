@@ -5,19 +5,9 @@
   under `-tags 'integration kumi'` (`kagi/e2e`). A bug fixed in the engine gets the test that would have caught it (ADR 31).
 - Keep comments sparse: only for genuinely non-obvious mechanics, not one per block.
 
-# Frontend migration (`web-old` → `web`)
+# No frontend
 
-`web` is the shadcn/Tailwind rewrite of the antd frontend in `web-old`. Apart from
-the UI layer, `web` should behave exactly like `web-old` — same validations, same
-field formats, same conditions. When the two differ, `web-old` is the reference.
-
-`web-old` is deprecated and read-only: never modify it (code or locales). New
-features and fixes go into `web` only.
-
-Not migrated on purpose:
-
-- **AI assistant.** The `aiAssistantUrl` config, its header button and the iframe
-  drawer (`Conf.AiAssistantUrl` / `renderAiAssistant()` in `web-old/src/App.js`,
-  the `ai-assistant` entry of `WidgetItemTree`) are dropped. Do not port them.
-- **Web3 providers.** The `Web3` category (MetaMask, Web3-Onboard) was removed
-  from the backend and `web`. Do not port `web-old`'s wallet sign-in code.
+Kagi has no frontend. The engine serves no login page and no static file: the Kumi console (Mado) signs people in,
+recovers passwords and administers the tenant through Kagi's `/v1` (ADR 30), and the engine's public surface is `/v1`
+plus the OAuth and OIDC protocol (`routers/kumi.go`). The `web` and `web-old` frontends of the upstream were removed in
+ADR 30 phase B; do not bring back pages, static serving or their `/api` routes.

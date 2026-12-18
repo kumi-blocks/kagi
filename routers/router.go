@@ -28,31 +28,9 @@ import (
 	"github.com/kumi-blocks/kagi/controllers"
 )
 
-// InitAPI registers only Kagi's public surface (routers/kumi.go): the OAuth and OIDC protocol and the /api endpoints
-// the hosted login pages call.
+// InitAPI registers only Kagi's public surface (routers/kumi.go) of the engine: the OAuth and OIDC protocol. The
+// console signs people in through /v1 (ADR 30), so the engine serves no login page.
 func InitAPI() {
-	web.Router("/api/get-account", &controllers.ApiController{}, "GET:GetAccount")
-	web.Router("/api/get-app-login", &controllers.ApiController{}, "GET:GetApplicationLogin")
-	web.Router("/api/get-application", &controllers.ApiController{}, "GET:GetApplication")
-	web.Router("/api/get-default-application", &controllers.ApiController{}, "GET:GetDefaultApplication")
-	web.Router("/api/login", &controllers.ApiController{}, "POST:Login")
-	web.Router("/api/logout", &controllers.ApiController{}, "GET,POST:Logout")
-	web.Router("/api/callback", &controllers.ApiController{}, "POST:Callback")
-	web.Router("/api/set-password", &controllers.ApiController{}, "POST:SetPassword")
-	web.Router("/api/get-captcha-status", &controllers.ApiController{}, "GET:GetCaptchaStatus")
-	web.Router("/api/get-captcha", &controllers.ApiController{}, "GET:GetCaptcha")
-	web.Router("/api/verify-captcha", &controllers.ApiController{}, "POST:VerifyCaptcha")
-	web.Router("/api/send-verification-code", &controllers.ApiController{}, "POST:SendVerificationCode")
-	web.Router("/api/verify-code", &controllers.ApiController{}, "POST:VerifyCode")
-	web.Router("/api/webauthn/signin/begin", &controllers.ApiController{}, "GET:WebAuthnSigninBegin")
-	web.Router("/api/webauthn/signin/finish", &controllers.ApiController{}, "POST:WebAuthnSigninFinish")
-	web.Router("/api/mfa/setup/initiate", &controllers.ApiController{}, "POST:MfaSetupInitiate")
-	web.Router("/api/mfa/setup/verify", &controllers.ApiController{}, "POST:MfaSetupVerify")
-	web.Router("/api/mfa/setup/enable", &controllers.ApiController{}, "POST:MfaSetupEnable")
-	web.Router("/api/check-user-password", &controllers.ApiController{}, "POST:CheckUserPassword")
-	web.Router("/api/get-user-application", &controllers.ApiController{}, "GET:GetUserApplication")
-	web.Router("/api/get-email-and-phone", &controllers.ApiController{}, "GET:GetEmailAndPhone")
-
 	web.Router("/api/login/oauth/access_token", &controllers.ApiController{}, "POST:GetOAuthToken")
 	web.Router("/api/login/oauth/refresh_token", &controllers.ApiController{}, "POST:RefreshToken")
 	web.Router("/api/login/oauth/introspect", &controllers.ApiController{}, "POST:IntrospectToken")

@@ -69,6 +69,8 @@ type UseCases struct {
 	StartMfaSetup            *command.StartMfaSetup
 	ConfirmMfaSetup          *command.ConfirmMfaSetup
 	VerifySignInMfa          *command.VerifySignInMfa
+	RequestPasswordReset     *command.RequestPasswordReset
+	ConfirmPasswordReset     *command.ConfirmPasswordReset
 	ApplyTenantState         *command.ApplyTenantState
 	CreateIdentityProvider   *command.CreateIdentityProvider
 	ReplaceIdentityProvider  *command.ReplaceIdentityProvider
@@ -122,8 +124,8 @@ func NewConfig() huma.Config {
 		{Name: tagProviders, Description: "Identity providers (OpenID Connect, Google, Microsoft Entra ID) federated into the tenant's login."},
 		{Name: tagTenants, Description: "Platform operations on other tenants."},
 		{Name: tagCatalog, Description: "The scope catalog and the audit log of the tenant."},
-		{Name: tagMessaging, Description: "The email and SMS providers the login pages send codes through."},
-		{Name: tagLogin, Description: "Password recovery, password policy and branding of the login pages."},
+		{Name: tagMessaging, Description: "The tenant's email and SMS providers. The platform tenant's email provider sends the console's reset links when KAGI_PASSWORD_RESET_EMAIL is platform, as in BYOC."},
+		{Name: tagLogin, Description: "Password recovery, password policy and branding of the tenant."},
 		{Name: tagKeys, Description: "The access token signing keys of the installation (platform tenant only)."},
 		{Name: tagSignIn, Description: "The console's sign-in: only the console's BFF calls it, with its client assertion instead of a token."},
 	}

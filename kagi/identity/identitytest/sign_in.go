@@ -27,6 +27,14 @@ type SignInPerson struct {
 	TemporaryExpired bool
 	Disabled         bool
 	RecoveryCodes    []string
+	// Resets counts the passwords set by a reset link.
+	Resets int
+}
+
+func (p *SignInPerson) readAccount() domain.SignInAccount {
+	account := p.Account
+	account.Email, account.Disabled = p.Email, p.Disabled
+	return account
 }
 
 // SignIn is a fake sign-in authority over People; Codes keeps the code requests in order.
@@ -72,7 +80,7 @@ func (s *SignIn) FindSignInAccounts(_ context.Context, email string) ([]domain.S
 	defer s.mu.Unlock()
 	var accounts []domain.SignInAccount
 	for _, p := range s.findPeople(email) {
-		accounts = append(accounts, p.Account)
+		accounts = append(accounts, p.readAccount())
 	}
 	return accounts, nil
 }
@@ -107,7 +115,7 @@ func (s *SignIn) FindSignInAccount(_ context.Context, tenantID, userID ids.UUID)
 	if err != nil {
 		return domain.SignInAccount{}, err
 	}
-	return p.Account, nil
+	return p.readAccount(), nil
 }
 
 func (s *SignIn) ChangeSignInPassword(_ context.Context, account domain.SignInAccount, newPassword string) (string, error) {
@@ -121,6 +129,21 @@ func (s *SignIn) ChangeSignInPassword(_ context.Context, account domain.SignInAc
 		return "the new password must differ from the current one", nil
 	}
 	p.Password, p.MustChange = newPassword, false
+	return "", nil
+}
+
+func (s *SignIn) ResetSignInPassword(_ context.Context, account domain.SignInAccount, newPassword string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, err := s.findPerson(account)
+	if err != nil {
+		return "", err
+	}
+	if newPassword == p.Password {
+		return "the new password must differ from the current one", nil
+	}
+	p.Password, p.MustChange, p.TemporaryExpired = newPassword, false, false
+	p.Resets++
 	return "", nil
 }
 
@@ -173,6 +196,7 @@ type SignIns struct {
 	mu       sync.Mutex
 	Flows    map[string]domain.SignInFlow
 	Attempts []domain.SignInAttempt
+	Resets   []domain.PasswordReset
 }
 
 var _ domain.SignInRepository = (*SignIns)(nil)
@@ -269,6 +293,40 @@ func (r *SignIns) ClearSignInFailures(ctx context.Context, kind domain.SignInKey
 	return nil
 }
 
+func (r *SignIns) SavePasswordReset(ctx context.Context, reset domain.PasswordReset) error {
+	if _, err := tenancy.Require(ctx); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.Resets = append(slices.DeleteFunc(r.Resets, func(p domain.PasswordReset) bool { return p.UserID == reset.UserID }), reset)
+	return nil
+}
+
+func (r *SignIns) FindPasswordReset(ctx context.Context, tokenHash []byte, now time.Time) (domain.PasswordReset, error) {
+	if _, err := tenancy.Require(ctx); err != nil {
+		return domain.PasswordReset{}, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, reset := range r.Resets {
+		if bytes.Equal(reset.TokenHash, tokenHash) && now.Before(reset.ExpiresAt) {
+			return reset, nil
+		}
+	}
+	return domain.PasswordReset{}, errs.New(errs.NotFound, "reset link not found")
+}
+
+func (r *SignIns) DeletePasswordReset(ctx context.Context, tokenHash []byte) error {
+	if _, err := tenancy.Require(ctx); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.Resets = slices.DeleteFunc(r.Resets, func(p domain.PasswordReset) bool { return bytes.Equal(p.TokenHash, tokenHash) })
+	return nil
+}
+
 func (r *SignIns) DeleteExpiredSignIns(ctx context.Context, now, attemptsBefore time.Time) (int64, error) {
 	if _, err := tenancy.Require(ctx); err != nil {
 		return 0, err
@@ -282,7 +340,36 @@ func (r *SignIns) DeleteExpiredSignIns(ctx context.Context, now, attemptsBefore 
 			deleted++
 		}
 	}
+	resets := len(r.Resets)
+	r.Resets = slices.DeleteFunc(r.Resets, func(p domain.PasswordReset) bool { return !now.Before(p.ExpiresAt) })
+	deleted += int64(resets - len(r.Resets))
 	before := len(r.Attempts)
 	r.Attempts = slices.DeleteFunc(r.Attempts, func(a domain.SignInAttempt) bool { return a.AttemptedAt.Before(attemptsBefore) })
 	return deleted + int64(before-len(r.Attempts)), nil
+}
+
+// Mailer is a fake installation email provider; Sends says whether it has one and Sent keeps the messages.
+type Mailer struct {
+	mu    sync.Mutex
+	Sends bool
+	Fail  error
+	Sent  []domain.PasswordResetEmail
+}
+
+var _ domain.PasswordResetMailer = (*Mailer)(nil)
+
+func (m *Mailer) HasPasswordResetProvider(context.Context) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.Sends, nil
+}
+
+func (m *Mailer) SendPasswordReset(_ context.Context, email domain.PasswordResetEmail) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.Fail != nil {
+		return m.Fail
+	}
+	m.Sent = append(m.Sent, email)
+	return nil
 }

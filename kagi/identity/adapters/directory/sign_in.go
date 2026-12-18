@@ -112,6 +112,14 @@ func (s *SignIn) VerifySignInMFA(_ context.Context, account domain.SignInAccount
 	return toMFAError(object.VerifyKumiMfa(user, passcode, recoveryCode, lang))
 }
 
+func (s *SignIn) ResetSignInPassword(_ context.Context, account domain.SignInAccount, newPassword string) (string, error) {
+	user, err := s.readUser(account.TenantID, account.UserID)
+	if err != nil {
+		return "", err
+	}
+	return object.ResetKumiConsolePassword(user, newPassword, lang)
+}
+
 func (s *SignIn) IssueSignInCode(_ context.Context, req domain.SignInCodeRequest) (domain.SignInCode, error) {
 	user, err := s.readUser(req.Account.TenantID, req.Account.UserID)
 	if err != nil {
@@ -158,7 +166,10 @@ func toSignInAccounts(users []*object.User) []domain.SignInAccount {
 func toSignInAccount(u *object.User) domain.SignInAccount {
 	tenantID, _ := ids.Parse(u.Owner)
 	userID, _ := ids.Parse(u.Id)
-	return domain.SignInAccount{TenantID: tenantID, UserID: userID, MFAEnrolled: u.TotpSecret != ""}
+	return domain.SignInAccount{
+		TenantID: tenantID, UserID: userID, MFAEnrolled: u.TotpSecret != "", Email: u.Email,
+		Disabled: u.IsDeleted || u.IsForbidden || u.Tag == "guest-user",
+	}
 }
 
 // ConsoleClients implements domain.ConsoleClientVerifier: the console signs with the keys it publishes at the JWKS

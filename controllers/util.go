@@ -15,9 +15,7 @@
 package controllers
 
 import (
-	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/kumi-blocks/kagi/conf"
 	"github.com/kumi-blocks/kagi/i18n"
@@ -39,12 +37,6 @@ func (c *ApiController) ResponseJsonData(resp *Response, data ...interface{}) {
 	c.ServeJSON()
 }
 
-// ResponseOk ...
-func (c *ApiController) ResponseOk(data ...interface{}) {
-	resp := &Response{Status: "ok"}
-	c.ResponseJsonData(resp, data...)
-}
-
 // ResponseError ...
 func (c *ApiController) ResponseError(error string, data ...interface{}) {
 	c.ResponseErrorWithCode("", error, data...)
@@ -63,18 +55,6 @@ func (c *ApiController) ResponseErrorWithCode(code string, error string, data ..
 
 	resp := &Response{Status: "error", Code: code, Msg: error}
 	c.ResponseJsonData(resp, data...)
-}
-
-func (c *ApiController) responseSigninError(err error, fallbackReason string) {
-	reason := fallbackReason
-	var signinErr *object.SigninError
-	if errors.As(err, &signinErr) {
-		reason = signinErr.Reason
-	}
-	if reason != "" {
-		c.Ctx.Input.SetParam("recordDetail", reason)
-	}
-	c.ResponseErrorWithCode(object.ReadPublicSigninReason(reason), err.Error())
 }
 
 func (c *ApiController) T(error string) string {
@@ -156,19 +136,6 @@ func (c *ApiController) RequireSignedInUser() (*object.User, bool) {
 	return user, true
 }
 
-// checkCredentialedOrigin refuses a browser request sent from a site CORS does not trust with the
-// session cookie: its CORS response is unreadable, but the request itself would still run as the
-// signed-in user, e.g. a cross-site form posting the attacker's own provider code to be linked.
-func (c *ApiController) checkCredentialedOrigin() bool {
-	origin := c.Ctx.Request.Header.Get("Origin")
-	if origin == "" || util.IsCredentialedOrigin(origin, conf.GetConfigString("origin"), c.Ctx.Request.Host) {
-		return true
-	}
-
-	c.ResponseError(c.T("auth:Unauthorized operation"))
-	return false
-}
-
 // RequireAdmin ...
 func (c *ApiController) RequireAdmin() (string, bool) {
 	user, ok := c.RequireSignedInUser()
@@ -186,34 +153,6 @@ func (c *ApiController) RequireAdmin() (string, bool) {
 	}
 
 	return user.Owner, true
-}
-
-func (c *ApiController) RequireGlobalAdmin() bool {
-	if !c.IsGlobalAdmin() {
-		c.ResponseError(c.T("auth:Unauthorized operation"))
-		return false
-	}
-	return true
-}
-
-func (c *ApiController) IsOrgAdmin() (bool, bool) {
-	userId, ok := c.RequireSignedIn()
-	if !ok {
-		return false, true
-	}
-
-	user, err := object.GetUserOrAppUser(userId)
-	if err != nil {
-		c.ResponseError(err.Error())
-		return false, false
-	}
-	if user == nil {
-		c.ClearUserSession()
-		c.ResponseError(fmt.Sprintf(c.T("general:The user: %s doesn't exist"), userId))
-		return false, false
-	}
-
-	return user.IsAdmin, true
 }
 
 // IsMaskedEnabled ...
@@ -235,68 +174,4 @@ func (c *ApiController) IsMaskedEnabled() (bool, bool) {
 	}
 
 	return true, isMaskEnabled
-}
-
-func refineFullFilePath(fullFilePath string) (string, string) {
-	tokens := strings.Split(fullFilePath, "/")
-	if len(tokens) >= 2 && tokens[0] == "Direct" && tokens[1] != "" {
-		providerName := tokens[1]
-		res := strings.Join(tokens[2:], "/")
-		return providerName, "/" + res
-	} else {
-		return "", fullFilePath
-	}
-}
-
-func (c *ApiController) GetProviderFromContext(category string) (*object.Provider, error) {
-	providerName := c.Ctx.Input.Query("provider")
-	if providerName == "" {
-		field := c.Ctx.Input.Query("field")
-		value := c.Ctx.Input.Query("value")
-		if field == "provider" && value != "" {
-			providerName = value
-		} else {
-			fullFilePath := c.Ctx.Input.Query("fullFilePath")
-			providerName, _ = refineFullFilePath(fullFilePath)
-		}
-	}
-
-	if providerName != "" {
-		provider, err := object.GetProvider(util.GetId("admin", providerName))
-		if err != nil {
-			return nil, err
-		}
-
-		if provider == nil {
-			err = fmt.Errorf(c.T("util:The provider: %s is not found"), providerName)
-			return nil, err
-		}
-
-		return provider, nil
-	}
-
-	userId, ok := c.RequireSignedIn()
-	if !ok {
-		return nil, errors.New(c.T("general:Please login first"))
-	}
-
-	application, err := object.GetApplicationByUserId(userId)
-	if err != nil {
-		return nil, err
-	}
-
-	if application == nil {
-		return nil, fmt.Errorf(c.T("util:No application is found for userId: %s"), userId)
-	}
-
-	provider, err := application.GetProviderByCategory(category)
-	if err != nil {
-		return nil, err
-	}
-
-	if provider == nil {
-		return nil, fmt.Errorf(c.T("util:No provider for category: %s is found for application: %s"), category, application.Name)
-	}
-
-	return provider, nil
 }

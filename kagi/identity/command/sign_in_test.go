@@ -374,7 +374,7 @@ func TestPurgeSignInsDeletesExpiredFlowsAndOldAttempts(t *testing.T) {
 	if _, err := env.signIn(anaEmail, anaPassword, browser); err != nil {
 		t.Fatal(err)
 	}
-	env.Clock.Advance(env.Deps.Settings.SignIn.EmailWindow + time.Second)
+	env.Clock.Advance(env.Deps.Settings.PasswordReset.EmailWindow + time.Second)
 	if err := command.NewPurgeSignIns(env.Deps).Execute(context.Background()); err != nil {
 		t.Fatal(err)
 	}

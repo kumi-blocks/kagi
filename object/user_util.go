@@ -18,12 +18,8 @@ import (
 	"fmt"
 	"strings"
 
-	jsoniter "github.com/json-iterator/go"
 	"github.com/kumi-blocks/kagi/conf"
-	"github.com/kumi-blocks/kagi/idp"
 	"github.com/kumi-blocks/kagi/util"
-	"github.com/xorm-io/core"
-	"golang.org/x/oauth2"
 )
 
 func GetUserByField(organizationName string, field string, value string) (*User, error) {
@@ -48,14 +44,6 @@ func GetUserByField(organizationName string, field string, value string) (*User,
 	}
 }
 
-func HasUserByField(organizationName string, field string, value string) bool {
-	user, err := GetUserByField(organizationName, field, value)
-	if err != nil {
-		panic(err)
-	}
-	return user != nil
-}
-
 func GetUserByPhoneAndCountryCode(organizationName string, phone string, countryCode string) (*User, error) {
 	if phone == "" {
 		return nil, nil
@@ -72,21 +60,6 @@ func GetUserByPhoneAndCountryCode(organizationName string, phone string, country
 	} else {
 		return nil, nil
 	}
-}
-
-func HasUserByPhoneAndCountryCode(organizationName string, phone string, countryCode string) bool {
-	user, err := GetUserByPhoneAndCountryCode(organizationName, phone, countryCode)
-	if err != nil {
-		panic(err)
-	}
-	return user != nil
-}
-
-func GetUserByName(organization string, name string) (*User, error) {
-	if conf.GetConfigBool("isUsernameLowered") {
-		name = strings.ToLower(name)
-	}
-	return GetUserByField(organization, "name", strings.TrimSpace(name))
 }
 
 func GetUserByFields(organization string, field string) (*User, error) {
@@ -183,104 +156,6 @@ func getUserByNationalPhone(organization string, phone string) (*User, error) {
 	return nil, nil
 }
 
-// GetUserByFieldsForSharedApp looks up a user for a shared application login.
-// If the application is shared and the user is not found in the given organization,
-// it searches all organizations that have this app as their default application.
-// For a non-shared application, it searches the external users and groups of the application.
-// Returns the User directly to avoid a redundant lookup in the caller.
-func GetUserByFieldsForSharedApp(application *Application, organization string, field string) (*User, error) {
-	user, err := GetUserByFields(organization, field)
-	if err != nil || user != nil || application == nil {
-		return user, err
-	}
-	if !application.IsShared {
-		return getExternalUserByFields(application, field)
-	}
-
-	var orgs []*Organization
-	err = ormer.Engine.Where("default_application = ?", application.Name).Find(&orgs)
-	if err != nil {
-		return nil, err
-	}
-
-	for _, org := range orgs {
-		if org.Name == organization {
-			continue
-		}
-		user, err = GetUserByFields(org.Name, field)
-		if err != nil {
-			return nil, err
-		}
-		if user != nil {
-			return user, nil
-		}
-	}
-
-	return nil, nil
-}
-
-// getExternalUserByFields looks up a user of another organization that the application lets sign in.
-// "organization/username" names the organization, otherwise the organizations of the external users
-// and groups are searched, and a name matching users in more than one of them finds no user.
-func getExternalUserByFields(application *Application, field string) (*User, error) {
-	organizations := []string{}
-	if strings.Contains(field, "/") {
-		var organization string
-		organization, field = util.GetOwnerAndNameFromIdNoCheck(field)
-		organizations = append(organizations, organization)
-	} else {
-		for _, id := range append(application.ExternalUsers, application.ExternalGroups...) {
-			organization, _ := util.GetOwnerAndNameFromIdNoCheck(id)
-			if !util.InSlice(organizations, organization) {
-				organizations = append(organizations, organization)
-			}
-		}
-	}
-
-	var result *User
-	for _, organization := range organizations {
-		if organization == "" || organization == application.Organization {
-			continue
-		}
-
-		user, err := GetUserByFields(organization, field)
-		if err != nil {
-			return nil, err
-		}
-		if user == nil || !application.IsExternalUser(user) {
-			continue
-		}
-		if result != nil {
-			return nil, nil
-		}
-		result = user
-	}
-	return result, nil
-}
-
-func SetUserField(user *User, field string, value string) (bool, error) {
-	bean := make(map[string]interface{})
-	if field == "password" {
-		organization, err := GetOrganizationByUser(user)
-		if err != nil {
-			return false, err
-		}
-
-		user.UpdateUserPassword(organization)
-		bean[strings.ToLower(field)] = user.Password
-		bean["password_type"] = user.PasswordType
-	} else {
-		bean[strings.ToLower(field)] = value
-	}
-
-	affected, err := ormer.Engine.Table(user).ID(core.PK{user.Owner, user.Name}).Update(bean)
-	if err != nil {
-		return false, err
-	}
-
-	return affected != 0, nil
-}
-
 func setUserProperty(user *User, field string, value string) {
 	if value == "" {
 		delete(user.Properties, field)
@@ -298,190 +173,6 @@ func getUserProperty(user *User, field string) string {
 		return ""
 	}
 	return user.Properties[field]
-}
-
-// getOAuthTokenPropertyKey returns the property key for storing OAuth tokens
-func getOAuthTokenPropertyKey(providerType string, tokenType string) string {
-	return fmt.Sprintf("oauth_%s_%s", providerType, tokenType)
-}
-
-func SetUserOAuthProperties(organization *Organization, user *User, providerType string, userInfo *idp.UserInfo, token *oauth2.Token, userMapping ...map[string]string) (bool, error) {
-	if IsFlexibleCustomProvider(providerType) {
-		return true, nil
-	}
-
-	// Store the original OAuth provider token if available
-	if token != nil && token.AccessToken != "" {
-		// Store tokens per provider in Properties map
-		setUserProperty(user, getOAuthTokenPropertyKey(providerType, "accessToken"), token.AccessToken)
-
-		if token.RefreshToken != "" {
-			setUserProperty(user, getOAuthTokenPropertyKey(providerType, "refreshToken"), token.RefreshToken)
-		}
-
-		// Also update the legacy fields for backward compatibility
-		user.OriginalToken = token.AccessToken
-		user.OriginalRefreshToken = token.RefreshToken
-	}
-
-	if userInfo.Id != "" {
-		propertyName := fmt.Sprintf("oauth_%s_id", providerType)
-		setUserProperty(user, propertyName, userInfo.Id)
-	}
-	if userInfo.Username != "" {
-		propertyName := fmt.Sprintf("oauth_%s_username", providerType)
-		setUserProperty(user, propertyName, userInfo.Username)
-	}
-	if userInfo.DisplayName != "" {
-		propertyName := fmt.Sprintf("oauth_%s_displayName", providerType)
-		setUserProperty(user, propertyName, userInfo.DisplayName)
-		if user.DisplayName == "" {
-			user.DisplayName = userInfo.DisplayName
-		}
-	} else if user.DisplayName == "" {
-		if userInfo.Username != "" {
-			user.DisplayName = userInfo.Username
-		} else {
-			user.DisplayName = userInfo.Id
-		}
-	}
-	if userInfo.Email != "" {
-		propertyName := fmt.Sprintf("oauth_%s_email", providerType)
-		setUserProperty(user, propertyName, userInfo.Email)
-		if user.Email == "" {
-			user.Email = userInfo.Email
-		}
-	}
-
-	if userInfo.UnionId != "" {
-		propertyName := fmt.Sprintf("oauth_%s_unionId", providerType)
-		setUserProperty(user, propertyName, userInfo.UnionId)
-	}
-
-	if userInfo.AvatarUrl != "" {
-		propertyName := fmt.Sprintf("oauth_%s_avatarUrl", providerType)
-
-		setUserProperty(user, propertyName, userInfo.AvatarUrl)
-		if user.Avatar == "" || user.Avatar == organization.DefaultAvatar {
-			user.Avatar = userInfo.AvatarUrl
-		}
-	}
-
-	// Apply custom user mapping from provider configuration
-	if len(userMapping) > 0 && userMapping[0] != nil && len(userMapping[0]) > 0 && userInfo.Extra != nil {
-		applyUserMapping(user, userInfo.Extra, userMapping[0])
-	}
-
-	if userInfo.Extra != nil {
-		// Save extra info as json string
-		propertyName := fmt.Sprintf("oauth_%s_extra", providerType)
-		oldExtraJson := getUserProperty(user, propertyName)
-		extra := make(map[string]string)
-		if oldExtraJson != "" {
-			if err := jsoniter.Unmarshal([]byte(oldExtraJson), &extra); err != nil {
-				return false, err
-			}
-		}
-		for k, v := range userInfo.Extra {
-			extra[k] = v
-		}
-
-		newExtraJson, err := jsoniter.Marshal(extra)
-		if err != nil {
-			return false, err
-		}
-		setUserProperty(user, propertyName, string(newExtraJson))
-	}
-
-	return UpdateUserForAllFields(user.GetId(), user)
-}
-
-func applyUserMapping(user *User, extraClaims map[string]string, userMapping map[string]string) {
-	// Map of user fields that can be set from IDP claims
-	for userField, claimName := range userMapping {
-		// Skip standard fields that are already handled
-		if userField == "id" || userField == "username" || userField == "displayName" || userField == "email" || userField == "avatarUrl" {
-			continue
-		}
-
-		// Get value from extra claims
-		claimValue, exists := extraClaims[claimName]
-		if !exists || claimValue == "" {
-			continue
-		}
-
-		// Map to user fields based on field name
-		switch strings.ToLower(userField) {
-		case "phone":
-			if user.Phone == "" {
-				user.Phone = claimValue
-			}
-		case "countrycode":
-			if user.CountryCode == "" {
-				user.CountryCode = claimValue
-			}
-		case "firstname":
-			if user.FirstName == "" {
-				user.FirstName = claimValue
-			}
-		case "lastname":
-			if user.LastName == "" {
-				user.LastName = claimValue
-			}
-		case "region":
-			if user.Region == "" {
-				user.Region = claimValue
-			}
-		case "location":
-			if user.Location == "" {
-				user.Location = claimValue
-			}
-		case "affiliation":
-			if user.Affiliation == "" {
-				user.Affiliation = claimValue
-			}
-		case "title":
-			if user.Title == "" {
-				user.Title = claimValue
-			}
-		case "homepage":
-			if user.Homepage == "" {
-				user.Homepage = claimValue
-			}
-		case "bio":
-			if user.Bio == "" {
-				user.Bio = claimValue
-			}
-		case "tag":
-			if user.Tag == "" {
-				user.Tag = claimValue
-			}
-		case "language":
-			if user.Language == "" {
-				user.Language = claimValue
-			}
-		case "gender":
-			if user.Gender == "" {
-				user.Gender = claimValue
-			}
-		case "birthday":
-			if user.Birthday == "" {
-				user.Birthday = claimValue
-			}
-		case "education":
-			if user.Education == "" {
-				user.Education = claimValue
-			}
-		case "idcard":
-			if user.IdCard == "" {
-				user.IdCard = claimValue
-			}
-		case "idcardtype":
-			if user.IdCardType == "" {
-				user.IdCardType = claimValue
-			}
-		}
-	}
 }
 
 func getUserRoleNames(user *User) (res []string) {
@@ -511,14 +202,6 @@ func (user *User) GetCountryCode(countryCode string) string {
 		return org.CountryCodes[0]
 	}
 	return ""
-}
-
-func (user *User) IsAdminUser() bool {
-	if user == nil {
-		return false
-	}
-
-	return user.IsAdmin || user.IsGlobalAdmin()
 }
 
 func IsAppUser(userId string) bool {
@@ -555,15 +238,6 @@ func getAppUserApplication(name string) (*Application, error) {
 
 func GetAppUserId(application *Application) string {
 	return fmt.Sprintf("app/%s", application.Name)
-}
-
-// GetUserOrAppUser returns the real user for userId, or the virtual user of an
-// application credential, see GetAppUser().
-func GetUserOrAppUser(userId string) (*User, error) {
-	if IsAppUser(userId) {
-		return GetAppUser(userId)
-	}
-	return GetUser(userId)
 }
 
 func replaceAttributeValue(user *User, value string) []string {

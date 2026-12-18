@@ -13,22 +13,3 @@
 // limitations under the License.
 
 package util
-
-import (
-	"encoding/json"
-
-	"github.com/beego/beego/v2/server/web/context"
-	"github.com/kumi-blocks/kagi/conf"
-)
-
-func AppendWebConfigCookie(ctx *context.Context) error {
-	webConfig := conf.GetWebConfig()
-
-	jsonWebConfig, err := json.Marshal(webConfig)
-	if err != nil {
-		return err
-	}
-
-	ctx.SetCookie("jsonWebConfig", string(jsonWebConfig))
-	return nil
-}

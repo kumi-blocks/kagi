@@ -15,15 +15,10 @@
 package object
 
 import (
-	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
 
-	"github.com/beego/beego/v2/server/web/context"
-	"github.com/kumi-blocks/kagi/action"
-	"github.com/kumi-blocks/kagi/i18n"
-	"github.com/kumi-blocks/kagi/idp"
 	"github.com/kumi-blocks/kagi/log"
 	"github.com/kumi-blocks/kagi/util"
 	"github.com/xorm-io/core"
@@ -323,105 +318,8 @@ func DeleteProvider(provider *Provider) (bool, error) {
 // ProviderTypePlugin is a provider whose code is an action installed from the Marketplace, named by SubType
 const ProviderTypePlugin = "Plugin"
 
-func (p *Provider) getActionConfig() *action.Config {
-	return &action.Config{
-		ClientId:      p.ClientId,
-		ClientSecret:  p.ClientSecret,
-		ClientId2:     p.ClientId2,
-		ClientSecret2: p.ClientSecret2,
-		Host:          p.Host,
-		Metadata:      p.Metadata,
-		SignName:      p.SignName,
-		TemplateCode:  p.TemplateCode,
-	}
-}
-
 func (p *Provider) GetId() string {
 	return fmt.Sprintf("%s/%s", p.Owner, p.Name)
-}
-
-func GetCaptchaProviderByOwnerName(applicationId, lang string) (*Provider, error) {
-	owner, name, err := util.GetOwnerAndNameFromIdWithError(applicationId)
-	if err != nil {
-		return nil, err
-	}
-	provider := Provider{Owner: owner, Name: name, Category: "Captcha"}
-	existed, err := ormer.Engine.Get(&provider)
-	if err != nil {
-		return nil, err
-	}
-
-	if !existed {
-		return nil, fmt.Errorf(i18n.Translate(lang, "provider:the provider: %s does not exist"), applicationId)
-	}
-
-	return &provider, nil
-}
-
-func GetCaptchaProviderByApplication(applicationId, isCurrentProvider, lang string) (*Provider, error) {
-	if isCurrentProvider == "true" {
-		return GetCaptchaProviderByOwnerName(applicationId, lang)
-	}
-	application, err := GetApplication(applicationId)
-	if err != nil {
-		return nil, err
-	}
-
-	return GetCaptchaProviderByApplicationObject(application, lang)
-}
-
-// GetCaptchaProviderByApplicationObject reads the CAPTCHA provider from an application object
-func GetCaptchaProviderByApplicationObject(application *Application, lang string) (*Provider, error) {
-	if application == nil || len(application.Providers) == 0 {
-		return nil, errors.New(i18n.Translate(lang, "provider:Invalid application id"))
-	}
-
-	providerItem := GetCaptchaProviderItem(application)
-	if providerItem == nil {
-		return nil, nil
-	}
-	return GetCaptchaProviderByOwnerName(util.GetId(providerItem.Provider.Owner, providerItem.Provider.Name), lang)
-}
-
-func GetFaceIdProviderByOwnerName(applicationId, lang string) (*Provider, error) {
-	owner, name, err := util.GetOwnerAndNameFromIdWithError(applicationId)
-	if err != nil {
-		return nil, err
-	}
-	provider := Provider{Owner: owner, Name: name, Category: "Face ID"}
-	existed, err := ormer.Engine.Get(&provider)
-	if err != nil {
-		return nil, err
-	}
-
-	if !existed {
-		return nil, fmt.Errorf(i18n.Translate(lang, "provider:the provider: %s does not exist"), applicationId)
-	}
-
-	return &provider, nil
-}
-
-func GetFaceIdProviderByApplication(applicationId, isCurrentProvider, lang string) (*Provider, error) {
-	if isCurrentProvider == "true" {
-		return GetFaceIdProviderByOwnerName(applicationId, lang)
-	}
-	application, err := GetApplication(applicationId)
-	if err != nil {
-		return nil, err
-	}
-
-	if application == nil || len(application.Providers) == 0 {
-		return nil, errors.New(i18n.Translate(lang, "provider:Invalid application id"))
-	}
-	for _, provider := range application.Providers {
-		if provider.Provider == nil {
-			continue
-		}
-		if provider.Provider.Category == "Face ID" {
-			return GetFaceIdProviderByOwnerName(util.GetId(provider.Provider.Owner, provider.Provider.Name), lang)
-		}
-	}
-	return nil, nil
 }
 
 func providerChangeTrigger(owner string, oldName string, newName string) error {
@@ -477,26 +375,6 @@ func providerChangeTrigger(owner string, oldName string, newName string) error {
 	}
 
 	return session.Commit()
-}
-
-func FromProviderToIdpInfo(ctx *context.Context, provider *Provider) (*idp.ProviderInfo, error) {
-	providerInfo := &idp.ProviderInfo{
-		Type:         provider.Type,
-		ClientId:     provider.ClientId,
-		ClientSecret: provider.ClientSecret,
-		HostUrl:      provider.Host,
-		TokenURL:     provider.CustomTokenUrl,
-		AuthURL:      provider.CustomAuthUrl,
-		UserInfoURL:  provider.CustomUserInfoUrl,
-		UserMapping:  provider.UserMapping,
-		Issuer:       provider.IssuerUrl,
-	}
-
-	if provider.Type == "AzureAD" {
-		providerInfo.DirectoryId = provider.Domain
-	}
-
-	return providerInfo, nil
 }
 
 func GetLogProviderFromProvider(provider *Provider) (log.LogProvider, error) {

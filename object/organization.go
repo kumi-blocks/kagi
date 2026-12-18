@@ -16,10 +16,8 @@ package object
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 
-	"github.com/kumi-blocks/kagi/conf"
 	"github.com/kumi-blocks/kagi/cred"
 	"github.com/kumi-blocks/kagi/i18n"
 	"github.com/kumi-blocks/kagi/util"
@@ -693,18 +691,6 @@ func replaceIdOwnerInId(id string, oldOwner string, newOwner string, changed boo
 	return id, changed
 }
 
-func IsSigninPending(user *User) (bool, error) {
-	if user.NeedUpdatePassword {
-		return true, nil
-	}
-
-	organization, err := GetOrganizationByUser(user)
-	if err != nil {
-		return false, err
-	}
-	return IsNeedPromptMfa(organization, user), nil
-}
-
 // GetUserMfaItems returns the user's own MFA items, or the organization's when the user has none
 func GetUserMfaItems(org *Organization, user *User) []*MfaItem {
 	if user != nil && len(user.MfaItems) > 0 {
@@ -714,20 +700,6 @@ func GetUserMfaItems(org *Organization, user *User) []*MfaItem {
 		return org.MfaItems
 	}
 	return nil
-}
-
-// IsMfaTypeAllowed reports whether the user may set up the MFA type, an empty MFA items list allows all types
-func IsMfaTypeAllowed(org *Organization, user *User, mfaType string) bool {
-	mfaItems := GetUserMfaItems(org, user)
-	if len(mfaItems) == 0 {
-		return true
-	}
-	for _, item := range mfaItems {
-		if item != nil && item.Name == mfaType {
-			return true
-		}
-	}
-	return false
 }
 
 // IsMfaRequired says the organization asks a second factor of its people: Kumi's tenants keep one item, "app", whose
@@ -763,12 +735,4 @@ func IsNeedPromptMfa(org *Organization, user *User) bool {
 		}
 	}
 	return false
-}
-
-func (org *Organization) GetInitScore() (int, error) {
-	if org != nil {
-		return org.InitScore, nil
-	} else {
-		return strconv.Atoi(conf.GetConfigString("initScore"))
-	}
 }

@@ -21,6 +21,8 @@ import (
 type SignInOptions struct {
 	Password bool
 	Passkey  bool
+	// PasswordReset says the installation sends reset links: the console shows "Forgot password".
+	PasswordReset bool
 }
 
 // SignInStep is where a flow goes after a step, and the token the console calls the next step with.
@@ -171,7 +173,8 @@ type DiscoverSignIn struct{ d Deps }
 func NewDiscoverSignIn(d Deps) *DiscoverSignIn { return &DiscoverSignIn{d: d} }
 
 // Execute answers the same for every email, known or not: a password, no passkey and no SSO until the SSO by
-// verified domain exists (ADR 30 phase C). Only the browser's IP is limited.
+// verified domain exists (ADR 30 phase C), and the reset when the installation has its provider. Only the browser's
+// IP is limited.
 func (uc *DiscoverSignIn) Execute(ctx context.Context, in DiscoverSignInInput) (options SignInOptions, err error) {
 	ctx, span := startSpan(ctx, "discover_sign_in")
 	defer func() { endSpan(span, err) }()
@@ -183,7 +186,11 @@ func (uc *DiscoverSignIn) Execute(ctx context.Context, in DiscoverSignInInput) (
 	if err = uc.d.recordSignInAttempt(ctx, domain.SignInKeyDiscover, key, false); err != nil {
 		return SignInOptions{}, err
 	}
-	return SignInOptions{Password: true}, nil
+	reset, err := uc.d.Mailer.HasPasswordResetProvider(ctx)
+	if err != nil {
+		return SignInOptions{}, err
+	}
+	return SignInOptions{Password: true, PasswordReset: reset}, nil
 }
 
 type SignInWithPasswordInput struct {
@@ -496,7 +503,7 @@ func NewPurgeSignIns(d Deps) *PurgeSignIns { return &PurgeSignIns{d: d} }
 // Execute deletes the flows that expired and the attempts no window counts any more.
 func (uc *PurgeSignIns) Execute(ctx context.Context) error {
 	limits, now := uc.d.Settings.SignIn, uc.d.Clock.Now()
-	keep := max(limits.IPWindow, limits.EmailWindow, limits.DiscoverWindow)
+	keep := max(limits.IPWindow, limits.EmailWindow, limits.DiscoverWindow, uc.d.Settings.PasswordReset.EmailWindow)
 	return uc.d.UoW.RunInTx(uc.d.signInScope(ctx), func(ctx context.Context) error {
 		_, err := uc.d.SignIns.DeleteExpiredSignIns(ctx, now, now.Add(-keep))
 		return err

@@ -28,23 +28,3 @@ type ProviderItem struct {
 	Rule         string    `json:"rule"`
 	Provider     *Provider `json:"provider"`
 }
-
-func (application *Application) GetProviderItem(providerName string) *ProviderItem {
-	for _, providerItem := range application.Providers {
-		if providerItem.Name == providerName {
-			return providerItem
-		}
-	}
-	return nil
-}
-
-func (pi *ProviderItem) IsProviderVisible() bool {
-	if pi.Provider == nil {
-		return false
-	}
-	return pi.Provider.Category == "OAuth"
-}
-
-func (pi *ProviderItem) isProviderPrompted() bool {
-	return pi.IsProviderVisible() && pi.Prompted
-}

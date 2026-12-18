@@ -15,29 +15,21 @@
 package object
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net/url"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/casbin/casbin/v2"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/kumi-blocks/kagi/conf"
-	"github.com/kumi-blocks/kagi/faceId"
 	"github.com/kumi-blocks/kagi/i18n"
 	"github.com/kumi-blocks/kagi/kumi"
 	"github.com/kumi-blocks/kagi/util"
 	"github.com/lib/pq"
 	"github.com/lib/pq/pqerror"
-	"github.com/xorm-io/builder"
 	"github.com/xorm-io/core"
 )
 
@@ -394,103 +386,12 @@ func getUser(owner string, name string) (*User, error) {
 	}
 }
 
-func GetUserByEmail(owner string, email string) (*User, error) {
-	if owner == "" || email == "" {
-		return nil, nil
-	}
-
-	user := User{Owner: owner, Email: email}
-	existed, err := ormer.Engine.Get(&user)
-	if err != nil {
-		return nil, err
-	}
-
-	if existed {
-		return &user, nil
-	} else {
-		return nil, nil
-	}
-}
-
-func GetUserByWebauthID(webauthId string) (*User, error) {
-	user := User{}
-	existed := false
-	var err error
-
-	existed, err = ormer.Engine.Where(builder.Like{"\"webauthnCredentials\"", webauthId}).Get(&user)
-	if err != nil {
-		return nil, err
-	}
-
-	if !existed {
-		return nil, fmt.Errorf("user not exist")
-	}
-
-	return &user, err
-}
-
-func GetUserByPhone(owner string, phone string) (*User, error) {
-	if owner == "" || phone == "" {
-		return nil, nil
-	}
-
-	nationalPhone, regionCode := util.ParseE164Phone(phone)
-
-	user := User{Owner: owner, Phone: nationalPhone, CountryCode: regionCode}
-	existed, err := ormer.Engine.Get(&user)
-	if err != nil {
-		return nil, err
-	}
-
-	if existed {
-		return &user, nil
-	}
-
-	if regionCode == "" {
-		return getUserByNationalPhone(owner, phone)
-	}
-	return nil, nil
-}
-
-// GetUserByPhoneWithCountryCode looks up the user of a phone number typed with the chosen country code,
-// a national number like "0796488996" is normalized the same way as the one stored at signup
-func GetUserByPhoneWithCountryCode(owner string, phone string, countryCode string) (*User, error) {
-	if countryCode != "" && !strings.HasPrefix(phone, "+") {
-		if e164, ok := util.GetE164Number(phone, countryCode); ok {
-			user, err := GetUserByPhone(owner, e164)
-			if user != nil || err != nil {
-				return user, err
-			}
-		}
-	}
-
-	return GetUserByPhone(owner, phone)
-}
-
 func GetUserByUserId(owner string, userId string) (*User, error) {
 	if owner == "" || userId == "" {
 		return nil, nil
 	}
 
 	user := User{Owner: owner, Id: userId}
-	existed, err := ormer.Engine.Get(&user)
-	if err != nil {
-		return nil, err
-	}
-
-	if existed {
-		return &user, nil
-	} else {
-		return nil, nil
-	}
-}
-
-func GetUserByInvitationCode(owner string, invitationCode string) (*User, error) {
-	if owner == "" || invitationCode == "" {
-		return nil, nil
-	}
-
-	user := User{Owner: owner, InvitationCode: invitationCode}
 	existed, err := ormer.Engine.Get(&user)
 	if err != nil {
 		return nil, err
@@ -1295,23 +1196,6 @@ func GetUserInfo(user *User, scope string, aud string, host string) (*Userinfo, 
 	return &resp, nil
 }
 
-func LinkUserAccount(user *User, field string, value string) (bool, error) {
-	return SetUserField(user, field, value)
-}
-
-func LinkFlexibleCustomAccount(user *User, providerName string, providerId string) (bool, error) {
-	if providerId == "" {
-		return DeleteThirdPartyLink(user.Owner, user.Name, providerName)
-	}
-	link := &ThirdPartyLink{
-		Owner:        user.Owner,
-		UserName:     user.Name,
-		ProviderName: providerName,
-		ProviderId:   providerId,
-	}
-	return AddThirdPartyLink(link)
-}
-
 func (user *User) GetId() string {
 	return fmt.Sprintf("%s/%s", user.Owner, user.Name)
 }
@@ -1323,30 +1207,6 @@ func (user *User) PopulateThirdPartyLinks() error {
 	}
 	user.ThirdPartyLinks = links
 	return nil
-}
-
-func (user *User) GetFriendlyName() string {
-	if user.FirstName != "" && user.LastName != "" {
-		return fmt.Sprintf("%s, %s", user.FirstName, user.LastName)
-	} else if user.DisplayName != "" {
-		return user.DisplayName
-	} else if user.Name != "" {
-		return user.Name
-	} else {
-		return user.Id
-	}
-}
-
-func isUserIdGlobalAdmin(userId string) (bool, error) {
-	if strings.HasPrefix(userId, "built-in/") {
-		return true, nil
-	}
-
-	appUser, err := GetAppUser(userId)
-	if err != nil {
-		return false, err
-	}
-	return appUser.IsGlobalAdmin(), nil
 }
 
 func ExtendUserWithRolesAndPermissions(user *User) (err error) {
@@ -1500,77 +1360,6 @@ func (user *User) IsGlobalAdmin() bool {
 	}
 
 	return user.Owner == "built-in"
-}
-
-func (user *User) HasFaceIdImage() bool {
-	for _, userFaceId := range user.FaceIds {
-		if userFaceId.ImageUrl != "" {
-			return true
-		}
-	}
-	return false
-}
-
-const maxFaceIdImageSize = 10 << 20
-
-// getFaceIdImage fetches a face image the user set the URL of, so it must not reach the intranet,
-// except for the files uploaded to the "Local File System" storage, which are read from disk
-func getFaceIdImage(imageUrl string) ([]byte, error) {
-	if data, ok := readLocalUploadedFile(imageUrl); ok {
-		return data, nil
-	}
-
-	resp, err := util.NewInternetOnlyHttpClient(30 * time.Second).Get(imageUrl)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	return io.ReadAll(io.LimitReader(resp.Body, maxFaceIdImageSize))
-}
-
-func readLocalUploadedFile(fileUrl string) ([]byte, bool) {
-	urlObj, err := url.Parse(fileUrl)
-	if err != nil {
-		return nil, false
-	}
-
-	filePath := strings.TrimPrefix(urlObj.Path, "/files/")
-	if filePath == urlObj.Path || !filepath.IsLocal(filePath) {
-		return nil, false
-	}
-
-	data, err := os.ReadFile(filepath.Join("files", filePath))
-	return data, err == nil
-}
-
-func (user *User) CheckUserFace(faceIdImage []string, provider *Provider) (bool, error) {
-	faceIdChecker := faceId.GetFaceIdProvider(provider.Type, provider.ClientId, provider.ClientSecret, provider.Endpoint)
-	errList := []error{}
-	for _, userFaceId := range user.FaceIds {
-		if userFaceId.ImageUrl != "" {
-			imgByte, err := getFaceIdImage(userFaceId.ImageUrl)
-			if err != nil {
-				continue
-			}
-
-			base64Img := base64.StdEncoding.EncodeToString(imgByte)
-			for _, imgBase64 := range faceIdImage {
-				isSuccess, err := faceIdChecker.Check(imgBase64, base64Img)
-				if err != nil {
-					errList = append(errList, err)
-					continue
-				}
-				if isSuccess {
-					return true, nil
-				}
-			}
-		}
-	}
-	if len(errList) > 0 {
-		return false, errList[0]
-	}
-	return false, nil
 }
 
 func (user *User) GetUserFullGroupPath() ([]string, error) {
