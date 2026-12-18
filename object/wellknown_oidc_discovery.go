@@ -37,7 +37,6 @@ type OidcDiscovery struct {
 	TokenEndpoint                              string   `json:"token_endpoint"`
 	TokenEndpointAuthMethodsSupported          []string `json:"token_endpoint_auth_methods_supported"`
 	UserinfoEndpoint                           string   `json:"userinfo_endpoint"`
-	RegistrationEndpoint                       string   `json:"registration_endpoint,omitempty"`
 	JwksUri                                    string   `json:"jwks_uri"`
 	IntrospectionEndpoint                      string   `json:"introspection_endpoint"`
 	RevocationEndpoint                         string   `json:"revocation_endpoint"`
@@ -162,11 +161,6 @@ func GetOidcIssuerByApplication(host string, application *Application) (string, 
 	return GetOidcIssuer(host), nil
 }
 
-// getOrganizationRegistrationEndpoint scopes the registration endpoint (DCR) to an organization
-func getOrganizationRegistrationEndpoint(registrationEndpoint string, organizationName string) string {
-	return fmt.Sprintf("%s?organization=%s", registrationEndpoint, url.QueryEscape(organizationName))
-}
-
 func GetOidcDiscovery(host string, applicationName string) OidcDiscovery {
 	originFrontend, originBackend := getOriginFromHost(host)
 
@@ -181,7 +175,6 @@ func GetOidcDiscovery(host string, applicationName string) OidcDiscovery {
 	// Default OIDC scopes
 	scopes := []string{"openid", "email", "profile", "address", "phone", "offline_access"}
 
-	registrationEndpoint := fmt.Sprintf("%s/api/oauth/register", originBackend)
 	authorizationEndpoint := fmt.Sprintf("%s/login/oauth/authorize", originFrontend)
 
 	// Merge application-specific custom scopes if application is provided
@@ -194,10 +187,6 @@ func GetOidcDiscovery(host string, applicationName string) OidcDiscovery {
 				if scope.Name != "" {
 					scopes = append(scopes, scope.Name)
 				}
-			}
-
-			if application.Organization != "" {
-				registrationEndpoint = getOrganizationRegistrationEndpoint(registrationEndpoint, application.Organization)
 			}
 
 			applicationIssuer, err := GetOidcIssuerByApplication(host, application)
@@ -218,7 +207,6 @@ func GetOidcDiscovery(host string, applicationName string) OidcDiscovery {
 		TokenEndpoint:                              fmt.Sprintf("%s/api/login/oauth/access_token", originBackend),
 		TokenEndpointAuthMethodsSupported:          []string{"client_secret_basic", "client_secret_post", "private_key_jwt", "none"},
 		UserinfoEndpoint:                           fmt.Sprintf("%s/api/userinfo", originBackend),
-		RegistrationEndpoint:                       "",
 		JwksUri:                                    jwksUri,
 		IntrospectionEndpoint:                      fmt.Sprintf("%s/api/login/oauth/introspect", originBackend),
 		RevocationEndpoint:                         fmt.Sprintf("%s/api/login/oauth/revoke", originBackend),

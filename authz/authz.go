@@ -39,10 +39,6 @@ func InitApi() {
 	if true {
 		ruleText := `
 p, built-in, *, *, *, *, *
-p, app-dcr, *, *, /api/login/oauth/*, *, *
-p, app-dcr, *, *, /api/get-oauth-token, *, *
-p, app-dcr, *, *, /api/userinfo, *, *
-p, app-dcr, *, *, /api/get-application, *, *
 p, *, *, POST, /api/signup, *, *
 p, *, *, GET, /api/get-email-and-phone, *, *
 p, *, *, POST, /api/login, *, *

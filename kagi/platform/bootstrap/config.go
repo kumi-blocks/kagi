@@ -178,7 +178,7 @@ func (c Config) Validate() error {
 	return errors.Join(problems...)
 }
 
-// checkConsoleJWKSURI asks for https, as the fork's dynamic registration does, except when the issuer itself is http
+// checkConsoleJWKSURI asks for https, except when the issuer itself is http
 // (development).
 func (c Config) checkConsoleJWKSURI() error {
 	if c.ConsoleJWKSURI == "" {

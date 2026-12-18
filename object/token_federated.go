@@ -244,7 +244,7 @@ func validateFederatedToken(application *Application, tokenString string, host s
 	}
 
 	kid, _ := unverifiedToken.Header["kid"].(string)
-	key, err := getFederatedKey(credential, kid, isDynamicClient(application))
+	key, err := getFederatedKey(credential, kid, false)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -659,6 +659,16 @@ func (application *Application) IsOAuthRedirectUriValid(redirectUri string) bool
 	return redirectUri == FormFillExtensionRedirectUri || application.IsRedirectUriValid(redirectUri)
 }
 
+func isScriptUrl(rawUrl string) bool {
+	u, err := url.Parse(strings.TrimSpace(rawUrl))
+	if err != nil {
+		return true
+	}
+
+	scheme := strings.ToLower(u.Scheme)
+	return scheme == "javascript" || scheme == "data" || scheme == "vbscript"
+}
+
 func (application *Application) IsRedirectUriValid(redirectUri string) bool {
 	if isScriptUrl(redirectUri) {
 		return false
@@ -886,7 +896,7 @@ func IsOriginAllowed(origin string) (bool, error) {
 	}
 
 	for _, application := range applications {
-		if !application.IsDynamicClient() && application.IsOriginValid(origin) {
+		if application.IsOriginValid(origin) {
 			return true, nil
 		}
 	}

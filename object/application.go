@@ -540,10 +540,9 @@ func AddApplication(application *Application, lang string) (bool, error) {
 		application.TokenFields = tokenFields
 	}
 	if application.ExpireInHours == 0 {
-		expireInHours, refreshExpireInHours, _ := getDcrTokenLifetimes(nil)
-		application.ExpireInHours = expireInHours
+		application.ExpireInHours = 168
 		if application.RefreshExpireInHours == 0 {
-			application.RefreshExpireInHours = refreshExpireInHours
+			application.RefreshExpireInHours = 720
 		}
 	}
 

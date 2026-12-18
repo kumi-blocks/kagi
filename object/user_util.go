@@ -522,7 +522,7 @@ func (user *User) IsAdminUser() bool {
 }
 
 func IsAppUser(userId string) bool {
-	if strings.HasPrefix(userId, "app/") || strings.HasPrefix(userId, "app-dcr/") {
+	if strings.HasPrefix(userId, "app/") {
 		return true
 	}
 	return false
@@ -531,8 +531,7 @@ func IsAppUser(userId string) bool {
 // GetAppUser returns the virtual user an application credential ("app/<name>") acts as:
 // an admin of the application's organization, hence a global admin only when the
 // application belongs to the built-in organization. It returns nil when userId is not
-// such an app user or the application doesn't exist. A dynamically registered client
-// ("app-dcr/<name>") is created by anyone, so it never acts as an admin.
+// such an app user or the application doesn't exist.
 func GetAppUser(userId string) (*User, error) {
 	if !strings.HasPrefix(userId, "app/") {
 		return nil, nil
@@ -540,7 +539,7 @@ func GetAppUser(userId string) (*User, error) {
 
 	_, name := util.GetOwnerAndNameFromIdNoCheck(userId)
 	application, err := getAppUserApplication(name)
-	if err != nil || application == nil || application.IsDynamicClient() {
+	if err != nil || application == nil {
 		return nil, err
 	}
 
@@ -554,14 +553,7 @@ func getAppUserApplication(name string) (*Application, error) {
 	return getApplication("admin", name)
 }
 
-func (application *Application) IsDynamicClient() bool {
-	return util.InSlice(application.Tags, "dcr")
-}
-
 func GetAppUserId(application *Application) string {
-	if application.IsDynamicClient() {
-		return fmt.Sprintf("app-dcr/%s", application.Name)
-	}
 	return fmt.Sprintf("app/%s", application.Name)
 }
 

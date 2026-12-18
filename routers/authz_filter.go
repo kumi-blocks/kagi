@@ -485,10 +485,6 @@ func getUrlPath(ctx *context.Context) string {
 		return "/api/login/oauth"
 	}
 
-	if strings.HasPrefix(urlPath, "/api/oauth/register") {
-		return "/api/oauth/register"
-	}
-
 	if strings.HasPrefix(urlPath, "/api/webauthn") {
 		return "/api/webauthn"
 	}
@@ -533,7 +529,7 @@ func getImpersonateUser(ctx *context.Context, subOwner, subName, username string
 func ApiFilter(ctx *context.Context) {
 	urlPath := getUrlPath(ctx)
 	// before the subject is read: it may sign out a session left by another application's token
-	if !checkDynamicClientSession(ctx, urlPath) {
+	if !checkClientSession(ctx, urlPath) {
 		return
 	}
 
@@ -659,14 +655,6 @@ func ApiFilter(ctx *context.Context) {
 	}
 }
 
-// dynamicClientApis are the only APIs a session signed in with the access token of a dynamically
-// registered client may call: anyone can register such a client and get users to authorize it
-var dynamicClientApis = []string{
-	"/api/userinfo",
-	"/api/user",
-	"/api/login/oauth",
-}
-
 // crossOrgClientApis are the only APIs a session signed in with the access token of another
 // organization's application may call: its admin gets the token of any global admin signing in to it
 var crossOrgClientApis = []string{
@@ -675,9 +663,9 @@ var crossOrgClientApis = []string{
 	"/api/login/oauth",
 }
 
-// checkDynamicClientSession keys on the "aud" that AutoSigninFilter stores in the session, so the
+// checkClientSession keys on the "aud" that AutoSigninFilter stores in the session, so the
 // session cookie returned with a token-authenticated response is limited the same as the token
-func checkDynamicClientSession(ctx *context.Context, urlPath string) bool {
+func checkClientSession(ctx *context.Context, urlPath string) bool {
 	aud, ok := ctx.Input.Session("aud").(string)
 	if !ok || aud == "" {
 		return true
@@ -688,7 +676,7 @@ func checkDynamicClientSession(ctx *context.Context, urlPath string) bool {
 		responseError(ctx, err.Error())
 		return false
 	}
-	// the application is gone (e.g. a dynamic client deleted itself): the session can no longer be limited by it
+	// the application is gone: the session can no longer be limited by it
 	if application != nil && isClientSessionApiAllowed(application, getSessionUser(ctx), urlPath) {
 		return true
 	}
@@ -728,9 +716,6 @@ func isRestrictedClientSession(ctx *context.Context) (bool, error) {
 func isClientSessionApiAllowed(application *object.Application, userId string, urlPath string) bool {
 	if isCrossOrgClient(application, userId) {
 		return util.InSlice(crossOrgClientApis, urlPath)
-	}
-	if application.IsDynamicClient() {
-		return util.InSlice(dynamicClientApis, urlPath) || strings.HasPrefix(urlPath, "/api/server/")
 	}
 	return true
 }

@@ -109,14 +109,7 @@ func GetOAuthToken(grantType string, clientId string, clientSecret string, code 
 	case "token", "id_token": // Implicit Grant
 		token, tokenError, err = GetImplicitToken(application, username, password, scope, nonce, host, clientIp, lang)
 	case "urn:ietf:params:oauth:grant-type:jwt-bearer":
-		if isDynamicClient(application) {
-			tokenError = &TokenError{
-				Error:            InvalidGrant,
-				ErrorDescription: "a client that registered itself cannot use the JWT bearer grant",
-			}
-		} else {
-			token, tokenError, err = GetJwtBearerToken(application, assertion, scope, nonce, host, clientIp, lang)
-		}
+		token, tokenError, err = GetJwtBearerToken(application, assertion, scope, nonce, host, clientIp, lang)
 	case "urn:ietf:params:oauth:grant-type:token-exchange": // Token Exchange Grant (RFC 8693)
 		token, tokenError, err = GetTokenExchangeToken(application, clientSecret, subjectToken, subjectTokenType, actorToken, actorTokenType, audience, resource, scope, host)
 	case "refresh_token":
