@@ -47,10 +47,10 @@ func TestAuditorOnlyReadsAndVerifiesTheTrail(t *testing.T) {
 	if !ok {
 		t.Fatal("auditor profile missing")
 	}
-	if !slices.Equal(auditor.Scopes, []string{"kiroku:audit:read", "kiroku:audit:verify"}) {
+	if !slices.Equal(auditor.Scopes, []string{"kanri:tenant:read", "kiroku:audit:read", "kiroku:audit:verify"}) {
 		t.Fatalf("auditor scopes = %v", auditor.Scopes)
 	}
-	if got := c.ListAudiences(auditor.Scopes); !slices.Equal(got, []string{"kiroku"}) {
+	if got := c.ListAudiences(auditor.Scopes); !slices.Equal(got, []string{"kanri", "kiroku"}) {
 		t.Fatalf("auditor audiences = %v", got)
 	}
 }

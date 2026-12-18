@@ -149,11 +149,7 @@ func GetOAuthToken(grantType string, clientId string, clientSecret string, code 
 		}
 		token, tokenError, err = GetTokenExchangeToken(application, clientSecret, subjectToken, subjectTokenType, actorToken, actorTokenType, audience, resource, scope, host)
 	case "refresh_token":
-		refreshToken2, err := RefreshToken(application, grantType, refreshToken, scope, clientId, clientSecret, resource, host, dpopProof, "/api/login/oauth/access_token")
-		if err != nil {
-			return nil, err
-		}
-		return checkKumiRefreshedToken(refreshToken2, resource)
+		return RefreshToken(application, grantType, refreshToken, scope, clientId, clientSecret, resource, host, dpopProof, "/api/login/oauth/access_token")
 	}
 
 	if err != nil {

@@ -71,27 +71,6 @@ func checkKumiIssuedToken(token *Token, resource string) (*TokenError, error) {
 	return tokenError, nil
 }
 
-func checkKumiRefreshedToken(result interface{}, resource string) (interface{}, error) {
-	wrapper, ok := result.(*TokenWrapper)
-	if !ok {
-		return result, nil
-	}
-	tokenError := buildKumiIssuedTokenError(wrapper.AccessToken, resource)
-	if tokenError == nil {
-		return result, nil
-	}
-	token, err := GetTokenByAccessToken(wrapper.AccessToken)
-	if err != nil {
-		return nil, err
-	}
-	if token != nil {
-		if _, err = DeleteToken(token); err != nil {
-			return nil, err
-		}
-	}
-	return tokenError, nil
-}
-
 func buildKumiIssuedTokenError(accessToken string, resource string) *TokenError {
 	claims := jwt.MapClaims{}
 	if _, _, err := jwt.NewParser().ParseUnverified(accessToken, claims); err != nil {

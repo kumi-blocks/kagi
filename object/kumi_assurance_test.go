@@ -75,13 +75,6 @@ func TestKumiIssuedTokenRefusesUnboundMoneyAndAResourceWithoutScope(t *testing.T
 	if got := buildKumiIssuedTokenError("not a token", ""); got == nil || got.Error != EndpointError {
 		t.Fatalf("token error = %+v", got)
 	}
-	if refreshed, err := checkKumiRefreshedToken(&TokenError{Error: InvalidGrant}, ""); err != nil || refreshed.(*TokenError).Error != InvalidGrant {
-		t.Fatal("a refresh error passes through")
-	}
-	bound := &TokenWrapper{AccessToken: signKumiTestToken(t, jwt.MapClaims{"scope": "kura:holds:write", "cnf": map[string]any{"jkt": "x"}})}
-	if refreshed, err := checkKumiRefreshedToken(bound, ""); err != nil || refreshed != bound {
-		t.Fatalf("refreshed = %v, %v", refreshed, err)
-	}
 }
 
 func TestKumiResourceMustNameAProduct(t *testing.T) {

@@ -744,6 +744,11 @@ func RefreshToken(application *Application, grantType string, refreshToken strin
 		}, nil
 	}
 
+	// refused before the rotation, so the grant survives a resource its user holds no scope of
+	if tokenError := buildKumiIssuedTokenError(newAccessToken, resource); tokenError != nil {
+		return tokenError, nil
+	}
+
 	// without rotation the refresh token is handed back as is and keeps its own expiry, so the
 	// processes sharing it (e.g. the parallel jobs of a CLI) don't revoke it for one another
 	if application.DisableRefreshRotation {

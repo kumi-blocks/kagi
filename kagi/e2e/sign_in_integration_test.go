@@ -204,6 +204,9 @@ func TestConsoleSignInEndToEnd(t *testing.T) {
 	t.Run("code is single-use and expires", func(t *testing.T) {
 		checkCodeOnceAndExpiry(t, f, bff, anaEmail, anaPassword, totpSecret)
 	})
+	t.Run("a refused resource keeps the grant", func(t *testing.T) {
+		checkRefusedResourceKeepsTheGrant(t, f, bff, anaEmail, anaPassword, totpSecret)
+	})
 	t.Run("recovery code works once", func(t *testing.T) {
 		p := newPKCE()
 		step := bff.startSignIn(t, f, "198.51.100.23", anaEmail, anaPassword, p).expect(t, http.StatusOK, "")
@@ -351,6 +354,39 @@ func checkCodeOnceAndExpiry(t *testing.T, f startedFork, bff consoleBFF, email, 
 	time.Sleep(signInCodeTTL + 2*time.Second)
 	if late := bff.exchangeCode(t, f, clientID, done.body["code"].(string), p, key); late.AccessToken != "" || late.Error == "" {
 		t.Fatalf("the code was exchanged after %s: %+v", signInCodeTTL, late)
+	}
+}
+
+// refreshToken renews as the BFF does for one product: the tenant console's private_key_jwt and the grant's DPoP key.
+func (c consoleBFF) refreshToken(t *testing.T, f startedFork, clientID, refreshToken, resource string, key dpopKey) tokenResponse {
+	t.Helper()
+	form := url.Values{
+		"grant_type": {"refresh_token"}, "client_id": {clientID}, "refresh_token": {refreshToken}, "resource": {resource},
+		"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
+		"client_assertion":      {signAssertion(t, c.key, buildClientClaims(clientID, []string{f.idp, f.idp + tokenPath}, "198.51.100.1", 30*time.Second))},
+	}
+	return postToken(t, f.idp, form, key.prove(t, http.MethodPost, f.idp+tokenPath, ""))
+}
+
+// checkRefusedResourceKeepsTheGrant asks a resource the person holds no scope of: the refusal must leave the refresh
+// token usable, or one product the profile lacks would end the console session.
+func checkRefusedResourceKeepsTheGrant(t *testing.T, f startedFork, bff consoleBFF, email, password, secret string) {
+	t.Helper()
+	const ip = "198.51.100.25"
+	p := newPKCE()
+	step := bff.startSignIn(t, f, ip, email, password, p).expect(t, http.StatusOK, "")
+	done := bff.signIn(t, f, "mfa/verify", ip, map[string]any{"flow_token": step.body["flow_token"], "passcode": readTOTP(t, secret)}).expect(t, http.StatusOK, "")
+	clientID := done.body["client_id"].(string)
+	key := newDPoPKey(t)
+	grant := bff.exchangeCode(t, f, clientID, done.body["code"].(string), p, key)
+	if grant.RefreshToken == "" {
+		t.Fatalf("exchange = %+v", grant)
+	}
+	if refused := bff.refreshToken(t, f, clientID, grant.RefreshToken, "urn:kumi:kura", key); refused.Error != "invalid_target" {
+		t.Fatalf("refresh for a resource without scope = %+v", refused)
+	}
+	if renewed := bff.refreshToken(t, f, clientID, grant.RefreshToken, "urn:kumi:kiroku", key); renewed.AccessToken == "" {
+		t.Fatalf("the refused refresh ended the grant: %+v", renewed)
 	}
 }
 
