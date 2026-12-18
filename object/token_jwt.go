@@ -758,8 +758,7 @@ func generateJwtTokenWithOptions(application *Application, user *User, provider 
 	claims.Tid = application.Organization
 	claims.GrantedScopes = readGrantedScopes(application, user)
 
-	// a URL client_id is kept as it is, the client checks it
-	if application.IsShared && !IsClientIdMetadataUrl(application.ClientId) {
+	if application.IsShared {
 		claims.Audience = []string{application.ClientId + "-org-" + user.Owner}
 	}
 
@@ -801,8 +800,7 @@ func generateJwtTokenWithOptions(application *Application, user *User, provider 
 		application.TokenFormat = "JWT"
 	}
 
-	signingApplication := getSigningApplication(application, user.Owner)
-	jwtMethod := getJwtSigningMethod(signingApplication)
+	jwtMethod := getJwtSigningMethod(application)
 
 	// the JWT token length in "JWT-Empty" mode will be very short, as User object only has two properties: owner and name
 	if application.TokenFormat == "JWT" {
@@ -827,16 +825,16 @@ func generateJwtTokenWithOptions(application *Application, user *User, provider 
 		return "", "", "", "", fmt.Errorf("unknown application TokenFormat: %s", application.TokenFormat)
 	}
 
-	cert, err := getCertByApplication(signingApplication)
+	cert, err := getCertByApplication(application)
 	if err != nil {
 		return "", "", "", "", err
 	}
 
 	if cert == nil {
-		if signingApplication.Cert == "" {
+		if application.Cert == "" {
 			return "", "", "", "", fmt.Errorf("The cert field of the application \"%s\" should not be empty", application.GetId())
 		} else {
-			return "", "", "", "", fmt.Errorf("The cert \"%s\" does not exist", signingApplication.Cert)
+			return "", "", "", "", fmt.Errorf("The cert \"%s\" does not exist", application.Cert)
 		}
 	}
 
@@ -936,7 +934,7 @@ func ParseJwtToken(token string, cert *Cert) (*Claims, error) {
 }
 
 func ParseJwtTokenByApplication(token string, application *Application) (*Claims, error) {
-	cert, err := getCertByApplicationOfToken(application, token)
+	cert, err := getCertByApplication(application)
 	if err != nil {
 		return nil, err
 	}

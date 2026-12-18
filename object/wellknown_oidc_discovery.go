@@ -57,7 +57,6 @@ type OidcDiscovery struct {
 	BackchannelLogoutSessionSupported          bool     `json:"backchannel_logout_session_supported"`           // OIDC Back-Channel Logout 1.0
 	DPoPSigningAlgValuesSupported              []string `json:"dpop_signing_alg_values_supported,omitempty"`    // RFC 9449
 	AuthorizationResponseIssParameterSupported bool     `json:"authorization_response_iss_parameter_supported"` // RFC 9207
-	ClientIdMetadataDocumentSupported          bool     `json:"client_id_metadata_document_supported"`          // draft-ietf-oauth-client-id-metadata-document
 }
 
 var (
@@ -163,15 +162,9 @@ func GetOidcIssuerByApplication(host string, application *Application) (string, 
 	return GetOidcIssuer(host), nil
 }
 
-// getOrganizationEndpoints scopes the registration endpoint (DCR) and the authorization endpoint (URL client_ids) to an organization
-func getOrganizationEndpoints(registrationEndpoint string, authorizationEndpoint string, organizationName string) (string, string) {
-	registrationEndpoint = fmt.Sprintf("%s?organization=%s", registrationEndpoint, url.QueryEscape(organizationName))
-	// Tells URL client_ids which organization to be added to, as registrationEndpoint does for DCR
-	// The organization goes in the path, because many clients append their parameters to the authorization endpoint with "?"
-	if organizationName != cimdOrganization && IsClientIdMetadataDocumentSupported(organizationName) {
-		authorizationEndpoint = strings.Replace(authorizationEndpoint, "/login/oauth/authorize", fmt.Sprintf("/orgs/%s/login/oauth/authorize", url.PathEscape(organizationName)), 1)
-	}
-	return registrationEndpoint, authorizationEndpoint
+// getOrganizationRegistrationEndpoint scopes the registration endpoint (DCR) to an organization
+func getOrganizationRegistrationEndpoint(registrationEndpoint string, organizationName string) string {
+	return fmt.Sprintf("%s?organization=%s", registrationEndpoint, url.QueryEscape(organizationName))
 }
 
 func GetOidcDiscovery(host string, applicationName string) OidcDiscovery {
@@ -190,7 +183,6 @@ func GetOidcDiscovery(host string, applicationName string) OidcDiscovery {
 
 	registrationEndpoint := fmt.Sprintf("%s/api/oauth/register", originBackend)
 	authorizationEndpoint := fmt.Sprintf("%s/login/oauth/authorize", originFrontend)
-	cimdOrg := ""
 
 	// Merge application-specific custom scopes if application is provided
 	if applicationName != "" {
@@ -205,8 +197,7 @@ func GetOidcDiscovery(host string, applicationName string) OidcDiscovery {
 			}
 
 			if application.Organization != "" {
-				registrationEndpoint, authorizationEndpoint = getOrganizationEndpoints(registrationEndpoint, authorizationEndpoint, application.Organization)
-				cimdOrg = application.Organization
+				registrationEndpoint = getOrganizationRegistrationEndpoint(registrationEndpoint, application.Organization)
 			}
 
 			applicationIssuer, err := GetOidcIssuerByApplication(host, application)
@@ -247,7 +238,6 @@ func GetOidcDiscovery(host string, applicationName string) OidcDiscovery {
 		BackchannelLogoutSessionSupported:          true,
 		DPoPSigningAlgValuesSupported:              DPoPSigningAlgs,
 		AuthorizationResponseIssParameterSupported: true,
-		ClientIdMetadataDocumentSupported:          IsClientIdMetadataDocumentSupported(cimdOrg),
 	}
 
 	if edition.Has(edition.Enterprise) {

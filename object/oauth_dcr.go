@@ -209,7 +209,7 @@ func checkDcrClientMetadata(req *DynamicClientRegistrationRequest) *DcrError {
 }
 
 func isDynamicClient(application *Application) bool {
-	return util.InSlice(application.Tags, "dcr") || util.InSlice(application.Tags, cimdTag)
+	return util.InSlice(application.Tags, "dcr")
 }
 
 func isScriptUrl(rawUrl string) bool {

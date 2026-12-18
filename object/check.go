@@ -467,10 +467,10 @@ func CheckApplicationSignin(application *Application, user *User, clientIp strin
 		return errors.New(i18n.Translate(lang, "auth:Unauthorized operation"))
 	}
 
-	// "dcr" and "cimd" tell how a client registered, they don't limit who may sign in
+	// "dcr" tells how a client registered, they don't limit who may sign in
 	accessTags := []string{}
 	for _, tag := range application.Tags {
-		if tag != "dcr" && tag != cimdTag {
+		if tag != "dcr" {
 			accessTags = append(accessTags, tag)
 		}
 	}

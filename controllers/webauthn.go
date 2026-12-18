@@ -166,12 +166,7 @@ func (c *ApiController) WebAuthnSigninFinish() {
 
 func getWebAuthnSigninApplication(clientId string, responseType string, applicationName string, user *object.User) (*object.Application, error) {
 	if clientId != "" && responseType == ResponseTypeCode {
-		application, err := object.GetApplicationByClientId(clientId)
-		if err != nil {
-			return nil, err
-		}
-		// the shared application of a URL client_id checks the sign-in methods of the organization the user signs in to
-		return object.GetSigninApplicationOfOrganization(application, object.GetCimdOrganization(clientId, user))
+		return object.GetApplicationByClientId(clientId)
 	}
 	if applicationName != "" {
 		return object.GetApplication(util.GetId("admin", applicationName))

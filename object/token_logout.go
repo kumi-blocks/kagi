@@ -67,8 +67,7 @@ func generateLogoutToken(application *Application, user *User, signinToken *Toke
 		claims.Sid = GetSessionIdHash(sessionId)
 	}
 
-	signingApplication := getSigningApplication(application, user.Owner)
-	cert, err := getCertByApplication(signingApplication)
+	cert, err := getCertByApplication(application)
 	if err != nil {
 		return "", err
 	}
@@ -77,7 +76,7 @@ func generateLogoutToken(application *Application, user *User, signinToken *Toke
 	}
 
 	var key interface{}
-	token := jwt.NewWithClaims(getJwtSigningMethod(signingApplication), claims)
+	token := jwt.NewWithClaims(getJwtSigningMethod(application), claims)
 	key, err = getJwtSigningKey(token.Method, cert)
 	if err != nil {
 		return "", err

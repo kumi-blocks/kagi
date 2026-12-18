@@ -181,16 +181,15 @@ func getRefreshDPoPJkt(token *Token, dpopProof string, host string, path string)
 // "cnf" claim, so that a resource server can check the binding without introspection. The token of an
 // authorization code is minted at the authorization, before the client shows its DPoP key.
 func bindTokenToDPoPKey(application *Application, token *Token, jkt string) error {
-	signingApplication := getSigningApplication(application, token.Organization)
-	cert, err := getCertByApplication(signingApplication)
+	cert, err := getCertByApplication(application)
 	if err != nil {
 		return err
 	}
 	if cert == nil {
-		return fmt.Errorf("the cert of the application: %s does not exist", signingApplication.GetId())
+		return fmt.Errorf("the cert of the application: %s does not exist", application.GetId())
 	}
 
-	method := getJwtSigningMethod(signingApplication)
+	method := getJwtSigningMethod(application)
 	key, err := getJwtSigningKey(method, cert)
 	if err != nil {
 		return err

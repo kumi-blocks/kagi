@@ -138,7 +138,7 @@ func ParseStandardJwtToken(token string, cert *Cert) (*ClaimsStandard, error) {
 }
 
 func ParseStandardJwtTokenByApplication(token string, application *Application) (*ClaimsStandard, error) {
-	cert, err := getCertByApplicationOfToken(application, token)
+	cert, err := getCertByApplication(application)
 	if err != nil {
 		return nil, err
 	}

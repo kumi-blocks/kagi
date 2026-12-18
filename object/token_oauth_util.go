@@ -338,13 +338,13 @@ func RevokeToken(application *Application, clientSecret string, tokenValue strin
 	return nil, err
 }
 
-func CheckOAuthLogin(clientId string, organization string, responseType string, redirectUri string, scope string, state string, nonce string, lang string) (string, *Application, error) {
+func CheckOAuthLogin(clientId string, responseType string, redirectUri string, scope string, state string, nonce string, lang string) (string, *Application, error) {
 	rt, ok := ParseResponseType(responseType)
 	if !ok {
 		return fmt.Sprintf(i18n.Translate(lang, "token:Grant_type: %s is not supported in this application"), responseType), nil, nil
 	}
 
-	application, err := GetApplicationByClientIdMetadata(clientId, organization, lang)
+	application, err := GetApplicationByClientId(clientId)
 	if err != nil {
 		return "", nil, err
 	}
@@ -408,7 +408,7 @@ func GetOAuthCode(userId string, clientId string, provider string, signinMethod 
 		}, nil
 	}
 
-	msg, application, err := CheckOAuthLogin(clientId, GetCimdOrganization(clientId, user), responseType, redirectUri, scope, state, nonce, lang)
+	msg, application, err := CheckOAuthLogin(clientId, responseType, redirectUri, scope, state, nonce, lang)
 	if err != nil {
 		return nil, err
 	}
@@ -591,15 +591,14 @@ func RefreshToken(application *Application, grantType string, refreshToken strin
 		return tokenError, nil
 	}
 
-	signingApplication := getSigningApplication(application, token.Organization)
-	cert, err := getCertByApplication(signingApplication)
+	cert, err := getCertByApplication(application)
 	if err != nil {
 		return nil, err
 	}
 	if cert == nil {
 		return &TokenError{
 			Error:            InvalidGrant,
-			ErrorDescription: fmt.Sprintf("cert: %s cannot be found", signingApplication.Cert),
+			ErrorDescription: fmt.Sprintf("cert: %s cannot be found", application.Cert),
 		}, nil
 	}
 
@@ -682,13 +681,6 @@ func RefreshToken(application *Application, grantType string, refreshToken strin
 	}
 
 	err = ExtendUserWithRolesAndPermissions(user)
-	if err != nil {
-		return nil, err
-	}
-
-	// the shared application of a URL client_id works for the organization of its user, whose sign-in and
-	// token settings the refreshed token keeps, exactly as the token of the authorization request did
-	application, err = GetApplicationOfOrganization(application, user.Owner)
 	if err != nil {
 		return nil, err
 	}
@@ -937,7 +929,7 @@ func parseAndValidateSubjectToken(subjectToken string, requestingClientId string
 		return "", "", "", &TokenError{Error: InvalidGrant, ErrorDescription: fmt.Sprintf("subject_token issuing application not found: %s", azp)}, nil
 	}
 
-	cert, err := getCertByApplicationOfToken(issuingApp, subjectToken)
+	cert, err := getCertByApplication(issuingApp)
 	if err != nil {
 		return "", "", "", nil, err
 	}

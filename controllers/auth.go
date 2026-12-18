@@ -336,7 +336,6 @@ func (c *ApiController) HandleLoggedIn(application *object.Application, user *ob
 // @Param   redirectUri    query    string  true        "redirect uri"
 // @Param   scope    query    string  true        "scope"
 // @Param   state    query    string  true        "state"
-// @Param   organization    query    string  false        "The organization a client ID metadata document client is added to (defaults to built-in)"
 // @Success 200 {object} controllers.Response The Response object
 // @router /get-app-login [get]
 func (c *ApiController) GetApplicationLogin() {
@@ -347,13 +346,12 @@ func (c *ApiController) GetApplicationLogin() {
 	state := c.Ctx.Input.Query("state")
 	nonce := c.Ctx.Input.Query("nonce")
 	loginType := c.Ctx.Input.Query("type")
-	organization := c.Ctx.Input.Query("organization")
 
 	var application *object.Application
 	var msg string
 	var err error
 	if loginType == "code" {
-		msg, application, err = object.CheckOAuthLogin(clientId, organization, responseType, redirectUri, scope, state, nonce, c.GetAcceptLanguage())
+		msg, application, err = object.CheckOAuthLogin(clientId, responseType, redirectUri, scope, state, nonce, c.GetAcceptLanguage())
 		if err != nil {
 			c.ResponseError(err.Error())
 			return
@@ -560,23 +558,6 @@ func linkUserByProvider(user *object.User, provider *object.Provider, providerId
 	return object.LinkUserAccount(user, provider.Type, providerId)
 }
 
-// getSigninApplication returns the application signed in to, see object.GetSigninApplicationOfOrganization
-func getSigninApplication(id string, organization string) (*object.Application, error) {
-	application, err := object.GetApplication(id)
-	if err != nil {
-		return nil, err
-	}
-	return object.GetSigninApplicationOfOrganization(application, organization)
-}
-
-func getSigninApplicationByClientId(clientId string, organization string) (*object.Application, error) {
-	application, err := object.GetApplicationByClientId(clientId)
-	if err != nil {
-		return nil, err
-	}
-	return object.GetSigninApplicationOfOrganization(application, organization)
-}
-
 // Login ...
 // @Title Login
 // @Tag Login API
@@ -628,7 +609,7 @@ func (c *ApiController) Login() {
 			user, err = c.checkCertSignin(&authForm)
 		} else if authForm.SigninMethod == "Face ID" {
 			var application *object.Application
-			application, err = getSigninApplication(fmt.Sprintf("admin/%s", authForm.Application), authForm.Organization)
+			application, err = object.GetApplication(fmt.Sprintf("admin/%s", authForm.Application))
 			if err != nil {
 				c.ResponseError(err.Error(), nil)
 				return
@@ -665,7 +646,7 @@ func (c *ApiController) Login() {
 			}
 		} else if authForm.Password == "" {
 			var application *object.Application
-			application, err = getSigninApplication(fmt.Sprintf("admin/%s", authForm.Application), authForm.Organization)
+			application, err = object.GetApplication(fmt.Sprintf("admin/%s", authForm.Application))
 			if err != nil {
 				c.ResponseError(err.Error(), nil)
 				return
@@ -741,7 +722,7 @@ func (c *ApiController) Login() {
 			}
 		} else {
 			var application *object.Application
-			application, err = getSigninApplication(fmt.Sprintf("admin/%s", authForm.Application), authForm.Organization)
+			application, err = object.GetApplication(fmt.Sprintf("admin/%s", authForm.Application))
 			if err != nil {
 				c.ResponseError(err.Error(), nil)
 				return
@@ -840,7 +821,7 @@ func (c *ApiController) Login() {
 			return
 		} else {
 			var application *object.Application
-			application, err = getSigninApplication(fmt.Sprintf("admin/%s", authForm.Application), authForm.Organization)
+			application, err = object.GetApplication(fmt.Sprintf("admin/%s", authForm.Application))
 			if err != nil {
 				c.ResponseError(err.Error())
 				return
@@ -869,13 +850,13 @@ func (c *ApiController) Login() {
 	} else if authForm.Provider != "" {
 		var application *object.Application
 		if authForm.ClientId != "" {
-			application, err = getSigninApplicationByClientId(authForm.ClientId, authForm.Organization)
+			application, err = object.GetApplicationByClientId(authForm.ClientId)
 			if err != nil {
 				c.ResponseError(err.Error())
 				return
 			}
 		} else {
-			application, err = getSigninApplication(fmt.Sprintf("admin/%s", authForm.Application), authForm.Organization)
+			application, err = object.GetApplication(fmt.Sprintf("admin/%s", authForm.Application))
 			if err != nil {
 				c.ResponseError(err.Error())
 				return
@@ -1263,9 +1244,9 @@ func (c *ApiController) Login() {
 
 		var application *object.Application
 		if authForm.ClientId == "" {
-			application, err = getSigninApplication(fmt.Sprintf("admin/%s", authForm.Application), authForm.Organization)
+			application, err = object.GetApplication(fmt.Sprintf("admin/%s", authForm.Application))
 		} else {
-			application, err = getSigninApplicationByClientId(authForm.ClientId, authForm.Organization)
+			application, err = object.GetApplicationByClientId(authForm.ClientId)
 		}
 		if err != nil {
 			c.ResponseError(err.Error())
@@ -1350,7 +1331,7 @@ func (c *ApiController) Login() {
 		if c.GetSessionUsername() != "" {
 			// user already signed in to Casdoor, so let the user click the avatar button to do the quick sign-in
 			var application *object.Application
-			application, err = getSigninApplication(fmt.Sprintf("admin/%s", authForm.Application), authForm.Organization)
+			application, err = object.GetApplication(fmt.Sprintf("admin/%s", authForm.Application))
 			if err != nil {
 				c.ResponseError(err.Error())
 				return
