@@ -113,7 +113,7 @@ func isValidSigninPath(signinPath string) bool {
 	}
 
 	path := signinUrl.Path
-	return path == "/login" || strings.HasPrefix(path, "/login/") || strings.HasPrefix(path, "/cas/")
+	return path == "/login" || strings.HasPrefix(path, "/login/")
 }
 
 func getMagicLinkUrl(origin string, signinPath string, application *Application, token string) string {

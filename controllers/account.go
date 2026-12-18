@@ -33,7 +33,6 @@ const (
 	ResponseTypeToken   = "token"
 	ResponseTypeIdToken = "id_token"
 	ResponseTypeSaml    = "saml"
-	ResponseTypeCas     = "cas"
 	ResponseTypeDevice  = "device"
 )
 

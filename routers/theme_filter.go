@@ -87,13 +87,6 @@ func getOrganizationThemeCookieFromUrlPath(ctx *context.Context, urlPath string)
 		if err != nil {
 			return nil, err
 		}
-	} else if strings.HasPrefix(urlPath, "/cas/") && strings.HasSuffix(urlPath, "/login") {
-		owner, _ := strings.CutPrefix(urlPath, "/cas/")
-		owner, _ = strings.CutSuffix(owner, "/login")
-		application, err = object.GetApplication(owner)
-		if err != nil {
-			return nil, err
-		}
 	}
 
 	if application == nil {

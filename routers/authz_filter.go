@@ -496,10 +496,6 @@ func getRequestPath(ctx *context.Context) string {
 func getUrlPath(ctx *context.Context) string {
 	urlPath := getRequestPath(ctx)
 
-	if strings.HasPrefix(urlPath, "/cas") && (strings.HasSuffix(urlPath, "/serviceValidate") || strings.HasSuffix(urlPath, "/proxy") || strings.HasSuffix(urlPath, "/proxyValidate") || strings.HasSuffix(urlPath, "/validate") || strings.HasSuffix(urlPath, "/p3/serviceValidate") || strings.HasSuffix(urlPath, "/p3/proxyValidate") || strings.HasSuffix(urlPath, "/samlValidate")) {
-		return "/cas"
-	}
-
 	if object.IsBuiltinMcpPath(urlPath) {
 		return "/api/mcp"
 	}
