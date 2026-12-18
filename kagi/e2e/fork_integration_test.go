@@ -43,6 +43,9 @@ const (
 	signingRing    = "kumi-access"
 	cipherKey      = "kagi-cipher"
 	kuraScope      = "kura:ledgers:read"
+	engineRole     = "kagi_engine"
+	enginePassword = "engine-password-for-the-e2e"
+	engineSchema   = "casdoor"
 )
 
 type fork struct {
@@ -71,6 +74,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 
 	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write kagi:users:read")
 	checkOneAPI(t, f.idp)
+	checkOneDatabaseTwoSchemas(t, f)
 	var users struct {
 		Data []struct {
 			Username string `json:"username"`
@@ -159,8 +163,8 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 type startedFork struct {
 	fork
 	broker *kafkatest.Broker
-	// casdoorDB is the admin URL of the identity provider's database.
-	casdoorDB string
+	// engineDB is the admin URL of Kagi's database, with the engine's schema as the search path.
+	engineDB string
 	// restart stops the fork and starts it again over the same databases, writing to the same log.
 	restart func(t *testing.T)
 }
@@ -191,12 +195,14 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 	if err = broker.CreateTopics(ctx, 1, topics...); err != nil {
 		t.Fatal(err)
 	}
-	casdoorDB, err := pg.CreateDatabase(ctx, "casdoor")
+	kagiDB, err := pg.CreateDatabase(ctx, "kagi")
 	if err != nil {
 		t.Fatal(err)
 	}
-	kagiDB, err := pg.CreateDatabase(ctx, "kagi")
-	if err != nil {
+	if err = kagiDB.Exec(ctx,
+		fmt.Sprintf("CREATE ROLE %s LOGIN NOSUPERUSER PASSWORD '%s'", engineRole, enginePassword),
+		fmt.Sprintf("CREATE SCHEMA %s AUTHORIZATION %s", engineSchema, engineRole),
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -224,8 +230,8 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 	idp := fmt.Sprintf("http://localhost:%d", idpPort)
 	env := append(os.Environ(),
 		"driverName=postgres",
-		"dataSourceName="+casdoorDataSource(t, pg.AdminURL, "casdoor"),
-		"dbName=casdoor",
+		"dataSourceName="+buildEngineDataSource(t, kagiDB.AdminURL),
+		"dbName=kagi",
 		"origin="+idp,
 		"OTEL_SDK_DISABLED=true",
 		"KEYS_PROVIDER=local",
@@ -281,7 +287,7 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 	})
 	return startedFork{
 		fork:   fork{idp: idp, api: idp, platform: platform, log: logPath, keysDir: keysDir, mailpit: mail},
-		broker: broker, casdoorDB: casdoorDB.AdminURL, restart: restart,
+		broker: broker, engineDB: buildEngineAdminURL(t, kagiDB.AdminURL), restart: restart,
 	}
 }
 
@@ -409,14 +415,45 @@ func writeFile(t *testing.T, path string, content []byte) {
 	}
 }
 
-func casdoorDataSource(t *testing.T, adminURL, database string) string {
+// checkOneDatabaseTwoSchemas reads the tables of Kagi's one database: the engine's in its schema, owned by its own
+// role, Kagi's in the other, and none in public (ADR 31 decision 2.1).
+func checkOneDatabaseTwoSchemas(t *testing.T, f startedFork) {
+	t.Helper()
+	for sql, want := range map[string]string{
+		`SELECT string_agg(DISTINCT schemaname, ',' ORDER BY schemaname) FROM pg_tables WHERE tablename IN ('user', 'application', 'audit_log', 'outbox')`: engineSchema + ",kumi_identity",
+		`SELECT schemaname || '/' || tableowner FROM pg_tables WHERE tablename = 'user'`:                                                                   engineSchema + "/" + engineRole,
+		`SELECT schemaname FROM pg_tables WHERE tablename = 'sign_in_flows'`:                                                                               "kumi_identity",
+		`SELECT count(*)::text FROM pg_tables WHERE schemaname = 'public'`:                                                                                 "0",
+		`SELECT rolsuper::text FROM pg_roles WHERE rolname = '` + engineRole + `'`:                                                                         "false",
+	} {
+		if got := queryEngineSQL(t, f, sql); got != want {
+			t.Errorf("%s: got %q, want %q", sql, got, want)
+		}
+	}
+}
+
+// buildEngineDataSource is the engine's connection: the one database of Kagi, the engine's own role and its schema
+// (ADR 31 decision 2.1).
+func buildEngineDataSource(t *testing.T, adminURL string) string {
 	t.Helper()
 	u, err := url.Parse(adminURL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	password, _ := u.User.Password()
-	return fmt.Sprintf("user=%s password=%s host=%s port=%s sslmode=disable dbname=%s", u.User.Username(), password, u.Hostname(), u.Port(), database)
+	return fmt.Sprintf("user=%s password=%s host=%s port=%s sslmode=disable dbname=%s search_path=%s",
+		engineRole, enginePassword, u.Hostname(), u.Port(), strings.TrimPrefix(u.Path, "/"), engineSchema)
+}
+
+func buildEngineAdminURL(t *testing.T, adminURL string) string {
+	t.Helper()
+	u, err := url.Parse(adminURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := u.Query()
+	query.Set("search_path", engineSchema)
+	u.RawQuery = query.Encode()
+	return u.String()
 }
 
 func freePort(t *testing.T) int {

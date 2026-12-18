@@ -409,7 +409,7 @@ func checkExpiredTemporaryPassword(t *testing.T, f startedFork, bff consoleBFF, 
 		TemporaryPassword string `json:"temporary_password"`
 	}
 	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/users", `{"username":"bia","email":"bia@acme.test","profiles":["auditor"]}`, http.StatusCreated, &bia)
-	execCasdoorSQL(t, f, `UPDATE "user" SET properties = jsonb_set(properties::jsonb, '{kumi_temporary_password_expires_at}', '"2026-01-01T00:00:00Z"')::text
+	execEngineSQL(t, f, `UPDATE "user" SET properties = jsonb_set(properties::jsonb, '{kumi_temporary_password_expires_at}', '"2026-01-01T00:00:00Z"')::text
 		WHERE owner = $1 AND name = 'bia'`, tenant.String())
 
 	p := newPKCE()
@@ -510,7 +510,7 @@ func checkSignInAudit(t *testing.T, f startedFork, adminToken string) {
 func checkSignInEmailIndex(t *testing.T, f startedFork, adminToken string) {
 	t.Helper()
 	createPerson(t, f, adminToken, "race", "race@acme.test")
-	execCasdoorSQL(t, f, `UPDATE "user" SET email = 'race-moved@acme.test' WHERE name = 'race' AND owner <> 'built-in'`)
+	execEngineSQL(t, f, `UPDATE "user" SET email = 'race-moved@acme.test' WHERE name = 'race' AND owner <> 'built-in'`)
 	checkEmailUnavailable(t, f, adminToken, "Race@acme.test")
 }
 
@@ -525,20 +525,20 @@ func checkRepeatedEmails(t *testing.T, f startedFork, bff consoleBFF, adminToken
 	if out := readLog(t, f); strings.Contains(out, "panic") {
 		t.Fatal("the fork panicked on a restart")
 	}
-	if got := queryCasdoorSQL(t, f, `SELECT count(*)::text FROM pg_indexes WHERE tablename = 'user' AND indexname = 'UQE_user_sign_in_email'`); got != "1" {
+	if got := queryEngineSQL(t, f, `SELECT count(*)::text FROM pg_indexes WHERE tablename = 'user' AND indexname = 'UQE_user_sign_in_email'`); got != "1" {
 		t.Fatalf("unique index on sign_in_email = %s", got)
 	}
-	if got := queryCasdoorSQL(t, f, `SELECT sign_in_email FROM "user" WHERE name = 'timing0' AND owner <> 'built-in'`); got != "timing0@acme.test" {
+	if got := queryEngineSQL(t, f, `SELECT sign_in_email FROM "user" WHERE name = 'timing0' AND owner <> 'built-in'`); got != "timing0@acme.test" {
 		t.Fatalf("sign_in_email of timing0 = %q", got)
 	}
 
-	execCasdoorSQL(t, f, `UPDATE "user" SET email = 'timing0@acme.test', sign_in_email = NULL WHERE name = 'timing1' AND owner <> 'built-in'`)
+	execEngineSQL(t, f, `UPDATE "user" SET email = 'timing0@acme.test', sign_in_email = NULL WHERE name = 'timing1' AND owner <> 'built-in'`)
 	restartAndBackfill(t, f, platformToken)
 	out := readLog(t, f)
 	if !strings.Contains(out, "email repeated among the tenants' people") || strings.Contains(out, "timing0@acme.test") {
 		t.Fatal("the fork must warn of the repeated email by its hash only")
 	}
-	if got := queryCasdoorSQL(t, f, `SELECT coalesce(sign_in_email, 'null') FROM "user" WHERE name = 'timing1' AND owner <> 'built-in'`); got != "null" {
+	if got := queryEngineSQL(t, f, `SELECT coalesce(sign_in_email, 'null') FROM "user" WHERE name = 'timing1' AND owner <> 'built-in'`); got != "null" {
 		t.Fatalf("the backfill gave the repeated email to timing1: %s", got)
 	}
 	bff.startSignIn(t, f, "198.51.100.80", "timing0@acme.test", userPassword, newPKCE()).expect(t, http.StatusUnauthorized, "KAGI-0014")
@@ -557,9 +557,9 @@ func restartAndBackfill(t *testing.T, f startedFork, platformToken string) {
 	waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write kagi:users:read")
 }
 
-func queryCasdoorSQL(t *testing.T, f startedFork, sql string) string {
+func queryEngineSQL(t *testing.T, f startedFork, sql string) string {
 	t.Helper()
-	conn, err := pgx.Connect(t.Context(), f.casdoorDB)
+	conn, err := pgx.Connect(t.Context(), f.engineDB)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -571,9 +571,9 @@ func queryCasdoorSQL(t *testing.T, f startedFork, sql string) string {
 	return value
 }
 
-func execCasdoorSQL(t *testing.T, f startedFork, sql string, args ...any) {
+func execEngineSQL(t *testing.T, f startedFork, sql string, args ...any) {
 	t.Helper()
-	conn, err := pgx.Connect(t.Context(), f.casdoorDB)
+	conn, err := pgx.Connect(t.Context(), f.engineDB)
 	if err != nil {
 		t.Fatal(err)
 	}

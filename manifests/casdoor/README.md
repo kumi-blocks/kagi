@@ -81,6 +81,7 @@ kubectl create secret generic casdoor-admin --from-literal=initAdminPassword='<a
 | `database.host` | Database host | `""` |
 | `database.port` | Database port (empty = driver default) | `""` |
 | `database.databaseName` | Database name | `casdoor` |
+| `database.schema` | Postgres only: schema of the engine's tables, owned by `database.user` | `casdoor` |
 | `database.sslMode` | SSL mode for the connection | `disable` |
 
 ### LDAP

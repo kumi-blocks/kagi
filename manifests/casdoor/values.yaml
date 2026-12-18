@@ -98,6 +98,9 @@ database:
   # mysql: 3306, postgres: 5432, cockroachdb: 26257
   port: ""
   databaseName: casdoor
+  # -- Postgres only: the schema of the engine's tables, in the one database Kagi shares with its own schema
+  # (kagi/migrations/README.md). The role in `user` owns it.
+  schema: casdoor
 
   sslMode: disable
 
