@@ -156,7 +156,12 @@ func (uc *FinishSsoSignIn) Execute(ctx context.Context, in FinishSsoSignInInput)
 	if err = uc.d.checkSignInLimit(ctx, domain.SignInKeyIP, ipKey, limits.IPAttempts, limits.IPWindow, false); err != nil {
 		return SignInStep{}, err
 	}
-	flow, err := uc.d.SignIns.ConsumeSignInState(uc.d.signInScope(ctx), domain.HashSignInKey(in.FlowToken), domain.HashSignInKey(in.State), uc.d.Clock.Now())
+	var flow domain.SignInFlow
+	err = uc.d.UoW.RunInTx(uc.d.signInScope(ctx), func(ctx context.Context) error {
+		var err error
+		flow, err = uc.d.SignIns.ConsumeSignInState(ctx, domain.HashSignInKey(in.FlowToken), domain.HashSignInKey(in.State), uc.d.Clock.Now())
+		return err
+	})
 	if errs.HasCode(err, errs.NotFound) {
 		uc.d.Logger.InfoContext(ctx, "console sso finish refused: no flow with the state")
 		return SignInStep{}, uc.countFailure(ctx, ipKey, errs.New(domain.ErrFlowExpired, ""))

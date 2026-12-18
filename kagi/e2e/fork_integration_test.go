@@ -566,7 +566,7 @@ func checkIdentityProviders(t *testing.T, f startedFork, tenant ids.UUID, adminT
 		RedirectURI string `json:"redirect_uri"`
 	}
 	callAPI(t, f.api, adminToken, http.MethodGet, "/v1/identity-provider-types", "", http.StatusOK, &types)
-	if types.RedirectURI != f.idp+"/callback" || len(types.Data) != 3 || types.Data[0].Type != "oidc" || types.Data[1].Type != "google" || types.Data[2].Type != "microsoft" {
+	if types.RedirectURI != consoleSSOCallback || len(types.Data) != 3 || types.Data[0].Type != "oidc" || types.Data[1].Type != "google" || types.Data[2].Type != "microsoft" {
 		t.Fatalf("provider types = %+v", types.Data)
 	}
 
@@ -577,7 +577,7 @@ func checkIdentityProviders(t *testing.T, f startedFork, tenant ids.UUID, adminT
 	}
 	provider := `{"name":"corp-oidc","type":"oidc","issuer":"` + issuer.URL + `","client_id":"kumi","client_secret":"federation-secret"}`
 	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/identity-providers", provider, http.StatusCreated, &created)
-	if created.Type != "oidc" || created.TokenURL != issuer.URL+"/token" || created.RedirectURI != f.idp+"/callback" {
+	if created.Type != "oidc" || created.TokenURL != issuer.URL+"/token" || created.RedirectURI != consoleSSOCallback {
 		t.Fatalf("created = %+v", created)
 	}
 	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/identity-providers",

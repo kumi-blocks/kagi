@@ -16174,6 +16174,15 @@ paths:
     put:
       description: In a tenant that requires SSO only the people with the mark sign in by password, always with the second factor. Unmarking the last active tenant-admin with the mark and the second factor of such a tenant is last_break_glass.
       operationId: updateUserBreakGlass
+      parameters:
+        - description: User id
+          in: path
+          name: user_id
+          required: true
+          schema:
+            description: User id
+            format: uuid
+            type: string
       requestBody:
         content:
           application/json:
@@ -17031,6 +17040,14 @@ paths:
       description: "The next sign-in through the provider links again by the rules of the first: a verified email in a verified domain."
       operationId: unlinkFederatedIdentity
       parameters:
+        - description: User id
+          in: path
+          name: user_id
+          required: true
+          schema:
+            description: User id
+            format: uuid
+            type: string
         - description: Name of the identity provider
           in: path
           name: provider_name

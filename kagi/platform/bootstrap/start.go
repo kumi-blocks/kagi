@@ -171,7 +171,7 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 	}
 	return command.Deps{
 		UoW: store, Tenants: store, Audit: store, Events: store, InitialCredentials: store, Directory: admin, SignIns: store, Catalog: scopes,
-		Domains: store, DNS: dns.NewResolver(cfg.DNSServer), FederatedIdentities: store, SSO: directory.NewSSO(cfg.readProviderRedirectURI(), nil),
+		Domains: store, DNS: dns.NewResolver(cfg.DNSServer), FederatedIdentities: store, SSO: directory.NewSSO(cfg.readProviderRedirectURI(), cfg.IdPPrivateHosts),
 		Discovery: directory.NewIssuerDiscovery(cfg.IdPPrivateHosts),
 		IDs:       ids.NewGenerator(clock.System()), Clock: clock.System(), Logger: logger,
 		Settings: command.Settings{

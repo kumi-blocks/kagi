@@ -419,13 +419,13 @@ type federatedIdentityListOutput struct {
 }
 
 type federatedIdentityPath struct {
-	userPath
+	UserID       string `path:"user_id" format:"uuid" doc:"User id"`
 	ProviderName string `path:"provider_name" maxLength:"100" doc:"Name of the identity provider"`
 }
 
 type updateBreakGlassInput struct {
-	userPath
-	Body struct {
+	UserID string `path:"user_id" format:"uuid" doc:"User id"`
+	Body   struct {
 		BreakGlass bool `json:"break_glass"`
 	}
 }
@@ -439,7 +439,7 @@ func (r registrar) registerFederatedIdentities() {
 		errors: []errs.Definition{errs.NotFound, errcodes.MFARequired, errcodes.LastBreakGlass},
 	}, func(ctx context.Context, in *updateBreakGlassInput) (*userOutput, error) {
 		user, err := r.uc.UpdateUserBreakGlass.Execute(ctx, command.UpdateUserBreakGlassInput{
-			Actor: readActor(ctx), UserID: in.toID(), BreakGlass: in.Body.BreakGlass,
+			Actor: readActor(ctx), UserID: parseID(in.UserID), BreakGlass: in.Body.BreakGlass,
 		})
 		if err != nil {
 			return nil, err
@@ -473,7 +473,7 @@ func (r registrar) registerFederatedIdentities() {
 		errors: []errs.Definition{errs.NotFound, errcodes.MFARequired},
 	}, func(ctx context.Context, in *federatedIdentityPath) (*noContent, error) {
 		return nil, r.uc.UnlinkFederatedIdentity.Execute(ctx, command.UnlinkFederatedIdentityInput{
-			Actor: readActor(ctx), UserID: in.toID(), ProviderName: in.ProviderName,
+			Actor: readActor(ctx), UserID: parseID(in.UserID), ProviderName: in.ProviderName,
 		})
 	})
 }

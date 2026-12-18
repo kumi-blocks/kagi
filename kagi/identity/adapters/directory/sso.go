@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 	"github.com/kumi-blocks/kagi/kumi"
 	"github.com/kumi-blocks/kagi/object"
+	"github.com/kumi-blocks/kagi/util"
 )
 
 // SSO implements domain.SSOAuthority with the engine's hardened OIDC client (ADR 34): PKCE S256, state and nonce on
@@ -27,10 +29,17 @@ type SSO struct {
 
 var _ domain.SSOAuthority = (*SSO)(nil)
 
-const ssoSecretBytes = 32
+const (
+	ssoSecretBytes = 32
+	ssoTimeout     = 10 * time.Second
+)
 
-// NewSSO talks to the providers with client, or with the engine's default client when nil.
-func NewSSO(redirectURI string, client *http.Client) *SSO {
+// NewSSO talks to the providers only on the internet, unless allowPrivateNetworks, as the discovery of the issuer.
+func NewSSO(redirectURI string, allowPrivateNetworks bool) *SSO {
+	client := &http.Client{Timeout: ssoTimeout}
+	if !allowPrivateNetworks {
+		client = util.NewInternetOnlyHttpClient(ssoTimeout)
+	}
 	return &SSO{redirectURI: redirectURI, client: client}
 }
 
@@ -106,9 +115,7 @@ func (s *SSO) buildClient(provider domain.IdentityProvider, emailDomain, state, 
 	if err != nil {
 		return nil, err
 	}
-	if s.client != nil {
-		client.SetHttpClient(s.client)
-	}
+	client.SetHttpClient(s.client)
 	return client, nil
 }
 
