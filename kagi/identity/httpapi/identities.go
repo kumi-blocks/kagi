@@ -144,32 +144,53 @@ type providerPath struct {
 }
 
 type providerRequest struct {
-	Name             string `json:"name" pattern:"^[a-z][a-z0-9-]{0,29}$"`
-	DisplayName      string `json:"display_name,omitempty" maxLength:"100"`
-	Issuer           string `json:"issuer" maxLength:"200" pattern:"^https?://[^\\s]+$"`
-	ClientID         string `json:"client_id" minLength:"1" maxLength:"100"`
-	ClientSecret     string `json:"client_secret,omitempty" minLength:"1" maxLength:"500" doc:"Write only; left out on a replace, the stored one stays"`
-	AuthorizationURL string `json:"authorization_url" maxLength:"200" pattern:"^https?://[^\\s]+$"`
-	TokenURL         string `json:"token_url" maxLength:"200" pattern:"^https?://[^\\s]+$"`
-	UserinfoURL      string `json:"userinfo_url" maxLength:"200" pattern:"^https?://[^\\s]+$"`
+	Name         string `json:"name" pattern:"^[a-z][a-z0-9-]{0,29}$"`
+	Type         string `json:"type" enum:"oidc,google,microsoft" doc:"The type of provider; GET /v1/identity-provider-types lists the fields each one takes"`
+	DisplayName  string `json:"display_name,omitempty" maxLength:"100"`
+	Issuer       string `json:"issuer,omitempty" maxLength:"200" pattern:"^https?://[^\\s]+$" doc:"oidc only: Kagi reads <issuer>/.well-known/openid-configuration on save and keeps the endpoints it answers; a private address needs KAGI_IDP_PRIVATE_HOSTS"`
+	ClientID     string `json:"client_id" minLength:"1" maxLength:"100"`
+	ClientSecret string `json:"client_secret,omitempty" minLength:"1" maxLength:"500" doc:"Write only; left out on a replace, the stored one stays"`
+	DirectoryID  string `json:"directory_id,omitempty" maxLength:"100" pattern:"^[A-Za-z0-9][A-Za-z0-9.-]*$" doc:"microsoft only: the customer's directory (tenant) ID or domain; empty takes any Microsoft account"`
 }
 
 func (r providerRequest) toDomain() domain.IdentityProvider {
 	return domain.IdentityProvider{
-		Name: r.Name, DisplayName: r.DisplayName, Issuer: r.Issuer, ClientID: r.ClientID, ClientSecret: r.ClientSecret,
-		AuthorizationURL: r.AuthorizationURL, TokenURL: r.TokenURL, UserinfoURL: r.UserinfoURL,
+		Name: r.Name, Type: domain.IdentityProviderType(r.Type), DisplayName: r.DisplayName, Issuer: r.Issuer,
+		ClientID: r.ClientID, ClientSecret: r.ClientSecret, DirectoryID: r.DirectoryID,
 	}
 }
 
 type providerBody struct {
 	Name             string    `json:"name"`
+	Type             string    `json:"type" enum:"oidc,google,microsoft"`
 	DisplayName      string    `json:"display_name,omitempty"`
-	Issuer           string    `json:"issuer"`
+	Issuer           string    `json:"issuer,omitempty"`
 	ClientID         string    `json:"client_id"`
-	AuthorizationURL string    `json:"authorization_url"`
-	TokenURL         string    `json:"token_url"`
-	UserinfoURL      string    `json:"userinfo_url"`
+	DirectoryID      string    `json:"directory_id,omitempty"`
+	AuthorizationURL string    `json:"authorization_url,omitempty" doc:"oidc only: from the issuer's discovery document"`
+	TokenURL         string    `json:"token_url,omitempty" doc:"oidc only: from the issuer's discovery document"`
+	UserinfoURL      string    `json:"userinfo_url,omitempty" doc:"oidc only: from the issuer's discovery document"`
+	RedirectURI      string    `json:"redirect_uri" doc:"The redirect URI to register at the provider"`
 	CreatedAt        time.Time `json:"created_at"`
+}
+
+type providerFieldBody struct {
+	Name     string `json:"name" enum:"issuer,client_id,client_secret,directory_id"`
+	Required bool   `json:"required"`
+	Secret   bool   `json:"secret" doc:"Written and never answered"`
+}
+
+type providerTypeBody struct {
+	Type        string              `json:"type" enum:"oidc,google,microsoft"`
+	DisplayName string              `json:"display_name"`
+	Fields      []providerFieldBody `json:"fields"`
+}
+
+type providerTypesOutput struct {
+	Body struct {
+		Data        []providerTypeBody `json:"data"`
+		RedirectURI string             `json:"redirect_uri" doc:"The redirect URI to register at the provider, the same for every type"`
+	}
 }
 
 type providerOutput struct {
@@ -450,14 +471,30 @@ func (r registrar) registerApps() {
 
 func (r registrar) registerIdentityProviders() {
 	register(r, operation{
-		id: "createIdentityProvider", method: http.MethodPost, path: "/v1/identity-providers", summary: "Federate an OIDC identity provider",
-		tag: tagProviders, scope: "kagi:idps:write", surface: surfaceWrite, status: http.StatusCreated, errors: []errs.Definition{errs.Conflict},
+		id: "listIdentityProviderTypes", method: http.MethodGet, path: "/v1/identity-provider-types", summary: "List the types of identity provider",
+		description: "The types Kagi federates and the fields each one takes, for the console to show only those.",
+		tag:         tagProviders, scope: "kagi:idps:read", surface: surfaceQuery,
+	}, func(_ context.Context, _ *struct{}) (*providerTypesOutput, error) {
+		out := &providerTypesOutput{}
+		out.Body.RedirectURI = r.uc.ProviderRedirectURI
+		out.Body.Data = mapList(domain.ListIdentityProviderKinds(), func(k domain.IdentityProviderKind) providerTypeBody {
+			fields := mapList(k.Fields, func(f domain.IdentityProviderField) providerFieldBody {
+				return providerFieldBody{Name: f.Name, Required: f.Required, Secret: f.Secret}
+			})
+			return providerTypeBody{Type: string(k.Type), DisplayName: k.DisplayName, Fields: fields}
+		})
+		return out, nil
+	})
+	register(r, operation{
+		id: "createIdentityProvider", method: http.MethodPost, path: "/v1/identity-providers", summary: "Federate an identity provider",
+		description: "An oidc provider is saved only when its issuer answers its discovery document (KAGI-0026 otherwise).",
+		tag:         tagProviders, scope: "kagi:idps:write", surface: surfaceWrite, status: http.StatusCreated, errors: []errs.Definition{errs.Conflict, domain.ErrIssuerDiscovery},
 	}, func(ctx context.Context, in *createProviderInput) (*providerOutput, error) {
 		provider, err := r.uc.CreateIdentityProvider.Execute(ctx, command.IdentityProviderInput{Actor: readActor(ctx), Provider: in.Body.toDomain()})
 		if err != nil {
 			return nil, err
 		}
-		return &providerOutput{Body: toProvider(provider)}, nil
+		return &providerOutput{Body: r.toProvider(provider)}, nil
 	})
 	register(r, operation{
 		id: "listIdentityProviders", method: http.MethodGet, path: "/v1/identity-providers", summary: "List the identity providers",
@@ -472,7 +509,7 @@ func (r registrar) registerIdentityProviders() {
 			return nil, err
 		}
 		out := &providerListOutput{}
-		out.Body.Data, out.Body.Page = mapList(result.Items, toProvider), result.Info()
+		out.Body.Data, out.Body.Page = mapList(result.Items, r.toProvider), result.Info()
 		return out, nil
 	})
 	register(r, operation{
@@ -483,11 +520,11 @@ func (r registrar) registerIdentityProviders() {
 		if err != nil {
 			return nil, err
 		}
-		return &providerOutput{Body: toProvider(provider)}, nil
+		return &providerOutput{Body: r.toProvider(provider)}, nil
 	})
 	register(r, operation{
 		id: "replaceIdentityProvider", method: http.MethodPut, path: "/v1/identity-providers/{provider_name}", summary: "Replace an identity provider",
-		tag: tagProviders, scope: "kagi:idps:write", surface: surfaceWrite, errors: []errs.Definition{errs.NotFound},
+		tag: tagProviders, scope: "kagi:idps:write", surface: surfaceWrite, errors: []errs.Definition{errs.NotFound, domain.ErrIssuerDiscovery},
 	}, func(ctx context.Context, in *replaceProviderInput) (*providerOutput, error) {
 		if in.Body.Name != in.ProviderName {
 			return nil, invalidField("body.name", "must match the path")
@@ -496,7 +533,7 @@ func (r registrar) registerIdentityProviders() {
 		if err != nil {
 			return nil, err
 		}
-		return &providerOutput{Body: toProvider(provider)}, nil
+		return &providerOutput{Body: r.toProvider(provider)}, nil
 	})
 	register(r, operation{
 		id: "deleteIdentityProvider", method: http.MethodDelete, path: "/v1/identity-providers/{provider_name}", summary: "Remove an identity provider",
@@ -623,10 +660,11 @@ func (r registrar) toAppWithSecret(app domain.App) *appWithSecretOutput {
 	return out
 }
 
-func toProvider(p domain.IdentityProvider) providerBody {
+func (r registrar) toProvider(p domain.IdentityProvider) providerBody {
 	return providerBody{
-		Name: p.Name, DisplayName: p.DisplayName, Issuer: p.Issuer, ClientID: p.ClientID, AuthorizationURL: p.AuthorizationURL,
-		TokenURL: p.TokenURL, UserinfoURL: p.UserinfoURL, CreatedAt: toTimestamp(p.CreatedAt),
+		Name: p.Name, Type: string(p.Type), DisplayName: p.DisplayName, Issuer: p.Issuer, ClientID: p.ClientID, DirectoryID: p.DirectoryID,
+		AuthorizationURL: p.AuthorizationURL, TokenURL: p.TokenURL, UserinfoURL: p.UserinfoURL, RedirectURI: r.uc.ProviderRedirectURI,
+		CreatedAt: toTimestamp(p.CreatedAt),
 	}
 }
 

@@ -114,13 +114,14 @@ func suspend(t *testing.T, env identitytest.Env, tenantID ids.UUID, version int6
 func TestIdentityProvidersAreAttachedToTheConsole(t *testing.T) {
 	env := newEnv()
 	provision(t, env, identitytest.TenantID)
-	provider := domain.IdentityProvider{Name: "okta", Issuer: "https://okta.test", ClientID: "c", ClientSecret: "s", AuthorizationURL: "https://okta.test/a", TokenURL: "https://okta.test/t", UserinfoURL: "https://okta.test/u"}
+	env.Discovery.Issuers["https://okta.test"] = domain.IssuerEndpoints{AuthorizationURL: "https://okta.test/a", TokenURL: "https://okta.test/t", UserinfoURL: "https://okta.test/u"}
+	provider := domain.IdentityProvider{Name: "okta", Type: domain.ProviderTypeOIDC, Issuer: "https://okta.test", ClientID: "c", ClientSecret: "s", TokenURL: "https://elsewhere.test/t"}
 
-	if _, err := command.NewCreateIdentityProvider(env.Deps).Execute(tenantCtx(), command.IdentityProviderInput{Actor: admin, Provider: domain.IdentityProvider{Name: "x"}}); !errs.HasCode(err, errs.ValidationFailed) {
+	if _, err := command.NewCreateIdentityProvider(env.Deps).Execute(tenantCtx(), command.IdentityProviderInput{Actor: admin, Provider: domain.IdentityProvider{Name: "x", Type: domain.ProviderTypeOIDC, Issuer: "https://okta.test", ClientID: "c"}}); !errs.HasCode(err, errs.ValidationFailed) {
 		t.Fatalf("without secret: %v", err)
 	}
 	created, err := command.NewCreateIdentityProvider(env.Deps).Execute(tenantCtx(), command.IdentityProviderInput{Actor: admin, Provider: provider})
-	if err != nil || created.ClientSecret != "" {
+	if err != nil || created.ClientSecret != "" || created.TokenURL != "https://okta.test/t" || created.UserinfoURL != "https://okta.test/u" {
 		t.Fatalf("created = %+v, %v", created, err)
 	}
 	console := env.Directory.Apps[domain.BuildConsoleAppName(identitytest.TenantID)]
@@ -133,7 +134,7 @@ func TestIdentityProvidersAreAttachedToTheConsole(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored := env.Directory.Providers[domain.BuildProviderKey(identitytest.TenantID, "okta")]
-	if stored.ClientSecret != "s" || stored.DisplayName != "Okta" {
+	if stored.ClientSecret != "s" || stored.DisplayName != "Okta" || stored.AuthorizationURL != "https://okta.test/a" {
 		t.Fatalf("stored = %+v", stored)
 	}
 
@@ -145,5 +146,30 @@ func TestIdentityProvidersAreAttachedToTheConsole(t *testing.T) {
 	}
 	if err = command.NewDeleteIdentityProvider(env.Deps).Execute(tenantCtx(), command.DeleteIdentityProviderInput{Actor: admin, Name: "okta"}); !errs.HasCode(err, errs.NotFound) {
 		t.Fatalf("second delete: %v", err)
+	}
+}
+
+func TestIdentityProviderOfAnIssuerThatDoesNotAnswerIsNeitherSavedNorAttached(t *testing.T) {
+	env := newEnv()
+	provision(t, env, identitytest.TenantID)
+	provider := domain.IdentityProvider{Name: "corp", Type: domain.ProviderTypeOIDC, Issuer: "https://silent.test", ClientID: "c", ClientSecret: "s"}
+
+	_, err := command.NewCreateIdentityProvider(env.Deps).Execute(tenantCtx(), command.IdentityProviderInput{Actor: admin, Provider: provider})
+	if !errs.HasCode(err, domain.ErrIssuerDiscovery) {
+		t.Fatalf("err = %v", err)
+	}
+	console := env.Directory.Apps[domain.BuildConsoleAppName(identitytest.TenantID)]
+	if len(env.Directory.Providers) != 0 || len(console.Providers) != 0 {
+		t.Fatalf("provider kept: %v %v", env.Directory.Providers, console.Providers)
+	}
+}
+
+func TestGoogleProviderNeedsNoDiscovery(t *testing.T) {
+	env := newEnv()
+	provision(t, env, identitytest.TenantID)
+	provider := domain.IdentityProvider{Name: "google", Type: domain.ProviderTypeGoogle, ClientID: "g", ClientSecret: "s", TokenURL: "https://ignored.test"}
+	created, err := command.NewCreateIdentityProvider(env.Deps).Execute(tenantCtx(), command.IdentityProviderInput{Actor: admin, Provider: provider})
+	if err != nil || created.TokenURL != "" || created.Type != domain.ProviderTypeGoogle {
+		t.Fatalf("created = %+v, %v", created, err)
 	}
 }

@@ -4,8 +4,6 @@ import (
 	"context"
 	"slices"
 
-	"github.com/kumi-blocks/libs/kumi-core/go/errs"
-
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 )
 
@@ -33,9 +31,8 @@ func (uc *CreateIdentityProvider) createProvider(ctx context.Context, provider d
 	if err != nil {
 		return domain.IdentityProvider{}, err
 	}
-	if provider.ClientSecret == "" {
-		return domain.IdentityProvider{}, errs.New(errs.ValidationFailed, "the request has invalid fields").
-			WithFields(errs.FieldError{Field: "client_secret", Code: errs.InvalidField.Code, Message: "client_secret is required"})
+	if provider, err = discoverEndpoints(ctx, uc.d, provider, true); err != nil {
+		return domain.IdentityProvider{}, err
 	}
 	provider.TenantID = tenantID
 	provider.CreatedAt = uc.d.Clock.Now()
@@ -55,7 +52,7 @@ func NewReplaceIdentityProvider(d Deps) *ReplaceIdentityProvider {
 	return &ReplaceIdentityProvider{d: d}
 }
 
-// Execute replaces the provider; without a client secret it keeps the current one.
+// Execute replaces the provider, of the same type or another; without a client secret it keeps the current one.
 func (uc *ReplaceIdentityProvider) Execute(ctx context.Context, in IdentityProviderInput) (provider domain.IdentityProvider, err error) {
 	ctx, span := startSpan(ctx, "replace_identity_provider")
 	defer func() { endSpan(span, err) }()
@@ -63,7 +60,9 @@ func (uc *ReplaceIdentityProvider) Execute(ctx context.Context, in IdentityProvi
 	c := change{actor: in.Actor, action: domain.ActionProviderUpdated, targetType: domain.TargetIdentityProvider, targetID: in.Provider.Name}
 	current, err := findProvider(ctx, uc.d, in.Provider.Name)
 	if err == nil {
-		provider = in.Provider
+		provider, err = discoverEndpoints(ctx, uc.d, in.Provider, false)
+	}
+	if err == nil {
 		provider.TenantID, provider.CreatedAt = current.TenantID, current.CreatedAt
 		err = uc.d.Directory.UpdateIdentityProvider(ctx, provider)
 		provider.ClientSecret = ""
@@ -95,6 +94,24 @@ func (uc *DeleteIdentityProvider) Execute(ctx context.Context, in DeleteIdentity
 		err = uc.d.Directory.DeleteIdentityProvider(ctx, provider.TenantID, provider.Name)
 	}
 	return uc.d.finish(ctx, c, err, nil)
+}
+
+// discoverEndpoints checks the fields of the provider's type and, for an oidc provider, takes the endpoints of the
+// issuer's discovery document: the admin gives the issuer, never the endpoints.
+func discoverEndpoints(ctx context.Context, d Deps, provider domain.IdentityProvider, secretRequired bool) (domain.IdentityProvider, error) {
+	if err := provider.CheckFields(secretRequired); err != nil {
+		return domain.IdentityProvider{}, err
+	}
+	provider.AuthorizationURL, provider.TokenURL, provider.UserinfoURL = "", "", ""
+	if provider.Type != domain.ProviderTypeOIDC {
+		return provider, nil
+	}
+	endpoints, err := d.Discovery.Discover(ctx, provider.Issuer)
+	if err != nil {
+		return domain.IdentityProvider{}, err
+	}
+	provider.AuthorizationURL, provider.TokenURL, provider.UserinfoURL = endpoints.AuthorizationURL, endpoints.TokenURL, endpoints.UserinfoURL
+	return provider, nil
 }
 
 func findProvider(ctx context.Context, d Deps, name string) (domain.IdentityProvider, error) {

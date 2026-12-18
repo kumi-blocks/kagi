@@ -56,10 +56,8 @@ func getOidcDiscovery(issuer string, client *http.Client) (*OidcDiscovery, error
 		issuer = fmt.Sprintf("https://%s", issuer)
 	}
 
-	discoveryUrl := issuer
-	if !strings.HasSuffix(discoveryUrl, "/.well-known/openid-configuration") {
-		discoveryUrl = fmt.Sprintf("%s/.well-known/openid-configuration", discoveryUrl)
-	}
+	issuer = strings.TrimSuffix(issuer, "/.well-known/openid-configuration")
+	discoveryUrl := fmt.Sprintf("%s/.well-known/openid-configuration", issuer)
 
 	resp, err := client.Get(discoveryUrl)
 	if err != nil {
@@ -84,6 +82,11 @@ func getOidcDiscovery(issuer string, client *http.Client) (*OidcDiscovery, error
 
 	if discovery.AuthorizationEndpoint == "" || discovery.TokenEndpoint == "" {
 		return nil, fmt.Errorf("the OIDC discovery from: %s doesn't contain the required endpoints", discoveryUrl)
+	}
+
+	// OpenID Connect Discovery 1.0 section 4.3: the issuer answered must be the one asked
+	if strings.TrimSuffix(discovery.Issuer, "/") != issuer {
+		return nil, fmt.Errorf("the OIDC discovery from: %s names the issuer: %q, not %q", discoveryUrl, discovery.Issuer, issuer)
 	}
 
 	return discovery, nil

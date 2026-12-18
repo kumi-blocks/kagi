@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 )
 
@@ -141,18 +142,103 @@ func (u User) IsLocked(lockout Lockout, now time.Time) bool {
 	return u.LastFailedSigninAt.IsZero() || now.Before(u.LastFailedSigninAt.Add(lockout.Duration))
 }
 
-// IdentityProvider is an OIDC provider of the tenant, attached to its console (ADR-0031 §5).
+// IdentityProvider is a provider of the tenant its people sign in with, attached to its console (ADR 31, ADR 32).
+// An oidc provider has the issuer and the endpoints its discovery document answered; google and microsoft have
+// their endpoints in the identity provider, and microsoft may name the customer's directory.
 type IdentityProvider struct {
 	TenantID         ids.UUID
 	Name             string
+	Type             IdentityProviderType
 	DisplayName      string
 	Issuer           string
 	ClientID         string
 	ClientSecret     string
+	DirectoryID      string
 	AuthorizationURL string
 	TokenURL         string
 	UserinfoURL      string
 	CreatedAt        time.Time
+}
+
+type IdentityProviderType string
+
+const (
+	ProviderTypeOIDC      IdentityProviderType = "oidc"
+	ProviderTypeGoogle    IdentityProviderType = "google"
+	ProviderTypeMicrosoft IdentityProviderType = "microsoft"
+)
+
+// IdentityProviderField is a field the admin fills for a type of provider.
+type IdentityProviderField struct {
+	Name     string
+	Required bool
+	// Secret fields are written and never answered.
+	Secret bool
+}
+
+// IdentityProviderKind is a type of provider Kagi federates and the fields it asks for.
+type IdentityProviderKind struct {
+	Type        IdentityProviderType
+	DisplayName string
+	Fields      []IdentityProviderField
+}
+
+var identityProviderKinds = []IdentityProviderKind{
+	{Type: ProviderTypeOIDC, DisplayName: "OpenID Connect", Fields: []IdentityProviderField{
+		{Name: "issuer", Required: true}, {Name: "client_id", Required: true}, {Name: "client_secret", Required: true, Secret: true},
+	}},
+	{Type: ProviderTypeGoogle, DisplayName: "Google", Fields: []IdentityProviderField{
+		{Name: "client_id", Required: true}, {Name: "client_secret", Required: true, Secret: true},
+	}},
+	{Type: ProviderTypeMicrosoft, DisplayName: "Microsoft Entra ID", Fields: []IdentityProviderField{
+		{Name: "client_id", Required: true}, {Name: "client_secret", Required: true, Secret: true}, {Name: "directory_id"},
+	}},
+}
+
+// ListIdentityProviderKinds answers the types of provider Kagi federates, the ones ADR 31 keeps.
+func ListIdentityProviderKinds() []IdentityProviderKind {
+	out := make([]IdentityProviderKind, len(identityProviderKinds))
+	for i, k := range identityProviderKinds {
+		out[i] = IdentityProviderKind{Type: k.Type, DisplayName: k.DisplayName, Fields: append([]IdentityProviderField{}, k.Fields...)}
+	}
+	return out
+}
+
+func findIdentityProviderKind(t IdentityProviderType) (IdentityProviderKind, bool) {
+	for _, k := range identityProviderKinds {
+		if k.Type == t {
+			return k, true
+		}
+	}
+	return IdentityProviderKind{}, false
+}
+
+// CheckFields refuses a provider without a required field of its type, or with a field its type does not take. A
+// replace may leave the secret out to keep the stored one.
+func (p IdentityProvider) CheckFields(secretRequired bool) error {
+	kind, ok := findIdentityProviderKind(p.Type)
+	if !ok {
+		return errs.New(errs.ValidationFailed, "the request has invalid fields").
+			WithFields(errs.FieldError{Field: "type", Code: errs.InvalidField.Code, Message: "type must be oidc, google or microsoft"})
+	}
+	values := map[string]string{"issuer": p.Issuer, "client_id": p.ClientID, "client_secret": p.ClientSecret, "directory_id": p.DirectoryID}
+	taken := map[string]bool{}
+	var problems []errs.FieldError
+	for _, f := range kind.Fields {
+		taken[f.Name] = true
+		if f.Required && values[f.Name] == "" && (!f.Secret || secretRequired) {
+			problems = append(problems, errs.FieldError{Field: f.Name, Code: errs.InvalidField.Code, Message: f.Name + " is required"})
+		}
+	}
+	for _, name := range []string{"issuer", "directory_id"} {
+		if !taken[name] && values[name] != "" {
+			problems = append(problems, errs.FieldError{Field: name, Code: errs.InvalidField.Code, Message: name + " is not a field of a " + string(p.Type) + " provider"})
+		}
+	}
+	if len(problems) > 0 {
+		return errs.New(errs.ValidationFailed, "the request has invalid fields").WithFields(problems...)
+	}
+	return nil
 }
 
 // ProviderKey is the provider's name in the identity provider, unique across tenants.

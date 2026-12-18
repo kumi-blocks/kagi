@@ -80,15 +80,39 @@ func TestUserAndProviderAreReadOnlyForTheirTenant(t *testing.T) {
 		t.Fatal("another tenant's user was read")
 	}
 
-	provider := domain.IdentityProvider{TenantID: tenantID, Name: "okta", Issuer: "https://idp.test", ClientID: "c"}
+	provider := domain.IdentityProvider{TenantID: tenantID, Name: "okta", Type: domain.ProviderTypeOIDC, Issuer: "https://idp.test", ClientID: "c", TokenURL: "https://idp.test/token"}
 	p := &object.Provider{Name: provider.ProviderKey(), ClientSecret: "kept"}
 	applyProvider(p, provider)
-	if p.ClientSecret != "kept" || p.IssuerUrl != "https://idp.test" {
+	if p.ClientSecret != "kept" || p.IssuerUrl != "https://idp.test" || p.Type != "Custom" || p.CustomTokenUrl != "https://idp.test/token" {
 		t.Fatalf("provider = %+v", p)
 	}
 	got, ok := parseProvider(tenantID, p)
-	if !ok || got.Name != "okta" || got.ClientID != "c" {
+	if !ok || got.Name != "okta" || got.ClientID != "c" || got.Type != domain.ProviderTypeOIDC {
 		t.Fatalf("provider = %+v, %v", got, ok)
+	}
+}
+
+func TestProviderTypesAreTheEnginesOwnProviders(t *testing.T) {
+	p := &object.Provider{Name: domain.BuildProviderKey(tenantID, "corp"), CustomTokenUrl: "https://old.test/token", IssuerUrl: "https://old.test"}
+	applyProvider(p, domain.IdentityProvider{TenantID: tenantID, Name: "corp", Type: domain.ProviderTypeMicrosoft, ClientID: "m", ClientSecret: "s", DirectoryID: "contoso.onmicrosoft.com"})
+	if p.Type != "AzureAD" || p.Domain != "contoso.onmicrosoft.com" || p.CustomTokenUrl != "" || p.IssuerUrl != "" || p.ClientSecret != "s" {
+		t.Fatalf("microsoft = %+v", p)
+	}
+	if got, ok := parseProvider(tenantID, p); !ok || got.Type != domain.ProviderTypeMicrosoft || got.DirectoryID != "contoso.onmicrosoft.com" {
+		t.Fatalf("microsoft = %+v, %v", got, ok)
+	}
+
+	applyProvider(p, domain.IdentityProvider{TenantID: tenantID, Name: "corp", Type: domain.ProviderTypeGoogle, ClientID: "g"})
+	if p.Type != "Google" || p.Domain != "" || p.ClientSecret != "s" {
+		t.Fatalf("google = %+v", p)
+	}
+	if got, ok := parseProvider(tenantID, p); !ok || got.Type != domain.ProviderTypeGoogle {
+		t.Fatalf("google = %+v, %v", got, ok)
+	}
+
+	p.Type = "GitHub"
+	if _, ok := parseProvider(tenantID, p); ok {
+		t.Fatal("a provider of a type Kagi does not federate was read")
 	}
 }
 

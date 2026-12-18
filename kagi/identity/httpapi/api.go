@@ -87,6 +87,8 @@ type UseCases struct {
 	Catalog                  *domain.Catalog
 	// PlatformTenantID is the tenant that sees the platform-only scopes and profiles of the catalog.
 	PlatformTenantID ids.UUID
+	// ProviderRedirectURI is where the identity providers send the person back, which the admin registers there.
+	ProviderRedirectURI string
 }
 
 // NewConfig is the huma configuration of Kagi: OpenAPI 3.1, no docs, spec or schema routes of huma (apidocs serves
@@ -108,7 +110,7 @@ func NewConfig() huma.Config {
 	config.Tags = []*huma.Tag{
 		{Name: tagUsers, Description: "Console users of the tenant."},
 		{Name: tagApps, Description: "M2M apps of the tenant and their scopes."},
-		{Name: tagProviders, Description: "OIDC identity providers federated into the tenant's login."},
+		{Name: tagProviders, Description: "Identity providers (OpenID Connect, Google, Microsoft Entra ID) federated into the tenant's login."},
 		{Name: tagTenants, Description: "Platform operations on other tenants."},
 		{Name: tagCatalog, Description: "The scope catalog and the audit log of the tenant."},
 		{Name: tagMessaging, Description: "The email and SMS providers the login pages send codes through."},

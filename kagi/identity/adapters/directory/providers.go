@@ -46,11 +46,7 @@ func (d *Directory) AddIdentityProvider(_ context.Context, provider domain.Ident
 	if existing != nil {
 		return errs.Newf(errs.Conflict, "identity provider %s already exists", provider.Name)
 	}
-	created := &object.Provider{
-		Owner: adminOwner, Name: provider.ProviderKey(), CreatedTime: formatTime(provider.CreatedAt),
-		Category: "OAuth", Type: "Custom", Scopes: "openid profile email",
-		UserMapping: map[string]string{"id": "sub", "username": "preferred_username", "displayName": "name", "email": "email", "avatarUrl": "picture"},
-	}
+	created := &object.Provider{Owner: adminOwner, Name: provider.ProviderKey(), CreatedTime: formatTime(provider.CreatedAt), Category: "OAuth"}
 	applyProvider(created, provider)
 	_, err = object.AddProvider(created)
 	return err
@@ -82,17 +78,39 @@ func (d *Directory) DeleteIdentityProvider(_ context.Context, tenantID ids.UUID,
 	return err
 }
 
+// providerTypes are the engine's own providers of each type: Custom with the endpoints of the issuer's discovery,
+// Google, and AzureAD, whose Domain is the customer's directory ("common" when empty).
+var providerTypes = map[domain.IdentityProviderType]string{
+	domain.ProviderTypeOIDC: "Custom", domain.ProviderTypeGoogle: "Google", domain.ProviderTypeMicrosoft: "AzureAD",
+}
+
 func applyProvider(o *object.Provider, p domain.IdentityProvider) {
+	o.Type = providerTypes[p.Type]
 	o.DisplayName = p.DisplayName
-	o.IssuerUrl = p.Issuer
-	o.ProviderUrl = p.Issuer
 	o.ClientId = p.ClientID
-	o.CustomAuthUrl = p.AuthorizationURL
-	o.CustomTokenUrl = p.TokenURL
-	o.CustomUserInfoUrl = p.UserinfoURL
+	o.IssuerUrl, o.ProviderUrl, o.Domain = "", "", ""
+	o.CustomAuthUrl, o.CustomTokenUrl, o.CustomUserInfoUrl, o.Scopes, o.UserMapping = "", "", "", "", nil
+	switch p.Type {
+	case domain.ProviderTypeOIDC:
+		o.IssuerUrl, o.ProviderUrl = p.Issuer, p.Issuer
+		o.CustomAuthUrl, o.CustomTokenUrl, o.CustomUserInfoUrl = p.AuthorizationURL, p.TokenURL, p.UserinfoURL
+		o.Scopes = "openid profile email"
+		o.UserMapping = map[string]string{"id": "sub", "username": "preferred_username", "displayName": "name", "email": "email", "avatarUrl": "picture"}
+	case domain.ProviderTypeMicrosoft:
+		o.Domain = p.DirectoryID
+	}
 	if p.ClientSecret != "" {
 		o.ClientSecret = p.ClientSecret
 	}
+}
+
+func readProviderType(o *object.Provider) (domain.IdentityProviderType, bool) {
+	for t, engineType := range providerTypes {
+		if engineType == o.Type {
+			return t, true
+		}
+	}
+	return "", false
 }
 
 func parseProvider(tenantID ids.UUID, o *object.Provider) (domain.IdentityProvider, bool) {
@@ -100,12 +118,18 @@ func parseProvider(tenantID ids.UUID, o *object.Provider) (domain.IdentityProvid
 	if !ok {
 		return domain.IdentityProvider{}, false
 	}
+	providerType, ok := readProviderType(o)
+	if !ok {
+		return domain.IdentityProvider{}, false
+	}
 	return domain.IdentityProvider{
 		TenantID:         tenantID,
 		Name:             name,
+		Type:             providerType,
 		DisplayName:      o.DisplayName,
 		Issuer:           o.IssuerUrl,
 		ClientID:         o.ClientId,
+		DirectoryID:      o.Domain,
 		AuthorizationURL: o.CustomAuthUrl,
 		TokenURL:         o.CustomTokenUrl,
 		UserinfoURL:      o.CustomUserInfoUrl,

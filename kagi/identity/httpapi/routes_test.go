@@ -27,6 +27,7 @@ import (
 	"github.com/kumi-blocks/libs/kumi-keys/go/keys/keystest"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 
+	"github.com/kumi-blocks/kagi/kagi/identity/adapters/directory"
 	"github.com/kumi-blocks/kagi/kagi/identity/command"
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 	"github.com/kumi-blocks/kagi/kagi/identity/httpapi"
@@ -106,6 +107,7 @@ func newServerWith(t *testing.T, signer keys.Signer) *server {
 	}
 	env := identitytest.NewEnv()
 	d := env.Deps
+	d.Discovery = directory.NewIssuerDiscovery(true)
 	signingKeys := command.NewSigningKeys(d, signer, env.Store, command.RotationSettings{Ring: keyRing, CertName: "cert-kumi", ActivationDelay: time.Minute})
 	accesses := &accessLog{}
 	router, err := httpapi.NewRouter(httpapi.RouterConfig{
@@ -121,7 +123,7 @@ func newServerWith(t *testing.T, signer keys.Signer) *server {
 			UpdatePasswordRecovery: command.NewUpdatePasswordRecovery(d), UpdateBranding: command.NewUpdateBranding(d),
 			UpdatePasswordPolicy: command.NewUpdatePasswordPolicy(d), SigningKeys: signingKeys,
 			Queries: query.New(d.Directory, d.Audit, d.Settings.Lockout, d.Clock), Catalog: d.Catalog,
-			PlatformTenantID: d.Settings.PlatformTenantID,
+			PlatformTenantID: d.Settings.PlatformTenantID, ProviderRedirectURI: providerRedirectURI,
 		},
 	})
 	if err != nil {
@@ -310,15 +312,72 @@ func TestAppsAPI(t *testing.T) {
 	s.call("DELETE", "/v1/apps/"+appID, "", token).expect(t, 404, "KUMI-0005")
 }
 
-func TestIdentityProvidersAPI(t *testing.T) {
+const providerRedirectURI = "https://auth.kumi.test/callback"
+
+// startOIDCIssuer serves the discovery document of an OpenID provider; issuer is what it answers as its issuer, its
+// own URL when empty.
+func startOIDCIssuer(t *testing.T, issuer string) *httptest.Server {
+	t.Helper()
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/.well-known/openid-configuration" {
+			http.NotFound(w, r)
+			return
+		}
+		answered := issuer
+		if answered == "" {
+			answered = server.URL
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"issuer": answered, "authorization_endpoint": server.URL + "/authorize",
+			"token_endpoint": server.URL + "/token", "userinfo_endpoint": server.URL + "/userinfo", "jwks_uri": server.URL + "/jwks",
+		})
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+func TestIdentityProviderTypesListTheirFields(t *testing.T) {
+	s := newServer(t)
+	types := s.call("GET", "/v1/identity-provider-types", "", s.sign(identitytest.TenantID, "reader", "kagi:idps:read")).expect(t, 200, "")
+	fields := map[string][]string{}
+	for _, item := range types.body["data"].([]any) {
+		entry := item.(map[string]any)
+		for _, f := range entry["fields"].([]any) {
+			field := f.(map[string]any)
+			name := field["name"].(string)
+			if field["required"] == true {
+				name += "*"
+			}
+			fields[entry["type"].(string)] = append(fields[entry["type"].(string)], name)
+		}
+	}
+	want := map[string][]string{
+		"oidc": {"issuer*", "client_id*", "client_secret*"}, "google": {"client_id*", "client_secret*"},
+		"microsoft": {"client_id*", "client_secret*", "directory_id"},
+	}
+	if !reflect.DeepEqual(fields, want) || types.body["redirect_uri"] != providerRedirectURI {
+		t.Fatalf("fields = %v, redirect = %v", fields, types.body["redirect_uri"])
+	}
+	s.call("GET", "/v1/identity-provider-types", "", s.sign(identitytest.TenantID, "nobody")).expect(t, 403, "KUMI-0004")
+}
+
+func TestOIDCProviderKeepsTheEndpointsOfItsIssuersDiscovery(t *testing.T) {
 	s := newServer(t)
 	token := s.sign(identitytest.TenantID, adminSubject, allScopes...)
-	body := `{"name":"okta","issuer":"https://okta.test","client_id":"c","client_secret":"s","authorization_url":"https://okta.test/a","token_url":"https://okta.test/t","userinfo_url":"https://okta.test/u"}`
+	issuer := startOIDCIssuer(t, "")
+	body := `{"name":"okta","type":"oidc","issuer":"` + issuer.URL + `","client_id":"c","client_secret":"s"}`
 
-	s.call("POST", "/v1/identity-providers", strings.Replace(body, `"https://okta.test/t"`, `"ftp://x"`, 1), token).expect(t, 400, "KUMI-0001")
+	s.call("POST", "/v1/identity-providers", strings.Replace(body, issuer.URL, "ftp://x", 1), token).expect(t, 400, "KUMI-0001")
+	s.call("POST", "/v1/identity-providers", strings.Replace(body, `"type":"oidc"`, `"type":"saml"`, 1), token).expect(t, 400, "KUMI-0001")
+	s.call("POST", "/v1/identity-providers", `{"name":"okta","type":"oidc","client_id":"c","client_secret":"s"}`, token).expect(t, 400, "KUMI-0001")
 	created := s.call("POST", "/v1/identity-providers", body, token).expect(t, 201, "")
 	if _, ok := created.body["client_secret"]; ok {
 		t.Fatal("secret answered")
+	}
+	if created.body["type"] != "oidc" || created.body["token_url"] != issuer.URL+"/token" || created.body["userinfo_url"] != issuer.URL+"/userinfo" ||
+		created.body["authorization_url"] != issuer.URL+"/authorize" || created.body["redirect_uri"] != providerRedirectURI {
+		t.Fatalf("created = %v", created.body)
 	}
 	s.call("POST", "/v1/identity-providers", body, token).expect(t, 409, "KUMI-0006")
 	s.call("GET", "/v1/identity-providers/okta", "", token).expect(t, 200, "")
@@ -329,6 +388,42 @@ func TestIdentityProvidersAPI(t *testing.T) {
 		t.Fatal("list")
 	}
 	s.call("DELETE", "/v1/identity-providers/okta", "", token).expect(t, 204, "")
+}
+
+func TestOIDCProviderIsRefusedWhenItsIssuerDoesNotAnswerOrIsAnother(t *testing.T) {
+	s := newServer(t)
+	token := s.sign(identitytest.TenantID, adminSubject, allScopes...)
+	silent := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(silent.Close)
+	other := startOIDCIssuer(t, "https://someone-else.test")
+
+	for name, issuer := range map[string]string{"no answer": silent.URL, "another issuer": other.URL} {
+		refused := s.call("POST", "/v1/identity-providers", `{"name":"corp","type":"oidc","issuer":"`+issuer+`","client_id":"c","client_secret":"s"}`, token).expect(t, 400, "KAGI-0026")
+		problems, _ := refused.body["errors"].([]any)
+		if len(problems) != 1 || problems[0].(map[string]any)["field"] != "issuer" {
+			t.Fatalf("%s: problem = %v", name, refused.body)
+		}
+	}
+	if got := s.call("GET", "/v1/identity-providers", "", token).expect(t, 200, "").body["data"].([]any); len(got) != 0 {
+		t.Fatalf("a refused provider was kept: %v", got)
+	}
+}
+
+func TestGoogleAndMicrosoftProvidersTakeOnlyTheirFields(t *testing.T) {
+	s := newServer(t)
+	token := s.sign(identitytest.TenantID, adminSubject, allScopes...)
+
+	s.call("POST", "/v1/identity-providers", `{"name":"google","type":"google","issuer":"https://accounts.google.com","client_id":"g","client_secret":"s"}`, token).expect(t, 400, "KUMI-0001")
+	google := s.call("POST", "/v1/identity-providers", `{"name":"google","type":"google","client_id":"g","client_secret":"s"}`, token).expect(t, 201, "")
+	if google.body["type"] != "google" || google.body["redirect_uri"] != providerRedirectURI || google.body["token_url"] != nil {
+		t.Fatalf("google = %v", google.body)
+	}
+	s.call("POST", "/v1/identity-providers", `{"name":"entra","type":"microsoft","client_id":"m","directory_id":"contoso.onmicrosoft.com"}`, token).expect(t, 400, "KUMI-0001")
+	entra := s.call("POST", "/v1/identity-providers", `{"name":"entra","type":"microsoft","client_id":"m","client_secret":"s","directory_id":"contoso.onmicrosoft.com"}`, token).expect(t, 201, "")
+	if entra.body["type"] != "microsoft" || entra.body["directory_id"] != "contoso.onmicrosoft.com" {
+		t.Fatalf("entra = %v", entra.body)
+	}
+	s.call("POST", "/v1/identity-providers", `{"name":"entra2","type":"microsoft","client_id":"m","client_secret":"s"}`, token).expect(t, 201, "")
 }
 
 func TestScopesAndAuthorization(t *testing.T) {

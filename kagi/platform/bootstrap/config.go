@@ -37,6 +37,9 @@ type Config struct {
 	// the console's client secret.
 	ConsoleJWKSURI      string `env:"KAGI_CONSOLE_JWKS_URI"`
 	PlatformAdminSecret string `env:"KAGI_PLATFORM_ADMIN_SECRET"`
+	// IdPPrivateHosts lets the issuer of an oidc provider be on a private network; off, Kagi reads discovery
+	// documents from the Internet only.
+	IdPPrivateHosts bool `env:"KAGI_IDP_PRIVATE_HOSTS" envDefault:"false"`
 	// TemporaryPasswordTTL is how long a temporary password Kagi issues signs in before its first change (ADR 29).
 	TemporaryPasswordTTL time.Duration `env:"KAGI_TEMPORARY_PASSWORD_TTL" envDefault:"72h"`
 
@@ -200,6 +203,11 @@ func (c Config) readPlatformTenant() (ids.UUID, error) {
 		return ids.Nil, fmt.Errorf("TENANCY_TENANT_ID must be the UUID of the platform tenant: %q", c.PlatformTenantID)
 	}
 	return id, nil
+}
+
+// readProviderRedirectURI is the engine's callback page, where an identity provider sends the person back.
+func (c Config) readProviderRedirectURI() string {
+	return strings.TrimSuffix(c.Issuer, "/") + "/callback"
 }
 
 // readIssuerHost is the host the identity provider reads the iss of a sign-in's tokens from.

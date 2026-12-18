@@ -28,6 +28,7 @@ type Env struct {
 	Clock     *clock.Fake
 	SignIn    *SignIn
 	SignIns   *SignIns
+	Discovery *Discovery
 }
 
 func NewEnv() Env {
@@ -35,11 +36,11 @@ func NewEnv() Env {
 	if err != nil {
 		panic(err)
 	}
-	c, s, clk, signIn, signIns := NewDirectory(), NewStore(), clock.NewFake(Start), NewSignIn(), NewSignIns()
+	c, s, clk, signIn, signIns, discovery := NewDirectory(), NewStore(), clock.NewFake(Start), NewSignIn(), NewSignIns(), NewDiscovery()
 	return Env{
-		Directory: c, Store: s, Clock: clk, SignIn: signIn, SignIns: signIns,
+		Directory: c, Store: s, Clock: clk, SignIn: signIn, SignIns: signIns, Discovery: discovery,
 		Deps: command.Deps{
-			UoW: s, Tenants: s, Audit: s, Events: s, InitialCredentials: s, Directory: c, Catalog: scopes,
+			UoW: s, Tenants: s, Audit: s, Events: s, InitialCredentials: s, Directory: c, Discovery: discovery, Catalog: scopes,
 			SignIn: signIn, SignIns: signIns,
 			IDs: ids.NewGenerator(clk), Clock: clk, Logger: slog.New(slog.DiscardHandler),
 			GenerateSecret: func() (string, error) { return "secret", nil },

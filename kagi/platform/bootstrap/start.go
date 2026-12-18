@@ -134,7 +134,8 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 	}
 	return command.Deps{
 		UoW: store, Tenants: store, Audit: store, Events: store, InitialCredentials: store, Directory: admin, SignIns: store, Catalog: scopes,
-		IDs: ids.NewGenerator(clock.System()), Clock: clock.System(), Logger: logger,
+		Discovery: directory.NewIssuerDiscovery(cfg.IdPPrivateHosts),
+		IDs:       ids.NewGenerator(clock.System()), Clock: clock.System(), Logger: logger,
 		Settings: command.Settings{
 			PlatformTenantID:     platform,
 			MinPasswordLength:    cfg.MinPasswordLength,
@@ -145,6 +146,7 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 			PlatformAdminSecret:  cfg.PlatformAdminSecret,
 			TemporaryPasswordTTL: cfg.TemporaryPasswordTTL,
 			SignIn:               cfg.SignIn.toLimits(),
+			ProviderRedirectURI:  cfg.readProviderRedirectURI(),
 		},
 	}, nil
 }
@@ -192,6 +194,7 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		Onboardings:              query.NewOnboardings(deps.Tenants, deps.InitialCredentials, deps.Directory, deps.Settings.PlatformTenantID, deps.Clock),
 		Catalog:                  deps.Catalog,
 		PlatformTenantID:         deps.Settings.PlatformTenantID,
+		ProviderRedirectURI:      deps.Settings.ProviderRedirectURI,
 	}
 }
 

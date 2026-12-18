@@ -31,6 +31,7 @@ var (
 	ErrMFAPolicyLocked         = errcodes.MFAPolicyLocked
 	ErrIPNotAllowed            = errcodes.IPNotAllowed
 	ErrAllowlistLocksOut       = errcodes.AllowlistLocksOut
+	ErrIssuerDiscovery         = errcodes.IssuerDiscoveryFailed
 )
 
 // ProfileInUseError refuses to delete a profile people have; the caller gets how many.

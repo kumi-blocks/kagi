@@ -38,6 +38,8 @@ type Settings struct {
 	SignIn domain.SignInLimits
 	// MaxProfiles is how many profiles of its own a tenant may have (ADR 32 point 4).
 	MaxProfiles int
+	// ProviderRedirectURI is where the identity providers send the person back, which the admin registers there.
+	ProviderRedirectURI string
 }
 
 // Deps are the ports shared by the use cases.
@@ -48,6 +50,7 @@ type Deps struct {
 	Events             domain.EventRecorder
 	InitialCredentials domain.InitialCredentialRepository
 	Directory          domain.Directory
+	Discovery          domain.IssuerDiscovery
 	SignIn             domain.SignInAuthority
 	SignIns            domain.SignInRepository
 	Catalog            *domain.Catalog

@@ -131,3 +131,16 @@ type Directory interface {
 	// CheckPassword answers why the password breaks the tenant's policy, or "" when it does not.
 	CheckPassword(ctx context.Context, tenantID ids.UUID, username, password string) (string, error)
 }
+
+// IssuerEndpoints are the endpoints an OpenID provider's discovery document answers.
+type IssuerEndpoints struct {
+	AuthorizationURL string
+	TokenURL         string
+	UserinfoURL      string
+}
+
+// IssuerDiscovery reads <issuer>/.well-known/openid-configuration. It answers ErrIssuerDiscovery when the issuer does
+// not answer, answers no endpoints or names another issuer (OpenID Connect Discovery 1.0, section 4.3).
+type IssuerDiscovery interface {
+	Discover(ctx context.Context, issuer string) (IssuerEndpoints, error)
+}

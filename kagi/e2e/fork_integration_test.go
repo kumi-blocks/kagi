@@ -16,6 +16,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"os/exec"
@@ -120,18 +121,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 		t.Fatalf("claims = %+v", claims)
 	}
 
-	provider := `{"name":"corp-oidc","issuer":"https://idp.example.com","client_id":"kumi","client_secret":"federation-secret",` +
-		`"authorization_url":"https://idp.example.com/authorize","token_url":"https://idp.example.com/token","userinfo_url":"https://idp.example.com/userinfo"}`
-	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/identity-providers", provider, http.StatusCreated, nil)
-	var listed struct {
-		Data []struct {
-			Name string `json:"name"`
-		} `json:"data"`
-	}
-	callAPI(t, f.api, adminToken, http.MethodGet, "/v1/identity-providers", "", http.StatusOK, &listed)
-	if len(listed.Data) != 1 || listed.Data[0].Name != "corp-oidc" {
-		t.Fatalf("identity providers = %+v", listed.Data)
-	}
+	checkIdentityProviders(t, f, tenant, adminToken)
 
 	settingsToken := issueToken(t, f.idp, adminApp.ClientID, adminApp.ClientSecret,
 		"kagi:messaging:read kagi:messaging:write kagi:policies:read kagi:policies:write kagi:branding:read kagi:branding:write kagi:users:write")
@@ -247,6 +237,7 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 		"KAGI_KEYS_ACTIVATION_DELAY=3s",
 		"KAGI_CONSOLE_REDIRECT_URIS="+consoleURI,
 		"KAGI_MESSAGING_PRIVATE_HOSTS=true",
+		"KAGI_IDP_PRIVATE_HOSTS=true",
 		"KAGI_BOOTSTRAP_ADMIN_USERNAME="+bootstrapAdmin,
 		"KAGI_BOOTSTRAP_ADMIN_EMAIL=root@example.com",
 		"KAGI_BOOTSTRAP_ADMIN_PASSWORD="+bootstrapPass,
@@ -542,6 +533,75 @@ func readAccessToken(status int, body string) string {
 		return ""
 	}
 	return out.AccessToken
+}
+
+// startIssuer serves an OpenID provider's discovery document that answers answered as its issuer, its own URL
+// when empty.
+func startIssuer(t *testing.T, answered string) *httptest.Server {
+	t.Helper()
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/.well-known/openid-configuration" {
+			http.NotFound(w, r)
+			return
+		}
+		issuer := answered
+		if issuer == "" {
+			issuer = server.URL
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"issuer": issuer, "authorization_endpoint": server.URL + "/authorize",
+			"token_endpoint": server.URL + "/token", "userinfo_endpoint": server.URL + "/userinfo", "jwks_uri": server.URL + "/jwks",
+		})
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+// checkIdentityProviders saves an oidc provider with the endpoints of its issuer's discovery and a google one, on
+// the engine's own Custom and Google providers, and refuses an issuer that names another one without writing it.
+func checkIdentityProviders(t *testing.T, f startedFork, tenant ids.UUID, adminToken string) {
+	t.Helper()
+	issuer, impostor := startIssuer(t, ""), startIssuer(t, "https://someone-else.example.com")
+	var types struct {
+		Data []struct {
+			Type string `json:"type"`
+		} `json:"data"`
+		RedirectURI string `json:"redirect_uri"`
+	}
+	callAPI(t, f.api, adminToken, http.MethodGet, "/v1/identity-provider-types", "", http.StatusOK, &types)
+	if types.RedirectURI != f.idp+"/callback" || len(types.Data) != 3 || types.Data[0].Type != "oidc" || types.Data[1].Type != "google" || types.Data[2].Type != "microsoft" {
+		t.Fatalf("provider types = %+v", types.Data)
+	}
+
+	var created struct {
+		Type        string `json:"type"`
+		TokenURL    string `json:"token_url"`
+		RedirectURI string `json:"redirect_uri"`
+	}
+	provider := `{"name":"corp-oidc","type":"oidc","issuer":"` + issuer.URL + `","client_id":"kumi","client_secret":"federation-secret"}`
+	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/identity-providers", provider, http.StatusCreated, &created)
+	if created.Type != "oidc" || created.TokenURL != issuer.URL+"/token" || created.RedirectURI != f.idp+"/callback" {
+		t.Fatalf("created = %+v", created)
+	}
+	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/identity-providers",
+		`{"name":"impostor","type":"oidc","issuer":"`+impostor.URL+`","client_id":"kumi","client_secret":"s"}`, http.StatusBadRequest, nil)
+	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/identity-providers",
+		`{"name":"google","type":"google","client_id":"kumi.apps.googleusercontent.com","client_secret":"google-secret"}`, http.StatusCreated, nil)
+
+	rows := queryEngineSQL(t, f, `select string_agg(type || ' ' || custom_token_url, ',' order by name) from provider where name like '`+tenant.String()+`-idp-%'`)
+	if rows != "Custom "+issuer.URL+"/token,Google " {
+		t.Fatalf("engine providers = %q", rows)
+	}
+	var listed struct {
+		Data []struct {
+			Name string `json:"name"`
+		} `json:"data"`
+	}
+	callAPI(t, f.api, adminToken, http.MethodGet, "/v1/identity-providers", "", http.StatusOK, &listed)
+	if len(listed.Data) != 2 {
+		t.Fatalf("identity providers = %+v", listed.Data)
+	}
 }
 
 func callAPI(t *testing.T, api, token, method, path, body string, want int, out any) {

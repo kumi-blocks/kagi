@@ -82,6 +82,45 @@ func TestNamesInTheIdentityProvider(t *testing.T) {
 	}
 }
 
+func TestEachTypeOfProviderTakesOnlyItsFields(t *testing.T) {
+	readFields := func(err error) []string {
+		var e *errs.Error
+		if !errors.As(err, &e) {
+			return nil
+		}
+		var names []string
+		for _, f := range e.Fields() {
+			names = append(names, f.Field)
+		}
+		return names
+	}
+	cases := []struct {
+		provider       IdentityProvider
+		secretRequired bool
+		want           []string
+	}{
+		{IdentityProvider{Type: ProviderTypeOIDC, Issuer: "https://idp.test", ClientID: "c", ClientSecret: "s"}, true, nil},
+		{IdentityProvider{Type: ProviderTypeOIDC, ClientID: "c"}, true, []string{"issuer", "client_secret"}},
+		{IdentityProvider{Type: ProviderTypeOIDC, Issuer: "https://idp.test", ClientID: "c"}, false, nil},
+		{IdentityProvider{Type: ProviderTypeOIDC, Issuer: "https://idp.test", ClientID: "c", DirectoryID: "d"}, false, []string{"directory_id"}},
+		{IdentityProvider{Type: ProviderTypeGoogle, ClientID: "g", Issuer: "https://accounts.google.com"}, false, []string{"issuer"}},
+		{IdentityProvider{Type: ProviderTypeMicrosoft, ClientID: "m", ClientSecret: "s"}, true, nil},
+		{IdentityProvider{Type: ProviderTypeMicrosoft, DirectoryID: "contoso"}, true, []string{"client_id", "client_secret"}},
+		{IdentityProvider{Type: "saml", ClientID: "c"}, true, []string{"type"}},
+	}
+	for _, c := range cases {
+		err := c.provider.CheckFields(c.secretRequired)
+		if got := readFields(err); !slices.Equal(got, c.want) || (c.want == nil) != (err == nil) {
+			t.Fatalf("%+v: fields = %v, err = %v, want %v", c.provider, got, err, c.want)
+		}
+	}
+	kinds := ListIdentityProviderKinds()
+	kinds[0].Fields[0].Name = "changed"
+	if ListIdentityProviderKinds()[0].Fields[0].Name != "issuer" || len(kinds) != 3 {
+		t.Fatal("the list of types is shared")
+	}
+}
+
 func TestCatalogComputesEffectiveScopesAndAudiences(t *testing.T) {
 	c, err := NewCatalog(
 		[]Module{{Name: "kura", Block: "kura", Scopes: []ScopeEntry{{Name: "kura:a:read"}, {Name: "kura:b:read"}}}, {Name: "kagi", Block: "kagi", Scopes: []ScopeEntry{{Name: "kagi:users:read"}}}},
