@@ -1203,6 +1203,17 @@ export const MfaRuleOptional = "Optional";
 
 export const RequiredUpdatePassword = "RequiredUpdatePassword";
 
+// the sign-in error code of a temporary password Kagi issued that expired before its first change
+export const TemporaryPasswordExpired = "temporary-password-expired";
+export const TemporaryPasswordExpiresProperty = "kumi_temporary_password_expires_at";
+
+export function getSigninErrorMessage(res: {code?: string; msg?: string}): string {
+  if (res.code === TemporaryPasswordExpired) {
+    return i18next.t("login:Your temporary password has expired, ask whoever registered you for a new one");
+  }
+  return `${i18next.t("application:Failed to sign in")}: ${res.msg}`;
+}
+
 export function goToUpdatePassword(applicationName?: string) {
   // remember where the login was started from, to go back after the password is updated
   const signinUrl = localStorage.getItem("signinUrl");

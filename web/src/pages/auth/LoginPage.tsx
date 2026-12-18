@@ -870,7 +870,7 @@ export default function LoginPage({type = "login", application: applicationProp,
           if (res.status === "ok") {
             checkMfa(res, values, casParams, (ok) => handleCasLoginResult(ok, casParams));
           } else {
-            Setting.showMessage("error", `${i18next.t("application:Failed to sign in")}: ${res.msg}`);
+            Setting.showMessage("error", Setting.getSigninErrorMessage(res));
             onRejected();
           }
         })
@@ -886,7 +886,7 @@ export default function LoginPage({type = "login", application: applicationProp,
         } else if (res.status === "ok") {
           checkMfa(res, values, oAuthParams, (ok) => handleLoginResult(ok, values, oAuthParams));
         } else {
-          Setting.showMessage("error", `${i18next.t("application:Failed to sign in")}: ${res.msg}`);
+          Setting.showMessage("error", Setting.getSigninErrorMessage(res));
           onRejected();
         }
       })

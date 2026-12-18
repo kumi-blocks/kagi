@@ -69,6 +69,7 @@ export default function UpdatePasswordPage() {
   const organization = account.organization ?? application?.organizationObj;
   const passwordOptions: string[] = organization?.passwordOptions ?? [];
   const needOldPassword = (account.password !== "" || account.ldap !== "") && !Setting.isLocalAdminUser(account);
+  const temporary = Boolean(account.properties?.[Setting.TemporaryPasswordExpiresProperty]);
 
   const submit = () => {
     if (password === "" || confirm === "") {
@@ -112,7 +113,10 @@ export default function UpdatePasswordPage() {
     UserBackend.setPassword(account.owner, account.name, encryptedOldPassword, encryptedNewPassword)
       .then((res: any) => {
         if (res.status !== "ok") {
-          Setting.showMessage("error", i18next.t(`user:${res.msg}`));
+          Setting.showMessage(
+            "error",
+            res.code === Setting.TemporaryPasswordExpired ? Setting.getSigninErrorMessage(res) : i18next.t(`user:${res.msg}`),
+          );
           return;
         }
         Setting.showMessage("success", i18next.t("user:Password set successfully"));
@@ -134,6 +138,11 @@ export default function UpdatePasswordPage() {
         }}
       >
         <h1 className="text-xl font-semibold tracking-tight">{i18next.t("user:You need to update your password")}</h1>
+        {temporary ? (
+          <p className="text-sm text-muted-foreground">
+            {i18next.t("user:Your password is temporary: choose your own to continue")}
+          </p>
+        ) : null}
         {needOldPassword ? (
           <div className="space-y-2">
             <Label htmlFor="oldPassword">{i18next.t("user:Old Password")}</Label>

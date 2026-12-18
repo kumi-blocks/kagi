@@ -1453,6 +1453,7 @@
     "WeChat": "WeChat",
     "WebAuthn": "WebAuthn",
     "Welcome to Casdoor": "Welcome to Casdoor",
+    "Your temporary password has expired, ask whoever registered you for a new one": "Your temporary password has expired, ask whoever registered you for a new one",
     "sign up now": "sign up now",
     "username or Email": "username or Email",
     "username or phone": "username or phone",
@@ -2664,6 +2665,7 @@
     "You need to update your password": "You need to update your password",
     "Your account and its sign-in sessions will be deleted, and you can't sign in with it any more": "Your account and its sign-in sessions will be deleted, and you can't sign in with it any more",
     "Your account has been deleted": "Your account has been deleted",
+    "Your password is temporary: choose your own to continue": "Your password is temporary: choose your own to continue",
     "Your password must be updated before you can continue to use your account, please click the \"Modify password...\" button below": "Your password must be updated before you can continue to use your account, please click the \"Modify password...\" button below",
     "Zip code": "Zip code",
     "input password": "input password"

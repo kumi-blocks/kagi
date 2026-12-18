@@ -1451,6 +1451,7 @@
     "WeChat": "Início de sessão WeChat",
     "WebAuthn": "Autenticação WebAuthn",
     "Welcome to Casdoor": "Bem-vindo ao Casdoor",
+    "Your temporary password has expired, ask whoever registered you for a new one": "Sua senha temporária venceu, peça uma nova a quem cadastrou você",
     "sign up now": "Inscreva-se agora",
     "username or Email": "Nome de usuário ou email",
     "username or phone": "Nome de usuário ou telefone",
@@ -2654,6 +2655,7 @@
     "You need to update your password": "Você precisa atualizar sua senha",
     "Your account and its sign-in sessions will be deleted, and you can't sign in with it any more": "Sua conta e suas sessões serão excluídas e você não poderá mais entrar com ela",
     "Your account has been deleted": "Sua conta foi excluída",
+    "Your password is temporary: choose your own to continue": "Sua senha é temporária: escolha a sua para continuar",
     "Your password must be updated before you can continue to use your account, please click the \"Modify password...\" button below": "Você precisa atualizar sua senha antes de continuar usando sua conta; clique no botão \"Modificar senha...\" abaixo",
     "Zip code": "Código postal",
     "input password": "Digite a senha"
