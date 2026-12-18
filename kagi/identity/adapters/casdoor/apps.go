@@ -146,6 +146,9 @@ func applyApp(o *object.Application, app domain.App) {
 		}
 		o.Scopes = scopes
 		attributes = append(attributes, &object.JwtItem{Name: kumi.ScopesClaim, Category: staticValue, Value: strings.Join(app.Scopes, " "), Type: "String"})
+		if app.DisplayName != "" {
+			attributes = append(attributes, &object.JwtItem{Name: nameClaim, Category: staticValue, Value: app.DisplayName, Type: "String"})
+		}
 	}
 	o.TokenAttributes = attributes
 }

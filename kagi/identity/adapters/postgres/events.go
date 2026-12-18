@@ -101,6 +101,7 @@ func toAuditFact(e domain.AuditEntry) auditfact.Fact {
 		TargetID:   targetID,
 		Result:     string(e.Result),
 		ErrorCode:  e.ErrorCode,
+		ActorLabel: e.Actor.Label,
 		ClientIP:   e.Actor.IP,
 		Channel:    string(e.Actor.Channel),
 		OccurredAt: e.CreatedAt,

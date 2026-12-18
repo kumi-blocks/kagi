@@ -71,6 +71,9 @@ type Actor struct {
 	ClientID string
 	Channel  Channel
 	IP       string
+	// Label is the display name of the caller, from its token's name claim (ADR 27). It is personal data: it goes
+	// only in the audit fact, which Kiroku keeps erasable, never in Kagi's audit_log.
+	Label string
 }
 
 const SubjectKagi = "kagi"

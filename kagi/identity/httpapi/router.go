@@ -165,12 +165,13 @@ func withPeer(next http.Handler) http.Handler {
 	})
 }
 
-// readActor is the caller of the audit entry: the token's subject and client, and the peer address.
+// readActor is the caller of the audit entry: the token's subject, client and name, and the peer address.
 func readActor(ctx context.Context) domain.Actor {
 	actor := domain.Actor{Channel: domain.ChannelAPI}
 	if claims, ok := auth.FromContext(ctx); ok {
 		actor.Subject, actor.ClientID = claims.Subject, claims.ClientID
 	}
+	actor.Label = auth.ReadActorLabel(ctx)
 	actor.IP, _ = ctx.Value(peerKey{}).(string)
 	return actor
 }
