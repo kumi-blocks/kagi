@@ -72,7 +72,6 @@ const (
 	FeatureAccessReview     = "Access reviews"
 	FeatureDelegatedAdmin   = "Delegated administration"
 	FeatureMcpApproval      = "MCP tool call approval"
-	FeatureScimProvisioning = "SCIM provisioning"
 )
 
 const KindOnPremise = "OnPremise"

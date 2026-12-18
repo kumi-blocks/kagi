@@ -127,25 +127,6 @@ func ownerNameFromForm(ctx *context.Context) (string, string) {
 	return ctx.Request.Form.Get("owner"), ctx.Request.Form.Get("name")
 }
 
-var provisioningObject = []string{
-	"/api/test-provisioning",
-	"/api/sync-provisioning",
-	"/api/retry-provisioning",
-	"/api/get-provisioned-accounts",
-	"/api/get-provisioning-tasks",
-}
-
-func getProvisioningObject(ctx *context.Context) (string, string, error) {
-	application, err := object.GetApplication(ctx.Input.Query("id"))
-	if err != nil {
-		return "", "", err
-	}
-	if application == nil {
-		return "", "", nil
-	}
-	return application.Organization, application.Name, nil
-}
-
 func checkIsOrgOwnerObject(urlPath string) bool {
 	for _, suffix := range orgOwnerObject {
 		if strings.HasSuffix(urlPath, suffix) || strings.Contains(urlPath, suffix+"s") {
@@ -228,10 +209,6 @@ func getObject(ctx *context.Context) (string, string, error) {
 	method := ctx.Request.Method
 	path := getRequestPath(ctx)
 
-	// an application row is owned by "admin", the provisioning of an application is authorized by its organization
-	if util.InSlice(provisioningObject, path) {
-		return getProvisioningObject(ctx)
-	}
 	// the controller imports the applications into the organization of the admin who uploads them
 	if path == "/api/upload-applications" {
 		username := getUsername(ctx)
@@ -521,10 +498,6 @@ func getUrlPath(ctx *context.Context) string {
 
 	if strings.HasPrefix(urlPath, "/cas") && (strings.HasSuffix(urlPath, "/serviceValidate") || strings.HasSuffix(urlPath, "/proxy") || strings.HasSuffix(urlPath, "/proxyValidate") || strings.HasSuffix(urlPath, "/validate") || strings.HasSuffix(urlPath, "/p3/serviceValidate") || strings.HasSuffix(urlPath, "/p3/proxyValidate") || strings.HasSuffix(urlPath, "/samlValidate")) {
 		return "/cas"
-	}
-
-	if strings.HasPrefix(urlPath, "/scim") {
-		return "/scim"
 	}
 
 	if object.IsBuiltinMcpPath(urlPath) {

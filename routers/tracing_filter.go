@@ -26,7 +26,7 @@ import (
 
 func isTracedPath(path string) bool {
 	return strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/.well-known/") || strings.HasPrefix(path, "/cas/") ||
-		strings.HasPrefix(path, "/scim/") || strings.HasPrefix(path, "/login/oauth/")
+		strings.HasPrefix(path, "/login/oauth/")
 }
 
 // TracingFilter starts the server span of an API request
