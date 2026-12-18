@@ -49,6 +49,7 @@ type UseCases struct {
 	UpdateUserAccess         *command.UpdateUserAccess
 	UnlockUser               *command.UnlockUser
 	DisableUser              *command.DisableUser
+	EnableUser               *command.EnableUser
 	ResetUserMFA             *command.ResetUserMFA
 	CreateApp                *command.CreateApp
 	ReplaceAppScopes         *command.ReplaceAppScopes

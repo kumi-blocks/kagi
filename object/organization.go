@@ -104,6 +104,9 @@ type Organization struct {
 	AccountMenu        string         `xorm:"varchar(20)" json:"accountMenu"`
 	AccountItems       []*AccountItem `xorm:"mediumtext" json:"accountItems"`
 
+	// ScopesVersion is the version of Kagi's scope catalog the grants of the organization were migrated to (ADR 32).
+	ScopesVersion int `json:"scopesVersion"`
+
 	DcrPolicy    string                 `xorm:"varchar(100)" json:"dcrPolicy"`
 	IdJagIssuers []*FederatedCredential `xorm:"mediumtext" json:"idJagIssuers"`
 

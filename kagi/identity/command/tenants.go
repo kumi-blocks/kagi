@@ -282,8 +282,9 @@ func NewReconcileProfiles(d Deps) *ReconcileProfiles { return &ReconcileProfiles
 
 // Execute recomputes the effective scopes of every user of every provisioned tenant from the catalog this binary
 // carries, so a profile changed in the catalog reaches the users that have it (KUM-94), and a customer tenant's user
-// loses the platform-only scopes (ADR 26). It answers how many users
-// changed. A tenant that fails is logged and skipped; the next start tries again.
+// loses the platform-only scopes (ADR 26). A tenant whose grants are behind the catalog's version has the renamed and
+// split scopes of its users and apps rewritten once (ADR 32 section 2.6). It answers how many users changed. A tenant
+// that fails is logged and skipped; the next start tries again.
 func (uc *ReconcileProfiles) Execute(ctx context.Context) (updated int, err error) {
 	ctx, span := startSpan(ctx, "reconcile_profiles")
 	defer func() { endSpan(span, err) }()
@@ -310,17 +311,37 @@ func (uc *ReconcileProfiles) Execute(ctx context.Context) (updated int, err erro
 }
 
 func (uc *ReconcileProfiles) reconcileTenant(ctx context.Context, tenantID ids.UUID) (int, error) {
+	version, err := uc.d.Casdoor.FindScopesVersion(ctx, tenantID)
+	if err != nil {
+		return 0, err
+	}
+	migrate := version < uc.d.Catalog.Version()
+	updated, err := uc.reconcileUsers(ctx, tenantID, migrate)
+	if err != nil || !migrate {
+		return updated, err
+	}
+	if err = uc.migrateApps(ctx, tenantID); err != nil {
+		return updated, err
+	}
+	return updated, uc.d.Casdoor.SaveScopesVersion(ctx, tenantID, uc.d.Catalog.Version())
+}
+
+func (uc *ReconcileProfiles) reconcileUsers(ctx context.Context, tenantID ids.UUID, migrate bool) (int, error) {
 	users, err := uc.d.Casdoor.ListUsers(ctx, tenantID)
 	if err != nil {
 		return 0, err
 	}
 	updated := 0
 	for _, user := range users {
-		effective := uc.d.Catalog.ComputeEffectiveScopes(user.Profiles, user.Scopes, uc.d.isPlatform(tenantID))
-		if slices.Equal(effective, user.EffectiveScopes) {
+		scopes := user.Scopes
+		if migrate {
+			scopes = uc.d.Catalog.MigrateScopes(user.Scopes)
+		}
+		effective := uc.d.Catalog.ComputeEffectiveScopes(user.Profiles, scopes, uc.d.isPlatform(tenantID))
+		if slices.Equal(effective, user.EffectiveScopes) && slices.Equal(scopes, domain.NormalizeScopes(user.Scopes)) {
 			continue
 		}
-		user.EffectiveScopes = effective
+		user.Scopes, user.EffectiveScopes = scopes, effective
 		c := change{actor: domain.BuildSystemActor(domain.SubjectKagi, domain.ChannelWorker), action: domain.ActionUserScopesRecompute, targetType: domain.TargetUser, targetID: user.ID.String()}
 		if err = uc.d.finish(ctx, c, uc.d.Casdoor.UpdateUserAccess(ctx, user), nil); err != nil {
 			return updated, err
@@ -328,6 +349,25 @@ func (uc *ReconcileProfiles) reconcileTenant(ctx context.Context, tenantID ids.U
 		updated++
 	}
 	return updated, nil
+}
+
+func (uc *ReconcileProfiles) migrateApps(ctx context.Context, tenantID ids.UUID) error {
+	apps, err := uc.d.Casdoor.ListApps(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	for _, app := range apps {
+		scopes := uc.d.Catalog.MigrateScopes(app.Scopes)
+		if app.Kind != domain.AppKindM2M || slices.Equal(scopes, app.Scopes) {
+			continue
+		}
+		app.Scopes = scopes
+		c := change{actor: domain.BuildSystemActor(domain.SubjectKagi, domain.ChannelWorker), action: domain.ActionAppScopesRecompute, targetType: domain.TargetApp, targetID: app.AppID}
+		if err = uc.d.finish(ctx, c, uc.d.Casdoor.UpdateApp(ctx, app), nil); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type ReconcileConsoleApps struct{ d Deps }

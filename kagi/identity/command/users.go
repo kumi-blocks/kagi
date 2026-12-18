@@ -195,6 +195,24 @@ func (uc *DisableUser) Execute(ctx context.Context, in UserActionInput) (user do
 	})
 }
 
+type EnableUser struct{ d Deps }
+
+func NewEnableUser(d Deps) *EnableUser { return &EnableUser{d: d} }
+
+// Execute lets a disabled user sign in again; the tokens revoked at the disable stay revoked.
+func (uc *EnableUser) Execute(ctx context.Context, in UserActionInput) (user domain.User, err error) {
+	ctx, span := startSpan(ctx, "enable_user")
+	defer func() { endSpan(span, err) }()
+
+	c := change{actor: in.Actor, action: domain.ActionUserEnabled, targetType: domain.TargetUser, targetID: in.UserID.String()}
+	user, err = findUser(ctx, uc.d, in.UserID)
+	if err == nil {
+		err = uc.d.Casdoor.EnableUser(ctx, user)
+		user.Enabled = true
+	}
+	return user, uc.d.finish(ctx, c, err, nil)
+}
+
 type ResetUserMFA struct{ d Deps }
 
 func NewResetUserMFA(d Deps) *ResetUserMFA { return &ResetUserMFA{d: d} }
@@ -234,7 +252,7 @@ func listAdded(next, current []string) []string {
 }
 
 func validateAccess(catalog *domain.Catalog, profiles, scopes []string) ([]string, []string, error) {
-	profiles, scopes = domain.NormalizeScopes(profiles), domain.NormalizeScopes(scopes)
+	profiles, scopes = domain.NormalizeScopes(profiles), catalog.ResolveScopes(scopes)
 	if err := catalog.ValidateProfiles(profiles); err != nil {
 		return nil, nil, err
 	}

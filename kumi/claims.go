@@ -3,8 +3,10 @@ package kumi
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -52,7 +54,9 @@ func ApplyTokenRule(claims map[string]any) error {
 	}
 	delete(claims, ScopesClaim)
 
-	scopes := dropUnprovenMoneyScopes(claims, intersectScopes(splitScopes(readString(claims["scope"])), splitScopes(readString(granted))))
+	requested := splitScopes(readString(claims["scope"]))
+	scopes := intersectScopes(appendAliasTargets(requested), splitScopes(readString(granted)))
+	scopes = dropUnprovenMoneyScopes(claims, appendRequestedAliases(scopes, requested))
 	audiences, err := buildAudiences(scopes)
 	if err != nil {
 		return err
@@ -137,6 +141,40 @@ func ListAllowedGrantTypes() []string {
 	res := make([]string, 0, len(allowedGrantTypes))
 	for grantType := range allowedGrantTypes {
 		res = append(res, grantType)
+	}
+	sort.Strings(res)
+	return res
+}
+
+// scopeAliases are the old names of renamed scopes and the scopes each became, which Kagi registers from its catalog:
+// for one version a client that asks an old name gets the new one and the old one (ADR 32 section 2.6).
+var scopeAliases = map[string][]string{}
+
+func RegisterScopeAliases(aliases map[string][]string) {
+	scopeAliases = maps.Clone(aliases)
+}
+
+// ResolveScopeAlias answers the scopes an old name became, or nil.
+func ResolveScopeAlias(scope string) []string {
+	return scopeAliases[scope]
+}
+
+func appendAliasTargets(requested []string) []string {
+	res := slices.Clone(requested)
+	for _, scope := range requested {
+		res = append(res, scopeAliases[scope]...)
+	}
+	return res
+}
+
+// appendRequestedAliases gives back each old name asked whose new scope the token carries.
+func appendRequestedAliases(scopes []string, requested []string) []string {
+	res := slices.Clone(scopes)
+	for _, scope := range requested {
+		if slices.ContainsFunc(scopeAliases[scope], func(target string) bool { return slices.Contains(scopes, target) }) &&
+			!slices.Contains(res, scope) {
+			res = append(res, scope)
+		}
 	}
 	sort.Strings(res)
 	return res

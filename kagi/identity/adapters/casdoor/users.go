@@ -139,6 +139,10 @@ func (a *Admin) DisableUser(_ context.Context, user domain.User) error {
 	return a.updateUser(user, []string{"is_forbidden"}, func(u *object.User) { u.IsForbidden = true })
 }
 
+func (a *Admin) EnableUser(_ context.Context, user domain.User) error {
+	return a.updateUser(user, []string{"is_forbidden"}, func(u *object.User) { u.IsForbidden = false })
+}
+
 // ResetUserMFA clears every second factor; with MFA required by the organization the next sign-in enrols a new one.
 func (a *Admin) ResetUserMFA(_ context.Context, user domain.User) error {
 	columns := []string{"preferred_mfa_type", "totp_secret", "recovery_codes", "mfa_phone_enabled", "mfa_email_enabled", "mfa_remember_deadline"}

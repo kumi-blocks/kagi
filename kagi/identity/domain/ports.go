@@ -73,6 +73,9 @@ type SigningCert struct {
 type CasdoorAdmin interface {
 	EnsureOrganization(ctx context.Context, org Organization) error
 	SetOrganizationEnabled(ctx context.Context, tenantID ids.UUID, enabled bool) error
+	// FindScopesVersion answers the catalog version the tenant's grants were migrated to; 0 before any.
+	FindScopesVersion(ctx context.Context, tenantID ids.UUID) (int, error)
+	SaveScopesVersion(ctx context.Context, tenantID ids.UUID, version int) error
 
 	FindApp(ctx context.Context, tenantID ids.UUID, appID string) (App, error)
 	ListApps(ctx context.Context, tenantID ids.UUID) ([]App, error)
@@ -89,6 +92,7 @@ type CasdoorAdmin interface {
 	UpdateUserAccess(ctx context.Context, user User) error
 	UnlockUser(ctx context.Context, user User) error
 	DisableUser(ctx context.Context, user User) error
+	EnableUser(ctx context.Context, user User) error
 	ResetUserMFA(ctx context.Context, user User) error
 
 	FindIdentityProvider(ctx context.Context, tenantID ids.UUID, name string) (IdentityProvider, error)

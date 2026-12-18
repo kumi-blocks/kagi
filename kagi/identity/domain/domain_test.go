@@ -104,3 +104,36 @@ func TestCatalogComputesEffectiveScopesAndAudiences(t *testing.T) {
 		t.Fatal("lists")
 	}
 }
+
+func TestProfileRulesExpandOverTheCatalog(t *testing.T) {
+	c, err := NewCatalog(
+		[]Module{
+			{Name: "kura", Block: "kura", Scopes: []ScopeEntry{{Name: "kura:a:read"}, {Name: "kura:a:write", Money: true}, {Name: "kura:a:reverse", Separated: true}}},
+			{Name: "kanri", Block: "kanri", Scopes: []ScopeEntry{{Name: "kanri:t:read", PlatformOnly: true}, {Name: "kanri:t:write", PlatformOnly: true}}},
+		},
+		[]Profile{
+			{Name: ProfileTenantAdmin, Rule: &ProfileRule{Modules: []string{"*"}, ExcludeMarks: []string{MarkPlatformOnly, MarkSeparated}}},
+			{Name: "viewer", Rule: &ProfileRule{Actions: []string{ActionRead}, ExcludeMarks: []string{MarkPlatformOnly}}},
+			{Name: "ops", Rule: &ProfileRule{Marks: []string{MarkPlatformOnly}, Actions: []string{ActionRead}}},
+			{Name: "money", Scopes: []string{"kura:a:read"}, Rule: &ProfileRule{Marks: []string{MarkMoney}}},
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{
+		ProfileTenantAdmin: {"kura:a:read", "kura:a:write"},
+		"viewer":           {"kura:a:read"},
+		"ops":              {"kanri:t:read"},
+		"money":            {"kura:a:read", "kura:a:write"},
+	}
+	for name, scopes := range want {
+		p, _ := c.FindProfile(name)
+		if !slices.Equal(p.Scopes, scopes) {
+			t.Errorf("%s = %v", name, p.Scopes)
+		}
+	}
+	if ops, _ := c.FindProfile("ops"); !ops.PlatformOnly {
+		t.Fatal("a profile with a platform-only scope is platform-only")
+	}
+}

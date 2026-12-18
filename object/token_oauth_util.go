@@ -315,6 +315,15 @@ func IsScopeValidAndExpand(scope string, application *Application) (string, bool
 			continue
 		}
 
+		// Kumi (ADR 32): for one version the old name of a renamed scope is taken when its new name is allowed.
+		if slices.ContainsFunc(kumi.ResolveScopeAlias(s), func(target string) bool { return allowedSet[target] }) {
+			if !seen[s] {
+				seen[s] = true
+				expanded = append(expanded, s)
+			}
+			continue
+		}
+
 		// Not an exact match – if it looks like a regex, try pattern matching.
 		if !isRegexScope(s) {
 			return "", false

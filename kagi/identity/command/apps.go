@@ -26,14 +26,15 @@ func (uc *CreateApp) Execute(ctx context.Context, in CreateAppInput) (app domain
 
 	c := change{actor: in.Actor, action: domain.ActionAppCreated, targetType: domain.TargetApp}
 	tenantID, err := readTenantID(ctx)
+	scopes := uc.d.Catalog.ResolveScopes(in.Scopes)
 	if err == nil {
-		err = uc.d.Catalog.ValidateScopes(in.Scopes)
+		err = uc.d.Catalog.ValidateScopes(scopes)
 	}
 	if err == nil {
-		err = uc.d.checkGrant(ctx, tenantID, in.Actor, domain.NormalizeScopes(in.Scopes))
+		err = uc.d.checkGrant(ctx, tenantID, in.Actor, scopes)
 	}
 	if err == nil {
-		app, err = addM2MApp(ctx, uc.d, tenantID, in.Name, in.Scopes)
+		app, err = addM2MApp(ctx, uc.d, tenantID, in.Name, scopes)
 		c.targetID = app.AppID
 	}
 	return app, uc.d.finish(ctx, c, err, nil)
@@ -55,11 +56,11 @@ func (uc *ReplaceAppScopes) Execute(ctx context.Context, in ReplaceAppScopesInpu
 	defer func() { endSpan(span, err) }()
 
 	c := change{actor: in.Actor, action: domain.ActionAppScopesUpdated, targetType: domain.TargetApp, targetID: in.AppID}
-	err = uc.d.Catalog.ValidateScopes(in.Scopes)
+	scopes := uc.d.Catalog.ResolveScopes(in.Scopes)
+	err = uc.d.Catalog.ValidateScopes(scopes)
 	if err == nil {
 		app, err = findM2MApp(ctx, uc.d, in.AppID)
 	}
-	scopes := domain.NormalizeScopes(in.Scopes)
 	if err == nil {
 		err = uc.d.checkGrant(ctx, app.TenantID, in.Actor, listAdded(scopes, app.Scopes))
 	}

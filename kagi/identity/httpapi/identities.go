@@ -231,9 +231,13 @@ func (p *staleVersionProblem) GetStatus() int            { return p.Status }
 func (p *staleVersionProblem) ContentType(string) string { return errs.ProblemContentType }
 
 type scopeBody struct {
-	Name         string `json:"name"`
-	Description  string `json:"description"`
-	PlatformOnly bool   `json:"platform_only" doc:"Granted only in the platform tenant; a customer tenant never sees it"`
+	Name         string   `json:"name"`
+	Description  string   `json:"description"`
+	PlatformOnly bool     `json:"platform_only" doc:"Granted only in the platform tenant; a customer tenant never sees it"`
+	Money        bool     `json:"money" doc:"Moves money: the products ask a DPoP-bound token and, when the tenant requires it, the second factor"`
+	StepUp       bool     `json:"step_up" doc:"The console asks the second factor before it sends a call that needs it"`
+	Separated    bool     `json:"separated" doc:"Out of every system profile; granted scope by scope"`
+	RenamedFrom  []string `json:"renamed_from" doc:"Old names of the scope, taken for one version on writes and at the token endpoint"`
 }
 
 type moduleBody struct {
@@ -242,11 +246,19 @@ type moduleBody struct {
 	Scopes []scopeBody `json:"scopes"`
 }
 
+type profileRuleBody struct {
+	Modules      []string `json:"modules" doc:"Modules whose scopes it takes; * or empty is every module"`
+	Actions      []string `json:"actions" doc:"Actions it takes (read, write or an action of its own); * or empty is every action"`
+	Marks        []string `json:"marks" doc:"When set, only the scopes with one of these marks"`
+	ExcludeMarks []string `json:"exclude_marks" doc:"Scopes with one of these marks stay out"`
+}
+
 type profileBody struct {
-	Name         string   `json:"name"`
-	Description  string   `json:"description"`
-	Scopes       []string `json:"scopes"`
-	PlatformOnly bool     `json:"platform_only" doc:"Has a platform-only scope, so it is granted only in the platform tenant"`
+	Name         string           `json:"name"`
+	Description  string           `json:"description"`
+	Scopes       []string         `json:"scopes" doc:"The expanded scopes"`
+	PlatformOnly bool             `json:"platform_only" doc:"Has a platform-only scope, so it is granted only in the platform tenant"`
+	Rule         *profileRuleBody `json:"rule,omitempty" doc:"How a system profile is built from the catalog"`
 }
 
 type scopeCatalogOutput struct {
@@ -351,8 +363,9 @@ func (r registrar) registerUsers() {
 		}
 		return &userOutput{Body: toUser(r.uc.Queries.ToUserView(user))}, nil
 	})
-	r.registerUserAction("unlockUser", "/v1/users/{user_id}/unlock", "Unlock a user", "kagi:users:write", func() userAction { return r.uc.UnlockUser.Execute })
-	r.registerUserAction("disableUser", "/v1/users/{user_id}/disable", "Disable a user", "kagi:users:write", func() userAction { return r.uc.DisableUser.Execute })
+	r.registerUserAction("unlockUser", "/v1/users/{user_id}/unlock", "Unlock a user", "kagi:users:status", func() userAction { return r.uc.UnlockUser.Execute })
+	r.registerUserAction("disableUser", "/v1/users/{user_id}/disable", "Disable a user", "kagi:users:status", func() userAction { return r.uc.DisableUser.Execute })
+	r.registerUserAction("enableUser", "/v1/users/{user_id}/enable", "Enable a disabled user", "kagi:users:status", func() userAction { return r.uc.EnableUser.Execute })
 	r.registerUserAction("resetUserMfa", "/v1/users/{user_id}/mfa/reset", "Reset the MFA of a user", "kagi:users:mfa", func() userAction { return r.uc.ResetUserMFA.Execute }, errcodes.SelfMfaReset)
 }
 
@@ -619,13 +632,24 @@ func (r registrar) toScopeCatalog(platform bool) *scopeCatalogOutput {
 	out := &scopeCatalogOutput{}
 	out.Body.Modules = mapList(r.uc.Catalog.ListModules(platform), func(m domain.Module) moduleBody {
 		scopes := mapList(m.Scopes, func(s domain.ScopeEntry) scopeBody {
-			return scopeBody{Name: s.Name, Description: s.Description, PlatformOnly: s.PlatformOnly}
+			return scopeBody{
+				Name: s.Name, Description: s.Description, PlatformOnly: s.PlatformOnly, Money: s.Money, StepUp: s.StepUp,
+				Separated: s.Separated, RenamedFrom: orEmpty(s.RenamedFrom),
+			}
 		})
 		return moduleBody{Module: m.Name, Block: m.Block, Scopes: scopes}
 	})
-	out.Body.Profiles = mapList(r.uc.Catalog.ListProfiles(platform), func(p domain.Profile) profileBody {
-		return profileBody{Name: p.Name, Description: p.Description, Scopes: orEmpty(p.Scopes), PlatformOnly: p.PlatformOnly}
-	})
+	out.Body.Profiles = mapList(r.uc.Catalog.ListProfiles(platform), toProfile)
+	return out
+}
+
+func toProfile(p domain.Profile) profileBody {
+	out := profileBody{Name: p.Name, Description: p.Description, Scopes: orEmpty(p.Scopes), PlatformOnly: p.PlatformOnly}
+	if p.Rule != nil {
+		out.Rule = &profileRuleBody{
+			Modules: orEmpty(p.Rule.Modules), Actions: orEmpty(p.Rule.Actions), Marks: orEmpty(p.Rule.Marks), ExcludeMarks: orEmpty(p.Rule.ExcludeMarks),
+		}
+	}
 	return out
 }
 

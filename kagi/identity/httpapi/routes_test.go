@@ -110,7 +110,7 @@ func newServerWith(t *testing.T, signer keys.Signer) *server {
 		Verifier: verifier, Resolver: knownTenants{}, Logger: slog.New(slog.DiscardHandler), DocsMode: httpapi.DocsProtected, AccessRecorder: accesses,
 		UseCases: httpapi.UseCases{
 			CreateUser: command.NewCreateUser(d), UpdateUserAccess: command.NewUpdateUserAccess(d), UnlockUser: command.NewUnlockUser(d),
-			DisableUser: command.NewDisableUser(d), ResetUserMFA: command.NewResetUserMFA(d), CreateApp: command.NewCreateApp(d),
+			DisableUser: command.NewDisableUser(d), EnableUser: command.NewEnableUser(d), ResetUserMFA: command.NewResetUserMFA(d), CreateApp: command.NewCreateApp(d),
 			ReplaceAppScopes: command.NewReplaceAppScopes(d), DeleteApp: command.NewDeleteApp(d), CreateAdminApp: command.NewCreateAdminApp(d),
 			ApplyTenantState:       command.NewApplyTenantState(d),
 			CreateIdentityProvider: command.NewCreateIdentityProvider(d), ReplaceIdentityProvider: command.NewReplaceIdentityProvider(d),
@@ -209,7 +209,7 @@ func (r response) expect(t *testing.T, status int, code string) response {
 }
 
 var allScopes = []string{
-	"kagi:users:read", "kagi:users:write", "kagi:users:mfa", "kagi:apps:read", "kagi:apps:write", "kagi:idps:read", "kagi:idps:write",
+	"kagi:users:read", "kagi:users:write", "kagi:users:status", "kagi:users:mfa", "kagi:apps:read", "kagi:apps:write", "kagi:idps:read", "kagi:idps:write",
 	"kagi:audit:read", "kagi:tenants:write", "kagi:messaging:read", "kagi:messaging:write", "kagi:policies:read", "kagi:policies:write",
 	"kagi:branding:read", "kagi:branding:write", "kagi:keys:read", "kagi:keys:write",
 }
@@ -247,10 +247,15 @@ func TestUsersAPI(t *testing.T) {
 	selfToken := s.sign(identitytest.TenantID, userID, allScopes...)
 	s.call("POST", "/v1/users/"+userID+"/mfa/reset", "", selfToken).expect(t, 403, "KAGI-0005")
 	s.call("POST", "/v1/users/"+userID+"/mfa/reset", "", token).expect(t, 200, "")
+	s.call("POST", "/v1/users/"+userID+"/disable", "", s.sign(identitytest.TenantID, adminSubject, "kagi:users:write")).expect(t, 403, "KUMI-0004")
 	disabled := s.call("POST", "/v1/users/"+userID+"/disable", "", token).expect(t, 200, "")
 	if disabled.body["enabled"] != false {
 		t.Fatalf("disabled = %v", disabled.body)
 	}
+	if enabled := s.call("POST", "/v1/users/"+userID+"/enable", "", token).expect(t, 200, ""); enabled.body["enabled"] != true {
+		t.Fatalf("enabled = %v", enabled.body)
+	}
+	disabled = s.call("POST", "/v1/users/"+userID+"/disable", "", token).expect(t, 200, "")
 
 	audit := s.call("GET", "/v1/audit?limit=50", "", token).expect(t, 200, "")
 	entries := audit.body["data"].([]any)

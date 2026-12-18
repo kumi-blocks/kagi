@@ -13,19 +13,32 @@ import (
 var scopesYAML []byte
 
 type file struct {
+	Version int `yaml:"version"`
 	Modules []struct {
 		Module string `yaml:"module"`
 		Block  string `yaml:"block"`
 		Scopes []struct {
-			Name         string `yaml:"name"`
-			Description  string `yaml:"description"`
-			PlatformOnly bool   `yaml:"platform_only"`
+			Name         string   `yaml:"name"`
+			Description  string   `yaml:"description"`
+			PlatformOnly bool     `yaml:"platform_only"`
+			Money        bool     `yaml:"money"`
+			StepUp       bool     `yaml:"step_up"`
+			Separated    bool     `yaml:"separated"`
+			RenamedFrom  []string `yaml:"renamed_from"`
 		} `yaml:"scopes"`
 	} `yaml:"modules"`
 	Profiles []struct {
 		Name        string   `yaml:"name"`
 		Description string   `yaml:"description"`
 		Scopes      []string `yaml:"scopes"`
+		Include     *struct {
+			Modules []string `yaml:"modules"`
+			Actions []string `yaml:"actions"`
+			Marks   []string `yaml:"marks"`
+		} `yaml:"include"`
+		Exclude struct {
+			Marks []string `yaml:"marks"`
+		} `yaml:"exclude"`
 	} `yaml:"profiles"`
 }
 
@@ -41,13 +54,26 @@ func Parse(data []byte) (*domain.Catalog, error) {
 	for _, m := range f.Modules {
 		module := domain.Module{Name: m.Module, Block: m.Block}
 		for _, s := range m.Scopes {
-			module.Scopes = append(module.Scopes, domain.ScopeEntry{Name: s.Name, Description: s.Description, PlatformOnly: s.PlatformOnly})
+			module.Scopes = append(module.Scopes, domain.ScopeEntry{
+				Name: s.Name, Description: s.Description, PlatformOnly: s.PlatformOnly, Money: s.Money, StepUp: s.StepUp,
+				Separated: s.Separated, RenamedFrom: s.RenamedFrom,
+			})
 		}
 		modules = append(modules, module)
 	}
 	profiles := make([]domain.Profile, 0, len(f.Profiles))
 	for _, p := range f.Profiles {
-		profiles = append(profiles, domain.Profile{Name: p.Name, Description: p.Description, Scopes: domain.NormalizeScopes(p.Scopes)})
+		profile := domain.Profile{Name: p.Name, Description: p.Description, Scopes: domain.NormalizeScopes(p.Scopes)}
+		if p.Include != nil {
+			profile.Rule = &domain.ProfileRule{
+				Modules: p.Include.Modules, Actions: p.Include.Actions, Marks: p.Include.Marks, ExcludeMarks: p.Exclude.Marks,
+			}
+		}
+		profiles = append(profiles, profile)
 	}
-	return domain.NewCatalog(modules, profiles)
+	c, err := domain.NewCatalog(modules, profiles)
+	if err != nil {
+		return nil, err
+	}
+	return c.WithVersion(f.Version), nil
 }
