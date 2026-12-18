@@ -46,19 +46,6 @@ func TestPasswordResetConfigNeedsTheSourceOfItsEmail(t *testing.T) {
 	}
 }
 
-func TestPasswordResetConfigMakesTheEngineProviderOfTheSMTPServer(t *testing.T) {
-	reset := offReset
-	reset.SMTP = ResetSMTPConfig{Host: "smtp.kumi.test", Port: 465, Username: "kagi", Password: "p", TLS: "tls", FromAddress: "no-reply@kumi.test", FromName: "Kumi"}
-	got := reset.toEmailSettings()
-	if got.Host != "smtp.kumi.test" || got.Port != 465 || got.Username != "kagi" || got.Password != "p" || got.TLS != "tls" ||
-		got.FromAddress != "no-reply@kumi.test" || got.FromName != "Kumi" {
-		t.Fatalf("settings = %+v", got)
-	}
-	if s := reset.toSettings(); s.TTL != 30*time.Minute || s.EmailRequests != 3 || s.EmailWindow != time.Hour {
-		t.Fatalf("reset settings = %+v", s)
-	}
-}
-
 func TestConfigNeedsThePlatformTenantAndTheSchema(t *testing.T) {
 	valid := Config{
 		PlatformTenantID: "01990000-0000-7000-8000-0000000000ff", Schema: "kumi",

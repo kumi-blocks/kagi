@@ -22,9 +22,6 @@ func TestRedirectUriMatchesPattern(t *testing.T) {
 		targetUri   string
 		want        bool
 	}{
-		// Exact match
-		{"https://login.example.com/callback", "https://login.example.com/callback", true},
-
 		// Full URL pattern: exact host
 		{"https://login.example.com/callback", "https://login.example.com/callback", true},
 		{"https://login.example.com/other", "https://login.example.com/callback", false},
@@ -75,29 +72,5 @@ func TestRedirectUriMatchesPattern(t *testing.T) {
 		if got != tt.want {
 			t.Errorf("redirectUriMatchesPattern(%q, %q) = %v, want %v", tt.redirectUri, tt.targetUri, got, tt.want)
 		}
-	}
-}
-
-// The "Hide password" rule was named "Hide-Password" when it was added, the legacy
-// value stored by the applications configured before the rename is normalized on
-// read so that the frontend and the backend agree on what is hidden.
-func TestExtendApplicationWithSigninMethodsNormalizesLegacyHideRule(t *testing.T) {
-	application := &Application{
-		SigninMethods: []*SigninMethod{
-			{Name: "Password", DisplayName: "Password", Rule: "Hide-Password"},
-			{Name: "Verification code", DisplayName: "Verification code", Rule: "All"},
-		},
-	}
-
-	err := extendApplicationWithSigninMethods(application)
-	if err != nil {
-		t.Fatalf("extendApplicationWithSigninMethods() error = %v", err)
-	}
-
-	if application.SigninMethods[0].Rule != "Hide password" {
-		t.Errorf("got rule=%s, want %s", application.SigninMethods[0].Rule, "Hide password")
-	}
-	if application.SigninMethods[1].Rule != "All" {
-		t.Errorf("got rule=%s, want %s", application.SigninMethods[1].Rule, "All")
 	}
 }

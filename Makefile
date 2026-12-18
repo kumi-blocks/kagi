@@ -103,8 +103,8 @@ check: ## Build and vet the fork with the kumi tag.
 	go vet -tags kumi ./...
 
 .PHONY: test
-test: ## Run every Go test but the e2e; Casdoor's own tests use the Postgres of conf/app.conf (the dataSourceName variable overrides it).
-	go test -tags 'skipCi kumi' -count=1 $(GO_PACKAGES)
+test: ## Run the unit tests of every package but the e2e; they need no database.
+	go test -tags kumi -count=1 $(GO_PACKAGES)
 
 .PHONY: e2e
 e2e: export DOCKER_HOST ?= $(shell docker context inspect --format '{{.Endpoints.docker.Host}}')

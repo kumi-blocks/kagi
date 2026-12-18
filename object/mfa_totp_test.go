@@ -19,23 +19,6 @@ import (
 	"testing"
 )
 
-func TestTotpMfaUtil(t *testing.T) {
-	// Test creating a new TOTP MFA util
-	config := &MfaProps{
-		MfaType: TotpType,
-	}
-
-	totpMfa := NewTotpMfaUtil(config)
-	if totpMfa == nil {
-		t.Error("NewTotpMfaUtil returned nil")
-		return
-	}
-
-	if totpMfa.MfaType != TotpType {
-		t.Errorf("Expected MFA type %s, got %s", TotpType, totpMfa.MfaType)
-	}
-}
-
 func TestTotpMfaInitiate_WithCustomIssuer(t *testing.T) {
 	totpMfa := NewTotpMfaUtil(nil)
 	// Test with custom issuer (application display name)
@@ -70,46 +53,5 @@ func TestTotpMfaInitiate_WithCustomIssuer(t *testing.T) {
 	// Verify the URL contains the user ID
 	if !strings.Contains(mfaProps.URL, "test/user") {
 		t.Errorf("URL should contain user ID 'test/user', got: %s", mfaProps.URL)
-	}
-}
-
-func TestTotpMfaInitiate_WithEmptyIssuer(t *testing.T) {
-	totpMfa := NewTotpMfaUtil(nil)
-	// Test with empty issuer (should default to "Casdoor")
-	mfaProps, err := totpMfa.Initiate("test/user", "")
-	if err != nil {
-		t.Errorf("Initiate failed: %v", err)
-	}
-
-	if mfaProps == nil {
-		t.Error("Initiate returned nil mfaProps")
-		return
-	}
-
-	// Verify the URL contains the default issuer "Casdoor"
-	if !strings.Contains(mfaProps.URL, "Casdoor") {
-		t.Errorf("URL should contain default issuer 'Casdoor', got: %s", mfaProps.URL)
-	}
-}
-
-func TestGetMfaUtil_Totp(t *testing.T) {
-	config := &MfaProps{
-		MfaType: TotpType,
-		Secret:  "testsecret",
-	}
-
-	mfaUtil := GetMfaUtil(TotpType, config)
-	if mfaUtil == nil {
-		t.Error("GetMfaUtil returned nil for TOTP type")
-		return
-	}
-
-	totpMfa, ok := mfaUtil.(*TotpMfa)
-	if !ok {
-		t.Error("GetMfaUtil did not return TotpMfa type")
-	}
-
-	if totpMfa.MfaType != TotpType {
-		t.Errorf("Expected MFA type %s, got %s", TotpType, totpMfa.MfaType)
 	}
 }

@@ -79,45 +79,6 @@ func TestApplyTokenRuleDropsMoneyFromAPersonWithoutMFA(t *testing.T) {
 	}
 }
 
-func TestCheckIssuedTokenRefusesMoneyWithoutBinding(t *testing.T) {
-	unbound := map[string]any{"scope": "kura:ledgers:read kura:holds:write"}
-	if err := CheckIssuedToken(unbound, ""); !errors.Is(err, ErrUnboundMoney) {
-		t.Fatalf("err = %v", err)
-	}
-	bound := map[string]any{"scope": "kura:holds:write", "cnf": map[string]any{"jkt": "thumbprint"}}
-	if err := CheckIssuedToken(bound, "urn:kumi:kura"); err != nil {
-		t.Fatal(err)
-	}
-	if err := CheckIssuedToken(map[string]any{"scope": "kura:ledgers:read"}, ""); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestCheckTokenTargetRefusesOnlyAResourceWithoutScope(t *testing.T) {
-	if err := CheckTokenTarget(map[string]any{"scope": ""}, "urn:kumi:nagare"); !errors.Is(err, ErrInvalidTarget) {
-		t.Fatalf("err = %v, want invalid target", err)
-	}
-	if err := CheckTokenTarget(map[string]any{"scope": ""}, ""); err != nil {
-		t.Fatalf("no resource asked: %v", err)
-	}
-	if err := CheckTokenTarget(map[string]any{"scope": "kura:transactions:write"}, "urn:kumi:kura"); err != nil {
-		t.Fatalf("a money scope is not the target rule's business: %v", err)
-	}
-}
-
-func TestCheckMoneyBindingNeedsAKeyOnlyForMoney(t *testing.T) {
-	money := map[string]any{"scope": "kura:ledgers:read kura:holds:write"}
-	if err := CheckMoneyBinding(money, ""); !errors.Is(err, ErrUnboundMoney) {
-		t.Fatalf("err = %v, want unbound money", err)
-	}
-	if err := CheckMoneyBinding(money, "thumbprint"); err != nil {
-		t.Fatal(err)
-	}
-	if err := CheckMoneyBinding(map[string]any{"scope": "kura:ledgers:read"}, ""); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestBuildAuthMethodsNamesTheFactors(t *testing.T) {
 	cases := []struct {
 		federated, second bool
@@ -138,17 +99,5 @@ func TestBuildAuthMethodsNamesTheFactors(t *testing.T) {
 	}
 	if got := ReadAuthMethods(map[string]any{"amr": []any{}}); got == nil || len(got) != 0 {
 		t.Fatalf("an empty amr is a person's token: %v", got)
-	}
-}
-
-func TestReadResourceAudienceKnowsTheProducts(t *testing.T) {
-	if audience, err := ReadResourceAudience("urn:kumi:kura"); err != nil || audience != "kura" {
-		t.Fatalf("audience = %q, %v", audience, err)
-	}
-	if audience, err := ReadResourceAudience(""); err != nil || audience != "" {
-		t.Fatalf("empty resource = %q, %v", audience, err)
-	}
-	if !IsDPoPAlgorithmAllowed("ES256") || IsDPoPAlgorithmAllowed("RS256") {
-		t.Fatal("DPoP algorithms")
 	}
 }

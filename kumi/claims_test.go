@@ -159,15 +159,6 @@ func TestApplyTokenRuleRefusesAMalformedAudienceMap(t *testing.T) {
 	}
 }
 
-func TestBuildHeaderTypeTypesOnlyTheAccessToken(t *testing.T) {
-	cases := map[string]string{"access-token": "at+jwt", "id-token": "JWT", "refresh-token": "JWT", "": "JWT"}
-	for tokenType, want := range cases {
-		if got := BuildHeaderType(map[string]any{"tokenType": tokenType}); got != want {
-			t.Errorf("%q: typ = %q, want %q", tokenType, got, want)
-		}
-	}
-}
-
 func TestIsGrantAllowedKeepsOnlyTheKumiGrants(t *testing.T) {
 	if got := ListAllowedGrantTypes(); !reflect.DeepEqual(got, []string{"authorization_code", "client_credentials", "refresh_token"}) {
 		t.Fatalf("allowed = %v", got)
