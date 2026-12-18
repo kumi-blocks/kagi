@@ -3,7 +3,9 @@ package bootstrap
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/accessaudit"
@@ -26,7 +28,10 @@ type Config struct {
 	LockoutAttempts     int           `env:"KAGI_LOCKOUT_ATTEMPTS" envDefault:"5"`
 	LockoutDuration     time.Duration `env:"KAGI_LOCKOUT_DURATION" envDefault:"15m"`
 	ConsoleRedirectURIs []string      `env:"KAGI_CONSOLE_REDIRECT_URIS"`
-	PlatformAdminSecret string        `env:"KAGI_PLATFORM_ADMIN_SECRET"`
+	// ConsoleJWKSURI is where the console publishes the keys of its private_key_jwt (ADR 29 point C); empty keeps
+	// the console's client secret.
+	ConsoleJWKSURI      string `env:"KAGI_CONSOLE_JWKS_URI"`
+	PlatformAdminSecret string `env:"KAGI_PLATFORM_ADMIN_SECRET"`
 
 	// BootstrapAdmin is the first console admin of the platform tenant, created at the start when missing. The
 	// identity provider has no administration of its own to create it from.
@@ -99,6 +104,9 @@ func (c Config) Validate() error {
 	if !slices.Contains([]string{httpapi.DocsPublic, httpapi.DocsProtected, httpapi.DocsOff}, c.APIDocs) {
 		problems = append(problems, errors.New("KAGI_API_DOCS must be public, protected or off"))
 	}
+	if err := c.checkConsoleJWKSURI(); err != nil {
+		problems = append(problems, err)
+	}
 	if c.Leeway < 0 || c.Leeway > maxLeeway {
 		problems = append(problems, errors.New("AUTH_LEEWAY must be between 0 and 5m"))
 	}
@@ -106,6 +114,22 @@ func (c Config) Validate() error {
 		problems = append(problems, errors.New("KAGI_KEYS_RETIRE_AFTER must cover the 5m access token and AUTH_LEEWAY"))
 	}
 	return errors.Join(problems...)
+}
+
+// checkConsoleJWKSURI asks for https, as the fork's dynamic registration does, except when the issuer itself is http
+// (development).
+func (c Config) checkConsoleJWKSURI() error {
+	if c.ConsoleJWKSURI == "" {
+		return nil
+	}
+	u, err := url.Parse(c.ConsoleJWKSURI)
+	if err != nil || u.Host == "" {
+		return fmt.Errorf("KAGI_CONSOLE_JWKS_URI must be an absolute URL: %q", c.ConsoleJWKSURI)
+	}
+	if u.Scheme != "https" && (u.Scheme != "http" || !strings.HasPrefix(c.Issuer, "http://")) {
+		return errors.New("KAGI_CONSOLE_JWKS_URI must be https, or http when AUTH_ISSUER is http")
+	}
+	return nil
 }
 
 func (c Config) readPlatformTenant() (ids.UUID, error) {

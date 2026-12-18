@@ -50,6 +50,7 @@ const (
 	ActionAppCreated          = "app.created"
 	ActionAppScopesUpdated    = "app.scopes_updated"
 	ActionAppDeleted          = "app.deleted"
+	ActionConsoleUpdated      = "console.trust_updated"
 	ActionProviderCreated     = "identity_provider.created"
 	ActionProviderUpdated     = "identity_provider.updated"
 	ActionProviderDeleted     = "identity_provider.deleted"

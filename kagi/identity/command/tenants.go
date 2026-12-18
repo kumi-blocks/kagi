@@ -80,8 +80,12 @@ func (d Deps) ensureApps(ctx context.Context, tenant domain.Tenant) error {
 		return err
 	}
 	console := domain.BuildConsoleApp(tenant.ID, secret, d.Settings.ConsoleRedirectURIs, d.Settings.Lockout)
+	console.ClientJWKSURI = d.Settings.ConsoleJWKSURI
 	console.Enabled = tenant.IsActive()
 	if err = d.ensureApp(ctx, console); err != nil {
+		return err
+	}
+	if _, err = d.updateConsole(ctx, tenant.ID); err != nil {
 		return err
 	}
 	if secret, err = d.generateSecret(); err != nil {
@@ -111,6 +115,27 @@ func (d Deps) ensureApp(ctx context.Context, app domain.App) error {
 		}
 	}
 	return err
+}
+
+// updateConsole gives the tenant's existing console what provisioning gives a new one (ADR 27, ADR 29): the name
+// claim and, with the console's keys configured, private_key_jwt by them and a new secret nobody is told. It answers
+// whether the console changed.
+func (d Deps) updateConsole(ctx context.Context, tenantID ids.UUID) (bool, error) {
+	console, err := d.Casdoor.FindApp(ctx, tenantID, domain.ConsoleAppID)
+	if err != nil {
+		return false, err
+	}
+	next, trustChanged, changed := console.ApplyConsoleSettings(d.Settings.ConsoleJWKSURI)
+	if !changed {
+		return false, nil
+	}
+	if trustChanged {
+		if next.ClientSecret, err = d.generateSecret(); err != nil {
+			return false, err
+		}
+	}
+	c := change{actor: domain.BuildSystemActor(domain.SubjectKagi, domain.ChannelWorker), action: domain.ActionConsoleUpdated, targetType: domain.TargetApp, targetID: console.AppID}
+	return true, d.finish(ctx, c, d.Casdoor.UpdateApp(ctx, next), nil)
 }
 
 func (d Deps) setAppsEnabled(ctx context.Context, tenantID ids.UUID, enabled bool) error {
@@ -303,4 +328,38 @@ func (uc *ReconcileProfiles) reconcileTenant(ctx context.Context, tenantID ids.U
 		updated++
 	}
 	return updated, nil
+}
+
+type ReconcileConsoleApps struct{ d Deps }
+
+func NewReconcileConsoleApps(d Deps) *ReconcileConsoleApps { return &ReconcileConsoleApps{d: d} }
+
+// Execute gives the console of every provisioned tenant the name claim and the trust in the console's keys the
+// installation configures now, which provisioning gives only to new consoles. It answers how many consoles changed.
+// A tenant that fails is logged and skipped; the next start tries again.
+func (uc *ReconcileConsoleApps) Execute(ctx context.Context) (updated int, err error) {
+	ctx, span := startSpan(ctx, "reconcile_console_apps")
+	defer func() { endSpan(span, err) }()
+
+	platform := uc.d.WithTenant(ctx, uc.d.Settings.PlatformTenantID)
+	after := ids.Nil
+	for {
+		tenants, err := uc.d.Tenants.ListProvisionedTenants(platform, after, reconcilePageSize)
+		if err != nil {
+			return updated, err
+		}
+		for _, tenant := range tenants {
+			changed, err := uc.d.updateConsole(uc.d.WithTenant(ctx, tenant.ID), tenant.ID)
+			if changed && err == nil {
+				updated++
+			}
+			if err != nil {
+				uc.d.Logger.WarnContext(ctx, "console reconciliation failed", "tenant_id", tenant.ID.String(), "error", err)
+			}
+		}
+		if len(tenants) < reconcilePageSize {
+			return updated, nil
+		}
+		after = tenants[len(tenants)-1].ID
+	}
 }

@@ -42,6 +42,10 @@ type App struct {
 	Providers    []string
 	Lockout      Lockout
 	CreatedAt    time.Time
+	// ClientJWKSURI makes a console authenticate with private_key_jwt by the keys at this address (ADR 29 point C).
+	ClientJWKSURI string
+	// EmitsName puts the user's display name in the console's tokens, as the OIDC name claim (ADR 27 point A).
+	EmitsName bool
 }
 
 type Lockout struct {
@@ -59,7 +63,21 @@ func BuildConsoleApp(tenantID ids.UUID, secret string, redirectURIs []string, lo
 		Enabled:      true,
 		RedirectURIs: redirectURIs,
 		Lockout:      lockout,
+		EmitsName:    true,
 	}
+}
+
+// ApplyConsoleSettings gives an existing console what provisioning gives a new one: the name claim and, when the
+// installation trusts the console's keys, those keys. An empty jwksURI keeps the console's authentication as it is.
+// trustChanged says the keys changed, and changed that anything did.
+func (a App) ApplyConsoleSettings(jwksURI string) (next App, trustChanged, changed bool) {
+	next = a
+	next.EmitsName = true
+	if jwksURI != "" {
+		next.ClientJWKSURI = jwksURI
+	}
+	trustChanged = next.ClientJWKSURI != a.ClientJWKSURI
+	return next, trustChanged, trustChanged || !a.EmitsName
 }
 
 func BuildM2MApp(tenantID ids.UUID, appID, name, secret string, scopes []string) App {

@@ -138,6 +138,7 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 			MinPasswordLength:   cfg.MinPasswordLength,
 			Lockout:             domain.Lockout{MaxFailedSignins: cfg.LockoutAttempts, Duration: cfg.LockoutDuration},
 			ConsoleRedirectURIs: cfg.ConsoleRedirectURIs,
+			ConsoleJWKSURI:      cfg.ConsoleJWKSURI,
 			PlatformAdminSecret: cfg.PlatformAdminSecret,
 		},
 	}, nil
@@ -242,6 +243,11 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 		}
 		updated, err := command.NewReconcileProfiles(deps).Execute(ctx)
 		a.Logger().InfoContext(ctx, "profiles reconciled", "users_updated", updated)
+		if err != nil {
+			return err
+		}
+		consoles, err := command.NewReconcileConsoleApps(deps).Execute(ctx)
+		a.Logger().InfoContext(ctx, "console apps reconciled", "consoles_updated", consoles)
 		if err != nil || !cfg.BootstrapAdmin.isSet() {
 			return err
 		}
