@@ -126,10 +126,6 @@ func (sub *Subscription) UpdateState() error {
 	return nil
 }
 
-func NewSubscription(owner, userName, planName, paymentName, period string) (*Subscription, error) {
-	return newSubscriptionFrom(owner, userName, planName, paymentName, period, time.Now())
-}
-
 func newSubscriptionFrom(owner, userName, planName, paymentName, period string, start time.Time) (*Subscription, error) {
 	startTime, endTime, err := getDurationFrom(period, start)
 	if err != nil {
@@ -154,11 +150,6 @@ func newSubscriptionFrom(owner, userName, planName, paymentName, period string, 
 		State:     SubStatePending, // waiting for payment complete
 	}
 	return res, nil
-}
-
-func GetSubscriptionCount(owner, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&Subscription{})
 }
 
 func GetSubscriptions(owner string) ([]*Subscription, error) {
@@ -271,61 +262,6 @@ func GetSubscriptionsByUser(owner, userName string) ([]*Subscription, error) {
 	return subscriptions, nil
 }
 
-func GetSubscriptionCountByUser(owner, userName, field, value string) (int64, error) {
-	cond, args, err := getSubscriptionUserCond(owner, userName)
-	if err != nil {
-		return 0, err
-	}
-
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.And(cond, args...).Count(&Subscription{})
-}
-
-func GetPaginationSubscriptionsByUser(owner, userName string, offset, limit int, field, value, sortField, sortOrder string) ([]*Subscription, error) {
-	subscriptions := []*Subscription{}
-	cond, args, err := getSubscriptionUserCond(owner, userName)
-	if err != nil {
-		return subscriptions, err
-	}
-
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err = session.And(cond, args...).Find(&subscriptions)
-	if err != nil {
-		return subscriptions, err
-	}
-	for _, sub := range subscriptions {
-		err = sub.UpdateState()
-		if err != nil {
-			return nil, err
-		}
-	}
-	err = extendSubscriptionsWithPaymentType(subscriptions)
-	if err != nil {
-		return nil, err
-	}
-	return subscriptions, nil
-}
-
-func GetPaginationSubscriptions(owner string, offset, limit int, field, value, sortField, sortOrder string) ([]*Subscription, error) {
-	subscriptions := []*Subscription{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&subscriptions)
-	if err != nil {
-		return subscriptions, err
-	}
-	for _, sub := range subscriptions {
-		err = sub.UpdateState()
-		if err != nil {
-			return nil, err
-		}
-	}
-	err = extendSubscriptionsWithPaymentType(subscriptions)
-	if err != nil {
-		return nil, err
-	}
-	return subscriptions, nil
-}
-
 func getSubscription(owner string, name string) (*Subscription, error) {
 	if owner == "" || name == "" {
 		return nil, nil
@@ -342,59 +278,6 @@ func getSubscription(owner string, name string) (*Subscription, error) {
 	} else {
 		return nil, nil
 	}
-}
-
-func GetSubscription(id string) (*Subscription, error) {
-	owner, name, err := util.GetOwnerAndNameFromIdWithError(id)
-	if err != nil {
-		return nil, err
-	}
-
-	subscription, err := getSubscription(owner, name)
-	if err != nil || subscription == nil {
-		return subscription, err
-	}
-
-	err = extendSubscriptionsWithPaymentType([]*Subscription{subscription})
-	if err != nil {
-		return nil, err
-	}
-	return subscription, nil
-}
-
-func hasActiveSubscriptionForPlan(owner, planName, cond string, args []interface{}) (bool, error) {
-	subscriptions := []*Subscription{}
-	err := ormer.Engine.Where("owner = ? and plan = ?", owner, planName).And(cond, args...).Find(&subscriptions)
-	if err != nil {
-		return false, err
-	}
-
-	for _, sub := range subscriptions {
-		err = sub.UpdateState()
-		if err != nil {
-			return false, err
-		}
-		// Check if subscription is active, upcoming, or pending (not expired, error, or suspended)
-		if sub.State == SubStateActive || sub.State == SubStateUpcoming || sub.State == SubStatePending {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-// HasActiveSubscriptionForPlan reports whether the user is already covered by the
-// plan, either directly or through one of their groups.
-func HasActiveSubscriptionForPlan(owner, userName, planName string) (bool, error) {
-	cond, args, err := getSubscriptionUserCond(owner, userName)
-	if err != nil {
-		return false, err
-	}
-	return hasActiveSubscriptionForPlan(owner, planName, cond, args)
-}
-
-func HasActiveSubscriptionForPlanByGroup(owner, groupName, planName string) (bool, error) {
-	cond := fmt.Sprintf("%s = ?", quoteColumn("group"))
-	return hasActiveSubscriptionForPlan(owner, planName, cond, []interface{}{groupName})
 }
 
 func UpdateSubscription(id string, subscription *Subscription) (bool, error) {

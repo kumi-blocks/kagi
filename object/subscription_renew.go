@@ -95,30 +95,6 @@ func checkSubscriptionAutoRenew(sub *Subscription) error {
 	return renewable.CheckRenewal(payment.OutOrderId)
 }
 
-func SetSubscriptionAutoRenew(sub *Subscription, autoRenew bool) (bool, error) {
-	if autoRenew {
-		err := checkSubscriptionAutoRenew(sub)
-		if err != nil {
-			return false, err
-		}
-	}
-
-	affected, err := ormer.Engine.ID(core.PK{sub.Owner, sub.Name}).Cols("auto_renew").Update(&Subscription{AutoRenew: autoRenew})
-	if err != nil {
-		return false, err
-	}
-
-	if autoRenew && sub.RenewalState == RenewalStateFailed {
-		_, err = ormer.Engine.ID(core.PK{sub.Owner, sub.Name}).Where("renewal_state = ?", RenewalStateFailed).
-			Cols("renewal_state", "renewal_message").Update(&Subscription{})
-		if err != nil {
-			return false, err
-		}
-	}
-
-	return affected != 0, nil
-}
-
 func (sub *Subscription) needsRenewal(now time.Time) bool {
 	if !sub.AutoRenew || sub.RenewalState != "" || sub.State != SubStateActive {
 		return false

@@ -18,10 +18,8 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/kumi-blocks/kagi/cred"
 	"github.com/kumi-blocks/kagi/form"
@@ -33,160 +31,6 @@ const (
 	DefaultFailedSigninLimit      = 5
 	DefaultFailedSigninFrozenTime = 15
 )
-
-func CheckUserSignup(application *Application, organization *Organization, authForm *form.AuthForm, lang string) string {
-	if organization == nil {
-		return i18n.Translate(lang, "check:Organization does not exist")
-	}
-
-	// Normalize the phone number before the duplication checks below
-	if authForm.Phone != "" {
-		normalizedPhone, normalizedCountryCode, ok := util.GetNormalizedPhone(authForm.Phone, authForm.CountryCode)
-		if !ok {
-			return i18n.Translate(lang, "check:Phone number is invalid")
-		}
-
-		authForm.Phone = normalizedPhone
-		authForm.CountryCode = normalizedCountryCode
-	}
-
-	if application.IsSignupItemVisible("Username") {
-		if len(authForm.Username) <= 1 {
-			return i18n.Translate(lang, "check:Username must have at least 2 characters")
-		}
-		if unicode.IsDigit(rune(authForm.Username[0])) {
-			return i18n.Translate(lang, "check:Username cannot start with a digit")
-		}
-		if util.IsEmailValid(authForm.Username) {
-			return i18n.Translate(lang, "check:Username cannot be an email address")
-		}
-		if util.ReWhiteSpace.MatchString(authForm.Username) {
-			return i18n.Translate(lang, "check:Username cannot contain white spaces")
-		}
-
-		if msg := CheckUsername(authForm.Username, lang); msg != "" {
-			return msg
-		}
-
-		if HasUserByField(organization.Name, "name", authForm.Username) {
-			return i18n.Translate(lang, "check:Username already exists")
-		}
-		if authForm.Email != "" {
-			normalizedEmail := strings.ToLower(authForm.Email)
-			if HasUserByField(organization.Name, "email", normalizedEmail) {
-				return i18n.Translate(lang, "check:Email already exists")
-			}
-		}
-		if HasUserByPhoneAndCountryCode(organization.Name, authForm.Phone, authForm.CountryCode) {
-			return i18n.Translate(lang, "check:Phone already exists")
-		}
-	}
-
-	if application.IsSignupItemVisible("Password") {
-		msg := CheckPasswordComplexityByOrg(organization, authForm.Password, lang, authForm.Username)
-		if msg != "" {
-			return msg
-		}
-	}
-
-	if application.IsSignupFieldVisible("Email") {
-		if authForm.Email == "" {
-			if application.IsSignupItemRequired("Email") {
-				return i18n.Translate(lang, "check:Email cannot be empty")
-			}
-		} else {
-			normalizedEmail := strings.ToLower(authForm.Email)
-			if HasUserByField(organization.Name, "email", normalizedEmail) {
-				return i18n.Translate(lang, "check:Email already exists")
-			} else if !util.IsEmailValid(authForm.Email) {
-				return i18n.Translate(lang, "check:Email is invalid")
-			}
-		}
-	}
-
-	if application.IsSignupFieldVisible("Phone") {
-		if authForm.Phone == "" {
-			if application.IsSignupItemRequired("Phone") {
-				return i18n.Translate(lang, "check:Phone cannot be empty")
-			}
-		} else {
-			if HasUserByPhoneAndCountryCode(organization.Name, authForm.Phone, authForm.CountryCode) {
-				return i18n.Translate(lang, "check:Phone already exists")
-			} else if !util.IsPhoneAllowInRegin(authForm.CountryCode, organization.CountryCodes) {
-				return i18n.Translate(lang, "check:Your region is not allow to signup by phone")
-			} else if !util.IsPhoneValid(authForm.Phone, authForm.CountryCode) {
-				return i18n.Translate(lang, "check:Phone number is invalid")
-			}
-		}
-	}
-
-	if application.IsSignupItemVisible("Display name") {
-		if application.GetSignupItemRule("Display name") == "First, last" && (authForm.FirstName != "" || authForm.LastName != "") {
-			if authForm.FirstName == "" {
-				return i18n.Translate(lang, "check:FirstName cannot be blank")
-			} else if authForm.LastName == "" {
-				return i18n.Translate(lang, "check:LastName cannot be blank")
-			}
-		} else {
-			if authForm.Name == "" {
-				return i18n.Translate(lang, "check:DisplayName cannot be blank")
-			} else if application.GetSignupItemRule("Display name") == "Real name" {
-				// if !isValidRealName(authForm.Name) {
-				//	return i18n.Translate(lang, "check:DisplayName is not valid real name")
-				// }
-			}
-		}
-	}
-
-	if application.IsSignupItemVisible("Affiliation") {
-		if authForm.Affiliation == "" {
-			return i18n.Translate(lang, "check:Affiliation cannot be blank")
-		}
-	}
-
-	if msg := checkSignupTag(application, authForm.Tag, lang); msg != "" {
-		return msg
-	}
-
-	for _, signupItem := range application.SignupItems {
-		if signupItem.Regex == "" {
-			continue
-		}
-
-		isString, value := form.GetAuthFormFieldValue(authForm, signupItem.Name)
-		if !isString {
-			continue
-		}
-
-		regexSignupItem, err := regexp.Compile(signupItem.Regex)
-		if err != nil {
-			return err.Error()
-		}
-
-		matched := regexSignupItem.MatchString(value)
-		if !matched {
-			return fmt.Sprintf(i18n.Translate(lang, "check:The value \"%s\" for signup field \"%s\" doesn't match the signup item regex of the application \"%s\""), value, signupItem.Name, application.Name)
-		}
-	}
-
-	return ""
-}
-
-func checkSignupTag(application *Application, tag string, lang string) string {
-	signupItem := application.getSignupItem("Tag")
-	if tag == "" || signupItem == nil {
-		return ""
-	}
-
-	options := signupItem.Options
-	if len(options) == 0 {
-		options = application.Tags
-	}
-	if !util.InSlice(options, tag) {
-		return fmt.Sprintf(i18n.Translate(lang, "auth:User's tag: %s is not listed in the application's tags"), tag)
-	}
-	return ""
-}
 
 func CheckInvitationCode(application *Application, organization *Organization, authForm *form.AuthForm, lang string) (*Invitation, string) {
 	if authForm.InvitationCode == "" {
@@ -797,22 +641,6 @@ func CheckLoginPermission(userId string, application *Application) (bool, error)
 	return true, nil
 }
 
-func CheckUsername(username string, lang string) string {
-	if username == "" {
-		return i18n.Translate(lang, "check:Empty username.")
-	} else if len(username) > 255 {
-		return i18n.Translate(lang, "check:Username is too long (maximum is 255 characters).")
-	}
-
-	// https://stackoverflow.com/questions/58726546/github-username-convention-using-regex
-
-	if !util.ReUserName.MatchString(username) {
-		return i18n.Translate(lang, "check:The username may only contain alphanumeric characters, underlines or hyphens, cannot have consecutive hyphens or underlines, and cannot begin or end with a hyphen or underline.")
-	}
-
-	return ""
-}
-
 func CheckUsernameWithEmail(username string, lang string) string {
 	if username == "" {
 		return i18n.Translate(lang, "check:Empty username.")
@@ -824,81 +652,6 @@ func CheckUsernameWithEmail(username string, lang string) string {
 
 	if !util.ReUserNameWithEmail.MatchString(username) {
 		return i18n.Translate(lang, "check:Username supports email format. Also The username may only contain alphanumeric characters, underlines or hyphens, cannot have consecutive hyphens or underlines, and cannot begin or end with a hyphen or underline. Also pay attention to the email format.")
-	}
-	return ""
-}
-
-func CheckUpdateUser(oldUser, user *User, lang string) string {
-	if oldUser.Name != user.Name {
-		organizationName := oldUser.Owner
-		if organizationName == "" {
-			organizationName = user.Owner
-		}
-
-		organization, err := getOrganization("admin", organizationName)
-		if err != nil {
-			return err.Error()
-		}
-		if organization == nil {
-			return fmt.Sprintf(i18n.Translate(lang, "auth:The organization: %s does not exist"), organizationName)
-		}
-
-		if organization.UseEmailAsUsername {
-			if msg := CheckUsernameWithEmail(user.Name, lang); msg != "" {
-				return msg
-			}
-		} else {
-			if msg := CheckUsername(user.Name, lang); msg != "" {
-				return msg
-			}
-		}
-
-		if HasUserByField(user.Owner, "name", user.Name) {
-			return i18n.Translate(lang, "check:Username already exists")
-		}
-	}
-	if oldUser.Email != user.Email {
-		if HasUserByField(user.Owner, "email", user.Email) {
-			return i18n.Translate(lang, "check:Email already exists")
-		}
-	}
-	if oldUser.Phone != user.Phone || oldUser.CountryCode != user.CountryCode {
-		if user.Phone != "" {
-			normalizedPhone, normalizedCountryCode, ok := util.GetNormalizedPhone(user.Phone, user.GetCountryCode(""))
-			if !ok {
-				return i18n.Translate(lang, "check:Phone number is invalid")
-			}
-
-			user.Phone = normalizedPhone
-			user.CountryCode = normalizedCountryCode
-		}
-
-		// The normalization may have turned the new phone number into the old one
-		if oldUser.Phone != user.Phone || oldUser.CountryCode != user.CountryCode {
-			if HasUserByPhoneAndCountryCode(user.Owner, user.Phone, user.CountryCode) {
-				return i18n.Translate(lang, "check:Phone already exists")
-			}
-		}
-	}
-	if oldUser.IpWhitelist != user.IpWhitelist {
-		if err := CheckIpWhitelist(user.IpWhitelist, lang); err != nil {
-			return err.Error()
-		}
-	}
-	if msg := checkUserGroups(oldUser, user, lang); msg != "" {
-		return msg
-	}
-
-	return ""
-}
-
-// checkUserGroups keeps a user out of the groups of other organizations: a group grants the
-// roles and permissions of the organization owning it
-func checkUserGroups(oldUser, user *User, lang string) string {
-	for _, group := range user.Groups {
-		if !util.InSlice(oldUser.Groups, group) && !strings.HasPrefix(group, user.Owner+"/") {
-			return i18n.Translate(lang, "auth:Unauthorized operation")
-		}
 	}
 	return ""
 }

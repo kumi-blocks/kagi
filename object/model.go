@@ -35,25 +35,9 @@ type Model struct {
 	model.Model `xorm:"-" json:"-"`
 }
 
-func GetModelCount(owner, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&Model{})
-}
-
 func GetModels(owner string) ([]*Model, error) {
 	models := []*Model{}
 	err := ormer.Engine.Desc("created_time").Find(&models, &Model{Owner: owner})
-	if err != nil {
-		return models, err
-	}
-
-	return models, nil
-}
-
-func GetPaginationModels(owner string, offset, limit int, field, value, sortField, sortOrder string) ([]*Model, error) {
-	models := []*Model{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&models)
 	if err != nil {
 		return models, err
 	}
@@ -104,20 +88,6 @@ func getModelEx(id string) (*Model, error) {
 	return getModel("built-in", name)
 }
 
-func UpdateModelWithCheck(id string, modelObj *Model) error {
-	// check model grammar
-	_, err := model.NewModelFromString(modelObj.ModelText)
-	if err != nil {
-		return err
-	}
-	_, err = UpdateModel(id, modelObj)
-	if err != nil {
-		return err
-	}
-
-	return nil
-}
-
 func UpdateModel(id string, modelObj *Model) (bool, error) {
 	owner, name, err := util.GetOwnerAndNameFromIdWithError(id)
 	if err != nil {
@@ -142,16 +112,6 @@ func UpdateModel(id string, modelObj *Model) (bool, error) {
 	}
 
 	return affected != 0, err
-}
-
-func AddModelWithCheck(modelObj *Model) (bool, error) {
-	// check model grammar
-	_, err := model.NewModelFromString(modelObj.ModelText)
-	if err != nil {
-		return false, err
-	}
-
-	return AddModel(modelObj)
 }
 
 func AddModel(model *Model) (bool, error) {

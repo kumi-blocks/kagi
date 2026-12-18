@@ -72,31 +72,3 @@ func AddUserToOriginalDatabase(user *User) error {
 	fmt.Printf("Add from user to oUser: %v\n", updatedOUser)
 	return nil
 }
-
-func UpdateUserToOriginalDatabase(user *User) error {
-	syncer, err := getEnabledSyncerForOrganization(user.Owner)
-	if err != nil {
-		return err
-	}
-	if syncer == nil {
-		return nil
-	}
-
-	if !syncer.writesUsersBack() {
-		return nil
-	}
-
-	newUser, err := GetUser(user.GetId())
-	if err != nil {
-		return err
-	}
-
-	updatedOUser := syncer.createOriginalUserFromUser(newUser)
-	_, err = syncer.updateUser(updatedOUser)
-	if err != nil {
-		return err
-	}
-
-	fmt.Printf("Update from user to oUser: %v\n", updatedOUser)
-	return nil
-}

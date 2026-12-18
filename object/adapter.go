@@ -45,25 +45,9 @@ type Adapter struct {
 	engine               *xorm.Engine
 }
 
-func GetAdapterCount(owner, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&Adapter{})
-}
-
 func GetAdapters(owner string) ([]*Adapter, error) {
 	adapters := []*Adapter{}
 	err := ormer.Engine.Desc("created_time").Find(&adapters, &Adapter{Owner: owner})
-	if err != nil {
-		return adapters, err
-	}
-
-	return adapters, nil
-}
-
-func GetPaginationAdapters(owner string, offset, limit int, field, value, sortField, sortOrder string) ([]*Adapter, error) {
-	adapters := []*Adapter{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&adapters)
 	if err != nil {
 		return adapters, err
 	}
@@ -314,37 +298,6 @@ func getSameDbAdapterTable(adapter *Adapter) string {
 		return "casbin_rule"
 	}
 	return adapter.Table
-}
-
-func CheckSameDbAdapterTable(adapter *Adapter) error {
-	if !adapter.UseSameDb {
-		return nil
-	}
-
-	table := getSameDbAdapterTable(adapter)
-	if !util.FilterSQLIdentifier(table) {
-		return fmt.Errorf("the table: %s is not a valid table name", table)
-	}
-
-	existed, err := ormer.Engine.IsTableExist(table)
-	if err != nil {
-		return err
-	}
-	if !existed {
-		return nil
-	}
-
-	adapters, err := GetAdapters(adapter.Owner)
-	if err != nil {
-		return err
-	}
-	for _, ownAdapter := range adapters {
-		if ownAdapter.UseSameDb && strings.EqualFold(getSameDbAdapterTable(ownAdapter), table) {
-			return nil
-		}
-	}
-
-	return fmt.Errorf("the table: %s is already used by Casdoor or another organization", table)
 }
 
 func CheckAdapterHost(adapter *Adapter) error {

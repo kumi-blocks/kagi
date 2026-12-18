@@ -116,40 +116,6 @@ func (config *ProvisioningConfig) getFeature() (string, string) {
 	return edition.Commercial, edition.FeatureScimProvisioning
 }
 
-// CheckProvisioningConfig validates the provisioning of an application before it is saved
-func CheckProvisioningConfig(application *Application) error {
-	config := application.Provisioning
-	if !config.isActive() {
-		return nil
-	}
-
-	required, feature := config.getFeature()
-	if err := edition.Require(required, feature); err != nil {
-		return err
-	}
-
-	switch config.Type {
-	case ProvisioningTypeScim:
-		if config.Url == "" {
-			return fmt.Errorf("the SCIM URL of the provisioning is empty")
-		}
-	case ProvisioningTypeDatabase:
-		syncer, err := getProvisioningSyncer(application, config)
-		if err != nil {
-			return err
-		}
-		if syncer.getKeyColumnForProvisioning() == nil {
-			return fmt.Errorf("the syncer: %s has no table columns", syncer.GetId())
-		}
-		if config.Deprovision != ProvisioningDeprovisionDelete && syncer.getForbiddenColumn() == nil {
-			return fmt.Errorf("to disable the accounts, map a column of the syncer: %s to IsForbidden, or delete the accounts instead", syncer.GetId())
-		}
-	default:
-		return fmt.Errorf("unknown provisioning type: %s", config.Type)
-	}
-	return nil
-}
-
 var (
 	provisioningApplicationCache   sync.Map
 	provisioningApplicationTimeout = 30 * time.Second
@@ -366,7 +332,6 @@ type provisioningTarget interface {
 	upsert(user *User, account *ProvisionedAccount) (string, error)
 	disable(user *User, account *ProvisionedAccount) error
 	remove(account *ProvisionedAccount) error
-	test() error
 }
 
 func getProvisioningTarget(application *Application) (provisioningTarget, error) {
@@ -379,22 +344,6 @@ func getProvisioningTarget(application *Application) (provisioningTarget, error)
 	default:
 		return nil, fmt.Errorf("unknown provisioning type: %s", config.Type)
 	}
-}
-
-// TestProvisioning checks that the application's system can be reached with the provisioning settings
-func TestProvisioning(application *Application) error {
-	if application.Provisioning == nil {
-		return fmt.Errorf("the provisioning of the application: %s is not set", application.Name)
-	}
-	required, feature := application.Provisioning.getFeature()
-	if err := edition.Require(required, feature); err != nil {
-		return err
-	}
-	target, err := getProvisioningTarget(application)
-	if err != nil {
-		return err
-	}
-	return target.test()
 }
 
 // processProvisioningTask brings one account up to date and returns what it did
@@ -572,64 +521,7 @@ func StartProvisioningWorker() {
 	})
 }
 
-func GetProvisionedAccounts(application string, state string, offset int, limit int) ([]*ProvisionedAccount, int64, error) {
-	session := ormer.Engine.Where("application = ?", application)
-	if state != "" {
-		session = session.And("state = ?", state)
-	}
-	count, err := session.Count(&ProvisionedAccount{})
-	if err != nil {
-		return nil, 0, err
-	}
-
-	accounts := []*ProvisionedAccount{}
-	session = ormer.Engine.Where("application = ?", application)
-	if state != "" {
-		session = session.And("state = ?", state)
-	}
-	err = session.Desc("updated_time").Limit(limit, offset).Find(&accounts)
-	return accounts, count, err
-}
-
-func GetProvisioningTasks(application string, offset int, limit int) ([]*ProvisioningTask, error) {
-	tasks := []*ProvisioningTask{}
-	err := ormer.Engine.Where("application = ?", application).Desc("id").Limit(limit, offset).Find(&tasks)
-	return tasks, err
-}
-
 type ProvisioningSummary struct {
 	Accounts map[string]int64 `json:"accounts"`
 	Tasks    map[string]int64 `json:"tasks"`
-}
-
-func GetProvisioningSummary(application string) (*ProvisioningSummary, error) {
-	res := &ProvisioningSummary{Accounts: map[string]int64{}, Tasks: map[string]int64{}}
-	for _, state := range []string{ProvisionedAccountActive, ProvisionedAccountDisabled, ProvisionedAccountDeleted} {
-		count, err := ormer.Engine.Where("application = ? and state = ?", application, state).Count(&ProvisionedAccount{})
-		if err != nil {
-			return nil, err
-		}
-		res.Accounts[state] = count
-	}
-	count, err := ormer.Engine.Where("application = ? and last_error <> ?", application, "").Count(&ProvisionedAccount{})
-	if err != nil {
-		return nil, err
-	}
-	res.Accounts["Error"] = count
-	for _, state := range []string{ProvisioningTaskPending, ProvisioningTaskRetrying, ProvisioningTaskFailed} {
-		count, err = ormer.Engine.Where("application = ? and state = ?", application, state).Count(&ProvisioningTask{})
-		if err != nil {
-			return nil, err
-		}
-		res.Tasks[state] = count
-	}
-	return res, nil
-}
-
-// RetryFailedProvisioningTasks queues the failed tasks of the application again
-func RetryFailedProvisioningTasks(application string) (int64, error) {
-	now := util.GetCurrentTime()
-	return ormer.Engine.Where("application = ? and state = ?", application, ProvisioningTaskFailed).
-		Cols("state", "attempts", "next_time", "updated_time").
-		Update(&ProvisioningTask{State: ProvisioningTaskPending, Attempts: 0, NextTime: now, UpdatedTime: now})
 }

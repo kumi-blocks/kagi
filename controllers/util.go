@@ -15,7 +15,6 @@
 package controllers
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -76,34 +75,6 @@ func (c *ApiController) responseSigninError(err error, fallbackReason string) {
 		c.Ctx.Input.SetParam("recordDetail", reason)
 	}
 	c.ResponseErrorWithCode(object.ReadPublicSigninReason(reason), err.Error())
-}
-
-// mergeColumns overwrites only the listed fields of obj with the ones in the request body,
-// columns may be written as JSON names (displayName) or column names (display_name)
-func mergeColumns(obj interface{}, body []byte, columnsStr string) error {
-	fields := map[string]json.RawMessage{}
-	err := json.Unmarshal(body, &fields)
-	if err != nil {
-		return err
-	}
-
-	keyMap := map[string]string{}
-	for key := range fields {
-		keyMap[util.CamelToSnakeCase(key)] = key
-	}
-
-	selected := map[string]json.RawMessage{}
-	for _, column := range strings.Split(columnsStr, ",") {
-		if key, ok := keyMap[util.CamelToSnakeCase(strings.TrimSpace(column))]; ok {
-			selected[key] = fields[key]
-		}
-	}
-
-	data, err := json.Marshal(selected)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(data, obj)
 }
 
 func (c *ApiController) T(error string) string {
@@ -198,21 +169,6 @@ func (c *ApiController) checkCredentialedOrigin() bool {
 	return false
 }
 
-// requireSessionUserNameOf returns the name of the signed-in user, who must belong to
-// the organization, for a non-admin listing their own objects of it.
-func (c *ApiController) requireSessionUserNameOf(organization string) (string, bool) {
-	owner, name, err := util.GetOwnerAndNameFromIdWithError(c.GetSessionUsername())
-	if err != nil {
-		c.ResponseError(err.Error())
-		return "", false
-	}
-	if owner != organization {
-		c.ResponseError(c.T("auth:Unauthorized operation"))
-		return "", false
-	}
-	return name, true
-}
-
 // RequireAdmin ...
 func (c *ApiController) RequireAdmin() (string, bool) {
 	user, ok := c.RequireSignedInUser()
@@ -281,62 +237,6 @@ func (c *ApiController) IsMaskedEnabled() (bool, bool) {
 	return true, isMaskEnabled
 }
 
-// checkKeyPermission prevents a privilege escalation in AddKey/UpdateKey.
-//
-// The authorization filter only authorizes the request against the key's
-// "owner" field, but access-key authentication derives the caller identity
-// from the separate Organization/User/Application fields (see
-// routers.getUsernameByAccessKey). Without this check, an administrator of one
-// organization could create a key with owner=<their-org> (passing authz) while
-// setting organization=built-in and user=admin, producing a key that
-// authenticates as the global administrator.
-//
-// For a non-global admin it therefore pins Owner and Organization to the
-// caller's own organization and rejects any attempt to point the key's
-// identity at another organization, a specific application, or (for updates) a
-// key that does not already belong to the caller's organization. It writes an
-// error response and returns false when the request is not allowed.
-func (c *ApiController) checkKeyPermission(oldKey, key *object.Key) bool {
-	if c.IsGlobalAdmin() {
-		return true
-	}
-
-	user := c.getCurrentUser()
-	if user == nil {
-		c.ResponseError(c.T("auth:Unauthorized operation"))
-		return false
-	}
-
-	// For updates, the key being modified must belong to the caller's org.
-	if oldKey != nil && oldKey.Owner != user.Owner {
-		c.ResponseError(c.T("auth:Unauthorized operation"))
-		return false
-	}
-
-	if !user.IsAdmin && (key.User != user.Name || oldKey != nil && oldKey.User != user.Name) {
-		c.ResponseError(c.T("auth:Unauthorized operation"))
-		return false
-	}
-
-	// An application-scoped key authenticates as "app/<application>", which is
-	// always treated as a global admin, so a non-global admin must never mint one.
-	if key.Application != "" {
-		c.ResponseError(c.T("auth:Unauthorized operation"))
-		return false
-	}
-
-	// The key's identity must stay within the caller's own organization.
-	if (key.Owner != "" && key.Owner != user.Owner) ||
-		(key.Organization != "" && key.Organization != user.Owner) {
-		c.ResponseError(c.T("auth:Unauthorized operation"))
-		return false
-	}
-
-	key.Owner = user.Owner
-	key.Organization = user.Owner
-	return true
-}
-
 func refineFullFilePath(fullFilePath string) (string, string) {
 	tokens := strings.Split(fullFilePath, "/")
 	if len(tokens) >= 2 && tokens[0] == "Direct" && tokens[1] != "" {
@@ -399,65 +299,4 @@ func (c *ApiController) GetProviderFromContext(category string) (*object.Provide
 	}
 
 	return provider, nil
-}
-
-func checkQuotaForApplication(count int) error {
-	quota := conf.GetConfigQuota().Application
-	if quota == -1 {
-		return nil
-	}
-	if count >= quota {
-		return fmt.Errorf("application quota is exceeded")
-	}
-	return nil
-}
-
-func checkQuotaForOrganization(count int) error {
-	quota := conf.GetConfigQuota().Organization
-	if quota == -1 {
-		return nil
-	}
-	if count >= quota {
-		return fmt.Errorf("organization quota is exceeded")
-	}
-	return nil
-}
-
-func checkQuotaForProvider(count int) error {
-	quota := conf.GetConfigQuota().Provider
-	if quota == -1 {
-		return nil
-	}
-	if count >= quota {
-		return fmt.Errorf("provider quota is exceeded")
-	}
-	return nil
-}
-
-func checkQuotaForUser() error {
-	quota := conf.GetConfigQuota().User
-	if quota == -1 {
-		return nil
-	}
-
-	count, err := object.GetUserCount("", "", "", "")
-	if err != nil {
-		return err
-	}
-
-	if int(count) >= quota {
-		return fmt.Errorf("user quota is exceeded")
-	}
-	return nil
-}
-
-func getInvalidSmsReceivers(smsForm SmsForm) []string {
-	var invalidReceivers []string
-	for _, receiver := range smsForm.Receivers {
-		// The receiver phone format: E164 like +8613854673829 +441932567890
-		if !util.IsPhoneValid(receiver, "") {
-			invalidReceivers = append(invalidReceivers, receiver)
-		}
-	}
-	return invalidReceivers
 }

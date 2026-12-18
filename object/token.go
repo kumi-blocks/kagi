@@ -78,21 +78,9 @@ func getActorJson(actor *ActClaim) string {
 	return string(data)
 }
 
-func GetTokenCount(owner, organization, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&Token{Organization: organization})
-}
-
 func GetTokens(owner string, organization string) ([]*Token, error) {
 	tokens := []*Token{}
 	err := ormer.Engine.Desc("created_time").Find(&tokens, &Token{Owner: owner, Organization: organization})
-	return tokens, err
-}
-
-func GetPaginationTokens(owner, organization string, offset, limit int, field, value, sortField, sortOrder string) ([]*Token, error) {
-	tokens := []*Token{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&tokens, &Token{Organization: organization})
 	return tokens, err
 }
 
@@ -355,11 +343,6 @@ func ExpireTokenByUserAndApplication(owner string, username string, application 
 	}
 
 	return affected != 0, nil
-}
-
-func ExpireTokensByApplication(owner string, application string) error {
-	_, err := ormer.Engine.Where("owner = ? and application = ? and expires_in > 0", owner, application).Cols("expires_in").Update(&Token{ExpiresIn: 0})
-	return err
 }
 
 func updateTokenDPoPBinding(token *Token) error {

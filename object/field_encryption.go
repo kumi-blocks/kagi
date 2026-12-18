@@ -22,13 +22,11 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 
 	"github.com/beego/beego/v2/core/logs"
 	"github.com/emmansun/gmsm/sm3"
 	"github.com/kumi-blocks/kagi/conf"
 	"github.com/kumi-blocks/kagi/gm"
-	"github.com/xorm-io/core"
 )
 
 // The personal fields of users that an organization can keep encrypted with SM4 in the database. The phone and the
@@ -54,8 +52,6 @@ func getFieldEncryptionMasterKey() []byte {
 func IsFieldEncryptionKeyConfigured() bool {
 	return getFieldEncryptionMasterKey() != nil
 }
-
-var fieldCipherCache sync.Map
 
 // getOrganizationFieldKey derives the SM4 key of an organization from the master key, so that each organization's
 // fields are encrypted with its own key
@@ -212,31 +208,4 @@ func (user *User) AfterUpdate() {
 func (user *User) AfterLoad() {
 	user.decryptFields()
 	user.openKumiFields()
-}
-
-// ReencryptOrganizationUsers rewrites the personal fields of all users of the organization after its encrypted fields
-// changed: the fields now listed get encrypted, the others go back to plaintext
-func ReencryptOrganizationUsers(owner string) (int, error) {
-	clearEnterprisePolicyCache(owner)
-	columns := []string{"id_card", "real_name", "birthday", "location", "address", "managedAccounts"}
-
-	count := 0
-	for offset := 0; ; offset += 500 {
-		users := []*User{}
-		err := ormer.Engine.Where("owner = ?", owner).Asc("name").Limit(500, offset).Find(&users)
-		if err != nil {
-			return count, err
-		}
-		if len(users) == 0 {
-			return count, nil
-		}
-		for _, user := range users {
-			// AfterLoad has decrypted every field, BeforeUpdate encrypts the listed ones
-			_, err = ormer.Engine.ID(core.PK{user.Owner, user.Name}).Cols(columns...).Update(user)
-			if err != nil {
-				return count, err
-			}
-			count++
-		}
-	}
 }

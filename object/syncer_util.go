@@ -468,18 +468,3 @@ func (syncer *Syncer) getMapFromOriginalUser(user *OriginalUser) map[string]stri
 
 	return m2
 }
-
-func (syncer *Syncer) getSqlSetStringFromMap(m map[string]string) string {
-	typeMap := syncer.getTableColumnsTypeMap()
-
-	tokens := []string{}
-	for k, v := range m {
-		token := fmt.Sprintf("%s = %s", k, v)
-		if typeMap[k] == "string" {
-			token = fmt.Sprintf("%s = '%s'", k, v)
-		}
-
-		tokens = append(tokens, token)
-	}
-	return strings.Join(tokens, ", ")
-}

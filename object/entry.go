@@ -16,9 +16,6 @@ package object
 
 import (
 	"fmt"
-
-	"github.com/kumi-blocks/kagi/util"
-	"github.com/xorm-io/core"
 )
 
 type Entry struct {
@@ -37,52 +34,6 @@ type Entry struct {
 	Message   string `xorm:"mediumtext" json:"message"`
 }
 
-func GetEntries(owner string) ([]*Entry, error) {
-	entries := []*Entry{}
-	err := ormer.Engine.Desc("created_time").Find(&entries, &Entry{Owner: owner})
-	if err != nil {
-		return nil, err
-	}
-
-	return entries, nil
-}
-
-func getEntry(owner string, name string) (*Entry, error) {
-	entry := Entry{Owner: owner, Name: name}
-	existed, err := ormer.Engine.Get(&entry)
-	if err != nil {
-		return nil, err
-	}
-
-	if existed {
-		return &entry, nil
-	}
-	return nil, nil
-}
-
-func GetEntry(id string) (*Entry, error) {
-	owner, name := util.GetOwnerAndNameFromIdNoCheck(id)
-	return getEntry(owner, name)
-}
-
-func UpdateEntry(id string, entry *Entry) (bool, error) {
-	owner, name := util.GetOwnerAndNameFromIdNoCheck(id)
-	if e, err := getEntry(owner, name); err != nil {
-		return false, err
-	} else if e == nil {
-		return false, nil
-	}
-
-	entry.UpdatedTime = util.GetCurrentTime()
-
-	_, err := ormer.Engine.ID(core.PK{owner, name}).AllCols().Update(entry)
-	if err != nil {
-		return false, err
-	}
-
-	return true, nil
-}
-
 func AddEntry(entry *Entry) (bool, error) {
 	affected, err := ormer.Engine.Insert(entry)
 	if err != nil {
@@ -92,31 +43,6 @@ func AddEntry(entry *Entry) (bool, error) {
 	return affected != 0, nil
 }
 
-func DeleteEntry(entry *Entry) (bool, error) {
-	affected, err := ormer.Engine.ID(core.PK{entry.Owner, entry.Name}).Delete(&Entry{})
-	if err != nil {
-		return false, err
-	}
-
-	return affected != 0, nil
-}
-
 func (entry *Entry) GetId() string {
 	return fmt.Sprintf("%s/%s", entry.Owner, entry.Name)
-}
-
-func GetEntryCount(owner, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&Entry{})
-}
-
-func GetPaginationEntries(owner string, offset, limit int, field, value, sortField, sortOrder string) ([]*Entry, error) {
-	entries := []*Entry{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&entries)
-	if err != nil {
-		return entries, err
-	}
-
-	return entries, nil
 }

@@ -157,36 +157,3 @@ func stopLogProviderRuntime(providerID string) {
 	stopCollector(providerID)
 	stopOpenClawTranscriptSync(providerID)
 }
-
-// GetOpenClawProviderByIP returns the running OpenClawProvider whose Host field
-// matches clientIP, or else one whose Host is empty (meaning any IP is allowed).
-// Returns nil if no matching provider is registered.
-func GetOpenClawProviderByIP(clientIP string) (*log.OpenClawProvider, error) {
-	providers := []*Provider{}
-	err := ormer.Engine.Where("category = ? AND type = ? AND sub_type = ? AND (state = ? OR state = ?)", "Log", "Agent", "OpenClaw", "Enabled", "").Find(&providers)
-	if err != nil {
-		return nil, err
-	}
-
-	runningCollectorsMu.Lock()
-	defer runningCollectorsMu.Unlock()
-
-	for _, host := range []string{clientIP, ""} {
-		if ocp := findRunningOpenClawProvider(providers, host); ocp != nil {
-			return ocp, nil
-		}
-	}
-	return nil, nil
-}
-
-func findRunningOpenClawProvider(providers []*Provider, host string) *log.OpenClawProvider {
-	for _, p := range providers {
-		if p.Host != host {
-			continue
-		}
-		if ocp, ok := runningCollectors[p.GetId()].(*log.OpenClawProvider); ok {
-			return ocp
-		}
-	}
-	return nil
-}

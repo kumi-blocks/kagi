@@ -15,19 +15,14 @@
 package object
 
 import (
-	"crypto"
-	"encoding/base64"
 	"encoding/json"
-	"encoding/pem"
 	"encoding/xml"
 	"fmt"
 	"math"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/beevik/etree"
 	"github.com/kumi-blocks/kagi/i18n"
 	"github.com/kumi-blocks/kagi/util"
 )
@@ -131,9 +126,6 @@ type Saml11AssertionArtifact struct {
 // st is short for service ticket
 var stToServiceResponse sync.Map
 
-// pgt is short for proxy granting ticket
-var pgtToServiceResponse sync.Map
-
 const casTicketTimeout = 5 * time.Minute
 
 func isCasTicketExpired(wrapper *CasAuthenticationSuccessWrapper) bool {
@@ -160,60 +152,6 @@ func CheckCasLogin(application *Application, lang string, service string) error 
 		return fmt.Errorf(i18n.Translate(lang, "token:Redirect URI: %s doesn't exist in the allowed Redirect URI list"), service)
 	}
 	return nil
-}
-
-func StoreCasTokenForPgt(token *CasAuthenticationSuccess, service, userId string, application string) string {
-	pgt := fmt.Sprintf("PGT-%s", util.GenerateId())
-	pgtToServiceResponse.Store(pgt, &CasAuthenticationSuccessWrapper{
-		AuthenticationSuccess: token,
-		Service:               service,
-		UserId:                userId,
-		Application:           application,
-	})
-	return pgt
-}
-
-func GenerateId() {
-	panic("unimplemented")
-}
-
-// GetCasTokenByPgt returns the token of the proxy granting ticket, nil if not found
-func GetCasTokenByPgt(pgt string) *CasAuthenticationSuccessWrapper {
-	if responseWrapperType, ok := pgtToServiceResponse.LoadAndDelete(pgt); ok {
-		return responseWrapperType.(*CasAuthenticationSuccessWrapper)
-	}
-	return nil
-}
-
-// GetCasTokenByTicket returns the token of the service or proxy ticket, nil if not found
-func GetCasTokenByTicket(ticket string) *CasAuthenticationSuccessWrapper {
-	responseWrapperType, ok := stToServiceResponse.LoadAndDelete(ticket)
-	if !ok {
-		return nil
-	}
-
-	wrapper := responseWrapperType.(*CasAuthenticationSuccessWrapper)
-	if isCasTicketExpired(wrapper) {
-		return nil
-	}
-	return wrapper
-}
-
-func IsCasServiceMatched(service string, issuedService string) bool {
-	unescapedService, err := url.QueryUnescape(service)
-	return service == issuedService || (err == nil && unescapedService == issuedService)
-}
-
-func StoreCasTokenForProxyTicket(token *CasAuthenticationSuccess, targetService, userId string, application string) string {
-	proxyTicket := fmt.Sprintf("PT-%s", util.GenerateId())
-	stToServiceResponse.Store(proxyTicket, &CasAuthenticationSuccessWrapper{
-		AuthenticationSuccess: token,
-		Service:               targetService,
-		UserId:                userId,
-		Application:           application,
-		IssuedTime:            time.Now(),
-	})
-	return proxyTicket
 }
 
 func escapeXMLText(input string) (string, error) {
@@ -305,82 +243,6 @@ func GenerateCasToken(userId string, service string, application string) (string
 		IssuedTime:            time.Now(),
 	})
 	return st, nil
-}
-
-// GetValidationBySaml
-/**
-@ret1: saml response
-@ret2: the service URL who requested to issue this token
-@ret3: error
-*/
-func GetValidationBySaml(samlRequest string, host string) (string, string, error) {
-	var request Saml11Request
-	err := xml.Unmarshal([]byte(samlRequest), &request)
-	if err != nil {
-		return "", "", err
-	}
-
-	ticket := request.AssertionArtifact.InnerXML
-	if ticket == "" {
-		return "", "", fmt.Errorf("request.AssertionArtifact.InnerXML error, AssertionArtifact field not found")
-	}
-
-	casToken := GetCasTokenByTicket(ticket)
-	if casToken == nil {
-		return "", "", fmt.Errorf("the CAS token for ticket %s is not found", ticket)
-	}
-	service, userId := casToken.Service, casToken.UserId
-
-	user, err := GetUser(userId)
-	if err != nil {
-		return "", "", err
-	}
-
-	if user == nil {
-		return "", "", fmt.Errorf("the user %s is not found", userId)
-	}
-
-	application, err := GetApplicationByUser(user)
-	if err != nil {
-		return "", "", err
-	}
-	if application == nil {
-		return "", "", fmt.Errorf("the application for user %s is not found", userId)
-	}
-
-	samlResponse, err := NewSamlResponse11(application, user, request.RequestID, host)
-	if err != nil {
-		return "", "", err
-	}
-
-	cert, err := getCertByApplication(application)
-	if err != nil {
-		return "", "", err
-	}
-
-	if cert.Certificate == "" {
-		return "", "", fmt.Errorf("the certificate field should not be empty for the cert: %v", cert)
-	}
-
-	block, _ := pem.Decode([]byte(cert.Certificate))
-	certificate := base64.StdEncoding.EncodeToString(block.Bytes)
-	ctx, err := newCertXmlSigningContext(cert, certificate)
-	if err != nil {
-		return "", "", err
-	}
-	ctx.Hash = crypto.SHA1
-	signedXML, err := ctx.SignEnveloped(samlResponse)
-	if err != nil {
-		return "", "", fmt.Errorf("err: %s", err.Error())
-	}
-
-	doc := etree.NewDocument()
-	doc.SetRoot(signedXML)
-	xmlStr, err := doc.WriteToString()
-	if err != nil {
-		return "", "", fmt.Errorf("err: %s", err.Error())
-	}
-	return xmlStr, service, nil
 }
 
 func (c *CasAuthenticationSuccess) DeepCopy() CasAuthenticationSuccess {

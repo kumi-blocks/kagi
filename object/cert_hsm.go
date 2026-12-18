@@ -20,7 +20,6 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
-	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
@@ -28,7 +27,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
-	"math"
 	"math/big"
 	"strings"
 	"sync"
@@ -205,60 +203,6 @@ type HsmTestResult struct {
 	VerifiedBy string  `json:"verifiedBy"`
 }
 
-// TestHsmCert signs a test token with the cert's HSM key and verifies it with the cert's certificate, as a relying
-// party does with the JWKS
-func TestHsmCert(cert *Cert) (*HsmTestResult, error) {
-	if !cert.IsHsmKey() {
-		return nil, fmt.Errorf("the private key of the cert: %s is not in the HSM", cert.GetId())
-	}
-	signer, err := getCertSigner(cert)
-	if err != nil {
-		return nil, err
-	}
-	if err = checkHsmKeyAlgorithm(cert.CryptoAlgorithm, signer.Public()); err != nil {
-		return nil, err
-	}
-	method := jwt.GetSigningMethod(cert.CryptoAlgorithm)
-	if method == nil {
-		return nil, fmt.Errorf("unsupported crypto algorithm: %s", cert.CryptoAlgorithm)
-	}
-	token := jwt.NewWithClaims(method, jwt.MapClaims{"sub": "hsm-signature-test", "iat": time.Now().Unix()})
-	token.Header["kid"] = cert.GetKeyId()
-	start := time.Now()
-	tokenString, err := signJwtToken(token, signer)
-	if err != nil {
-		return nil, err
-	}
-	elapsed := time.Since(start)
-
-	public, err := getCertificatePublicKey(cert.Certificate)
-	if err != nil {
-		return nil, err
-	}
-	_, err = jwt.Parse(tokenString, func(*jwt.Token) (interface{}, error) {
-		return public, nil
-	}, jwt.WithValidMethods([]string{method.Alg()}))
-	if err != nil {
-		return nil, fmt.Errorf("the HSM signed the test token, but the certificate doesn't verify it: %v", err)
-	}
-
-	keyType := "EC"
-	switch key := signer.Public().(type) {
-	case *rsa.PublicKey:
-		keyType = fmt.Sprintf("RSA %d", key.N.BitLen())
-	case *ecdsa.PublicKey:
-		keyType = "EC " + key.Curve.Params().Name
-	}
-	return &HsmTestResult{
-		Algorithm:  method.Alg(),
-		KeyType:    keyType,
-		KeyId:      cert.GetKeyId(),
-		Token:      tokenString,
-		ElapsedMs:  math.Round(float64(elapsed.Microseconds())/10) / 100,
-		VerifiedBy: "certificate",
-	}, nil
-}
-
 // signJwtToken signs a token with a private key, or with an HSM signer through a signing method of the same alg
 func signJwtToken(token *jwt.Token, key interface{}) (string, error) {
 	if kumiKey, ok := key.(*kumiSigningKey); ok {
@@ -288,23 +232,6 @@ func newCertXmlSigningContext(cert *Cert, certificate string) (*dsig.SigningCont
 		return nil, err
 	}
 	return dsig.NewSigningContext(signer, [][]byte{der})
-}
-
-// GetCertTlsCertificate returns the TLS certificate of a cert, signing the handshakes in the HSM when its key is there
-func GetCertTlsCertificate(cert *Cert) (tls.Certificate, error) {
-	if !cert.IsHsmKey() {
-		return tls.X509KeyPair([]byte(cert.Certificate), []byte(cert.PrivateKey))
-	}
-
-	signer, err := getCertSigner(cert)
-	if err != nil {
-		return tls.Certificate{}, err
-	}
-	block, _ := pem.Decode([]byte(cert.Certificate))
-	if block == nil {
-		return tls.Certificate{}, fmt.Errorf("the certificate of the cert: %s is not in PEM", cert.GetId())
-	}
-	return tls.Certificate{Certificate: [][]byte{block.Bytes}, PrivateKey: signer}, nil
 }
 
 var hsmSecrets sync.Map

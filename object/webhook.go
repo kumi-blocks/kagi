@@ -52,11 +52,6 @@ type Webhook struct {
 	UseExponentialBackoff bool `json:"useExponentialBackoff"`
 }
 
-func GetWebhookCount(owner, organization, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&Webhook{Organization: organization})
-}
-
 func GetWebhooks(owner string, organization string) ([]*Webhook, error) {
 	webhooks := []*Webhook{}
 	err := ormer.Engine.Desc("created_time").Find(&webhooks, &Webhook{Owner: owner, Organization: organization})
@@ -75,17 +70,6 @@ func HasAnyWebhooks() (bool, error) {
 		return false, err
 	}
 	return count > 0, nil
-}
-
-func GetPaginationWebhooks(owner, organization string, offset, limit int, field, value, sortField, sortOrder string) ([]*Webhook, error) {
-	webhooks := []*Webhook{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&webhooks, &Webhook{Organization: organization})
-	if err != nil {
-		return nil, err
-	}
-
-	return webhooks, nil
 }
 
 func getWebhooksByOrganization(organization string) ([]*Webhook, error) {
@@ -122,19 +106,6 @@ func GetWebhook(id string) (*Webhook, error) {
 		return nil, err
 	}
 	return getWebhook(owner, name)
-}
-
-func GetWebhookByOrganization(id string, organization string) (*Webhook, error) {
-	webhook, err := GetWebhook(id)
-	if err != nil {
-		return nil, err
-	}
-
-	if webhook == nil || webhook.Organization != organization {
-		return nil, nil
-	}
-
-	return webhook, nil
 }
 
 func UpdateWebhook(id string, webhook *Webhook, isGlobalAdmin bool, lang string) (bool, error) {

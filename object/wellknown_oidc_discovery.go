@@ -264,24 +264,6 @@ func GetOidcDiscovery(host string, applicationName string) OidcDiscovery {
 	return oidcDiscovery
 }
 
-// GetOidcDiscoveryByOrganization returns the discovery document of an organization that has its own issuer, nil when
-// the organization doesn't exist or uses the global issuer
-func GetOidcDiscoveryByOrganization(host string, organizationName string) (*OidcDiscovery, error) {
-	organization, err := getOrganization("admin", organizationName)
-	if err != nil {
-		return nil, err
-	}
-	if organization == nil || !organization.UseOrganizationIssuer {
-		return nil, nil
-	}
-
-	oidcDiscovery := GetOidcDiscovery(host, "")
-	oidcDiscovery.Issuer = GetOrganizationIssuer(host, organization.Name)
-	_, oidcDiscovery.AuthorizationEndpoint = getOrganizationEndpoints(oidcDiscovery.RegistrationEndpoint, oidcDiscovery.AuthorizationEndpoint, organization.Name)
-	oidcDiscovery.ClientIdMetadataDocumentSupported = IsClientIdMetadataDocumentSupported(organization.Name)
-	return &oidcDiscovery, nil
-}
-
 func getJsonWebKeySetCerts(applicationName string) ([]*Cert, error) {
 	// Get certs - use application-specific cert if applicationName is provided
 	var certs []*Cert
@@ -445,57 +427,5 @@ func newJsonWebKey(cert *Cert, certificate string, keyId string) *jose.JSONWebKe
 		KeyID:        keyId,
 		Algorithm:    cert.CryptoAlgorithm,
 		Use:          "sig",
-	}
-}
-
-func GetWebFinger(resource string, rels []string, host string, applicationName string) (WebFinger, error) {
-	wf := WebFinger{}
-
-	resourceSplit := strings.Split(resource, ":")
-
-	if len(resourceSplit) != 2 {
-		return wf, ErrWebFingerInvalidResource
-	}
-
-	resourceType := resourceSplit[0]
-	resourceValue := resourceSplit[1]
-
-	oidcDiscovery := GetOidcDiscovery(host, applicationName)
-
-	switch resourceType {
-	case "acct":
-		user, err := GetUserByEmailOnly(resourceValue)
-		if err != nil {
-			return wf, err
-		}
-
-		if user == nil {
-			return wf, ErrWebFingerUserNotFound
-		}
-
-		wf.Subject = resource
-
-		for _, rel := range rels {
-			if rel == "http://openid.net/specs/connect/1.0/issuer" {
-				wf.Links = append(wf.Links, WebFingerLink{
-					Rel:  "http://openid.net/specs/connect/1.0/issuer",
-					Href: oidcDiscovery.Issuer,
-				})
-			}
-		}
-	}
-
-	return wf, nil
-}
-
-func GetDeviceAuthResponse(deviceCode string, userCode string, cancelToken string, host string, expiresIn int) DeviceAuthResponse {
-	originFrontend, _ := getOriginFromHost(host)
-
-	return DeviceAuthResponse{
-		DeviceCode:      deviceCode,
-		UserCode:        userCode,
-		VerificationUri: fmt.Sprintf("%s/login/oauth/device/%s?cancelToken=%s", originFrontend, userCode, url.QueryEscape(cancelToken)),
-		ExpiresIn:       expiresIn,
-		Interval:        DeviceAuthInterval,
 	}
 }

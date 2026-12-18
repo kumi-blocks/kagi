@@ -295,11 +295,6 @@ func (a *Ormer) setEngine(engine *xorm.Engine) error {
 	return nil
 }
 
-func (a *Ormer) close() {
-	runtime.SetFinalizer(a, nil)
-	finalizer(a)
-}
-
 func (a *Ormer) createTable() {
 	showSql := conf.GetConfigBool("showSql")
 	a.Engine.ShowSQL(showSql)

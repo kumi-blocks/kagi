@@ -18,33 +18,6 @@ package object
 
 import "github.com/kumi-blocks/kagi/email"
 
-// TestSmtpServer Test the SMTP server
-func TestSmtpServer(provider *Provider) error {
-	if err := checkTenantProviderHost(provider, provider.Host); err != nil {
-		return err
-	}
-
-	sslMode := getSslMode(provider)
-	if provider.Type == "Microsoft 365" {
-		microsoft365EmailProvider := email.NewMicrosoft365EmailProvider(provider.ClientId, provider.ClientSecret, provider.Host, provider.Port, sslMode, provider.EnableProxy, provider.CustomTokenUrl, provider.Scopes)
-		restrictTenantEmailProvider(provider, microsoft365EmailProvider)
-		sender, err := microsoft365EmailProvider.Dial(provider.ClientId2)
-		if err != nil {
-			return err
-		}
-		return sender.Close()
-	}
-
-	smtpEmailProvider := email.NewSmtpEmailProvider(provider.ClientId, provider.ClientSecret, provider.Host, provider.Port, provider.Type, sslMode, provider.EnableProxy)
-	sender, err := smtpEmailProvider.Dialer.Dial()
-	if err != nil {
-		return err
-	}
-	defer sender.Close()
-
-	return nil
-}
-
 func SendEmail(provider *Provider, title string, content string, dest []string, sender string) error {
 	if provider.Type != "Resend" && provider.Type != "Custom HTTP Email" {
 		if err := checkTenantProviderHost(provider, provider.Host); err != nil {

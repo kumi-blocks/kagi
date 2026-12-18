@@ -47,25 +47,9 @@ type Invitation struct {
 	State      string `xorm:"varchar(100)" json:"state"`
 }
 
-func GetInvitationCount(owner, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&Invitation{})
-}
-
 func GetInvitations(owner string) ([]*Invitation, error) {
 	invitations := []*Invitation{}
 	err := ormer.Engine.Desc("created_time").Find(&invitations, &Invitation{Owner: owner})
-	if err != nil {
-		return invitations, err
-	}
-
-	return invitations, nil
-}
-
-func GetPaginationInvitations(owner string, offset, limit int, field, value, sortField, sortOrder string) ([]*Invitation, error) {
-	invitations := []*Invitation{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&invitations)
 	if err != nil {
 		return invitations, err
 	}
@@ -89,52 +73,6 @@ func getInvitation(owner string, name string) (*Invitation, error) {
 	} else {
 		return nil, nil
 	}
-}
-
-func GetInvitation(id string) (*Invitation, error) {
-	owner, name, err := util.GetOwnerAndNameFromIdWithError(id)
-	if err != nil {
-		return nil, err
-	}
-	return getInvitation(owner, name)
-}
-
-func GetInvitationByCode(code string, organizationName string, lang string) (*Invitation, string) {
-	invitations, err := GetInvitations(organizationName)
-	if err != nil {
-		return nil, err.Error()
-	}
-	errMsg := ""
-	for _, invitation := range invitations {
-		if isValid, msg := invitation.SimpleCheckInvitationCode(code, lang); isValid {
-			return invitation, msg
-		} else if msg != "" && errMsg == "" {
-			errMsg = msg
-		}
-	}
-
-	if errMsg != "" {
-		return nil, errMsg
-	} else {
-		return nil, i18n.Translate(lang, "check:Invitation code is invalid")
-	}
-}
-
-func GetMaskedInvitation(invitation *Invitation) *Invitation {
-	if invitation == nil {
-		return nil
-	}
-
-	invitation.CreatedTime = ""
-	invitation.UpdatedTime = ""
-	invitation.Code = "***"
-	invitation.DefaultCode = "***"
-	invitation.IsRegexp = false
-	invitation.Quota = -1
-	invitation.UsedCount = -1
-	invitation.SignupGroup = ""
-
-	return invitation
 }
 
 func UpdateInvitation(id string, invitation *Invitation, lang string) (bool, error) {
@@ -232,10 +170,6 @@ func (invitation *Invitation) isExpired() bool {
 		return false
 	}
 	return time.Now().After(expireTime)
-}
-
-func VerifyInvitation(id string) (payment *Payment, attachInfo map[string]interface{}, err error) {
-	return nil, nil, fmt.Errorf("the invitation: %s does not exist", id)
 }
 
 func (invitation *Invitation) SimpleCheckInvitationCode(invitationCode string, lang string) (bool, string) {

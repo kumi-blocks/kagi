@@ -95,10 +95,6 @@ func getExtraHtmlTags() map[string]bool {
 	return res
 }
 
-func isHtmlSafeFor(text string, prefixes []string) bool {
-	return getUnsafeHtml(text, prefixes) == ""
-}
-
 // getUnsafeHtml names what in text an organization admin may not use, or returns "" when there is nothing
 func getUnsafeHtml(text string, prefixes []string) string {
 	extraTags := getExtraHtmlTags()

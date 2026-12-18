@@ -464,27 +464,6 @@ func resetVerifyCodeErrorTimes(user *User, dest string) {
 	delete(verifyCodeErrorMap, key)
 }
 
-func CheckVerifyCodeWithLimit(user *User, dest, code, lang string) error {
-	if err := checkVerifyCodeErrorTimes(user, dest, lang); err != nil {
-		return err
-	}
-
-	result, err := CheckVerificationCode(dest, code, lang)
-	if err != nil {
-		return err
-	}
-
-	switch result.Code {
-	case VerificationSuccess:
-		resetVerifyCodeErrorTimes(user, dest)
-		return nil
-	case wrongCodeError:
-		return recordVerifyCodeErrorInfo(user, dest, lang)
-	default:
-		return errors.New(result.Msg)
-	}
-}
-
 func CheckFaceIdWithLimit(user *User, check func() error, lang string) error {
 	err := checkSigninErrorTimes(user, lang)
 	if err != nil {
@@ -559,66 +538,4 @@ func getRandomCode(length int) string {
 		result[i] = stdNums[n.Int64()]
 	}
 	return string(result)
-}
-
-func GetVerificationCount(owner, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&VerificationRecord{Owner: owner})
-}
-
-func GetVerifications(owner string) ([]*VerificationRecord, error) {
-	verifications := []*VerificationRecord{}
-	err := ormer.Engine.Desc("created_time").Find(&verifications, &VerificationRecord{Owner: owner})
-	if err != nil {
-		return nil, err
-	}
-
-	return verifications, nil
-}
-
-func GetUserVerifications(owner, user string) ([]*VerificationRecord, error) {
-	verifications := []*VerificationRecord{}
-	err := ormer.Engine.Desc("created_time").Find(&verifications, &VerificationRecord{Owner: owner, User: user})
-	if err != nil {
-		return nil, err
-	}
-
-	return verifications, nil
-}
-
-func GetPaginationVerifications(owner string, offset, limit int, field, value, sortField, sortOrder string) ([]*VerificationRecord, error) {
-	verifications := []*VerificationRecord{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&verifications, &VerificationRecord{Owner: owner})
-	if err != nil {
-		return nil, err
-	}
-
-	return verifications, nil
-}
-
-func getVerification(owner string, name string) (*VerificationRecord, error) {
-	if owner == "" || name == "" {
-		return nil, nil
-	}
-
-	verification := VerificationRecord{Owner: owner, Name: name}
-	existed, err := ormer.Engine.Get(&verification)
-	if err != nil {
-		return nil, err
-	}
-
-	if existed {
-		return &verification, nil
-	} else {
-		return nil, nil
-	}
-}
-
-func GetVerification(id string) (*VerificationRecord, error) {
-	owner, name, err := util.GetOwnerAndNameFromIdWithError(id)
-	if err != nil {
-		return nil, err
-	}
-	return getVerification(owner, name)
 }

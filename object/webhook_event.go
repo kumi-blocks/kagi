@@ -19,7 +19,6 @@ import (
 
 	"github.com/kumi-blocks/kagi/util"
 	"github.com/xorm-io/core"
-	"github.com/xorm-io/xorm"
 )
 
 // WebhookEventStatus represents the delivery state of a webhook event (stored in DB column "state")
@@ -59,96 +58,6 @@ type WebhookEvent struct {
 	LastStatusCode int    `xorm:"int" json:"lastStatusCode"`
 	LastResponse   string `xorm:"mediumtext" json:"lastResponse"`
 	LastError      string `xorm:"mediumtext" json:"lastError"`
-}
-
-func GetWebhookEvent(id string) (*WebhookEvent, error) {
-	owner, name, err := util.GetOwnerAndNameFromIdWithError(id)
-	if err != nil {
-		return nil, err
-	}
-	return getWebhookEvent(owner, name)
-}
-
-func getWebhookEvent(owner string, name string) (*WebhookEvent, error) {
-	if owner == "" || name == "" {
-		return nil, nil
-	}
-
-	event := WebhookEvent{Owner: owner, Name: name}
-	existed, err := ormer.Engine.Get(&event)
-	if err != nil {
-		return &event, err
-	}
-
-	if existed {
-		return &event, nil
-	}
-	return nil, nil
-}
-
-func getWebhookEventSession(owner, organization, webhook string, state WebhookEventStatus, offset, limit int, sortField, sortOrder string) *xorm.Session {
-	session := ormer.Engine.Prepare()
-
-	if owner != "" {
-		session = session.Where("owner = ?", owner)
-	}
-	if organization != "" {
-		session = session.Where("organization = ?", organization)
-	}
-	if webhook != "" {
-		session = session.Where("webhook = ?", webhook)
-	}
-	if state != "" {
-		session = session.Where("state = ?", state)
-	}
-
-	if offset > 0 {
-		session = session.Limit(limit, offset)
-	} else if limit > 0 {
-		session = session.Limit(limit)
-	}
-
-	if sortField == "" || sortOrder == "" || !util.FilterField(sortField) {
-		sortField = "created_time"
-	}
-	if sortOrder == "ascend" {
-		session = session.Asc(util.CamelToSnakeCase(sortField))
-	} else {
-		session = session.Desc(util.CamelToSnakeCase(sortField))
-	}
-
-	return session
-}
-
-func GetWebhookEvents(owner, organization, webhook string, state WebhookEventStatus, offset, limit int, sortField, sortOrder string) ([]*WebhookEvent, error) {
-	events := []*WebhookEvent{}
-	session := getWebhookEventSession(owner, organization, webhook, state, offset, limit, sortField, sortOrder)
-
-	err := session.Find(&events)
-	if err != nil {
-		return nil, err
-	}
-
-	return events, nil
-}
-
-func GetWebhookEventCount(owner, organization, webhook string, state WebhookEventStatus) (int64, error) {
-	session := ormer.Engine.Where("1 = 1")
-
-	if owner != "" {
-		session = session.Where("owner = ?", owner)
-	}
-	if organization != "" {
-		session = session.Where("organization = ?", organization)
-	}
-	if webhook != "" {
-		session = session.Where("webhook = ?", webhook)
-	}
-	if state != "" {
-		session = session.Where("state = ?", state)
-	}
-
-	return session.Count(&WebhookEvent{})
 }
 
 func GetPendingWebhookEvents(limit int, excludedWebhooks []string) ([]*WebhookEvent, error) {
@@ -195,22 +104,6 @@ func AddWebhookEvent(event *WebhookEvent) (bool, error) {
 	return affected != 0, nil
 }
 
-func UpdateWebhookEvent(id string, event *WebhookEvent) (bool, error) {
-	owner, name, err := util.GetOwnerAndNameFromIdWithError(id)
-	if err != nil {
-		return false, err
-	}
-
-	event.UpdatedTime = util.GetCurrentTime()
-
-	affected, err := ormer.Engine.ID(core.PK{owner, name}).AllCols().Update(event)
-	if err != nil {
-		return false, err
-	}
-
-	return affected != 0, nil
-}
-
 func UpdateWebhookEventState(event *WebhookEvent, state WebhookEventStatus, statusCode int, response string, err error) (bool, error) {
 	event.State = state
 	event.LastStatusCode = statusCode
@@ -233,15 +126,6 @@ func UpdateWebhookEventState(event *WebhookEvent, state WebhookEventStatus, stat
 
 	if dbErr != nil {
 		return false, dbErr
-	}
-
-	return affected != 0, nil
-}
-
-func DeleteWebhookEvent(event *WebhookEvent) (bool, error) {
-	affected, err := ormer.Engine.ID(core.PK{event.Owner, event.Name}).Delete(&WebhookEvent{})
-	if err != nil {
-		return false, err
 	}
 
 	return affected != 0, nil

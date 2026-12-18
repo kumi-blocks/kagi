@@ -203,33 +203,3 @@ func (user *User) GetMfaProps(mfaType string, masked bool) *MfaProps {
 	}
 	return mfaProps
 }
-
-func DisabledMultiFactorAuth(user *User) error {
-	user.PreferredMfaType = ""
-	user.RecoveryCodes = []string{}
-	user.MfaPhoneEnabled = false
-	user.MfaEmailEnabled = false
-	user.TotpSecret = ""
-	user.MfaRadiusEnabled = false
-	user.MfaRadiusUsername = ""
-	user.MfaRadiusProvider = ""
-	user.MfaPushEnabled = false
-	user.MfaPushReceiver = ""
-	user.MfaPushProvider = ""
-
-	_, err := updateUser(user.GetId(), user, []string{"preferred_mfa_type", "recovery_codes", "mfa_phone_enabled", "mfa_email_enabled", "totp_secret", "mfa_radius_enabled", "mfa_radius_username", "mfa_radius_provider", "mfa_push_enabled", "mfa_push_receiver", "mfa_push_provider"})
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-func SetPreferredMultiFactorAuth(user *User, mfaType string) error {
-	user.PreferredMfaType = mfaType
-
-	_, err := UpdateUser(user.GetId(), user, []string{"preferred_mfa_type"}, false)
-	if err != nil {
-		return err
-	}
-	return nil
-}

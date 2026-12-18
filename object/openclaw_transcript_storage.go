@@ -16,7 +16,6 @@ package object
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -237,80 +236,6 @@ func getOpenClawRawTranscriptResource(owner string, providerName string, session
 	return &resource, nil
 }
 
-func getOpenClawRawTranscriptRef(owner string, providerName string, sessionID string) (*OpenClawRawTranscriptRef, error) {
-	resource, err := getOpenClawRawTranscriptResource(owner, providerName, sessionID)
-	if err != nil {
-		return nil, err
-	}
-	return buildOpenClawRawTranscriptRef(resource), nil
-}
-
-func buildOpenClawRawTranscriptRef(resource *Resource) *OpenClawRawTranscriptRef {
-	if resource == nil {
-		return nil
-	}
-
-	return &OpenClawRawTranscriptRef{
-		FileName: resource.FileName,
-		FileSize: resource.FileSize,
-	}
-}
-
-func GetOpenClawSessionTranscript(id string, lang string) (*OpenClawSessionTranscriptPreview, error) {
-	entry, _, payload, err := loadOpenClawSessionEntry(id)
-	if err != nil {
-		return nil, err
-	}
-	if entry == nil {
-		return nil, nil
-	}
-
-	resource, err := getOpenClawRawTranscriptResource(entry.Owner, entry.Provider, payload.SessionID)
-	if err != nil {
-		return nil, err
-	}
-	if resource == nil {
-		return nil, nil
-	}
-
-	provider, err := getOpenClawTranscriptStorageProviderByName(resource.Owner, resource.Provider)
-	if err != nil {
-		return nil, err
-	}
-	if provider == nil || provider.Category != "Storage" {
-		return nil, fmt.Errorf("storage provider %s is not found", resource.Provider)
-	}
-
-	storageProvider, err := getStorageProvider(provider, lang)
-	if err != nil {
-		return nil, err
-	}
-
-	reader, err := storageProvider.GetStream(refineObjectKey(provider, resource.Name))
-	if err != nil {
-		return nil, err
-	}
-	defer reader.Close()
-
-	fileName := strings.TrimSpace(resource.FileName)
-	if fileName == "" {
-		fileName = fmt.Sprintf("%s.jsonl", payload.SessionID)
-	}
-
-	content, truncated, err := readOpenClawSessionTranscriptPreview(reader, openClawSessionTranscriptPreviewLimit)
-	if err != nil {
-		return nil, err
-	}
-
-	return &OpenClawSessionTranscriptPreview{
-		FileName:   filepath.Base(fileName),
-		FileSize:   resource.FileSize,
-		LoadedSize: len(content),
-		Truncated:  truncated,
-		Content:    string(content),
-	}, nil
-}
-
 func putOpenClawRawTranscriptObject(provider *Provider, objectKey string, transcriptPath string) error {
 	storageProvider, err := getStorageProvider(provider, "en")
 	if err != nil {
@@ -350,67 +275,6 @@ func buildOpenClawRawTranscriptResource(logProvider *Provider, storageProvider *
 		Url:         "",
 		Description: "OpenClaw raw session transcript",
 	}
-}
-
-func getOpenClawTranscriptStorageProviderByName(owner string, name string) (*Provider, error) {
-	if strings.TrimSpace(owner) == "" || strings.TrimSpace(name) == "" {
-		return nil, nil
-	}
-
-	provider := Provider{Owner: owner, Name: name}
-	existed, err := ormer.Engine.Get(&provider)
-	if err != nil {
-		return nil, err
-	}
-	if !existed {
-		return nil, nil
-	}
-
-	return &provider, nil
-}
-
-func readOpenClawSessionTranscriptPreview(reader io.Reader, limit int) ([]byte, bool, error) {
-	if limit < 0 {
-		limit = 0
-	}
-
-	content, err := io.ReadAll(io.LimitReader(reader, int64(limit)+1))
-	if err != nil {
-		return nil, false, err
-	}
-	if len(content) > limit {
-		return content[:limit], true, nil
-	}
-
-	return content, false, nil
-}
-
-func loadOpenClawSessionEntry(id string) (*Entry, *Provider, openClawBehaviorPayload, error) {
-	entry, err := GetEntry(id)
-	if err != nil {
-		return nil, nil, openClawBehaviorPayload{}, err
-	}
-	if entry == nil {
-		return nil, nil, openClawBehaviorPayload{}, nil
-	}
-	if strings.TrimSpace(entry.Type) != "session" {
-		return nil, nil, openClawBehaviorPayload{}, fmt.Errorf("entry %s is not an OpenClaw session entry", id)
-	}
-
-	provider, err := GetProvider(util.GetId(entry.Owner, entry.Provider))
-	if err != nil {
-		return nil, nil, openClawBehaviorPayload{}, err
-	}
-	if provider != nil && !isOpenClawLogProvider(provider) {
-		return nil, nil, openClawBehaviorPayload{}, fmt.Errorf("entry %s is not an OpenClaw session entry", id)
-	}
-
-	payload, err := parseOpenClawSessionGraphPayload(entry)
-	if err != nil {
-		return nil, nil, openClawBehaviorPayload{}, fmt.Errorf("failed to parse anchor entry %s: %w", entry.Name, err)
-	}
-
-	return entry, provider, payload, nil
 }
 
 func sanitizeOpenClawStoragePathSegment(value string) string {

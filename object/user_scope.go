@@ -19,7 +19,6 @@ import (
 	"strings"
 
 	"github.com/kumi-blocks/kagi/i18n"
-	"github.com/kumi-blocks/kagi/util"
 )
 
 // ConsentRecord represents the data for OAuth consent API requests/responses
@@ -61,11 +60,6 @@ func getCustomScopeSet(application *Application) map[string]bool {
 		}
 	}
 	return res
-}
-
-// GetConsentRecordOfUser is the user's consent to the application, nil when there is none
-func GetConsentRecordOfUser(userObj *User, application *Application) *ConsentRecord {
-	return getConsentRecord(userObj, application)
 }
 
 func getConsentRecord(userObj *User, application *Application) *ConsentRecord {
@@ -118,80 +112,6 @@ func CheckConsentRequired(userObj *User, application *Application, scopeStr stri
 		}
 	}
 	return false, nil
-}
-
-// GetConsentGrantedScopes returns the granted scopes submitted on the consent page, or false if they are not a subset of the requested ones
-func GetConsentGrantedScopes(scopeStr string, grantedScopes []string) ([]string, bool) {
-	requestedSet := map[string]bool{}
-	for _, scope := range parseScopes(scopeStr) {
-		requestedSet[scope] = true
-	}
-
-	res := []string{}
-	seen := map[string]bool{}
-	for _, scope := range grantedScopes {
-		if !requestedSet[scope] {
-			return nil, false
-		}
-		if !seen[scope] {
-			seen[scope] = true
-			res = append(res, scope)
-		}
-	}
-
-	if requestedSet["openid"] && !seen["openid"] {
-		res = append([]string{"openid"}, res...)
-	}
-	return res, true
-}
-
-// UpdateConsentRecord records which requested scopes the user granted and which custom scopes the user denied
-func UpdateConsentRecord(userObj *User, application *Application, scopeStr string, grantedScopes []string) {
-	requestedSet := map[string]bool{}
-	for _, scope := range parseScopes(scopeStr) {
-		requestedSet[scope] = true
-	}
-	grantedSet := map[string]bool{}
-	for _, scope := range grantedScopes {
-		grantedSet[scope] = true
-	}
-
-	deniedScopes := []string{}
-	customScopeSet := getCustomScopeSet(application)
-	for _, scope := range parseScopes(scopeStr) {
-		if customScopeSet[scope] && !grantedSet[scope] && !util.InSlice(deniedScopes, scope) {
-			deniedScopes = append(deniedScopes, scope)
-		}
-	}
-
-	record := getConsentRecord(userObj, application)
-	if record == nil {
-		userObj.ApplicationScopes = append(userObj.ApplicationScopes, ConsentRecord{Application: application.GetId()})
-		record = &userObj.ApplicationScopes[len(userObj.ApplicationScopes)-1]
-	}
-
-	newGranted := []string{}
-	for _, scope := range record.GrantedScopes {
-		if !requestedSet[scope] || grantedSet[scope] {
-			newGranted = append(newGranted, scope)
-		}
-	}
-	for _, scope := range grantedScopes {
-		if !util.InSlice(newGranted, scope) {
-			newGranted = append(newGranted, scope)
-		}
-	}
-
-	newDenied := []string{}
-	for _, scope := range record.DeniedScopes {
-		if !requestedSet[scope] {
-			newDenied = append(newDenied, scope)
-		}
-	}
-	newDenied = append(newDenied, deniedScopes...)
-
-	record.GrantedScopes = newGranted
-	record.DeniedScopes = newDenied
 }
 
 // GetConsentedScope removes the custom scopes the user has denied from the requested scope

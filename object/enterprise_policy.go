@@ -15,15 +15,11 @@
 package object
 
 import (
-	"errors"
-	"fmt"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/beego/beego/v2/core/logs"
 	"github.com/kumi-blocks/kagi/edition"
-	"github.com/kumi-blocks/kagi/i18n"
 	"github.com/kumi-blocks/kagi/util"
 )
 
@@ -65,15 +61,6 @@ const (
 // MinTamperProofRecordDays is how long the records of an organization with tamper-proof records are kept at least,
 // the 6 months of the MLPS 2.0 (等保 2.0) level 3
 const MinTamperProofRecordDays = 180
-
-func (policy *EnterprisePolicy) isEmpty() bool {
-	if policy == nil {
-		return true
-	}
-	return !policy.SeparationOfDuties && len(policy.SystemAdmins) == 0 && len(policy.SecurityAdmins) == 0 && len(policy.AuditAdmins) == 0 &&
-		!policy.TamperProofRecords && len(policy.EncryptedFields) == 0 && len(policy.SodRules) == 0 && !policy.RecordConsents &&
-		len(policy.DelegatedAdmins) == 0 && !policy.CertLogin.isEnabled()
-}
 
 // getPublic is the part of the policy that the sign-in pages need, the button of the certificate login, so that the
 // admin lists, separation-of-duty rules, delegated admins and trusted CAs aren't handed to anonymous visitors
@@ -123,10 +110,6 @@ func GetCachedEnterprisePolicy(owner string) *EnterprisePolicy {
 	return policy
 }
 
-func clearEnterprisePolicyCache(owner string) {
-	enterprisePolicyCache.Delete(owner)
-}
-
 // getAdminDuty tells which of the three admins the user is when the organization separates them: a listed security
 // or audit admin, otherwise the system admin
 func (policy *EnterprisePolicy) getAdminDuty(username string) string {
@@ -137,50 +120,6 @@ func (policy *EnterprisePolicy) getAdminDuty(username string) string {
 		return AdminDutySecurity
 	}
 	return AdminDutySystem
-}
-
-// ValidateEnterprisePolicy checks the policy an admin saves: the three admin lists don't overlap, and whoever turns
-// on the separation stays able to change it, as only the security admin may
-func ValidateEnterprisePolicy(policy *EnterprisePolicy, editor *User, lang string) error {
-	if policy == nil {
-		return nil
-	}
-	for _, field := range policy.EncryptedFields {
-		if !util.InSlice(EncryptableUserFields, field) {
-			return fmt.Errorf(i18n.Translate(lang, "enterprise:The field: %s cannot be encrypted"), field)
-		}
-	}
-	if len(policy.EncryptedFields) > 0 && !IsFieldEncryptionKeyConfigured() {
-		return errors.New(i18n.Translate(lang, "enterprise:Set the configuration fieldEncryptionKey before encrypting personal fields"))
-	}
-	if err := validateCertLoginPolicy(policy.CertLogin, lang); err != nil {
-		return err
-	}
-	for _, rule := range policy.SodRules {
-		if rule == nil || rule.Name == "" || (len(rule.Roles) < 2 && len(rule.Tools) < 2) {
-			return errors.New(i18n.Translate(lang, "enterprise:A separation-of-duty rule needs a name and at least two roles or two MCP tools"))
-		}
-	}
-	if !policy.SeparationOfDuties {
-		return nil
-	}
-
-	seen := map[string]string{}
-	for duty, users := range map[string][]string{AdminDutySystem: policy.SystemAdmins, AdminDutySecurity: policy.SecurityAdmins, AdminDutyAudit: policy.AuditAdmins} {
-		for _, user := range users {
-			if other, ok := seen[user]; ok && other != duty {
-				return fmt.Errorf(i18n.Translate(lang, "enterprise:The user: %s cannot be more than one of the system, security and audit admins"), user)
-			}
-			seen[user] = duty
-		}
-	}
-	if len(policy.SecurityAdmins) == 0 || len(policy.AuditAdmins) == 0 {
-		return errors.New(i18n.Translate(lang, "enterprise:The separation of admins needs at least one security admin and one audit admin"))
-	}
-	if editor != nil && !util.InSlice(policy.SecurityAdmins, editor.Name) {
-		return errors.New(i18n.Translate(lang, "enterprise:Add yourself to the security admins before separating the admins"))
-	}
-	return nil
 }
 
 // AdminDutyError is a request refused by the separation of the three admins, Key is its message in the "enterprise"
@@ -277,50 +216,4 @@ func CheckAdminDuty(subOwner string, subName string, method string, urlPath stri
 		}
 		return nil
 	}
-}
-
-// AfterEnterprisePolicyChange drops the cached policy and rewrites the users' personal fields when the encrypted
-// fields changed
-func AfterEnterprisePolicyChange(oldOrganization *Organization, newOrganization *Organization) {
-	clearEnterprisePolicyCache(newOrganization.Name)
-	if oldOrganization != nil {
-		clearEnterprisePolicyCache(oldOrganization.Name)
-	}
-
-	oldFields, newFields := []string{}, []string{}
-	if oldOrganization != nil && oldOrganization.EnterprisePolicy != nil {
-		oldFields = oldOrganization.EnterprisePolicy.EncryptedFields
-	}
-	if newOrganization.EnterprisePolicy != nil {
-		newFields = newOrganization.EnterprisePolicy.EncryptedFields
-	}
-	if util.StructToJson(oldFields) == util.StructToJson(newFields) {
-		return
-	}
-	util.SafeGoroutine(func() {
-		count, err := ReencryptOrganizationUsers(newOrganization.Name)
-		if err != nil {
-			logs.Error("failed to rewrite the encrypted fields of the users of the organization: %s: %v", newOrganization.Name, err)
-			return
-		}
-		logs.Info("rewrote the encrypted fields of %d users of the organization: %s", count, newOrganization.Name)
-	})
-}
-
-// CheckOrganizationDutyChange stops a system or audit admin from changing the security settings of an organization
-// that separates the admins
-func CheckOrganizationDutyChange(oldOrganization *Organization, newOrganization *Organization, editor *User) error {
-	if oldOrganization == nil || editor == nil {
-		return nil
-	}
-	policy := GetCachedEnterprisePolicy(editor.Owner)
-	if policy == nil || !policy.SeparationOfDuties || policy.getAdminDuty(editor.Name) == AdminDutySecurity {
-		return nil
-	}
-	if util.StructToJson(oldOrganization.EnterprisePolicy) != util.StructToJson(newOrganization.EnterprisePolicy) ||
-		util.StructToJson(oldOrganization.SecurityPolicy) != util.StructToJson(newOrganization.SecurityPolicy) ||
-		oldOrganization.PasswordType != newOrganization.PasswordType || util.StructToJson(oldOrganization.PasswordOptions) != util.StructToJson(newOrganization.PasswordOptions) {
-		return &AdminDutyError{Key: "Only the security admin can manage permissions, roles, certs and security settings"}
-	}
-	return nil
 }

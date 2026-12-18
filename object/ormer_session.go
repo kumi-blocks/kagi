@@ -17,7 +17,6 @@ package object
 import (
 	"fmt"
 
-	"github.com/kumi-blocks/kagi/conf"
 	"github.com/kumi-blocks/kagi/util"
 	"github.com/xorm-io/xorm"
 )
@@ -50,54 +49,5 @@ func GetSession(owner string, offset, limit int, field, value, sortField, sortOr
 	} else {
 		session = session.Desc(util.CamelToSnakeCase(sortField))
 	}
-	return session
-}
-
-func GetSessionForUser(owner string, offset, limit int, field, value, sortField, sortOrder string) *xorm.Session {
-	session := ormer.Engine.Prepare()
-	if offset != -1 && limit != -1 {
-		session.Limit(limit, offset)
-	}
-	if owner != "" {
-		if offset == -1 {
-			session = session.And("owner=?", owner)
-		} else {
-			session = session.And("a.owner=?", owner)
-		}
-	}
-	if field != "" && value != "" {
-		if util.FilterField(field) {
-			if offset != -1 {
-				field = fmt.Sprintf("a.%s", field)
-			}
-			session = session.And(fmt.Sprintf("%s like ?", util.CamelToSnakeCase(field)), fmt.Sprintf("%%%s%%", value))
-		}
-	}
-	if sortField == "" || sortOrder == "" || !util.FilterField(sortField) {
-		sortField = "created_time"
-	}
-
-	tableNamePrefix := conf.GetConfigString("tableNamePrefix")
-	tableName := tableNamePrefix + "user"
-	if offset == -1 {
-		if sortOrder == "ascend" {
-			session = session.Asc(util.CamelToSnakeCase(sortField))
-		} else {
-			session = session.Desc(util.CamelToSnakeCase(sortField))
-		}
-	} else {
-		if sortOrder == "ascend" {
-			session = session.Alias("a").
-				Join("INNER", []string{tableName, "b"}, "a.owner = b.owner and a.name = b.name").
-				Select("b.*").
-				Asc("a." + util.CamelToSnakeCase(sortField))
-		} else {
-			session = session.Alias("a").
-				Join("INNER", []string{tableName, "b"}, "a.owner = b.owner and a.name = b.name").
-				Select("b.*").
-				Desc("a." + util.CamelToSnakeCase(sortField))
-		}
-	}
-
 	return session
 }

@@ -16,26 +16,11 @@ package object
 
 import (
 	"fmt"
-	"regexp"
 	"time"
 
 	"github.com/kumi-blocks/kagi/i18n"
 	"github.com/kumi-blocks/kagi/util"
 )
-
-var reRealName *regexp.Regexp
-
-func init() {
-	var err error
-	reRealName, err = regexp.Compile("^[\u4E00-\u9FA5]{2,3}(?:·[\u4E00-\u9FA5]{2,3})*$")
-	if err != nil {
-		panic(err)
-	}
-}
-
-func isValidRealName(s string) bool {
-	return reRealName.MatchString(s)
-}
 
 func resetUserSigninErrorTimes(user *User) error {
 	// if the password is correct and wrong times is not zero, reset the error times

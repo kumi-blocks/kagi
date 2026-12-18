@@ -292,12 +292,3 @@ func (t *scimProvisioningTarget) remove(account *ProvisionedAccount) error {
 	}
 	return nil
 }
-
-func (t *scimProvisioningTarget) test() error {
-	_, err := t.request(http.MethodGet, "/ServiceProviderConfig", nil)
-	if err == nil {
-		return nil
-	}
-	_, err = t.request(http.MethodGet, "/Users?count=1", nil)
-	return err
-}

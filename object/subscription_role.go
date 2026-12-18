@@ -133,23 +133,6 @@ func syncSubscriptionRoleMember(owner string, roleId string, column string, memb
 	return err
 }
 
-func updatePaymentSubscriptions(payment *Payment) error {
-	subscriptions := []*Subscription{}
-	err := ormer.Engine.Where("owner = ? and payment = ?", payment.Owner, payment.Name).Find(&subscriptions)
-	if err != nil {
-		return err
-	}
-
-	for _, sub := range subscriptions {
-		err = sub.UpdateState()
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
 // UpdateSubscriptionStates refreshes the unfinished subscriptions so that their plans' roles are granted and taken back on time, and renews the ones about to end
 func UpdateSubscriptionStates() error {
 	subscriptions := []*Subscription{}

@@ -78,16 +78,6 @@ type SsoLogoutNotification struct {
 	Signature string `json:"signature"` // HMAC-SHA256 signature for verification
 }
 
-// GetTokensByUser retrieves all tokens for a specific user
-func GetTokensByUser(owner, username string) ([]*Token, error) {
-	tokens := []*Token{}
-	err := ormer.Engine.Where(fmt.Sprintf("organization = ? and %s = ?", quoteColumn("user")), owner, username).Find(&tokens)
-	if err != nil {
-		return nil, err
-	}
-	return tokens, nil
-}
-
 // generateLogoutSignature generates an HMAC-SHA256 signature for the logout notification
 // The signature is computed over the critical fields to prevent tampering
 func generateLogoutSignature(clientSecret string, owner string, name string, nonce string, timestamp int64, sessionIds []string, accessTokenHashes []string) string {
@@ -186,19 +176,4 @@ func SendSsoLogoutNotifications(user *User, sessionIds []string, tokens []*Token
 	}
 
 	return nil
-}
-
-// VerifySsoLogoutSignature verifies the signature of an SSO logout notification
-// This should be called by applications receiving logout notifications
-func VerifySsoLogoutSignature(clientSecret string, notification *SsoLogoutNotification) bool {
-	expectedSignature := generateLogoutSignature(
-		clientSecret,
-		notification.Owner,
-		notification.Name,
-		notification.Nonce,
-		notification.Timestamp,
-		notification.SessionIds,
-		notification.AccessTokenHashes,
-	)
-	return notification.Signature == expectedSignature
 }

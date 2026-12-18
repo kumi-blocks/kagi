@@ -132,11 +132,6 @@ type Organization struct {
 	BalanceCurrency string  `xorm:"varchar(100)" json:"balanceCurrency"`
 }
 
-func GetOrganizationCount(owner, name, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&Organization{Name: name})
-}
-
 func GetOrganizations(owner string, name ...string) ([]*Organization, error) {
 	organizations := []*Organization{}
 	if name != nil && len(name) > 0 {
@@ -157,22 +152,6 @@ func GetOrganizations(owner string, name ...string) ([]*Organization, error) {
 func GetOrganizationsByFields(owner string, fields ...string) ([]*Organization, error) {
 	organizations := []*Organization{}
 	err := ormer.Engine.Desc("created_time").Cols(fields...).Find(&organizations, &Organization{Owner: owner})
-	if err != nil {
-		return nil, err
-	}
-
-	return organizations, nil
-}
-
-func GetPaginationOrganizations(owner string, name string, offset, limit int, field, value, sortField, sortOrder string) ([]*Organization, error) {
-	organizations := []*Organization{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	var err error
-	if name != "" {
-		err = session.Find(&organizations, &Organization{Name: name})
-	} else {
-		err = session.Find(&organizations)
-	}
 	if err != nil {
 		return nil, err
 	}
@@ -238,22 +217,6 @@ func GetMaskedOrganization(isAdmin bool, organization *Organization, errs ...err
 		}
 	}
 	return organization, nil
-}
-
-func GetMaskedOrganizations(isAdmin bool, organizations []*Organization, errs ...error) ([]*Organization, error) {
-	if len(errs) > 0 && errs[0] != nil {
-		return nil, errs[0]
-	}
-
-	var err error
-	for _, organization := range organizations {
-		organization, err = GetMaskedOrganization(isAdmin, organization)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	return organizations, nil
 }
 
 // hashMasterPassword hashes the master password in place so that it is never stored in plaintext.
@@ -425,14 +388,6 @@ func deleteOrganization(organization *Organization) (bool, error) {
 	return affected != 0, nil
 }
 
-func DeleteOrganization(organization *Organization) (bool, error) {
-	if organization.Name == "built-in" {
-		return false, nil
-	}
-
-	return deleteOrganization(organization)
-}
-
 func GetOrganizationByUser(user *User) (*Organization, error) {
 	if user == nil {
 		return nil, nil
@@ -483,26 +438,6 @@ func GetAccountItemByName(name string, organization *Organization) *AccountItem 
 		}
 	}
 	return nil
-}
-
-func CheckAccountItemModifyRule(accountItem *AccountItem, isAdmin bool, lang string) (bool, string) {
-	if accountItem == nil {
-		return true, ""
-	}
-
-	switch accountItem.ModifyRule {
-	case "Admin":
-		if !isAdmin {
-			return false, fmt.Sprintf(i18n.Translate(lang, "organization:Only admin can modify the %s."), accountItem.Name)
-		}
-	case "Immutable":
-		return false, fmt.Sprintf(i18n.Translate(lang, "organization:The %s is immutable."), accountItem.Name)
-	case "Self":
-		break
-	default:
-		return false, fmt.Sprintf(i18n.Translate(lang, "organization:Unknown modify rule %s."), accountItem.ModifyRule)
-	}
-	return true, ""
 }
 
 func GetDefaultApplication(id string) (*Application, error) {

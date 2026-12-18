@@ -23,7 +23,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -348,26 +347,6 @@ type FaceId struct {
 	ImageUrl   string    `json:"imageUrl"`
 }
 
-func GetUserFieldStringValue(user *User, fieldName string) (bool, string, error) {
-	val := reflect.ValueOf(*user)
-	fieldValue := val.FieldByName(fieldName)
-
-	if !fieldValue.IsValid() {
-		return false, "", nil
-	}
-
-	if fieldValue.Kind() == reflect.String {
-		return true, fieldValue.String(), nil
-	}
-
-	marshalValue, err := json.Marshal(fieldValue.Interface())
-	if err != nil {
-		return false, "", err
-	}
-
-	return true, string(marshalValue), nil
-}
-
 func GetGlobalUserCount(field, value string) (int64, error) {
 	session := GetSession("", -1, -1, field, value, "", "")
 	return session.Count(&User{})
@@ -376,31 +355,6 @@ func GetGlobalUserCount(field, value string) (int64, error) {
 func GetGlobalUsers() ([]*User, error) {
 	users := []*User{}
 	err := ormer.Engine.Desc("created_time").Find(&users)
-	if err != nil {
-		return nil, err
-	}
-
-	return users, nil
-}
-
-func GetGlobalUsersWithFilter(cond builder.Cond) ([]*User, error) {
-	users := []*User{}
-	session := ormer.Engine.Desc("created_time")
-	if cond != nil {
-		session = session.Where(cond)
-	}
-	err := session.Find(&users)
-	if err != nil {
-		return nil, err
-	}
-
-	return users, nil
-}
-
-func GetPaginationGlobalUsers(offset, limit int, field, value, sortField, sortOrder string) ([]*User, error) {
-	users := []*User{}
-	session := GetSessionForUser("", offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&users)
 	if err != nil {
 		return nil, err
 	}
@@ -418,15 +372,6 @@ func GetUserCount(owner, field, value string, groupName string) (int64, error) {
 	return session.Count(&User{})
 }
 
-func GetUserCountWithFilter(owner string, cond builder.Cond) (int64, error) {
-	session := GetSession(owner, -1, -1, "", "", "", "")
-	return session.And(cond).Count(&User{})
-}
-
-func GetOnlineUserCount(owner string, isOnline int) (int64, error) {
-	return ormer.Engine.Where("is_online = ?", isOnline).Count(&User{Owner: owner})
-}
-
 func GetUsers(owner string) ([]*User, error) {
 	users := []*User{}
 	err := ormer.Engine.Desc("created_time").Find(&users, &User{Owner: owner})
@@ -434,72 +379,6 @@ func GetUsers(owner string) ([]*User, error) {
 		return nil, err
 	}
 
-	return users, nil
-}
-
-func GetUsersWithFilter(owner string, cond builder.Cond) ([]*User, error) {
-	users := []*User{}
-	session := ormer.Engine.Desc("created_time")
-	if cond != nil {
-		session = session.Where(cond)
-	}
-	err := session.Find(&users, &User{Owner: owner})
-	if err != nil {
-		return nil, err
-	}
-
-	return users, nil
-}
-
-func GetUsersByTagWithFilter(owner string, tag string, cond builder.Cond) ([]*User, error) {
-	users := []*User{}
-	session := ormer.Engine.Desc("created_time")
-	if cond != nil {
-		session = session.Where(cond)
-	}
-	err := session.Find(&users, &User{Owner: owner, Tag: tag})
-	if err != nil {
-		return nil, err
-	}
-
-	return users, nil
-}
-
-func GetSortedUsers(owner string, sorter string, limit int) ([]*User, error) {
-	users := []*User{}
-	if !util.FilterSQLIdentifier(sorter) {
-		return nil, fmt.Errorf("object.GetSortedUsers() error: invalid sorter field: %s", sorter)
-	}
-	err := ormer.Engine.Desc(sorter).Limit(limit, 0).Find(&users, &User{Owner: owner})
-	if err != nil {
-		return nil, err
-	}
-
-	return users, nil
-}
-
-func GetPaginationUsers(owner string, offset, limit int, field, value, sortField, sortOrder string, groupName string) ([]*User, error) {
-	users := []*User{}
-
-	if groupName != "" {
-		return GetPaginationGroupUsers(util.GetId(owner, groupName), offset, limit, field, value, sortField, sortOrder)
-	}
-
-	session := GetSessionForUser(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&users)
-	if err != nil {
-		return nil, err
-	}
-	return users, nil
-}
-
-func GetPaginationUsersWithFilter(owner string, offset, limit int, cond builder.Cond) ([]*User, error) {
-	users := []*User{}
-	session := GetSession(owner, offset, limit, "", "", "", "")
-	err := session.And(cond).Find(&users)
-	if err != nil {
-		return nil, err
-	}
 	return users, nil
 }
 
@@ -516,41 +395,6 @@ func getUser(owner string, name string) (*User, error) {
 
 	if existed {
 		return &user, nil
-	} else {
-		return nil, nil
-	}
-}
-
-func getUserById(owner string, id string) (*User, error) {
-	if owner == "" || id == "" {
-		return nil, nil
-	}
-
-	user := User{Owner: owner, Id: id}
-	existed, err := ormer.Engine.Get(&user)
-	if err != nil {
-		return nil, err
-	}
-
-	if existed {
-		return &user, nil
-	} else {
-		return nil, nil
-	}
-}
-
-func getUserByWechatId(owner string, wechatOpenId string, wechatUnionId string) (*User, error) {
-	if wechatUnionId == "" {
-		wechatUnionId = wechatOpenId
-	}
-	user := &User{}
-	existed, err := ormer.Engine.Where("owner = ?", owner).Where("wechat = ? OR wechat = ?", wechatOpenId, wechatUnionId).Get(user)
-	if err != nil {
-		return nil, err
-	}
-
-	if existed {
-		return user, nil
 	} else {
 		return nil, nil
 	}
@@ -591,24 +435,6 @@ func GetUserByWebauthID(webauthId string) (*User, error) {
 	return &user, err
 }
 
-func GetUserByEmailOnly(email string) (*User, error) {
-	if email == "" {
-		return nil, nil
-	}
-
-	user := User{Email: email}
-	existed, err := ormer.Engine.Get(&user)
-	if err != nil {
-		return nil, err
-	}
-
-	if existed {
-		return &user, nil
-	} else {
-		return nil, nil
-	}
-}
-
 func GetUserByPhone(owner string, phone string) (*User, error) {
 	if owner == "" || phone == "" {
 		return nil, nil
@@ -647,50 +473,12 @@ func GetUserByPhoneWithCountryCode(owner string, phone string, countryCode strin
 	return GetUserByPhone(owner, phone)
 }
 
-func GetUserByPhoneOnly(phone string) (*User, error) {
-	if phone == "" {
-		return nil, nil
-	}
-
-	nationalPhone, regionCode := util.ParseE164Phone(phone)
-
-	user := User{Phone: nationalPhone, CountryCode: regionCode}
-	existed, err := ormer.Engine.Get(&user)
-	if err != nil {
-		return nil, err
-	}
-
-	if existed {
-		return &user, nil
-	} else {
-		return nil, nil
-	}
-}
-
 func GetUserByUserId(owner string, userId string) (*User, error) {
 	if owner == "" || userId == "" {
 		return nil, nil
 	}
 
 	user := User{Owner: owner, Id: userId}
-	existed, err := ormer.Engine.Get(&user)
-	if err != nil {
-		return nil, err
-	}
-
-	if existed {
-		return &user, nil
-	} else {
-		return nil, nil
-	}
-}
-
-func GetUserByUserIdOnly(userId string) (*User, error) {
-	if userId == "" {
-		return nil, nil
-	}
-
-	user := User{Id: userId}
 	existed, err := ormer.Engine.Get(&user)
 	if err != nil {
 		return nil, err
@@ -737,11 +525,6 @@ func GetUser(id string) (*User, error) {
 		}
 	}
 	return user, nil
-}
-
-func GetUserNoCheck(id string) (*User, error) {
-	owner, name := util.GetOwnerAndNameFromIdNoCheck(id)
-	return getUser(owner, name)
 }
 
 func GetMaskedUser(user *User, isAdminOrSelf bool, errs ...error) (*User, error) {
@@ -803,98 +586,6 @@ func GetMaskedUser(user *User, isAdminOrSelf bool, errs ...error) (*User, error)
 	return user, nil
 }
 
-func getOAuthDisplayProperties(properties map[string]string) map[string]string {
-	res := map[string]string{}
-	for key, value := range properties {
-		if !strings.HasPrefix(key, "oauth_") {
-			continue
-		}
-		for _, suffix := range []string{"_id", "_username", "_displayName", "_email", "_avatarUrl"} {
-			if strings.HasSuffix(key, suffix) {
-				res[key] = value
-				break
-			}
-		}
-	}
-	return res
-}
-
-func GetFilteredUser(user *User, isAdmin bool, isAdminOrSelf bool, accountItems []*AccountItem) (*User, error) {
-	if accountItems == nil || len(accountItems) == 0 {
-		return user, nil
-	}
-
-	userFieldMap := map[string]int{}
-
-	reflectedUserField := reflect.TypeOf(User{})
-	for i := 0; i < reflectedUserField.NumField(); i++ {
-		userFieldMap[strings.ToLower(reflectedUserField.Field(i).Name)] = i
-	}
-
-	reflectedUser := reflect.ValueOf(user).Elem()
-
-	for _, accountItem := range accountItems {
-		if accountItem.ViewRule == "Public" {
-			continue
-		} else if accountItem.ViewRule == "Self" && isAdminOrSelf {
-			continue
-		} else if accountItem.ViewRule == "Admin" && isAdmin {
-			continue
-		}
-
-		lowerCaseAccountItemName := strings.ToLower(accountItem.Name)
-		lowerCaseAccountItemName = strings.ReplaceAll(lowerCaseAccountItemName, " ", "")
-
-		switch accountItem.Name {
-		case "Multi-factor authentication":
-			lowerCaseAccountItemName = strings.ToLower("PreferredMfaType")
-		case "User type":
-			lowerCaseAccountItemName = "type"
-		case "Country/Region":
-			lowerCaseAccountItemName = "region"
-		case "ID card info":
-			{
-				infoKeys := []string{"idCardWithPerson", "idCardFront", "idCardWithPerson"}
-				for _, infoKey := range infoKeys {
-					if _, ok := user.Properties[infoKey]; ok {
-						user.Properties[infoKey] = ""
-					}
-				}
-				continue
-			}
-		case "Properties":
-			if isAdminOrSelf {
-				user.Properties = getOAuthDisplayProperties(user.Properties)
-				continue
-			}
-		}
-
-		fieldIdx, ok := userFieldMap[lowerCaseAccountItemName]
-		if !ok {
-			continue
-		}
-
-		reflectedUser.Field(fieldIdx).SetZero()
-	}
-
-	return user, nil
-}
-
-func GetMaskedUsers(users []*User, errs ...error) ([]*User, error) {
-	if len(errs) > 0 && errs[0] != nil {
-		return nil, errs[0]
-	}
-
-	var err error
-	for _, user := range users {
-		user, err = GetMaskedUser(user, false)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return users, nil
-}
-
 func getLastUser(owner string) (*User, error) {
 	user := User{Owner: owner}
 	existed, err := ormer.Engine.Desc("created_time", "id").Get(&user)
@@ -939,16 +630,6 @@ func GetDefaultUserUpdateColumns(isAdmin bool) []string {
 		columns = append(columns, userProviderColumns...)
 	}
 	return columns
-}
-
-func FilterUserSelfColumns(columns []string) []string {
-	res := []string{}
-	for _, column := range columns {
-		if util.InSlice(userSelfColumns, column) {
-			res = append(res, column)
-		}
-	}
-	return res
 }
 
 func UpdateUser(id string, user *User, columns []string, isAdmin bool) (bool, error) {
@@ -1580,53 +1261,6 @@ func TerminateUserAccess(user *User) error {
 	}()
 
 	return nil
-}
-
-func DeleteUser(user *User) (bool, error) {
-	// Forced offline the user first, its tokens would otherwise outlive the user row
-	err := TerminateUserAccess(user)
-	if err != nil {
-		return false, err
-	}
-
-	_, err = userEnforcer.DeleteGroupsForUser(user.GetId())
-	if err != nil {
-		return false, err
-	}
-
-	_, err = DeleteThirdPartyLinksByUser(user.Owner, user.Name)
-	if err != nil {
-		return false, err
-	}
-
-	err = DeletePasswordHistoryByUser(user.Owner, user.Name)
-	if err != nil {
-		return false, err
-	}
-
-	organization, err := GetOrganizationByUser(user)
-	if err != nil {
-		return false, err
-	}
-	if organization != nil && organization.EnableSoftDeletion {
-		oldUser, err := getUser(user.Owner, user.Name)
-		if err != nil {
-			return false, err
-		}
-
-		// Deleting a user that is already soft-deleted removes it permanently
-		if oldUser != nil && !oldUser.IsDeleted {
-			user.IsDeleted = true
-			user.DeletedTime = util.GetCurrentTime()
-			return UpdateUser(user.GetId(), user, []string{"is_deleted", "deleted_time"}, false)
-		}
-	}
-
-	affected, err := deleteUser(user)
-	if err == nil && affected {
-		provisionUser(user)
-	}
-	return affected, err
 }
 
 func GetUserInfo(user *User, scope string, aud string, host string) (*Userinfo, error) {

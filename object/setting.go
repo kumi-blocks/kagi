@@ -16,14 +16,11 @@ package object
 
 import (
 	"fmt"
-	"regexp"
-	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/kumi-blocks/kagi/conf"
 	"github.com/kumi-blocks/kagi/util"
-	"github.com/xorm-io/core"
 )
 
 const (
@@ -89,79 +86,6 @@ func GetSetting() (*Setting, error) {
 	}
 	return &setting, nil
 }
-
-func UpdateSetting(setting *Setting) (bool, error) {
-	oldSetting, err := GetSetting()
-	if err != nil {
-		return false, err
-	}
-	if oldSetting == nil {
-		return false, nil
-	}
-
-	err = setting.check()
-	if err != nil {
-		return false, err
-	}
-
-	setting.Owner = settingOwner
-	setting.Name = settingName
-	setting.CreatedTime = oldSetting.CreatedTime
-	setting.UpdatedTime = util.GetCurrentTime()
-	setting.InstanceId = oldSetting.InstanceId
-
-	affected, err := ormer.Engine.ID(core.PK{settingOwner, settingName}).AllCols().Update(setting)
-	if err != nil {
-		return false, err
-	}
-
-	setting.apply()
-	return affected != 0, nil
-}
-
-func (setting *Setting) check() error {
-	if setting.DbMaxOpenConns < 0 || setting.DbMaxIdleConns < 0 || setting.DbConnMaxLifetime < 0 {
-		return fmt.Errorf("the connection pool settings cannot be negative")
-	}
-	if setting.DbMaxOpenConns > 0 && setting.DbMaxIdleConns > setting.DbMaxOpenConns {
-		return fmt.Errorf("the max idle connections cannot be more than the max open connections")
-	}
-	if setting.RecordRetentionDays < 0 {
-		return fmt.Errorf("the record retention days cannot be negative")
-	}
-
-	tags := []string{}
-	for _, tag := range setting.CustomHtmlAllowedTags {
-		tag = strings.ToLower(strings.Trim(strings.TrimSpace(tag), "<>/ "))
-		if tag == "" || util.InSlice(tags, tag) {
-			continue
-		}
-		if tag == "script" {
-			return fmt.Errorf("script cannot be allowed in custom HTML, a global admin can enable custom scripts of an application instead")
-		}
-		if !reHtmlTagName.MatchString(tag) {
-			return fmt.Errorf("%s is not an HTML element name", tag)
-		}
-		tags = append(tags, tag)
-	}
-	setting.CustomHtmlAllowedTags = tags
-
-	urls := []string{}
-	for _, prefix := range setting.CustomHtmlAllowedUrls {
-		prefix = strings.TrimSpace(prefix)
-		if prefix == "" || util.InSlice(urls, prefix) {
-			continue
-		}
-		if prefix == "*" || strings.HasPrefix(prefix, "data:") || strings.HasPrefix(prefix, "javascript:") {
-			return fmt.Errorf("%s is not a URL prefix", prefix)
-		}
-		urls = append(urls, prefix)
-	}
-	setting.CustomHtmlAllowedUrls = urls
-	return nil
-}
-
-var reHtmlTagName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
 // apply only touches the main database's pool, the syncers' databases keep their own
 func (setting *Setting) apply() {

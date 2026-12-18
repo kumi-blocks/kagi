@@ -16,10 +16,6 @@ package object
 
 import (
 	"fmt"
-	"slices"
-
-	"github.com/kumi-blocks/kagi/util"
-	"github.com/xorm-io/core"
 )
 
 type Order struct {
@@ -65,42 +61,6 @@ type ProductInfo struct {
 	PlanName    string  `json:"planName,omitempty"`
 }
 
-func GetOrderCount(owner, user, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&Order{Owner: owner, User: user})
-}
-
-func GetOrders(owner string) ([]*Order, error) {
-	orders := []*Order{}
-	err := ormer.Engine.Desc("created_time").Find(&orders, &Order{Owner: owner})
-	if err != nil {
-		return nil, err
-	}
-
-	return orders, nil
-}
-
-func GetUserOrders(owner, user string) ([]*Order, error) {
-	orders := []*Order{}
-	err := ormer.Engine.Desc("created_time").Find(&orders, &Order{Owner: owner, User: user})
-	if err != nil {
-		return nil, err
-	}
-
-	return orders, nil
-}
-
-func GetPaginationOrders(owner, user string, offset, limit int, field, value, sortField, sortOrder string) ([]*Order, error) {
-	orders := []*Order{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&orders, &Order{Owner: owner, User: user})
-	if err != nil {
-		return nil, err
-	}
-
-	return orders, nil
-}
-
 func getOrder(owner string, name string) (*Order, error) {
 	if owner == "" || name == "" {
 		return nil, nil
@@ -117,75 +77,6 @@ func getOrder(owner string, name string) (*Order, error) {
 	} else {
 		return nil, nil
 	}
-}
-
-func GetOrder(id string) (*Order, error) {
-	owner, name, err := util.GetOwnerAndNameFromIdWithError(id)
-	if err != nil {
-		return nil, err
-	}
-	return getOrder(owner, name)
-}
-
-func UpdateOrder(id string, order *Order) (bool, error) {
-	owner, name, err := util.GetOwnerAndNameFromIdWithError(id)
-	if err != nil {
-		return false, err
-	}
-
-	var o *Order
-	if o, err = getOrder(owner, name); err != nil {
-		return false, err
-	} else if o == nil {
-		return false, nil
-	}
-
-	if o.State != order.State {
-		if order.State == "Created" {
-			order.UpdateTime = ""
-		} else {
-			order.UpdateTime = util.GetCurrentTime()
-		}
-	}
-
-	if !slices.Equal(o.Products, order.Products) {
-		existingInfos := make(map[string]ProductInfo, len(o.ProductInfos))
-		for _, info := range o.ProductInfos {
-			existingInfos[info.Name] = info
-		}
-
-		productInfos := make([]ProductInfo, 0, len(order.Products))
-		products, err := getOrderProducts(owner, order.Products)
-		if err != nil {
-			return false, err
-		}
-		price := 0.0
-		for _, product := range products {
-			productInfo := ProductInfo{
-				Name:        product.Name,
-				DisplayName: product.DisplayName,
-				Image:       product.Image,
-				Detail:      product.Detail,
-				Price:       product.Price,
-				IsRecharge:  product.IsRecharge,
-			}
-			if existingInfo, ok := existingInfos[product.Name]; ok {
-				// Keep historical product info; do not overwrite with current product.
-				productInfo = existingInfo
-			}
-			price += productInfo.Price
-			productInfos = append(productInfos, productInfo)
-		}
-		order.ProductInfos = productInfos
-		order.Price = price
-	}
-
-	affected, err := ormer.Engine.ID(core.PK{owner, name}).AllCols().Update(order)
-	if err != nil {
-		return false, err
-	}
-
-	return affected != 0, nil
 }
 
 func AddOrder(order *Order) (bool, error) {
@@ -216,15 +107,6 @@ func AddOrder(order *Order) (bool, error) {
 	}
 
 	affected, err := ormer.Engine.Insert(order)
-	if err != nil {
-		return false, err
-	}
-
-	return affected != 0, nil
-}
-
-func DeleteOrder(order *Order) (bool, error) {
-	affected, err := ormer.Engine.ID(core.PK{order.Owner, order.Name}).Delete(&Order{})
 	if err != nil {
 		return false, err
 	}

@@ -83,25 +83,6 @@ func StartWebhookDeliveryWorker() {
 	})
 }
 
-// StopWebhookDeliveryWorker stops the background worker
-func StopWebhookDeliveryWorker() {
-	webhookWorkerMu.Lock()
-	defer webhookWorkerMu.Unlock()
-
-	if !webhookWorkerRunning {
-		return
-	}
-
-	if webhookWorkerStop == nil {
-		webhookWorkerRunning = false
-		return
-	}
-
-	close(webhookWorkerStop)
-	webhookWorkerStop = nil
-	webhookWorkerRunning = false
-}
-
 // processWebhookEvents processes pending webhook events, a slow or dead endpoint only delays its own events:
 // each webhook is delivered to by its own goroutine, and the webhooks still being delivered to are skipped
 func processWebhookEvents() {
@@ -276,32 +257,4 @@ func calculateNextRetryTime(attemptCount int, baseInterval int, useExponentialBa
 
 	nextTime := time.Now().Add(time.Duration(delaySeconds) * time.Second)
 	return nextTime.Format("2006-01-02T15:04:05Z07:00")
-}
-
-// ReplayWebhookEvent replays a failed or missed webhook event
-func ReplayWebhookEvent(eventId string) error {
-	event, err := GetWebhookEvent(eventId)
-	if err != nil {
-		return err
-	}
-
-	if event == nil {
-		return fmt.Errorf("webhook event not found: %s", eventId)
-	}
-
-	// Reset the event for replay
-	event.State = WebhookEventStatusPending
-	event.AttemptCount = 0
-	event.NextRetryTime = ""
-	event.LastError = ""
-
-	_, err = UpdateWebhookEvent(event.GetId(), event)
-	if err != nil {
-		return err
-	}
-
-	// Immediately try to deliver
-	deliverWebhookEvent(event)
-
-	return nil
 }

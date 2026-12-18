@@ -20,10 +20,8 @@ import (
 	"crypto"
 	"crypto/rsa"
 	"encoding/base64"
-	"encoding/json"
 	"encoding/pem"
 	"encoding/xml"
-	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -255,81 +253,6 @@ type Attribute struct {
 	NameFormat   string   `xml:"NameFormat,attr"`
 	FriendlyName string   `xml:"FriendlyName,attr"`
 	Values       []string `xml:"AttributeValue"`
-}
-
-func GetSamlMeta(application *Application, host string, enablePostBinding bool) (*IdpEntityDescriptor, error) {
-	cert, err := getCertByApplication(application)
-	if err != nil {
-		return nil, err
-	}
-
-	if cert == nil {
-		return nil, errors.New("please set a cert for the application first")
-	}
-
-	if cert.Certificate == "" {
-		return nil, fmt.Errorf("the certificate field should not be empty for the cert: %v", cert)
-	}
-
-	block, _ := pem.Decode([]byte(cert.Certificate))
-	certificate := base64.StdEncoding.EncodeToString(block.Bytes)
-
-	originFrontend, originBackend := getOriginFromHost(host)
-
-	idpLocation := ""
-	idpBinding := ""
-	if enablePostBinding {
-		idpLocation = fmt.Sprintf("%s/api/saml/redirect/%s/%s", originBackend, application.Owner, application.Name)
-		idpBinding = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST"
-	} else {
-		idpLocation = fmt.Sprintf("%s/login/saml/authorize/%s/%s", originFrontend, application.Owner, application.Name)
-		idpBinding = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect"
-	}
-
-	sloLocation := getSamlSingleLogoutLocation(application, host)
-
-	d := IdpEntityDescriptor{
-		XMLName: xml.Name{
-			Local: "md:EntityDescriptor",
-		},
-		DS:       "http://www.w3.org/2000/09/xmldsig#",
-		XMLNS:    "urn:oasis:names:tc:SAML:2.0:metadata",
-		MD:       "urn:oasis:names:tc:SAML:2.0:metadata",
-		EntityId: originBackend,
-		IdpSSODescriptor: IdpSSODescriptor{
-			SigningKeyDescriptor: KeyDescriptor{
-				Use: "signing",
-				KeyInfo: KeyInfo{
-					X509Data: X509Data{
-						X509Certificate: X509Certificate{
-							Cert: certificate,
-						},
-					},
-				},
-			},
-			SingleLogoutServices: []SingleLogoutService{
-				{Binding: samlRedirectBinding, Location: sloLocation},
-				{Binding: samlPostBinding, Location: sloLocation},
-			},
-			NameIDFormats: []NameIDFormat{
-				{Value: "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress"},
-				{Value: "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent"},
-				{Value: "urn:oasis:names:tc:SAML:2.0:nameid-format:transient"},
-			},
-			Attribute: []Attribute{
-				{Xmlns: "urn:oasis:names:tc:SAML:2.0:assertion", Name: "Email", NameFormat: "urn:oasis:names:tc:SAML:2.0:attrname-format:basic", FriendlyName: "E-Mail"},
-				{Xmlns: "urn:oasis:names:tc:SAML:2.0:assertion", Name: "DisplayName", NameFormat: "urn:oasis:names:tc:SAML:2.0:attrname-format:basic", FriendlyName: "displayName"},
-				{Xmlns: "urn:oasis:names:tc:SAML:2.0:assertion", Name: "Name", NameFormat: "urn:oasis:names:tc:SAML:2.0:attrname-format:basic", FriendlyName: "Name"},
-			},
-			SingleSignOnService: SingleSignOnService{
-				Binding:  idpBinding,
-				Location: idpLocation,
-			},
-			ProtocolSupportEnumeration: "urn:oasis:names:tc:SAML:2.0:protocol",
-		},
-	}
-
-	return &d, nil
 }
 
 const maxSamlMessageSize = 1 << 20
@@ -635,99 +558,4 @@ func constructSamlSignature(ctx *dsig.SigningContext, el *etree.Element) (*etree
 		addSamlInclusiveNamespaces(sig.SelectElement(dsig.SignedInfoTag), c.prefixList)
 	}
 	return sig, nil
-}
-
-// NewSamlResponse11 return a saml1.1 response(not 2.0)
-func NewSamlResponse11(application *Application, user *User, requestID string, host string) (*etree.Element, error) {
-	samlResponse := &etree.Element{
-		Space: "samlp",
-		Tag:   "Response",
-	}
-
-	samlResponse.CreateAttr("xmlns:samlp", "urn:oasis:names:tc:SAML:1.0:protocol")
-	samlResponse.CreateAttr("MajorVersion", "1")
-	samlResponse.CreateAttr("MinorVersion", "1")
-
-	responseID := util.GenerateUUID()
-	samlResponse.CreateAttr("ResponseID", fmt.Sprintf("_%s", responseID))
-	samlResponse.CreateAttr("InResponseTo", requestID)
-
-	now := time.Now().UTC().Format(time.RFC3339)
-	expireTime := time.Now().UTC().Add(time.Hour * 24).Format(time.RFC3339)
-
-	samlResponse.CreateAttr("IssueInstant", now)
-
-	samlResponse.CreateElement("samlp:Status").CreateElement("samlp:StatusCode").CreateAttr("Value", "samlp:Success")
-
-	// create assertion which is inside the response
-	assertion := samlResponse.CreateElement("saml:Assertion")
-	assertion.CreateAttr("xmlns:saml", "urn:oasis:names:tc:SAML:1.0:assertion")
-	assertion.CreateAttr("MajorVersion", "1")
-	assertion.CreateAttr("MinorVersion", "1")
-	assertion.CreateAttr("AssertionID", util.GenerateUUID())
-	assertion.CreateAttr("Issuer", host)
-	assertion.CreateAttr("IssueInstant", now)
-
-	condition := assertion.CreateElement("saml:Conditions")
-	condition.CreateAttr("NotBefore", now)
-	condition.CreateAttr("NotOnOrAfter", expireTime)
-
-	// AuthenticationStatement inside assertion
-	authenticationStatement := assertion.CreateElement("saml:AuthenticationStatement")
-	authenticationStatement.CreateAttr("AuthenticationMethod", "urn:oasis:names:tc:SAML:1.0:am:password")
-	authenticationStatement.CreateAttr("AuthenticationInstant", now)
-
-	// subject inside AuthenticationStatement
-	subject := assertion.CreateElement("saml:Subject")
-	// nameIdentifier inside subject
-	nameIdentifier := subject.CreateElement("saml:NameIdentifier")
-	// nameIdentifier.CreateAttr("Format", "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress")
-	nameIdValue, _ := getSamlNameId(application, user)
-	nameIdentifier.SetText(nameIdValue)
-
-	// subjectConfirmation inside subject
-	subjectConfirmation := subject.CreateElement("saml:SubjectConfirmation")
-	subjectConfirmation.CreateElement("saml:ConfirmationMethod").SetText("urn:oasis:names:tc:SAML:1.0:cm:artifact")
-
-	attributeStatement := assertion.CreateElement("saml:AttributeStatement")
-	subjectInAttribute := attributeStatement.CreateElement("saml:Subject")
-	nameIdentifierInAttribute := subjectInAttribute.CreateElement("saml:NameIdentifier")
-	nameIdentifierInAttribute.SetText(nameIdValue)
-
-	subjectConfirmationInAttribute := subjectInAttribute.CreateElement("saml:SubjectConfirmation")
-	subjectConfirmationInAttribute.CreateElement("saml:ConfirmationMethod").SetText("urn:oasis:names:tc:SAML:1.0:cm:artifact")
-
-	data, err := json.Marshal(user)
-	if err != nil {
-		return nil, err
-	}
-
-	tmp := map[string]string{}
-	err = json.Unmarshal(data, &tmp)
-	if err != nil {
-		return nil, err
-	}
-
-	for k, v := range tmp {
-		if v != "" {
-			attr := attributeStatement.CreateElement("saml:Attribute")
-			attr.CreateAttr("saml:AttributeName", k)
-			attr.CreateAttr("saml:AttributeNamespace", "http://www.ja-sig.org/products/cas/")
-			attr.CreateElement("saml:AttributeValue").SetText(v)
-		}
-	}
-
-	return samlResponse, nil
-}
-
-func GetSamlRedirectAddress(owner string, application string, relayState string, samlRequest string, host string, username string, loginHint string) string {
-	originF, _ := getOriginFromHost(host)
-	baseURL := fmt.Sprintf("%s/login/saml/authorize/%s/%s?relayState=%s&samlRequest=%s", originF, url.PathEscape(owner), url.PathEscape(application), relayState, url.QueryEscape(samlRequest))
-	if username != "" {
-		baseURL += fmt.Sprintf("&username=%s", url.QueryEscape(username))
-	}
-	if loginHint != "" {
-		baseURL += fmt.Sprintf("&login_hint=%s", url.QueryEscape(loginHint))
-	}
-	return baseURL
 }

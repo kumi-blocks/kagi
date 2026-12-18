@@ -17,7 +17,6 @@ package object
 import (
 	"encoding/json"
 	"fmt"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -105,30 +104,6 @@ func TestSyncHashes(t *testing.T) {
 			panic(err)
 		}
 		updateUserColumn("hash", user)
-	}
-}
-
-func TestGetMaskedUsers(t *testing.T) {
-	type args struct {
-		users []*User
-	}
-	tests := []struct {
-		name string
-		args args
-		want []*User
-	}{
-		{
-			name: "1",
-			args: args{users: []*User{{Password: "casdoor"}, {Password: "casbin"}}},
-			want: []*User{{Password: "***"}, {Password: "***"}},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got, _ := GetMaskedUsers(tt.args.users); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("GetMaskedUsers() = %v, want %v", got, tt.want)
-			}
-		})
 	}
 }
 

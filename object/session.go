@@ -78,33 +78,6 @@ func GetUserSessions(owner string, name string) ([]*Session, error) {
 	return sessions, nil
 }
 
-func GetUserAppSessions(owner string, name string, application string) ([]*Session, error) {
-	sessions := []*Session{}
-
-	err := ormer.Engine.Desc("created_time").Where("owner = ? and name = ? and application = ?", owner, name, application).Find(&sessions)
-	if err != nil {
-		return sessions, err
-	}
-
-	return sessions, nil
-}
-
-func GetPaginationSessions(owner string, offset, limit int, field, value, sortField, sortOrder string) ([]*Session, error) {
-	sessions := []*Session{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&sessions)
-	if err != nil {
-		return sessions, err
-	}
-
-	return sessions, nil
-}
-
-func GetSessionCount(owner, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&Session{})
-}
-
 func GetSingleSession(id string) (*Session, error) {
 	owner, name, application := util.GetOwnerAndNameAndOtherFromId(id)
 	session := Session{Owner: owner, Name: name, Application: application}
@@ -118,23 +91,6 @@ func GetSingleSession(id string) (*Session, error) {
 	}
 
 	return &session, nil
-}
-
-func UpdateSession(id string, session *Session) (bool, error) {
-	owner, name, application := util.GetOwnerAndNameAndOtherFromId(id)
-
-	if ss, err := GetSingleSession(id); err != nil {
-		return false, err
-	} else if ss == nil {
-		return false, nil
-	}
-
-	affected, err := ormer.Engine.ID(core.PK{owner, name, application}).Update(session)
-	if err != nil {
-		return false, err
-	}
-
-	return affected != 0, nil
 }
 
 // updateSessionIds forces the columns, because xorm skips an emptied SessionInfos otherwise
@@ -430,28 +386,6 @@ func LogoutSession(owner string, name string, sessionId string, host string) err
 	return nil
 }
 
-// LogoutSessionId is LogoutSession for the session id (raw or hashed) of the Session row id
-func LogoutSessionId(id string, sessionId string, host string) (bool, error) {
-	session, err := GetSingleSession(id)
-	if err != nil {
-		return false, err
-	}
-	if session == nil {
-		return false, nil
-	}
-
-	sessionId = resolveSessionId(session, sessionId)
-	if sessionId == "" {
-		return false, nil
-	}
-
-	err = LogoutSession(session.Owner, session.Name, sessionId, host)
-	if err != nil {
-		return false, err
-	}
-	return true, nil
-}
-
 // EnforceBrowserSessionLimit keeps the current Beego session id of the user plus the limit-1 most
 // recently active other live ones across all applications, and drops the rest together with the
 // tokens minted under them. An SSO sign-in into another application reuses the same id, so it is
@@ -619,41 +553,6 @@ func resolveSessionId(session *Session, sessionId string) string {
 	return ""
 }
 
-func MaskSessionIds(sessions ...*Session) {
-	for _, session := range sessions {
-		if session == nil {
-			continue
-		}
-		for i, id := range session.SessionId {
-			session.SessionId[i] = GetSessionIdHash(id)
-		}
-		for _, info := range session.SessionInfos {
-			if info != nil {
-				info.SessionId = GetSessionIdHash(info.SessionId)
-			}
-		}
-	}
-}
-
 func (session *Session) GetId() string {
 	return fmt.Sprintf("%s/%s/%s", session.Owner, session.Name, session.Application)
-}
-
-func IsSessionDuplicated(id string, sessionId string) (bool, error) {
-	session, err := GetSingleSession(id)
-	if err != nil {
-		return false, err
-	}
-
-	if session == nil {
-		return false, nil
-	} else {
-		if len(session.SessionId) > 1 {
-			return true, nil
-		} else if len(session.SessionId) < 1 {
-			return false, nil
-		} else {
-			return session.SessionId[0] != sessionId, nil
-		}
-	}
 }

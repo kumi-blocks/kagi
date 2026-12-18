@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"net/url"
 	"path"
-	"path/filepath"
 	"strings"
 
 	"github.com/casdoor/oss"
@@ -69,25 +68,6 @@ func escapePathForCOS(path string) string {
 
 	res := strings.Join(tokens, "/")
 	return res
-}
-
-func GetTruncatedPath(provider *Provider, fullFilePath string, limit int) string {
-	pathPrefix := util.UrlJoin(util.GetUrlPath(provider.Domain), provider.PathPrefix)
-
-	dir, file := filepath.Split(fullFilePath)
-	ext := filepath.Ext(file)
-	fileName := strings.TrimSuffix(file, ext)
-	for {
-		escapedString := escapePath(escapePath(fullFilePath))
-		if len(escapedString) < limit-len(pathPrefix) {
-			break
-		}
-		rs := []rune(fileName)
-		fileName = string(rs[0 : len(rs)-1])
-		fullFilePath = dir + fileName + ext
-	}
-
-	return fullFilePath
 }
 
 func GetUploadFileUrl(provider *Provider, fullFilePath string, hasTimestamp bool) (string, string) {
@@ -206,21 +186,6 @@ func UploadFileSafe(provider *Provider, fullFilePath string, fileBuffer *bytes.B
 		}
 	}
 	return fileUrl, objectKey, nil
-}
-
-func DeleteFile(provider *Provider, objectKey string, lang string) error {
-	// check fullFilePath is there security issue
-	if strings.Contains(objectKey, "..") {
-		return fmt.Errorf(i18n.Translate(lang, "storage:The objectKey: %s is not allowed"), objectKey)
-	}
-
-	storageProvider, err := getStorageProvider(provider, lang)
-	if err != nil {
-		return err
-	}
-
-	objectKeyRefined := refineObjectKey(provider, objectKey)
-	return storageProvider.Delete(objectKeyRefined)
 }
 
 func refineObjectKey(provider *Provider, objectKey string) string {

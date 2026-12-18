@@ -75,24 +75,9 @@ func getDurationFrom(period string, startTime time.Time) (string, string, error)
 	return startTimeString, endTimeString, nil
 }
 
-func GetPlanCount(owner, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&Plan{})
-}
-
 func GetPlans(owner string) ([]*Plan, error) {
 	plans := []*Plan{}
 	err := ormer.Engine.Desc("created_time").Find(&plans, &Plan{Owner: owner})
-	if err != nil {
-		return plans, err
-	}
-	return plans, nil
-}
-
-func GetPaginatedPlans(owner string, offset, limit int, field, value, sortField, sortOrder string) ([]*Plan, error) {
-	plans := []*Plan{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&plans)
 	if err != nil {
 		return plans, err
 	}

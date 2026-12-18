@@ -25,7 +25,6 @@ import (
 	"github.com/kumi-blocks/kagi/action"
 	"github.com/kumi-blocks/kagi/i18n"
 	"github.com/kumi-blocks/kagi/idp"
-	"github.com/kumi-blocks/kagi/idv"
 	"github.com/kumi-blocks/kagi/log"
 	"github.com/kumi-blocks/kagi/pp"
 	"github.com/kumi-blocks/kagi/util"
@@ -145,15 +144,6 @@ func getMaskedHttpHeaders(headers map[string]string) map[string]string {
 	return res
 }
 
-func IsHttpHeadersMasked(headers map[string]string) bool {
-	for _, value := range headers {
-		if value == "***" {
-			return true
-		}
-	}
-	return false
-}
-
 func RestoreMaskedHttpHeaders(headers map[string]string, oldHeaders map[string]string) map[string]string {
 	for key, value := range headers {
 		if value == "***" {
@@ -161,34 +151,6 @@ func RestoreMaskedHttpHeaders(headers map[string]string, oldHeaders map[string]s
 		}
 	}
 	return headers
-}
-
-func GetMaskedProviders(providers []*Provider, isMaskEnabled bool) []*Provider {
-	if !isMaskEnabled {
-		return providers
-	}
-
-	for _, provider := range providers {
-		provider = GetMaskedProvider(provider, isMaskEnabled)
-	}
-	return providers
-}
-
-func getProviderFilterField(field string) string {
-	if strings.EqualFold(field, "content") || strings.EqualFold(field, "metadata") {
-		return ""
-	}
-	return field
-}
-
-func GetProviderCount(owner, field, value string) (int64, error) {
-	session := GetSession("", -1, -1, getProviderFilterField(field), value, "", "")
-	return session.Where("owner = ? or owner = ? ", "admin", owner).Count(&Provider{})
-}
-
-func GetGlobalProviderCount(field, value string) (int64, error) {
-	session := GetSession("", -1, -1, field, value, "", "")
-	return session.Count(&Provider{})
 }
 
 func GetProviders(owner string) ([]*Provider, error) {
@@ -221,28 +183,6 @@ func GetGlobalProviders() ([]*Provider, error) {
 	return providers, nil
 }
 
-func GetPaginationProviders(owner string, offset, limit int, field, value, sortField, sortOrder string) ([]*Provider, error) {
-	providers := []*Provider{}
-	session := GetSession("", offset, limit, getProviderFilterField(field), value, sortField, sortOrder)
-	err := session.Where("owner = ? or owner = ? ", "admin", owner).Find(&providers)
-	if err != nil {
-		return providers, err
-	}
-
-	return providers, nil
-}
-
-func GetPaginationGlobalProviders(offset, limit int, field, value, sortField, sortOrder string) ([]*Provider, error) {
-	providers := []*Provider{}
-	session := GetSession("", offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&providers)
-	if err != nil {
-		return providers, err
-	}
-
-	return providers, nil
-}
-
 func getProvider(owner string, name string) (*Provider, error) {
 	if owner == "" || name == "" {
 		return nil, nil
@@ -267,16 +207,6 @@ func GetProvider(id string) (*Provider, error) {
 		return nil, err
 	}
 	return getProvider(owner, name)
-}
-
-func GetWechatMiniProgramProvider(application *Application) *Provider {
-	providers := application.Providers
-	for _, provider := range providers {
-		if provider.Provider.Type == "WeChatMiniProgram" {
-			return provider.Provider
-		}
-	}
-	return nil
 }
 
 func UpdateProvider(id string, provider *Provider) (bool, error) {
@@ -632,47 +562,6 @@ func GetFaceIdProviderByApplication(applicationId, isCurrentProvider, lang strin
 	return nil, nil
 }
 
-func GetIdvProviderByOwnerName(applicationId, lang string) (*Provider, error) {
-	owner, name, err := util.GetOwnerAndNameFromIdWithError(applicationId)
-	if err != nil {
-		return nil, err
-	}
-	provider := Provider{Owner: owner, Name: name, Category: "ID Verification"}
-	existed, err := ormer.Engine.Get(&provider)
-	if err != nil {
-		return nil, err
-	}
-
-	if !existed {
-		return nil, fmt.Errorf(i18n.Translate(lang, "provider:the provider: %s does not exist"), applicationId)
-	}
-
-	return &provider, nil
-}
-
-func GetIdvProviderByApplication(applicationId, isCurrentProvider, lang string) (*Provider, error) {
-	if isCurrentProvider == "true" {
-		return GetIdvProviderByOwnerName(applicationId, lang)
-	}
-	application, err := GetApplication(applicationId)
-	if err != nil {
-		return nil, err
-	}
-
-	if application == nil || len(application.Providers) == 0 {
-		return nil, errors.New(i18n.Translate(lang, "provider:Invalid application id"))
-	}
-	for _, provider := range application.Providers {
-		if provider.Provider == nil {
-			continue
-		}
-		if provider.Provider.Category == "ID Verification" {
-			return GetIdvProviderByOwnerName(util.GetId(provider.Provider.Owner, provider.Provider.Name), lang)
-		}
-	}
-	return nil, nil
-}
-
 func providerChangeTrigger(owner string, oldName string, newName string) error {
 	session := ormer.Engine.NewSession()
 	defer session.Close()
@@ -775,13 +664,6 @@ func FromProviderToIdpInfo(ctx *context.Context, provider *Provider) (*idp.Provi
 	}
 
 	return providerInfo, nil
-}
-
-func GetIdvProviderFromProvider(provider *Provider) idv.IdvProvider {
-	if provider.Category != "ID Verification" {
-		return nil
-	}
-	return idv.GetIdvProvider(provider.Type, provider.ClientId, provider.ClientSecret, provider.Endpoint)
 }
 
 func GetLogProviderFromProvider(provider *Provider) (log.LogProvider, error) {

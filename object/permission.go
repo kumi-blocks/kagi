@@ -18,7 +18,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kumi-blocks/kagi/conf"
 	"github.com/kumi-blocks/kagi/util"
 	"github.com/xorm-io/core"
 )
@@ -64,25 +63,9 @@ type Permission struct {
 
 const builtInMaxFields = 6 // Casdoor built-in adapter, use V5 to filter permission, so has 6 max field
 
-func GetPermissionCount(owner, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&Permission{})
-}
-
 func GetPermissions(owner string) ([]*Permission, error) {
 	permissions := []*Permission{}
 	err := ormer.Engine.Desc("created_time").Find(&permissions, &Permission{Owner: owner})
-	if err != nil {
-		return permissions, err
-	}
-
-	return permissions, nil
-}
-
-func GetPaginationPermissions(owner string, offset, limit int, field, value, sortField, sortOrder string) ([]*Permission, error) {
-	permissions := []*Permission{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&permissions)
 	if err != nil {
 		return permissions, err
 	}
@@ -204,72 +187,6 @@ func UpdatePermission(id string, permission *Permission) (bool, error) {
 	return affected != 0, nil
 }
 
-// UpdatePermissions updates multiple permissions in a single call. Compared with issuing one
-// UpdatePermission request per permission, it rebuilds the Casbin policies grouped by model and
-// adapter, so each distinct enforcer is only constructed once instead of twice per permission.
-func UpdatePermissions(permissions []*Permission) (bool, error) {
-	if len(permissions) == 0 {
-		return false, nil
-	}
-
-	oldPermissions := make([]*Permission, 0, len(permissions))
-	newPermissions := make([]*Permission, 0, len(permissions))
-
-	for _, permission := range permissions {
-		err := checkPermissionValid(permission)
-		if err != nil {
-			return false, err
-		}
-
-		owner, name := util.GetOwnerAndNameFromIdNoCheck(permission.GetId())
-		oldPermission, err := getPermission(owner, name)
-		if err != nil {
-			return false, err
-		}
-		if oldPermission == nil {
-			continue
-		}
-
-		err = checkPermissionModel(permission)
-		if err != nil {
-			return false, err
-		}
-
-		affected, err := ormer.Engine.ID(core.PK{owner, name}).AllCols().Update(permission)
-		if err != nil {
-			return false, err
-		}
-
-		if affected != 0 {
-			oldPermissions = append(oldPermissions, oldPermission)
-			newPermissions = append(newPermissions, permission)
-		}
-	}
-
-	if len(newPermissions) == 0 {
-		return false, nil
-	}
-
-	err := updatePermissionsPolicies(oldPermissions, newPermissions)
-	if err != nil {
-		return false, err
-	}
-
-	return true, nil
-}
-
-// AddPermissionWithCheck also validates the permission's model, the same way UpdatePermission()
-// does it. AddPermission() itself cannot do this because it is used to create the built-in
-// permission before the built-in model exists.
-func AddPermissionWithCheck(permission *Permission) (bool, error) {
-	err := checkPermissionModel(permission)
-	if err != nil {
-		return false, err
-	}
-
-	return AddPermission(permission)
-}
-
 func AddPermission(permission *Permission) (bool, error) {
 	err := checkPermissionValid(permission)
 	if err != nil {
@@ -291,61 +208,6 @@ func AddPermission(permission *Permission) (bool, error) {
 	return affected != 0, nil
 }
 
-func AddPermissions(permissions []*Permission) (bool, error) {
-	if len(permissions) == 0 {
-		return false, nil
-	}
-
-	affected, err := ormer.Engine.Insert(permissions)
-	if err != nil {
-		if !strings.Contains(err.Error(), "Duplicate entry") {
-			return false, err
-		}
-	}
-
-	for _, permission := range permissions {
-		// add using for loop
-		if affected != 0 {
-			err = addPolicies(permission)
-			if err != nil {
-				return false, err
-			}
-		}
-	}
-	return affected != 0, nil
-}
-
-func AddPermissionsInBatch(permissions []*Permission) (bool, error) {
-	batchSize := conf.GetConfigBatchSize()
-
-	if len(permissions) == 0 {
-		return false, nil
-	}
-
-	affected := false
-	for i := 0; i < len(permissions); i += batchSize {
-		start := i
-		end := i + batchSize
-		if end > len(permissions) {
-			end = len(permissions)
-		}
-
-		tmp := permissions[start:end]
-		fmt.Printf("The syncer adds permissions: [%d - %d]\n", start, end)
-
-		b, err := AddPermissions(tmp)
-		if err != nil {
-			return false, err
-		}
-
-		if b {
-			affected = true
-		}
-	}
-
-	return affected, nil
-}
-
 func deletePermission(permission *Permission) (bool, error) {
 	affected, err := ormer.Engine.ID(core.PK{permission.Owner, permission.Name}).Delete(&Permission{})
 	if err != nil {
@@ -353,32 +215,6 @@ func deletePermission(permission *Permission) (bool, error) {
 	}
 
 	return affected != 0, nil
-}
-
-func DeletePermission(permission *Permission) (bool, error) {
-	affected, err := deletePermission(permission)
-	if err != nil {
-		return false, err
-	}
-
-	if affected {
-		err = removePolicies(permission)
-		if err != nil {
-			return false, err
-		}
-
-		// if permission.Adapter != "" && permission.Adapter != "permission_rule" {
-		// 	isEmpty, _ := ormer.Engine.IsTableEmpty(permission.Adapter)
-		// 	if isEmpty {
-		// 		err = ormer.Engine.DropTables(permission.Adapter)
-		// 		if err != nil {
-		// 			return false, err
-		// 		}
-		// 	}
-		// }
-	}
-
-	return affected, nil
 }
 
 func getPermissionsByUser(userId string) ([]*Permission, error) {
@@ -425,23 +261,6 @@ func GetPermissionsByRole(roleId string) ([]*Permission, error) {
 	res := []*Permission{}
 	for _, permission := range permissions {
 		if util.InSlice(permission.Roles, roleId) {
-			res = append(res, permission)
-		}
-	}
-
-	return res, nil
-}
-
-func GetPermissionsByResource(resourceId string) ([]*Permission, error) {
-	permissions := []*Permission{}
-	err := ormer.Engine.Where("resources like ?", "%"+resourceId+"\"%").Find(&permissions)
-	if err != nil {
-		return permissions, err
-	}
-
-	res := []*Permission{}
-	for _, permission := range permissions {
-		if util.InSlice(permission.Resources, resourceId) {
 			res = append(res, permission)
 		}
 	}
@@ -532,26 +351,6 @@ func getPermissionsAndRolesByUser(userId string) ([]*Permission, []*Role, error)
 	return permissions, roles, nil
 }
 
-func GetPermissionsBySubmitter(owner string, submitter string) ([]*Permission, error) {
-	permissions := []*Permission{}
-	err := ormer.Engine.Desc("created_time").Find(&permissions, &Permission{Owner: owner, Submitter: submitter})
-	if err != nil {
-		return permissions, err
-	}
-
-	return permissions, nil
-}
-
-func GetPermissionsByModel(owner string, model string) ([]*Permission, error) {
-	permissions := []*Permission{}
-	err := ormer.Engine.Desc("created_time").Find(&permissions, &Permission{Owner: owner, Model: model})
-	if err != nil {
-		return permissions, err
-	}
-
-	return permissions, nil
-}
-
 func GetMaskedPermissions(permissions []*Permission) []*Permission {
 	for _, permission := range permissions {
 		permission.Users = nil
@@ -559,26 +358,6 @@ func GetMaskedPermissions(permissions []*Permission) []*Permission {
 	}
 
 	return permissions
-}
-
-// GroupPermissionsByModelAdapter group permissions by model and adapter.
-// Every model and adapter will be a key, and the value is a list of permission ids.
-// With each list of permission ids have the same key, we just need to init the
-// enforcer and do the enforce/batch-enforce once (with list of permission ids
-// as the policyFilter when the enforcer load policy).
-func GroupPermissionsByModelAdapter(permissions []*Permission) map[string][]string {
-	m := make(map[string][]string)
-	for _, permission := range permissions {
-		key := permission.GetModelAndAdapter()
-		permissionIds, ok := m[key]
-		if !ok {
-			m[key] = []string{permission.GetId()}
-		} else {
-			m[key] = append(permissionIds, permission.GetId())
-		}
-	}
-
-	return m
 }
 
 func (p *Permission) GetId() string {

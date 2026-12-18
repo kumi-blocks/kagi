@@ -48,25 +48,9 @@ type Product struct {
 	ProviderObjs []*Provider `xorm:"-" json:"providerObjs"`
 }
 
-func GetProductCount(owner, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&Product{})
-}
-
 func GetProducts(owner string) ([]*Product, error) {
 	products := []*Product{}
 	err := ormer.Engine.Desc("created_time").Find(&products, &Product{Owner: owner})
-	if err != nil {
-		return products, err
-	}
-
-	return products, nil
-}
-
-func GetPaginationProducts(owner string, offset, limit int, field, value, sortField, sortOrder string) ([]*Product, error) {
-	products := []*Product{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&products)
 	if err != nil {
 		return products, err
 	}
@@ -223,119 +207,6 @@ func (product *Product) GetId() string {
 	return fmt.Sprintf("%s/%s", product.Owner, product.Name)
 }
 
-func (product *Product) isValidProvider(provider *Provider) error {
-	if provider.Type == "Alipay" && product.Currency != "CNY" {
-		return fmt.Errorf("alipay provider only supports CNY, got: %s", product.Currency)
-	}
-
-	providerMatched := false
-	for _, providerName := range product.Providers {
-		if providerName == provider.Name {
-			providerMatched = true
-			break
-		}
-	}
-	if !providerMatched {
-		return fmt.Errorf("the payment provider: %s is not valid for the product: %s", provider.Name, product.Name)
-	}
-
-	return nil
-}
-
-func (product *Product) getProvider(providerName string) (*Provider, error) {
-	provider, err := getProvider(product.Owner, providerName)
-	if err != nil {
-		return nil, err
-	}
-
-	if provider == nil {
-		return nil, fmt.Errorf("the payment provider: %s does not exist", providerName)
-	}
-
-	if err := product.isValidProvider(provider); err != nil {
-		return nil, err
-	}
-
-	return provider, nil
-}
-
-func BuyProduct(id string, user *User, providerName, pricingName, planName, host, paymentEnv string, customPrice float64, lang string, couponCode string) (payment *Payment, attachInfo map[string]interface{}, err error) {
-	owner, productName, err := util.GetOwnerAndNameFromIdWithError(id)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	order, err := PlaceOrder(owner, []ProductInfo{{
-		Name:        productName,
-		Price:       customPrice,
-		Quantity:    1,
-		PricingName: pricingName,
-		PlanName:    planName,
-	}}, user, couponCode)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	return PayOrder(providerName, host, paymentEnv, order, nil, lang)
-}
-
-func ExtendProductWithProviders(product *Product) error {
-	if product == nil {
-		return nil
-	}
-
-	product.ProviderObjs = []*Provider{}
-
-	m, err := getProviderMap(product.Owner)
-	if err != nil {
-		return err
-	}
-
-	for _, providerItem := range product.Providers {
-		if provider, ok := m[providerItem]; ok {
-			product.ProviderObjs = append(product.ProviderObjs, provider)
-		}
-	}
-
-	return nil
-}
-
-func CreateProductForPlan(plan *Plan) *Product {
-	product := &Product{
-		Owner:       plan.Owner,
-		Name:        fmt.Sprintf("product_%v", util.GetRandomName()),
-		DisplayName: fmt.Sprintf("Product for Plan %v/%v/%v", plan.Name, plan.DisplayName, plan.Period),
-		CreatedTime: plan.CreatedTime,
-
-		Image:       "https://cdn.casbin.org/img/casdoor-logo_1185x256.png", // TODO
-		Detail:      fmt.Sprintf("This product was auto created for plan %v(%v), subscription period is %v", plan.Name, plan.DisplayName, plan.Period),
-		Description: plan.Description,
-		Tag:         "auto_created_product_for_plan",
-		Price:       plan.Price,
-		Currency:    plan.Currency,
-
-		Quantity:   999,
-		Sold:       0,
-		IsRecharge: false,
-
-		Providers: plan.PaymentProviders,
-		State:     "Published",
-	}
-	if product.Providers == nil {
-		product.Providers = []string{}
-	}
-	return product
-}
-
-func UpdateProductForPlan(plan *Plan, product *Product) {
-	product.Owner = plan.Owner
-	product.DisplayName = fmt.Sprintf("Product for Plan %v/%v/%v", plan.Name, plan.DisplayName, plan.Period)
-	product.Detail = fmt.Sprintf("This product was auto created for plan %v(%v), subscription period is %v", plan.Name, plan.DisplayName, plan.Period)
-	product.Price = plan.Price
-	product.Currency = plan.Currency
-	product.Providers = plan.PaymentProviders
-}
-
 func getOrderProducts(owner string, productNames []string) ([]Product, error) {
 	if len(productNames) == 0 {
 		return []Product{}, nil
@@ -364,20 +235,4 @@ func getOrderProducts(owner string, productNames []string) ([]Product, error) {
 		orderedProducts = append(orderedProducts, product)
 	}
 	return orderedProducts, nil
-}
-
-func validateProductCurrencies(products []Product, orderCurrency string) error {
-	for _, product := range products {
-		productCurrency := product.Currency
-		if productCurrency == "" {
-			productCurrency = "USD"
-		}
-		if productCurrency != orderCurrency {
-			return fmt.Errorf("products have different currencies, expected: %s, got: %s (product: %s)", orderCurrency, productCurrency, product.Name)
-		}
-		if !product.IsRecharge && product.Quantity <= 0 {
-			return fmt.Errorf("the product: %s is out of stock", product.Name)
-		}
-	}
-	return nil
 }

@@ -73,11 +73,6 @@ func (pricing *Pricing) HasPlan(planName string, lang string) (bool, error) {
 	return false, nil
 }
 
-func GetPricingCount(owner, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&Pricing{})
-}
-
 func GetPricings(owner string) ([]*Pricing, error) {
 	pricings := []*Pricing{}
 	err := ormer.Engine.Desc("created_time").Find(&pricings, &Pricing{Owner: owner})
@@ -85,16 +80,6 @@ func GetPricings(owner string) ([]*Pricing, error) {
 		return pricings, err
 	}
 
-	return pricings, nil
-}
-
-func GetPaginatedPricings(owner string, offset, limit int, field, value, sortField, sortOrder string) ([]*Pricing, error) {
-	pricings := []*Pricing{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&pricings)
-	if err != nil {
-		return pricings, err
-	}
 	return pricings, nil
 }
 
@@ -113,14 +98,6 @@ func getPricing(owner, name string) (*Pricing, error) {
 	} else {
 		return nil, nil
 	}
-}
-
-func GetPricing(id string) (*Pricing, error) {
-	owner, name, err := util.GetOwnerAndNameFromIdWithError(id)
-	if err != nil {
-		return nil, err
-	}
-	return getPricing(owner, name)
 }
 
 func GetApplicationDefaultPricing(owner, appName string, user *User) (*Pricing, error) {
@@ -170,27 +147,4 @@ func DeletePricing(pricing *Pricing) (bool, error) {
 		return false, err
 	}
 	return affected != 0, nil
-}
-
-func CheckPricingAndPlan(owner, pricingName, planName string, lang string) error {
-	pricingId := util.GetId(owner, pricingName)
-	pricing, err := GetPricing(pricingId)
-	if pricing == nil || err != nil {
-		if pricing == nil && err == nil {
-			err = fmt.Errorf(i18n.Translate(lang, "auth:The pricing: %s does not exist"), pricingName)
-		}
-		return err
-	}
-	if pricing.IsInviteOnly {
-		return fmt.Errorf(i18n.Translate(lang, "auth:The pricing: %s is invite-only, only invited users can use it"), pricingName)
-	}
-
-	ok, err := pricing.HasPlan(planName, lang)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return fmt.Errorf(i18n.Translate(lang, "auth:The pricing: %s does not have plan: %s"), pricingName, planName)
-	}
-	return nil
 }

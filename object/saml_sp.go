@@ -23,30 +23,11 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/kumi-blocks/kagi/i18n"
 	"github.com/kumi-blocks/kagi/idp"
 	"github.com/mitchellh/mapstructure"
 	saml2 "github.com/russellhaering/gosaml2"
 	dsig "github.com/russellhaering/goxmldsig"
 )
-
-// IsValidSamlRedirectURL checks that the redirect URL in the SAML RelayState
-// points to the same origin as this Casdoor instance, preventing open redirect attacks.
-func IsValidSamlRedirectURL(redirectURL, host string) bool {
-	if redirectURL == "" {
-		return false
-	}
-	parsed, err := url.Parse(redirectURL)
-	if err != nil || parsed.Host == "" {
-		return false
-	}
-	_, origin := getOriginFromHost(host)
-	originParsed, err := url.Parse(origin)
-	if err != nil {
-		return false
-	}
-	return parsed.Host == originParsed.Host
-}
 
 // ParseSamlResponse validates the SAMLResponse of the provider and returns the user it
 // asserts. requestId is the ID of the AuthnRequest this login started with, the
@@ -151,45 +132,6 @@ func checkSamlAssertion(assertionInfo *saml2.AssertionInfo, requestId string) er
 	}
 
 	return nil
-}
-
-// GenerateSamlRequest builds the AuthnRequest for the provider and returns, with the
-// URL or POST body carrying it, the request ID the response must answer.
-func GenerateSamlRequest(id, relayState, host, lang string) (auth string, method string, requestId string, err error) {
-	provider, err := GetProvider(id)
-	if err != nil {
-		return "", "", "", err
-	}
-	if provider.Category != "SAML" {
-		return "", "", "", fmt.Errorf(i18n.Translate(lang, "saml_sp:provider %s's category is not SAML"), provider.Name)
-	}
-
-	sp, err := buildSp(provider, "", host)
-	if err != nil {
-		return "", "", "", err
-	}
-
-	doc, err := sp.BuildAuthRequestDocument()
-	if err != nil {
-		return "", "", "", err
-	}
-	requestId = doc.Root().SelectAttrValue("ID", "")
-
-	if provider.EnableSignAuthnRequest {
-		post, err := sp.BuildAuthBodyPostFromDocument(relayState, doc)
-		if err != nil {
-			return "", "", "", err
-		}
-		auth = string(post[:])
-		method = "POST"
-	} else {
-		auth, err = sp.BuildAuthURLFromDocument(relayState, doc)
-		if err != nil {
-			return "", "", "", err
-		}
-		method = "GET"
-	}
-	return auth, method, requestId, nil
 }
 
 func buildSp(provider *Provider, samlResponse string, host string) (*saml2.SAMLServiceProvider, error) {

@@ -16,9 +16,6 @@ package object
 
 import (
 	"fmt"
-
-	"github.com/kumi-blocks/kagi/util"
-	"github.com/xorm-io/core"
 )
 
 // Integration is an app integration, provider template, theme or action installed from the Marketplace or a file.
@@ -55,30 +52,6 @@ func (integration *Integration) GetId() string {
 	return fmt.Sprintf("%s/%s", integration.Owner, integration.Name)
 }
 
-func GetIntegrationCount(owner, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&Integration{Owner: owner})
-}
-
-func GetIntegrations(owner string) ([]*Integration, error) {
-	integrations := []*Integration{}
-	err := ormer.Engine.Desc("created_time").Omit("module").Find(&integrations, &Integration{Owner: owner})
-	if err != nil {
-		return nil, err
-	}
-	return integrations, nil
-}
-
-func GetPaginationIntegrations(owner string, offset, limit int, field, value, sortField, sortOrder string) ([]*Integration, error) {
-	integrations := []*Integration{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Omit("module").Find(&integrations, &Integration{Owner: owner})
-	if err != nil {
-		return nil, err
-	}
-	return integrations, nil
-}
-
 func getIntegration(owner string, name string) (*Integration, error) {
 	if owner == "" || name == "" {
 		return nil, nil
@@ -95,30 +68,4 @@ func getIntegration(owner string, name string) (*Integration, error) {
 	} else {
 		return nil, nil
 	}
-}
-
-func GetIntegration(id string) (*Integration, error) {
-	owner, name, err := util.GetOwnerAndNameFromIdWithError(id)
-	if err != nil {
-		return nil, err
-	}
-	return getIntegration(owner, name)
-}
-
-func addIntegration(integration *Integration) (bool, error) {
-	affected, err := ormer.Engine.Insert(integration)
-	if err != nil {
-		return false, err
-	}
-
-	return affected != 0, nil
-}
-
-func deleteIntegration(integration *Integration) (bool, error) {
-	affected, err := ormer.Engine.ID(core.PK{integration.Owner, integration.Name}).Delete(&Integration{})
-	if err != nil {
-		return false, err
-	}
-
-	return affected != 0, nil
 }

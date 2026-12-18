@@ -76,35 +76,9 @@ type Syncer struct {
 	SshClient *ssh.Client `xorm:"-" json:"-"`
 }
 
-func GetSyncerCount(owner, organization, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&Syncer{Organization: organization})
-}
-
 func GetSyncers(owner string) ([]*Syncer, error) {
 	syncers := []*Syncer{}
 	err := ormer.Engine.Desc("created_time").Find(&syncers, &Syncer{Owner: owner})
-	if err != nil {
-		return syncers, err
-	}
-
-	return syncers, nil
-}
-
-func GetOrganizationSyncers(owner, organization string) ([]*Syncer, error) {
-	syncers := []*Syncer{}
-	err := ormer.Engine.Desc("created_time").Find(&syncers, &Syncer{Owner: owner, Organization: organization})
-	if err != nil {
-		return syncers, err
-	}
-
-	return syncers, nil
-}
-
-func GetPaginationSyncers(owner, organization string, offset, limit int, field, value, sortField, sortOrder string) ([]*Syncer, error) {
-	syncers := []*Syncer{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&syncers, &Syncer{Organization: organization})
 	if err != nil {
 		return syncers, err
 	}
@@ -136,53 +110,6 @@ func GetSyncer(id string) (*Syncer, error) {
 		return nil, err
 	}
 	return getSyncer(owner, name)
-}
-
-func GetSyncerByOrganization(id string, organization string) (*Syncer, error) {
-	syncer, err := GetSyncer(id)
-	if err != nil {
-		return nil, err
-	}
-
-	if syncer == nil || syncer.Organization != organization {
-		return nil, nil
-	}
-
-	return syncer, nil
-}
-
-func GetMaskedSyncer(syncer *Syncer, errs ...error) (*Syncer, error) {
-	if len(errs) > 0 && errs[0] != nil {
-		return nil, errs[0]
-	}
-
-	if syncer == nil {
-		return nil, nil
-	}
-
-	if syncer.Password != "" {
-		syncer.Password = "***"
-	}
-	if syncer.SslKey != "" {
-		syncer.SslKey = "***"
-	}
-	return syncer, nil
-}
-
-func GetMaskedSyncers(syncers []*Syncer, errs ...error) ([]*Syncer, error) {
-	if len(errs) > 0 && errs[0] != nil {
-		return nil, errs[0]
-	}
-
-	var err error
-	for _, syncer := range syncers {
-		syncer, err = GetMaskedSyncer(syncer)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	return syncers, nil
 }
 
 func UpdateSyncer(id string, syncer *Syncer, isGlobalAdmin bool, lang string) (bool, error) {
@@ -297,14 +224,6 @@ func (syncer *Syncer) GetId() string {
 	return fmt.Sprintf("%s/%s", syncer.Owner, syncer.Name)
 }
 
-func (syncer *Syncer) getTableColumnsTypeMap() map[string]string {
-	m := map[string]string{}
-	for _, tableColumn := range syncer.TableColumns {
-		m[tableColumn.Name] = tableColumn.Type
-	}
-	return m
-}
-
 func (syncer *Syncer) getTable() string {
 	if syncer.DatabaseType == "mssql" {
 		return fmt.Sprintf("[%s]", syncer.Table)
@@ -373,24 +292,6 @@ func RunSyncer(syncer *Syncer) error {
 	}
 
 	return syncer.syncUsers()
-}
-
-func TestSyncer(syncer Syncer) error {
-	oldSyncer, err := getSyncer(syncer.Owner, syncer.Name)
-	if err != nil {
-		return err
-	}
-
-	// the syncer may not be created yet when the connection is tested from the syncer add page
-	if syncer.Password == "***" && oldSyncer != nil {
-		syncer.Password = oldSyncer.Password
-	}
-	if syncer.SslKey == "***" && oldSyncer != nil {
-		syncer.SslKey = oldSyncer.SslKey
-	}
-
-	provider := GetSyncerProvider(&syncer)
-	return provider.TestConnection()
 }
 
 func (syncer *Syncer) Close() error {

@@ -104,39 +104,3 @@ type RecordChainResult struct {
 	LastTime     string              `json:"lastTime"`
 	Breaks       []*RecordChainBreak `json:"breaks"`
 }
-
-// VerifyRecordChain walks the organization's chained records in the order they were written and reports every record
-// whose content was changed ("modified") or whose link to the record before it doesn't hold ("unlinked": a record was
-// deleted, inserted or reordered there)
-func VerifyRecordChain(owner string) (*RecordChainResult, error) {
-	res := &RecordChainResult{Organization: owner, Breaks: []*RecordChainBreak{}}
-
-	lastId := 0
-	prevHash := ""
-	for {
-		records := []*Record{}
-		err := ormer.Engine.Where("owner = ? and hash <> ? and id > ?", owner, "", lastId).Asc("id").Limit(1000).Find(&records)
-		if err != nil {
-			return nil, err
-		}
-		if len(records) == 0 {
-			return res, nil
-		}
-
-		for _, record := range records {
-			if res.Checked == 0 {
-				res.FirstId, res.FirstTime = record.Id, record.CreatedTime
-			} else if record.PrevHash != prevHash {
-				res.Breaks = append(res.Breaks, &RecordChainBreak{Id: record.Id, CreatedTime: record.CreatedTime, Reason: "unlinked"})
-			}
-			if getRecordHash(record, record.PrevHash) != record.Hash {
-				res.Breaks = append(res.Breaks, &RecordChainBreak{Id: record.Id, CreatedTime: record.CreatedTime, Reason: "modified"})
-			}
-
-			prevHash = record.Hash
-			res.Checked++
-			res.LastId, res.LastTime = record.Id, record.CreatedTime
-			lastId = record.Id
-		}
-	}
-}

@@ -18,9 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strings"
 
-	"github.com/kumi-blocks/kagi/conf"
 	"github.com/kumi-blocks/kagi/i18n"
 	"github.com/kumi-blocks/kagi/util"
 	"github.com/xorm-io/core"
@@ -49,25 +47,9 @@ type Role struct {
 	SourceGroups []string `xorm:"-" json:"sourceGroups,omitempty"`
 }
 
-func GetRoleCount(owner, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&Role{})
-}
-
 func GetRoles(owner string) ([]*Role, error) {
 	roles := []*Role{}
 	err := ormer.Engine.Desc("created_time").Find(&roles, &Role{Owner: owner})
-	if err != nil {
-		return roles, err
-	}
-
-	return roles, nil
-}
-
-func GetPaginationRoles(owner string, offset, limit int, field, value, sortField, sortOrder string) ([]*Role, error) {
-	roles := []*Role{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&roles)
 	if err != nil {
 		return roles, err
 	}
@@ -165,44 +147,6 @@ func AddRole(role *Role) (bool, error) {
 	}
 
 	return affected != 0, nil
-}
-
-func AddRoles(roles []*Role) bool {
-	if len(roles) == 0 {
-		return false
-	}
-	affected, err := ormer.Engine.Insert(roles)
-	if err != nil {
-		if !strings.Contains(err.Error(), "Duplicate entry") {
-			panic(err)
-		}
-	}
-	return affected != 0
-}
-
-func AddRolesInBatch(roles []*Role) bool {
-	batchSize := conf.GetConfigBatchSize()
-
-	if len(roles) == 0 {
-		return false
-	}
-
-	affected := false
-	for i := 0; i < len(roles); i += batchSize {
-		start := i
-		end := i + batchSize
-		if end > len(roles) {
-			end = len(roles)
-		}
-
-		tmp := roles[start:end]
-		fmt.Printf("The syncer adds roles: [%d - %d]\n", start, end)
-		if AddRoles(tmp) {
-			affected = true
-		}
-	}
-
-	return affected
 }
 
 func deleteRole(role *Role) (bool, error) {

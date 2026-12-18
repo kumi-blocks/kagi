@@ -15,7 +15,6 @@
 package object
 
 import (
-	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -387,67 +386,6 @@ func GetMaskedApplication(application *Application, userId string) *Application 
 	}
 
 	return application
-}
-
-func GetMaskedApplications(applications []*Application, userId string) []*Application {
-	isGlobalAdmin, err := isUserIdGlobalAdmin(userId)
-	if err != nil {
-		panic(err)
-	}
-	if isGlobalAdmin {
-		return applications
-	}
-
-	for _, application := range applications {
-		application = GetMaskedApplication(application, userId)
-	}
-	return applications
-}
-
-func GetAllowedApplications(applications []*Application, userId string, lang string) ([]*Application, error) {
-	if userId == "" {
-		return nil, errors.New(i18n.Translate(lang, "auth:Unauthorized operation"))
-	}
-
-	isGlobalAdmin, err := isUserIdGlobalAdmin(userId)
-	if err != nil {
-		return nil, err
-	}
-	if isGlobalAdmin {
-		return applications, nil
-	}
-
-	user, err := GetUserOrAppUser(userId)
-	if err != nil {
-		return nil, err
-	}
-	if user == nil {
-		return nil, errors.New(i18n.Translate(lang, "auth:Unauthorized operation"))
-	}
-
-	if user.IsAdmin {
-		return applications, nil
-	}
-
-	res := []*Application{}
-	for _, application := range applications {
-		var allowed bool
-		allowed, err = CheckLoginPermission(userId, application)
-		if err != nil {
-			return nil, err
-		}
-		if !allowed {
-			continue
-		}
-
-		// same tag rule as the login check in controllers/auth.go
-		if len(application.Tags) > 0 && !util.HasTagInSlice(application.Tags, user.Tag) {
-			continue
-		}
-
-		res = append(res, application)
-	}
-	return res, nil
 }
 
 func checkMultipleCaptchaProviders(application *Application, lang string) error {

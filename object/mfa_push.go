@@ -15,13 +15,9 @@
 package object
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"time"
-
-	"github.com/kumi-blocks/kagi/notification"
-	"github.com/kumi-blocks/kagi/util"
 )
 
 type PushMfa struct {
@@ -85,64 +81,6 @@ func (mfa *PushMfa) Verify(passCode string, lang string) error {
 	}
 
 	return consumePushChallenge(passCode, mfa.URL, mfa.Secret)
-}
-
-func (mfa *PushMfa) sendPushNotification(title string, message string) error {
-	if mfa.provider == nil {
-		// Try to load provider if URL is set and we have database access
-		if mfa.URL != "" && ormer != nil && ormer.Engine != nil {
-			provider, err := GetProvider(mfa.URL)
-			if err != nil {
-				return fmt.Errorf("failed to load push notification provider: %v", err)
-			}
-			if provider == nil {
-				return errors.New("push notification provider not found")
-			}
-			mfa.provider = provider
-		} else {
-			return errors.New("push notification provider is not configured")
-		}
-	}
-
-	// Generate a unique challenge ID for this notification
-	// Note: In a full implementation, this would be stored in a cache/database
-	// to validate callbacks from the mobile app
-	mfa.challengeId = util.GenerateUUID()
-	mfa.challengeExp = time.Now().Add(5 * time.Minute) // Challenge expires in 5 minutes
-
-	// Get the notification provider
-	notifier, err := notification.GetNotificationProvider(
-		mfa.provider.Type,
-		mfa.provider.ClientId,
-		mfa.provider.ClientSecret,
-		mfa.provider.ClientId2,
-		mfa.provider.ClientSecret2,
-		mfa.provider.AppId,
-		mfa.Secret, // receiver
-		mfa.provider.Method,
-		title,
-		mfa.provider.Metadata,
-		mfa.provider.RegionId,
-	)
-	if err != nil {
-		return fmt.Errorf("failed to create notification provider: %v", err)
-	}
-
-	if notifier == nil {
-		return errors.New("notification provider is not supported")
-	}
-	// the receiver is the user's own MFA secret, for a Custom HTTP provider the URL requested
-	restrictNotificationClient(notifier, util.NewInternetOnlyHttpClient(30*time.Second))
-
-	// Send the push notification
-	// Note: The challengeId is kept server-side and not exposed in the message
-	ctx := context.Background()
-	err = notifier.Send(ctx, title, message)
-	if err != nil {
-		return fmt.Errorf("failed to send push notification: %v", err)
-	}
-
-	return nil
 }
 
 func NewPushMfaUtil(config *MfaProps) *PushMfa {

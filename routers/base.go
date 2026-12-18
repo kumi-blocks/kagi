@@ -293,15 +293,6 @@ func clearSessionOfToken(ctx *context.Context) error {
 	return nil
 }
 
-func setSessionExpire(ctx *context.Context, ExpireTime int64) {
-	SessionData := struct{ ExpireTime int64 }{ExpireTime: ExpireTime}
-	err := ctx.Input.CruSession.Set(stdcontext.Background(), "SessionData", util.StructToJson(SessionData))
-	if err != nil {
-		panic(err)
-	}
-	ctx.Input.CruSession.SessionRelease(stdcontext.Background(), ctx.ResponseWriter)
-}
-
 func setSessionOidc(ctx *context.Context, scope string, aud string) {
 	err := ctx.Input.CruSession.Set(stdcontext.Background(), "scope", scope)
 	if err != nil {

@@ -15,27 +15,16 @@
 package object
 
 import (
-	"bytes"
-	"compress/flate"
 	"encoding/base64"
 	"encoding/pem"
 	"encoding/xml"
 	"fmt"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/beevik/etree"
 	"github.com/kumi-blocks/kagi/util"
-	"github.com/russellhaering/gosaml2/types"
 	dsig "github.com/russellhaering/goxmldsig"
-)
-
-// SAML Single Logout, see the SAML 2.0 core spec section 3.7 and the profiles spec section 4.4
-const (
-	samlRedirectBinding = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect"
-	samlPostBinding     = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST"
-	samlStatusSuccess   = "urn:oasis:names:tc:SAML:2.0:status:Success"
 )
 
 type SamlLogoutRequest struct {
@@ -44,109 +33,6 @@ type SamlLogoutRequest struct {
 	Issuer         string   `xml:"urn:oasis:names:tc:SAML:2.0:assertion Issuer"`
 	NameId         string   `xml:"urn:oasis:names:tc:SAML:2.0:assertion NameID"`
 	SessionIndexes []string `xml:"urn:oasis:names:tc:SAML:2.0:protocol SessionIndex"`
-}
-
-func getSamlSingleLogoutLocation(application *Application, host string) string {
-	_, originBackend := getOriginFromHost(host)
-	return fmt.Sprintf("%s/api/saml/logout/%s/%s", originBackend, application.Owner, application.Name)
-}
-
-// ParseSamlLogoutRequest parses a LogoutRequest an SP sent to the application's SingleLogoutService
-func ParseSamlLogoutRequest(application *Application, samlRequest string) (*SamlLogoutRequest, error) {
-	data, err := decodeSamlMessage(samlRequest)
-	if err != nil {
-		return nil, err
-	}
-
-	var request SamlLogoutRequest
-	err = xml.Unmarshal(data, &request)
-	if err != nil {
-		return nil, fmt.Errorf("err: Failed to unmarshal LogoutRequest, please check the SAML request, %s", err.Error())
-	}
-
-	if !application.IsRedirectUriValid(request.Issuer) {
-		return nil, fmt.Errorf("err: Issuer URI: %s doesn't exist in the allowed Redirect URI list", request.Issuer)
-	}
-	if request.NameId == "" {
-		return nil, fmt.Errorf("err: SAML request doesn't have <saml:NameID> in <samlp:LogoutRequest>")
-	}
-
-	return &request, nil
-}
-
-// CheckSamlLogoutResponse validates the LogoutResponse an SP returns for a LogoutRequest of Casdoor
-func CheckSamlLogoutResponse(application *Application, samlResponse string) error {
-	data, err := decodeSamlMessage(samlResponse)
-	if err != nil {
-		return err
-	}
-
-	var response types.LogoutResponse
-	err = xml.Unmarshal(data, &response)
-	if err != nil {
-		return fmt.Errorf("err: Failed to unmarshal LogoutResponse, %s", err.Error())
-	}
-
-	if response.Issuer == nil || !application.IsRedirectUriValid(response.Issuer.Value) {
-		return fmt.Errorf("err: the issuer of the LogoutResponse doesn't exist in the allowed Redirect URI list")
-	}
-	if response.Status == nil || response.Status.StatusCode == nil || response.Status.StatusCode.Value != samlStatusSuccess {
-		return fmt.Errorf("err: the SP failed to log out")
-	}
-
-	return nil
-}
-
-// LogoutBySamlRequest ends the Casdoor sessions an SP-initiated LogoutRequest points to, and tells
-// whether the browser session the request came with is one of them
-func LogoutBySamlRequest(application *Application, request *SamlLogoutRequest, currentUser string, currentSessionId string, host string) (bool, error) {
-	targets := []*SamlSession{}
-	if len(request.SessionIndexes) > 0 {
-		err := ormer.Engine.In("session_index", request.SessionIndexes).Where("application = ? and name_id = ?", application.GetId(), request.NameId).Find(&targets)
-		if err != nil {
-			return false, err
-		}
-	} else if currentUser != "" {
-		// The request is not signed, so without a SessionIndex only the browser's own session is
-		// ended and not every session of the principal
-		user, err := GetUser(currentUser)
-		if err != nil {
-			return false, err
-		}
-		if user != nil {
-			if nameId, _ := getSamlNameId(application, user); nameId == request.NameId {
-				targets = append(targets, &SamlSession{Owner: user.Owner, Name: user.Name, SessionId: currentSessionId})
-			}
-		}
-	}
-
-	isCurrentSession := false
-	for _, target := range targets {
-		// The requesting SP has already logged out, it must not get a LogoutRequest of its own
-		_, err := ormer.Engine.Where("owner = ? and name = ? and application = ? and session_id = ?", target.Owner, target.Name, application.GetId(), target.SessionId).Delete(&SamlSession{})
-		if err != nil {
-			return false, err
-		}
-
-		user, err := GetUser(util.GetId(target.Owner, target.Name))
-		if err != nil {
-			return false, err
-		}
-		if user == nil {
-			continue
-		}
-
-		err = logoutUserSession(user, target.SessionId, host)
-		if err != nil {
-			return false, err
-		}
-
-		if util.GetId(target.Owner, target.Name) == currentUser && target.SessionId == currentSessionId {
-			isCurrentSession = true
-		}
-	}
-
-	return isCurrentSession, nil
 }
 
 // logoutUserSession ends one Casdoor session and tells the OIDC and SAML applications signed in with it
@@ -240,39 +126,6 @@ func newSamlLogoutRequest(application *Application, samlSession *SamlSession, ho
 	return signSamlPostMessage(ctx, request)
 }
 
-// GetSamlLogoutResponse builds the LogoutResponse for an SP-initiated LogoutRequest. Over the HTTP-POST
-// binding it returns the base64 message to post to the SP, over the HTTP-Redirect binding the URL to redirect to.
-func GetSamlLogoutResponse(application *Application, request *SamlLogoutRequest, relayState string, host string, usePost bool) (string, error) {
-	if isScriptUrl(application.SamlSingleLogoutUrl) {
-		return "", fmt.Errorf("the SAML single logout URL: %s of the application: %s is not allowed", application.SamlSingleLogoutUrl, application.GetId())
-	}
-
-	_, originBackend := getOriginFromHost(host)
-
-	response := &etree.Element{Space: "samlp", Tag: "LogoutResponse"}
-	response.CreateAttr("xmlns:samlp", "urn:oasis:names:tc:SAML:2.0:protocol")
-	response.CreateAttr("xmlns:saml", "urn:oasis:names:tc:SAML:2.0:assertion")
-	response.CreateAttr("ID", fmt.Sprintf("_%s", util.GenerateUUID()))
-	response.CreateAttr("Version", "2.0")
-	response.CreateAttr("IssueInstant", time.Now().UTC().Format(time.RFC3339))
-	response.CreateAttr("Destination", application.SamlSingleLogoutUrl)
-	if request.ID != "" {
-		response.CreateAttr("InResponseTo", request.ID)
-	}
-	response.CreateElement("saml:Issuer").SetText(originBackend)
-	response.CreateElement("samlp:Status").CreateElement("samlp:StatusCode").CreateAttr("Value", samlStatusSuccess)
-
-	ctx, err := getSamlLogoutSigningContext(application)
-	if err != nil {
-		return "", err
-	}
-
-	if usePost {
-		return signSamlPostMessage(ctx, response)
-	}
-	return getSamlRedirectUrl(ctx, application.SamlSingleLogoutUrl, "SAMLResponse", response, relayState)
-}
-
 func getSamlLogoutSigningContext(application *Application) (*dsig.SigningContext, error) {
 	cert, err := getCertByApplication(application)
 	if err != nil {
@@ -308,45 +161,4 @@ func signSamlPostMessage(ctx *dsig.SigningContext, element *etree.Element) (stri
 	}
 
 	return base64.StdEncoding.EncodeToString(xmlBytes), nil
-}
-
-// getSamlRedirectUrl deflates the message and signs the query string instead of the XML, as the HTTP-Redirect binding requires
-func getSamlRedirectUrl(ctx *dsig.SigningContext, destination string, param string, element *etree.Element, relayState string) (string, error) {
-	doc := etree.NewDocument()
-	doc.SetRoot(element)
-	xmlBytes, err := doc.WriteToBytes()
-	if err != nil {
-		return "", err
-	}
-
-	var buffer bytes.Buffer
-	writer, err := flate.NewWriter(&buffer, flate.DefaultCompression)
-	if err != nil {
-		return "", err
-	}
-	_, err = writer.Write(xmlBytes)
-	if err != nil {
-		return "", err
-	}
-	err = writer.Close()
-	if err != nil {
-		return "", err
-	}
-
-	query := fmt.Sprintf("%s=%s", param, url.QueryEscape(base64.StdEncoding.EncodeToString(buffer.Bytes())))
-	if relayState != "" {
-		query += fmt.Sprintf("&RelayState=%s", url.QueryEscape(relayState))
-	}
-	query += fmt.Sprintf("&SigAlg=%s", url.QueryEscape(ctx.GetSignatureMethodIdentifier()))
-
-	signature, err := ctx.SignString(query)
-	if err != nil {
-		return "", err
-	}
-	query += fmt.Sprintf("&Signature=%s", url.QueryEscape(base64.StdEncoding.EncodeToString(signature)))
-
-	if strings.Contains(destination, "?") {
-		return fmt.Sprintf("%s&%s", destination, query), nil
-	}
-	return fmt.Sprintf("%s?%s", destination, query), nil
 }

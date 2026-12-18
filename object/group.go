@@ -54,16 +54,6 @@ type Group struct {
 
 type GroupNode struct{}
 
-func GetGroupCount(owner, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	count, err := session.Count(&Group{})
-	if err != nil {
-		return 0, err
-	}
-
-	return count, nil
-}
-
 func GetGroups(owner string) ([]*Group, error) {
 	groups := []*Group{}
 	err := ormer.Engine.Desc("created_time").Find(&groups, &Group{Owner: owner})
@@ -72,92 +62,6 @@ func GetGroups(owner string) ([]*Group, error) {
 	}
 
 	return groups, nil
-}
-
-func GetGlobalGroups() ([]*Group, error) {
-	groups := []*Group{}
-	err := ormer.Engine.Desc("created_time").Find(&groups)
-	if err != nil {
-		return nil, err
-	}
-
-	return groups, nil
-}
-
-func GetPaginationGroups(owner string, offset, limit int, field, value, sortField, sortOrder string) ([]*Group, error) {
-	groups := []*Group{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&groups)
-	if err != nil {
-		return nil, err
-	}
-
-	return groups, nil
-}
-
-func GetGroupCountWithFilter(owner string, cond builder.Cond) (int64, error) {
-	session := GetSession(owner, -1, -1, "", "", "", "")
-	return session.And(cond).Count(&Group{})
-}
-
-func GetPaginationGroupsWithFilter(owner string, offset, limit int, cond builder.Cond) ([]*Group, error) {
-	groups := []*Group{}
-	session := GetSession(owner, offset, limit, "", "", "", "")
-	err := session.And(cond).Find(&groups)
-	if err != nil {
-		return nil, err
-	}
-	return groups, nil
-}
-
-// GetGroupsParentMap returns the parent group of each given group, keyed by the parent's ID.
-func GetGroupsParentMap(groups []*Group) (map[string]*Group, error) {
-	resultMap := make(map[string]*Group)
-
-	groupNames := []string{}
-	for _, group := range groups {
-		if !group.IsTopGroup {
-			groupNames = append(groupNames, group.ParentId)
-		}
-	}
-	if len(groupNames) == 0 {
-		return resultMap, nil
-	}
-
-	parentGroups := []*Group{}
-	err := ormer.Engine.Cols("owner", "name", "parent_id", "display_name").In("name", groupNames).Find(&parentGroups)
-	if err != nil {
-		return nil, err
-	}
-
-	for _, group := range parentGroups {
-		resultMap[group.GetId()] = group
-	}
-	return resultMap, nil
-}
-
-// GetGroupIdsHaveChildren returns the IDs of the given groups that have at least one subgroup.
-func GetGroupIdsHaveChildren(groups []*Group) (map[string]bool, error) {
-	resultMap := make(map[string]bool)
-
-	groupNames := []string{}
-	for _, group := range groups {
-		groupNames = append(groupNames, group.Name)
-	}
-	if len(groupNames) == 0 {
-		return resultMap, nil
-	}
-
-	childGroups := []*Group{}
-	err := ormer.Engine.Cols("owner", "parent_id").In("parent_id", groupNames).Find(&childGroups)
-	if err != nil {
-		return nil, err
-	}
-
-	for _, group := range childGroups {
-		resultMap[fmt.Sprintf("%s/%s", group.Owner, group.ParentId)] = true
-	}
-	return resultMap, nil
 }
 
 func getGroup(owner string, name string) (*Group, error) {
@@ -176,14 +80,6 @@ func getGroup(owner string, name string) (*Group, error) {
 	} else {
 		return nil, nil
 	}
-}
-
-func GetGroup(id string) (*Group, error) {
-	owner, name, err := util.GetOwnerAndNameFromIdWithError(id)
-	if err != nil {
-		return nil, err
-	}
-	return getGroup(owner, name)
 }
 
 func UpdateGroup(id string, group *Group, isGlobalAdmin bool, lang string) (bool, error) {
@@ -234,17 +130,6 @@ func AddGroup(group *Group) (bool, error) {
 	return affected != 0, nil
 }
 
-func AddGroups(groups []*Group) (bool, error) {
-	if len(groups) == 0 {
-		return false, nil
-	}
-	affected, err := ormer.Engine.Insert(groups)
-	if err != nil {
-		return false, err
-	}
-	return affected != 0, nil
-}
-
 func AddGroupsInBatch(groups []*Group) (bool, error) {
 	if len(groups) == 0 {
 		return false, nil
@@ -287,27 +172,6 @@ func deleteGroup(group *Group) (bool, error) {
 	}
 
 	return affected != 0, nil
-}
-
-func DeleteGroup(group *Group) (bool, error) {
-	_, err := ormer.Engine.Get(group)
-	if err != nil {
-		return false, err
-	}
-
-	if count, err := ormer.Engine.Where("owner = ?", group.Owner).And("parent_id = ?", group.Name).Count(&Group{}); err != nil {
-		return false, err
-	} else if count > 0 {
-		return false, errors.New("group has children group")
-	}
-
-	if count, err := GetGroupUserCount(group.GetId(), "", ""); err != nil {
-		return false, err
-	} else if count > 0 {
-		return false, errors.New("group has users")
-	}
-
-	return deleteGroup(group)
 }
 
 func checkGroupName(name string) error {
@@ -375,111 +239,6 @@ func GetGroupUserCount(groupId string, field, value string) (int64, error) {
 		}
 		return session.Count()
 	}
-}
-
-func GetPaginationGroupUsers(groupId string, offset, limit int, field, value, sortField, sortOrder string) ([]*User, error) {
-	users := []*User{}
-	owner, _, err := util.GetOwnerAndNameFromIdWithError(groupId)
-	if err != nil {
-		return nil, err
-	}
-	names, err := userEnforcer.GetUserNamesByGroupName(groupId)
-	if err != nil {
-		return nil, err
-	}
-
-	tableNamePrefix := conf.GetConfigString("tableNamePrefix")
-	prefixedUserTable := tableNamePrefix + "user"
-	session := ormer.Engine.Table(prefixedUserTable).
-		Where("owner = ?", owner).In("name", names)
-
-	if offset != -1 && limit != -1 {
-		session.Limit(limit, offset)
-	}
-
-	if field != "" && value != "" && util.FilterField(field) {
-		session = session.And(fmt.Sprintf("%s.%s like ?", prefixedUserTable, util.CamelToSnakeCase(field)), "%"+value+"%")
-	}
-
-	if sortField == "" || sortOrder == "" || !util.FilterField(sortField) {
-		sortField = "created_time"
-	}
-
-	orderQuery := fmt.Sprintf("%s.%s", prefixedUserTable, util.CamelToSnakeCase(sortField))
-
-	if sortOrder == "ascend" {
-		session = session.Asc(orderQuery)
-	} else {
-		session = session.Desc(orderQuery)
-	}
-
-	err = session.Find(&users)
-	if err != nil {
-		return nil, err
-	}
-
-	return users, nil
-}
-
-func GetGroupUsers(groupId string) ([]*User, error) {
-	users := []*User{}
-	owner, _, err := util.GetOwnerAndNameFromIdWithError(groupId)
-	if err != nil {
-		return nil, err
-	}
-	names, err := userEnforcer.GetUserNamesByGroupName(groupId)
-	if err != nil {
-		return nil, err
-	}
-	err = ormer.Engine.Where("owner = ?", owner).In("name", names).Find(&users)
-	if err != nil {
-		return nil, err
-	}
-	return users, nil
-}
-
-func GetGroupUsersWithoutError(groupId string) []*User {
-	users, _ := GetGroupUsers(groupId)
-	return users
-}
-
-func ExtendGroupWithUsers(group *Group) error {
-	if group == nil {
-		return nil
-	}
-
-	groupId := group.GetId()
-	userIds := []string{}
-	userIds, err := userEnforcer.GetAllUsersByGroup(groupId)
-	if err != nil {
-		return err
-	}
-
-	group.Users = userIds
-	return nil
-}
-
-func ExtendGroupsWithUsers(groups []*Group) error {
-	if len(groups) == 0 {
-		return nil
-	}
-
-	// Load the policy once for the whole page, GetAllUsersByGroup() would
-	// otherwise read the entire policy table again for every group.
-	err := userEnforcer.LoadPolicy()
-	if err != nil {
-		return err
-	}
-
-	for _, group := range groups {
-		users, err := userEnforcer.getAllUsersByGroup(group.GetId())
-		if err != nil {
-			return err
-		}
-
-		group.Users = users
-	}
-	return nil
 }
 
 func GroupChangeTrigger(owner string, oldName string, newName string) error {

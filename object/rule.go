@@ -47,12 +47,6 @@ func GetGlobalRules() ([]*Rule, error) {
 	return rules, err
 }
 
-func GetRules(owner string) ([]*Rule, error) {
-	rules := []*Rule{}
-	err := ormer.Engine.Desc("updated_time").Find(&rules, &Rule{Owner: owner})
-	return rules, err
-}
-
 func getRule(owner string, name string) (*Rule, error) {
 	rule := Rule{Owner: owner, Name: name}
 	existed, err := ormer.Engine.Get(&rule)
@@ -64,11 +58,6 @@ func getRule(owner string, name string) (*Rule, error) {
 	} else {
 		return nil, nil
 	}
-}
-
-func GetRule(id string) (*Rule, error) {
-	owner, name := util.GetOwnerAndNameFromIdNoCheck(id)
-	return getRule(owner, name)
 }
 
 func UpdateRule(id string, rule *Rule) (bool, error) {
@@ -120,20 +109,4 @@ func DeleteRule(rule *Rule) (bool, error) {
 
 func (rule *Rule) GetId() string {
 	return fmt.Sprintf("%s/%s", rule.Owner, rule.Name)
-}
-
-func GetRuleCount(owner, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&Rule{})
-}
-
-func GetPaginationRules(owner string, offset, limit int, field, value, sortField, sortOrder string) ([]*Rule, error) {
-	rules := []*Rule{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Where("owner = ? or owner = ?", "admin", owner).Find(&rules)
-	if err != nil {
-		return rules, err
-	}
-
-	return rules, nil
 }

@@ -54,35 +54,9 @@ type Transaction struct {
 	State string `xorm:"varchar(100)" json:"state"`
 }
 
-func GetTransactionCount(owner, user, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&Transaction{Owner: owner, User: user})
-}
-
 func GetTransactions(owner string) ([]*Transaction, error) {
 	transactions := []*Transaction{}
 	err := ormer.Engine.Desc("created_time").Find(&transactions, &Transaction{Owner: owner})
-	if err != nil {
-		return nil, err
-	}
-
-	return transactions, nil
-}
-
-func GetUserTransactions(owner, user string) ([]*Transaction, error) {
-	transactions := []*Transaction{}
-	err := ormer.Engine.Desc("created_time").Find(&transactions, &Transaction{Owner: owner, User: user})
-	if err != nil {
-		return nil, err
-	}
-
-	return transactions, nil
-}
-
-func GetPaginationTransactions(owner, user string, offset, limit int, field, value, sortField, sortOrder string) ([]*Transaction, error) {
-	transactions := []*Transaction{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&transactions, &Transaction{Owner: owner, User: user})
 	if err != nil {
 		return nil, err
 	}
@@ -106,14 +80,6 @@ func getTransaction(owner string, name string) (*Transaction, error) {
 	} else {
 		return nil, nil
 	}
-}
-
-func GetTransaction(id string) (*Transaction, error) {
-	owner, name, err := util.GetOwnerAndNameFromIdWithError(id)
-	if err != nil {
-		return nil, err
-	}
-	return getTransaction(owner, name)
 }
 
 func UpdateTransaction(id string, transaction *Transaction, lang string) (bool, error) {

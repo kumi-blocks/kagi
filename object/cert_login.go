@@ -17,7 +17,6 @@ package object
 import (
 	"crypto"
 	"crypto/ecdsa"
-	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
@@ -30,7 +29,6 @@ import (
 	"io"
 	"math/big"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -113,51 +111,6 @@ func parseTrustedCas(text string) (*x509.CertPool, int, error) {
 		count++
 	}
 	return pool, count, nil
-}
-
-func countPemCertificates(text string) int {
-	count := 0
-	rest := []byte(text)
-	for {
-		var block *pem.Block
-		block, rest = pem.Decode(rest)
-		if block == nil {
-			return count
-		}
-		if block.Type == "CERTIFICATE" {
-			count++
-		}
-	}
-}
-
-func validateCertLoginPolicy(policy *CertLoginPolicy, lang string) error {
-	if !policy.isEnabled() {
-		return nil
-	}
-	count := countPemCertificates(policy.TrustedCas)
-	if policy.Verifier == "" {
-		_, _, err := parseTrustedCas(policy.TrustedCas)
-		if err != nil {
-			return fmt.Errorf(i18n.Translate(lang, "enterprise:The trusted CA certificates are invalid: %s"), err.Error())
-		}
-	}
-	if count == 0 {
-		return errors.New(i18n.Translate(lang, "enterprise:Add at least one trusted CA certificate in PEM"))
-	}
-	if !util.InSlice(CertLoginFields, policy.CertField) || !util.InSlice(CertLoginUserFields, policy.UserField) {
-		return errors.New(i18n.Translate(lang, "enterprise:Choose the certificate field and the user attribute it matches"))
-	}
-	values := strings.Fields(strings.ReplaceAll(policy.CrlUrl, ",", " "))
-	for _, value := range append(values, policy.LoginUrl) {
-		if value == "" {
-			continue
-		}
-		parsed, err := url.Parse(value)
-		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-			return fmt.Errorf(i18n.Translate(lang, "enterprise:The URL: %s is invalid"), value)
-		}
-	}
-	return nil
 }
 
 // ReadCertificateDers reads the DER certificates in PEM blocks, or a certificate in base64 DER, the first being the
@@ -648,44 +601,6 @@ const (
 	CertChallengeTimeout = 5 * time.Minute
 	certTicketTimeout    = 2 * time.Minute
 )
-
-func addCertLoginTicket(kind string, application *Application, user string, fingerprint string, timeout time.Duration) (string, error) {
-	bytes := make([]byte, 32)
-	if _, err := rand.Read(bytes); err != nil {
-		return "", err
-	}
-	secret := base64.RawURLEncoding.EncodeToString(bytes)
-
-	now := time.Now()
-	_, _ = ormer.Engine.Where("expire_time < ?", now.Add(-time.Hour).Unix()).Delete(&CertLoginTicket{})
-
-	ticket := &CertLoginTicket{
-		Owner:       application.Organization,
-		Name:        util.GenerateId(),
-		CreatedTime: util.GetCurrentTime(),
-		Kind:        kind,
-		Application: application.Name,
-		User:        user,
-		Fingerprint: fingerprint,
-		SecretHash:  HashMagicLinkSecret(secret),
-		ExpireTime:  now.Add(timeout).Unix(),
-	}
-	_, err := ormer.Engine.Insert(ticket)
-	if err != nil {
-		return "", err
-	}
-	return secret, nil
-}
-
-// AddCertChallenge returns a one-time nonce for a UKey to sign
-func AddCertChallenge(application *Application) (string, error) {
-	return addCertLoginTicket(CertLoginKindChallenge, application, "", "", CertChallengeTimeout)
-}
-
-// AddCertTicket returns a one-time ticket that signs the user in on the login page
-func AddCertTicket(application *Application, user *User, fingerprint string) (string, error) {
-	return addCertLoginTicket(CertLoginKindTicket, application, user.GetId(), fingerprint, certTicketTimeout)
-}
 
 // ConsumeCertLoginTicket claims a challenge or a ticket of the application for a single sign-in
 func ConsumeCertLoginTicket(kind string, secret string, application *Application, lang string) (*CertLoginTicket, error) {

@@ -18,9 +18,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kumi-blocks/kagi/certificate"
 	"github.com/kumi-blocks/kagi/gm"
-	"github.com/kumi-blocks/kagi/i18n"
 	"github.com/kumi-blocks/kagi/util"
 	"github.com/xorm-io/core"
 	"golang.org/x/net/publicsuffix"
@@ -59,25 +57,6 @@ type Cert struct {
 	RotatedTime         string `xorm:"varchar(100)" json:"rotatedTime"`
 }
 
-func GetMaskedCert(cert *Cert) *Cert {
-	if cert == nil {
-		return nil
-	}
-
-	if cert.PrivateKey != "" {
-		cert.PrivateKey = "***"
-	}
-	if cert.AccessSecret != "" {
-		cert.AccessSecret = "***"
-	}
-	return cert
-}
-
-func GetCertCount(owner, field, value string) (int64, error) {
-	session := GetSession("", -1, -1, field, value, "", "")
-	return session.Where("owner = ? or owner = ? ", "admin", owner).Count(&Cert{})
-}
-
 func GetCerts(owner string) ([]*Cert, error) {
 	certs := []*Cert{}
 	db := ormer.Engine.NewSession()
@@ -92,36 +71,9 @@ func GetCerts(owner string) ([]*Cert, error) {
 	return certs, nil
 }
 
-func GetPaginationCerts(owner string, offset, limit int, field, value, sortField, sortOrder string) ([]*Cert, error) {
-	certs := []*Cert{}
-	session := GetSession("", offset, limit, field, value, sortField, sortOrder)
-	err := session.Where("owner = ? or owner = ? ", "admin", owner).Find(&certs)
-	if err != nil {
-		return certs, err
-	}
-
-	return certs, nil
-}
-
-func GetGlobalCertsCount(field, value string) (int64, error) {
-	session := GetSession("", -1, -1, field, value, "", "")
-	return session.Count(&Cert{})
-}
-
 func GetGlobalCerts() ([]*Cert, error) {
 	certs := []*Cert{}
 	err := ormer.Engine.Desc("created_time").Find(&certs)
-	if err != nil {
-		return certs, err
-	}
-
-	return certs, nil
-}
-
-func GetPaginationGlobalCerts(offset, limit int, field, value, sortField, sortOrder string) ([]*Cert, error) {
-	certs := []*Cert{}
-	session := GetSession("", offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&certs)
 	if err != nil {
 		return certs, err
 	}
@@ -197,29 +149,6 @@ func UpdateCert(id string, cert *Cert) (bool, error) {
 	}
 
 	return affected != 0, nil
-}
-
-// CheckCertName keeps a cert name unique across owners, because the name is the "kid" of the
-// global JWKS, where another owner's cert of the same name would be taken for this one.
-func CheckCertName(cert *Cert, oldId string, lang string) error {
-	if cert.GetId() == oldId {
-		return nil
-	}
-
-	session := ormer.Engine.Where("name = ? and owner <> ?", cert.Name, cert.Owner)
-	if oldId != "" {
-		oldOwner, oldName := util.GetOwnerAndNameFromIdNoCheck(oldId)
-		session = session.And("not (owner = ? and name = ?)", oldOwner, oldName)
-	}
-
-	existed, err := session.Exist(&Cert{})
-	if err != nil {
-		return err
-	}
-	if existed {
-		return fmt.Errorf(i18n.Translate(lang, "cert:The cert name: %s is already used by another organization"), cert.Name)
-	}
-	return nil
 }
 
 func AddCert(cert *Cert) (bool, error) {
@@ -323,42 +252,6 @@ func (p *Cert) populateContent() error {
 	p.Certificate = certificate
 	p.PrivateKey = privateKey
 	return nil
-}
-
-func RenewCert(cert *Cert) (bool, error) {
-	useProxy := false
-	if cert.Provider == "GoDaddy" {
-		useProxy = true
-	}
-
-	client, err := GetAcmeClient(useProxy)
-	if err != nil {
-		return false, err
-	}
-
-	var certStr, privateKey string
-	if cert.Provider == "Aliyun" {
-		certStr, privateKey, err = certificate.ObtainCertificateAli(client, cert.Name, cert.AccessKey, cert.AccessSecret)
-	} else if cert.Provider == "GoDaddy" {
-		certStr, privateKey, err = certificate.ObtainCertificateGoDaddy(client, cert.Name, cert.AccessKey, cert.AccessSecret)
-	} else {
-		return false, fmt.Errorf("unknown provider: %s", cert.Provider)
-	}
-
-	if err != nil {
-		return false, err
-	}
-
-	expireTime, err := util.GetCertExpireTime(certStr)
-	if err != nil {
-		return false, err
-	}
-
-	cert.ExpireTime = expireTime
-	cert.Certificate = certStr
-	cert.PrivateKey = privateKey
-
-	return UpdateCert(cert.GetId(), cert)
 }
 
 func getCertByApplication(application *Application) (*Cert, error) {

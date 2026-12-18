@@ -16,9 +16,6 @@ package object
 
 import (
 	"fmt"
-
-	"github.com/kumi-blocks/kagi/util"
-	"github.com/xorm-io/core"
 )
 
 type TicketMessage struct {
@@ -41,122 +38,6 @@ type Ticket struct {
 	Messages    []*TicketMessage `xorm:"mediumtext json" json:"messages"`
 }
 
-func GetTicketCount(owner, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&Ticket{})
-}
-
-func GetTickets(owner string) ([]*Ticket, error) {
-	tickets := []*Ticket{}
-	err := ormer.Engine.Desc("created_time").Find(&tickets, &Ticket{Owner: owner})
-	if err != nil {
-		return tickets, err
-	}
-
-	return tickets, nil
-}
-
-func GetPaginationTickets(owner string, offset, limit int, field, value, sortField, sortOrder string) ([]*Ticket, error) {
-	tickets := []*Ticket{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&tickets)
-	if err != nil {
-		return tickets, err
-	}
-
-	return tickets, nil
-}
-
-func GetUserTickets(owner, user string) ([]*Ticket, error) {
-	tickets := []*Ticket{}
-	err := ormer.Engine.Desc("created_time").Find(&tickets, &Ticket{Owner: owner, User: user})
-	if err != nil {
-		return tickets, err
-	}
-
-	return tickets, nil
-}
-
-func getTicket(owner string, name string) (*Ticket, error) {
-	if owner == "" || name == "" {
-		return nil, nil
-	}
-
-	ticket := Ticket{Owner: owner, Name: name}
-	existed, err := ormer.Engine.Get(&ticket)
-	if err != nil {
-		return &ticket, err
-	}
-
-	if existed {
-		return &ticket, nil
-	}
-
-	return nil, nil
-}
-
-func GetTicket(id string) (*Ticket, error) {
-	owner, name, err := util.GetOwnerAndNameFromIdWithError(id)
-	if err != nil {
-		return nil, err
-	}
-	return getTicket(owner, name)
-}
-
-func UpdateTicket(id string, ticket *Ticket) (bool, error) {
-	owner, name, err := util.GetOwnerAndNameFromIdWithError(id)
-	if err != nil {
-		return false, err
-	}
-	if t, err := getTicket(owner, name); err != nil {
-		return false, err
-	} else if t == nil {
-		return false, nil
-	}
-
-	affected, err := ormer.Engine.ID(core.PK{owner, name}).AllCols().Update(ticket)
-	if err != nil {
-		return false, err
-	}
-
-	return affected != 0, nil
-}
-
-func AddTicket(ticket *Ticket) (bool, error) {
-	affected, err := ormer.Engine.Insert(ticket)
-	if err != nil {
-		return false, err
-	}
-
-	return affected != 0, nil
-}
-
-func DeleteTicket(ticket *Ticket) (bool, error) {
-	affected, err := ormer.Engine.ID(core.PK{ticket.Owner, ticket.Name}).Delete(&Ticket{})
-	if err != nil {
-		return false, err
-	}
-
-	return affected != 0, nil
-}
-
 func (ticket *Ticket) GetId() string {
 	return fmt.Sprintf("%s/%s", ticket.Owner, ticket.Name)
-}
-
-func AddTicketMessage(id string, message *TicketMessage) (bool, error) {
-	ticket, err := GetTicket(id)
-	if err != nil {
-		return false, err
-	}
-	if ticket == nil {
-		return false, fmt.Errorf("ticket not found: %s", id)
-	}
-
-	if ticket.Messages == nil {
-		ticket.Messages = []*TicketMessage{}
-	}
-
-	ticket.Messages = append(ticket.Messages, message)
-	return UpdateTicket(id, ticket)
 }

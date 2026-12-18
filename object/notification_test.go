@@ -48,54 +48,6 @@ func TestGenerateLogoutSignature(t *testing.T) {
 	}
 }
 
-func TestVerifySsoLogoutSignature(t *testing.T) {
-	clientSecret := "test-secret-key"
-	owner := "test-org"
-	name := "test-user"
-	nonce := "test-nonce-123"
-	timestamp := int64(1699900000)
-	sessionIds := []string{"session-1", "session-2"}
-	accessTokenHashes := []string{"hash-1", "hash-2"}
-
-	// Generate a valid signature
-	signature := generateLogoutSignature(clientSecret, owner, name, nonce, timestamp, sessionIds, accessTokenHashes)
-
-	// Create a notification with the valid signature
-	notification := &SsoLogoutNotification{
-		Owner:             owner,
-		Name:              name,
-		Nonce:             nonce,
-		Timestamp:         timestamp,
-		SessionIds:        sessionIds,
-		AccessTokenHashes: accessTokenHashes,
-		Signature:         signature,
-	}
-
-	// Verify with correct secret
-	if !VerifySsoLogoutSignature(clientSecret, notification) {
-		t.Error("Valid signature should be verified successfully")
-	}
-
-	// Verify with wrong secret
-	if VerifySsoLogoutSignature("wrong-secret", notification) {
-		t.Error("Invalid signature should not be verified")
-	}
-
-	// Verify with tampered data
-	tamperedNotification := &SsoLogoutNotification{
-		Owner:             owner,
-		Name:              "tampered-user", // Changed
-		Nonce:             nonce,
-		Timestamp:         timestamp,
-		SessionIds:        sessionIds,
-		AccessTokenHashes: accessTokenHashes,
-		Signature:         signature, // Same signature
-	}
-	if VerifySsoLogoutSignature(clientSecret, tamperedNotification) {
-		t.Error("Tampered notification should not be verified")
-	}
-}
-
 func TestSsoLogoutNotificationStructure(t *testing.T) {
 	notification := SsoLogoutNotification{
 		Owner:             "test-org",

@@ -28,15 +28,6 @@ func (e *UserGroupEnforcer) checkModel() error {
 	return nil
 }
 
-func (e *UserGroupEnforcer) AddGroupForUser(user string, group string) (bool, error) {
-	err := e.checkModel()
-	if err != nil {
-		return false, err
-	}
-
-	return e.enforcer.AddRoleForUser(user, GetGroupWithPrefix(group))
-}
-
 func (e *UserGroupEnforcer) AddGroupsForUser(user string, groups []string) (bool, error) {
 	err := e.checkModel()
 	if err != nil {

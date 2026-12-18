@@ -76,23 +76,6 @@ func GetGlobalSites() ([]*Site, error) {
 	return sites, nil
 }
 
-func GetSites(owner string) ([]*Site, error) {
-	sites := []*Site{}
-	err := ormer.Engine.Asc("tag").Asc("port").Desc("created_time").Find(&sites, &Site{Owner: owner})
-	if err != nil {
-		return nil, err
-	}
-
-	for _, site := range sites {
-		err = site.populateCert()
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	return sites, nil
-}
-
 func getSite(owner string, name string) (*Site, error) {
 	site := Site{Owner: owner, Name: name}
 	existed, err := ormer.Engine.Get(&site)
@@ -121,30 +104,6 @@ func GetSite(id string) (*Site, error) {
 	}
 
 	return site, nil
-}
-
-func GetMaskedSite(site *Site, node string) *Site {
-	if site == nil {
-		return nil
-	}
-
-	if site.PublicIp == "(empty)" {
-		site.PublicIp = ""
-	}
-
-	site.IsSelf = false
-	if site.Node == node {
-		site.IsSelf = true
-	}
-
-	return site
-}
-
-func GetMaskedSites(sites []*Site, node string) []*Site {
-	for _, site := range sites {
-		site = GetMaskedSite(site, node)
-	}
-	return sites
 }
 
 func UpdateSite(id string, site *Site) (bool, error) {
@@ -246,29 +205,4 @@ func (site *Site) GetHost() string {
 
 	res := fmt.Sprintf("http://localhost:%d", site.Port)
 	return res
-}
-
-func addErrorToMsg(msg string, function string, err error) string {
-	fmt.Printf("%s(): %s\n", function, err.Error())
-	if msg == "" {
-		return fmt.Sprintf("%s(): %s", function, err.Error())
-	} else {
-		return fmt.Sprintf("%s || %s(): %s", msg, function, err.Error())
-	}
-}
-
-func GetSiteCount(owner, field, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&Site{})
-}
-
-func GetPaginationSites(owner string, offset, limit int, field, value, sortField, sortOrder string) ([]*Site, error) {
-	sites := []*Site{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Where("owner = ? or owner = ?", "admin", owner).Find(&sites)
-	if err != nil {
-		return sites, err
-	}
-
-	return sites, nil
 }

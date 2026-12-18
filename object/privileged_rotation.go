@@ -20,7 +20,6 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"database/sql"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"math/big"
@@ -29,7 +28,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf16"
 
 	"github.com/beego/beego/v2/core/logs"
 	"github.com/go-sql-driver/mysql"
@@ -518,15 +516,6 @@ func rotatePostgresqlPassword(account *PrivilegedAccount, credentials *pamCreden
 		return verifier.Close()
 	}
 	return nil
-}
-
-func encodeAdPassword(password string) string {
-	codes := utf16.Encode([]rune("\"" + password + "\""))
-	buf := make([]byte, len(codes)*2)
-	for i, code := range codes {
-		binary.LittleEndian.PutUint16(buf[i*2:], code)
-	}
-	return string(buf)
 }
 
 // isPamRotationDue tells whether the account's password is to be rotated now: after a check-in, or on its schedule,

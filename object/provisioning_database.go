@@ -87,13 +87,6 @@ func newDatabaseProvisioningTarget(application *Application) (*databaseProvision
 	return &databaseProvisioningTarget{application: application, syncer: syncer}, nil
 }
 
-func (syncer *Syncer) getKeyColumnForProvisioning() *TableColumn {
-	if len(syncer.TableColumns) == 0 {
-		return nil
-	}
-	return syncer.getKeyColumn()
-}
-
 func (syncer *Syncer) getForbiddenColumn() *TableColumn {
 	for _, tableColumn := range syncer.TableColumns {
 		if tableColumn.CasdoorName == "IsForbidden" {
@@ -187,14 +180,5 @@ func (t *databaseProvisioningTarget) remove(account *ProvisionedAccount) error {
 		return err
 	}
 	_, err = syncer.Ormer.Engine.Exec(fmt.Sprintf("DELETE FROM %s WHERE %s = ?", syncer.getTable(), key), account.RemoteId)
-	return err
-}
-
-func (t *databaseProvisioningTarget) test() error {
-	syncer, _, err := t.connect()
-	if err != nil {
-		return err
-	}
-	_, err = syncer.Ormer.Engine.Table(syncer.getTable()).Count()
 	return err
 }

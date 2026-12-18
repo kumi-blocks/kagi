@@ -15,8 +15,6 @@
 package object
 
 import (
-	"bytes"
-	"encoding/csv"
 	"errors"
 	"fmt"
 	"sort"
@@ -128,80 +126,6 @@ func (review *AccessReview) GetId() string {
 	return fmt.Sprintf("%s/%s", review.Owner, review.Name)
 }
 
-func GetAccessReviewCount(owner string, field string, value string) (int64, error) {
-	session := GetSession(owner, -1, -1, field, value, "", "")
-	return session.Count(&AccessReview{})
-}
-
-func GetPaginationAccessReviews(owner string, offset int, limit int, field string, value string, sortField string, sortOrder string) ([]*AccessReview, error) {
-	reviews := []*AccessReview{}
-	session := GetSession(owner, offset, limit, field, value, sortField, sortOrder)
-	err := session.Find(&reviews)
-	if err != nil {
-		return nil, err
-	}
-	for _, review := range reviews {
-		review.Progress, err = getAccessReviewProgress(review)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return reviews, nil
-}
-
-func getAccessReview(owner string, name string) (*AccessReview, error) {
-	if owner == "" || name == "" {
-		return nil, nil
-	}
-	review := AccessReview{Owner: owner, Name: name}
-	existed, err := ormer.Engine.Get(&review)
-	if err != nil || !existed {
-		return nil, err
-	}
-	return &review, nil
-}
-
-// GetAccessReview returns the campaign with the progress of its current round
-func GetAccessReview(id string) (*AccessReview, error) {
-	owner, name, err := util.GetOwnerAndNameFromIdWithError(id)
-	if err != nil {
-		return nil, err
-	}
-	review, err := getAccessReview(owner, name)
-	if err != nil || review == nil {
-		return review, err
-	}
-	review.Progress, err = getAccessReviewProgress(review)
-	return review, err
-}
-
-func getAccessReviewProgress(review *AccessReview) (*AccessReviewProgress, error) {
-	progress := &AccessReviewProgress{}
-	if review.Round == 0 {
-		return progress, nil
-	}
-	items := []*AccessReviewItem{}
-	err := ormer.Engine.Cols("decision", "applied").Where("owner = ? and review = ? and round = ?", review.Owner, review.Name, review.Round).Find(&items)
-	if err != nil {
-		return nil, err
-	}
-	for _, item := range items {
-		progress.Total++
-		switch item.Decision {
-		case AccessReviewDecisionKeep:
-			progress.Keep++
-		case AccessReviewDecisionRevoke:
-			progress.Revoke++
-		default:
-			progress.Pending++
-		}
-		if item.Applied {
-			progress.Applied++
-		}
-	}
-	return progress, nil
-}
-
 // ValidateAccessReview checks the settings of a campaign an admin saves
 func ValidateAccessReview(review *AccessReview, lang string) error {
 	if review.Owner == "" || review.Name == "" || strings.Contains(review.Name, "/") {
@@ -240,68 +164,6 @@ func ValidateAccessReview(review *AccessReview, lang string) error {
 		return fmt.Errorf("unknown default decision: %s", review.DefaultDecision)
 	}
 	return nil
-}
-
-func AddAccessReview(review *AccessReview, lang string) (bool, error) {
-	if err := ValidateAccessReview(review, lang); err != nil {
-		return false, err
-	}
-	review.CreatedTime = util.GetCurrentTime()
-	review.UpdatedTime = review.CreatedTime
-	review.State = AccessReviewStateDraft
-	review.Round = 0
-	review.StartTime, review.EndTime, review.CompletedTime, review.NextStartTime = "", "", "", ""
-	affected, err := ormer.Engine.Insert(review)
-	return affected != 0, err
-}
-
-// UpdateAccessReview changes the settings of a campaign that isn't running, its state and rounds stay as they are
-func UpdateAccessReview(id string, review *AccessReview, lang string) (bool, error) {
-	owner, name, err := util.GetOwnerAndNameFromIdWithError(id)
-	if err != nil {
-		return false, err
-	}
-	oldReview, err := getAccessReview(owner, name)
-	if err != nil || oldReview == nil {
-		return false, err
-	}
-	if oldReview.State == AccessReviewStateActive {
-		return false, errors.New(i18n.Translate(lang, "enterprise:Close the access review before changing it"))
-	}
-	if review.Owner != oldReview.Owner || (review.Name != oldReview.Name && oldReview.Round > 0) {
-		return false, errors.New(i18n.Translate(lang, "auth:Unauthorized operation"))
-	}
-	if err = ValidateAccessReview(review, lang); err != nil {
-		return false, err
-	}
-
-	review.CreatedTime = oldReview.CreatedTime
-	review.UpdatedTime = util.GetCurrentTime()
-	review.State, review.Round = oldReview.State, oldReview.Round
-	review.StartTime, review.EndTime, review.CompletedTime = oldReview.StartTime, oldReview.EndTime, oldReview.CompletedTime
-	review.NextStartTime = ""
-	if review.State == AccessReviewStateCompleted && review.RecurrenceDays > 0 {
-		review.NextStartTime = addDays(review.StartTime, review.RecurrenceDays)
-	}
-	affected, err := ormer.Engine.ID(core.PK{owner, name}).AllCols().Update(review)
-	return affected != 0, err
-}
-
-// DeleteAccessReview deletes a campaign that isn't running with all its items
-func DeleteAccessReview(review *AccessReview, lang string) (bool, error) {
-	oldReview, err := getAccessReview(review.Owner, review.Name)
-	if err != nil || oldReview == nil {
-		return false, err
-	}
-	if oldReview.State == AccessReviewStateActive {
-		return false, errors.New(i18n.Translate(lang, "enterprise:Close the access review before changing it"))
-	}
-	_, err = ormer.Engine.Where("owner = ? and review = ?", oldReview.Owner, oldReview.Name).Delete(&AccessReviewItem{})
-	if err != nil {
-		return false, err
-	}
-	affected, err := ormer.Engine.ID(core.PK{oldReview.Owner, oldReview.Name}).Delete(&AccessReview{})
-	return affected != 0, err
 }
 
 func addDays(start string, days int) string {
@@ -698,51 +560,6 @@ func writeAccessReviewRecord(review *AccessReview, item *AccessReviewItem, actor
 	})
 }
 
-// GetAccessReviewItems lists the items of a round of a campaign, optionally of one reviewer or decision
-func GetAccessReviewItems(owner string, review string, round int, reviewer string, decision string) ([]*AccessReviewItem, error) {
-	items := []*AccessReviewItem{}
-	session := ormer.Engine.Where("owner = ? and review = ? and round = ?", owner, review, round)
-	if reviewer != "" {
-		session = session.And("reviewer = ?", reviewer)
-	}
-	if decision != "" {
-		session = session.And("decision = ?", decision)
-	}
-	err := session.Asc("user", "entitlement").Find(&items)
-	return items, err
-}
-
-// GetReviewerItems lists the items of the running campaigns the user reviews, for the "My access reviews" page
-func GetReviewerItems(owner string, reviewer string, pendingOnly bool) ([]*AccessReviewItem, error) {
-	reviews := []*AccessReview{}
-	err := ormer.Engine.Where("owner = ? and state = ?", owner, AccessReviewStateActive).Find(&reviews)
-	if err != nil {
-		return nil, err
-	}
-
-	res := []*AccessReviewItem{}
-	for _, review := range reviews {
-		decision := ""
-		if pendingOnly {
-			decision = AccessReviewDecisionPending
-		}
-		items, err := GetAccessReviewItems(owner, review.Name, review.Round, reviewer, decision)
-		if err != nil {
-			return nil, err
-		}
-		displayName := review.DisplayName
-		if displayName == "" {
-			displayName = review.Name
-		}
-		for _, item := range items {
-			item.ReviewDisplayName = displayName
-			item.EndTime = review.EndTime
-		}
-		res = append(res, items...)
-	}
-	return res, nil
-}
-
 // GetPendingReviewItemCount counts the undecided items of the running campaigns the user reviews, 0 without an
 // enterprise edition license
 func GetPendingReviewItemCount(owner string, reviewer string) (int64, error) {
@@ -765,165 +582,12 @@ func GetPendingReviewItemCount(owner string, reviewer string) (int64, error) {
 	return count, nil
 }
 
-// DecideAccessReviewItems records the decisions of a reviewer, an admin of the organization may decide any item,
-// nobody decides on their own access
-func DecideAccessReviewItems(decider *User, isOrgAdmin bool, names []string, decision string, comment string, lang string) (int, error) {
-	if decision != AccessReviewDecisionKeep && decision != AccessReviewDecisionRevoke {
-		return 0, fmt.Errorf("unknown decision: %s", decision)
-	}
-	if len(names) == 0 {
-		return 0, nil
-	}
-	if len(comment) > 2000 {
-		comment = comment[:2000]
-	}
-
-	items := []*AccessReviewItem{}
-	err := ormer.Engine.Where("owner = ?", decider.Owner).In("name", names).Find(&items)
-	if err != nil {
-		return 0, err
-	}
-	if len(items) != len(names) {
-		return 0, errors.New(i18n.Translate(lang, "auth:Unauthorized operation"))
-	}
-
-	reviews := map[string]*AccessReview{}
-	for _, item := range items {
-		review, ok := reviews[item.Review]
-		if !ok {
-			review, err = getAccessReview(item.Owner, item.Review)
-			if err != nil {
-				return 0, err
-			}
-			reviews[item.Review] = review
-		}
-		if review == nil || review.State != AccessReviewStateActive || review.Round != item.Round {
-			return 0, errors.New(i18n.Translate(lang, "enterprise:The access review is not running"))
-		}
-		if item.User == decider.Name {
-			return 0, errors.New(i18n.Translate(lang, "enterprise:You cannot review your own access"))
-		}
-		if item.Reviewer != decider.Name && !isOrgAdmin {
-			return 0, errors.New(i18n.Translate(lang, "auth:Unauthorized operation"))
-		}
-		if item.Applied {
-			return 0, errors.New(i18n.Translate(lang, "enterprise:The revocation is already applied"))
-		}
-	}
-
-	now := util.GetCurrentTime()
-	for _, item := range items {
-		item.Decision = decision
-		item.Comment = comment
-		item.DecidedBy = decider.Name
-		item.DecidedTime = now
-		_, err = ormer.Engine.ID(core.PK{item.Owner, item.Name}).Cols("decision", "comment", "decided_by", "decided_time").Update(item)
-		if err != nil {
-			return 0, err
-		}
-	}
-	return len(items), nil
-}
-
 // AccessReviewReminderResult tells whom the reminder reached
 type AccessReviewReminderResult struct {
 	Reviewers  []string `json:"reviewers"`
 	Sent       int      `json:"sent"`
 	Failed     []string `json:"failed"`
 	Unassigned int      `json:"unassigned"`
-}
-
-// RemindAccessReviewers emails the reviewers who still have undecided items, a reviewer without an email or a
-// failing email provider is reported, never an error
-func RemindAccessReviewers(review *AccessReview, lang string) (*AccessReviewReminderResult, error) {
-	result := &AccessReviewReminderResult{Reviewers: []string{}, Failed: []string{}}
-	if review.State != AccessReviewStateActive {
-		return nil, errors.New(i18n.Translate(lang, "enterprise:The access review is not running"))
-	}
-	items, err := GetAccessReviewItems(review.Owner, review.Name, review.Round, "", AccessReviewDecisionPending)
-	if err != nil {
-		return nil, err
-	}
-	pending := map[string]int{}
-	for _, item := range items {
-		if item.Reviewer == "" {
-			result.Unassigned++
-			continue
-		}
-		pending[item.Reviewer]++
-	}
-	organization, err := getOrganization("admin", review.Owner)
-	if err != nil {
-		return nil, err
-	}
-	if organization == nil {
-		return nil, fmt.Errorf("the organization: %s is not found", review.Owner)
-	}
-
-	reviewers := make([]string, 0, len(pending))
-	for reviewer := range pending {
-		reviewers = append(reviewers, reviewer)
-	}
-	sort.Strings(reviewers)
-	displayName := review.DisplayName
-	if displayName == "" {
-		displayName = review.Name
-	}
-	for _, reviewer := range reviewers {
-		result.Reviewers = append(result.Reviewers, reviewer)
-		user, err := getUser(review.Owner, reviewer)
-		if err != nil || user == nil || user.Email == "" {
-			result.Failed = append(result.Failed, reviewer)
-			continue
-		}
-		title := fmt.Sprintf(i18n.Translate(lang, "enterprise:Access review reminder - %s"), displayName)
-		content := fmt.Sprintf(i18n.Translate(lang, "enterprise:You have %d access items to review by %s. Open My access reviews in the console to keep or revoke them."), pending[reviewer], review.EndTime)
-		err = sendOrganizationEmail(organization, title, content, []string{user.Email})
-		if err != nil {
-			logs.Warn("the access review reminder to %s is not sent: %s", user.GetId(), err.Error())
-			result.Failed = append(result.Failed, reviewer)
-			continue
-		}
-		result.Sent++
-	}
-	return result, nil
-}
-
-// ExportAccessReviewCsv is the round of the campaign as a CSV for the auditors
-func ExportAccessReviewCsv(review *AccessReview, round int) ([]byte, error) {
-	items, err := GetAccessReviewItems(review.Owner, review.Name, round, "", "")
-	if err != nil {
-		return nil, err
-	}
-
-	var buffer bytes.Buffer
-	buffer.WriteString("\uFEFF")
-	writer := csv.NewWriter(&buffer)
-	rows := [][]string{{"Campaign", "Round", "Start time", "End time", "User", "User display name", "Entitlement type", "Entitlement", "Entitlement display name", "Reviewer", "Decision", "Decided by", "Decided time", "Comment", "Applied", "Applied time", "Apply result"}}
-	startTime, endTime := "", ""
-	if round == review.Round {
-		startTime, endTime = review.StartTime, review.EndTime
-	}
-	for _, item := range items {
-		rows = append(rows, []string{
-			review.GetId(), fmt.Sprintf("%d", item.Round), startTime, endTime,
-			item.User, item.UserDisplayName, item.EntitlementType, item.Entitlement, item.EntitlementDisplayName,
-			item.Reviewer, item.Decision, item.DecidedBy, item.DecidedTime, item.Comment,
-			fmt.Sprintf("%t", item.Applied), item.AppliedTime, item.ApplyResult,
-		})
-	}
-	for _, row := range rows {
-		for i, cell := range row {
-			// keep a spreadsheet from running a cell as a formula
-			if cell != "" && strings.ContainsRune("=+-@", rune(cell[0])) {
-				row[i] = "'" + cell
-			}
-		}
-	}
-	if err = writer.WriteAll(rows); err != nil {
-		return nil, err
-	}
-	return buffer.Bytes(), nil
 }
 
 // RunAccessReviewJob closes the rounds past their deadline and starts the next round of the recurring campaigns
