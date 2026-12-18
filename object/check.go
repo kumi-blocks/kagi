@@ -580,16 +580,3 @@ func getOrganizationGroups(owner string, groups []string) []string {
 	}
 	return res
 }
-
-// GetCaptchaProviderItem returns the captcha provider the login page shows: the first one with the rule
-// "Always", then "Dynamic", then "Internet-Only"
-func GetCaptchaProviderItem(application *Application) *ProviderItem {
-	for _, rule := range []string{"Always", "Dynamic", "Internet-Only"} {
-		for _, providerItem := range application.Providers {
-			if providerItem.Provider != nil && providerItem.Provider.Category == "Captcha" && providerItem.Rule == rule {
-				return providerItem
-			}
-		}
-	}
-	return nil
-}

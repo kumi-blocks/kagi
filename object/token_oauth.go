@@ -596,11 +596,6 @@ func GetJwtBearerToken(application *Application, assertion string, scope string,
 	return mintImplicitToken(application, claims.Subject, scope, nonce, host, clientIp, lang)
 }
 
-// GetTokenByUser mints a token for the given user (Implicit flow helper).
-func GetTokenByUser(application *Application, user *User, scope string, nonce string, sessionId string, host string) (*Token, error) {
-	return GetTokenByUserWithAuth(application, user, scope, nonce, sessionId, host, 0, false, "")
-}
-
 // GetTokenByUserWithAuth mints the tokens an implicit flow returns from the authorization endpoint:
 // authTime is when the user entered credentials, withAtHash is set when the access token is
 // returned together with the ID token, resource is the RFC 8707 resource indicator to bind the token to

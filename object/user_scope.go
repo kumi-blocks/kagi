@@ -72,48 +72,6 @@ func getConsentRecord(userObj *User, application *Application) *ConsentRecord {
 	return nil
 }
 
-// CheckConsentRequired checks if user consent is required for the OAuth flow
-func CheckConsentRequired(userObj *User, application *Application, scopeStr string) (bool, error) {
-	// Skip consent when no custom scopes are configured
-	if len(application.CustomScopes) == 0 {
-		return false, nil
-	}
-
-	// Once policy: consent is asked again only for requested custom scopes the user has neither granted nor denied
-	customScopeSet := getCustomScopeSet(application)
-	validRequestedScopes := []string{}
-	for _, scope := range parseScopes(scopeStr) {
-		if customScopeSet[scope] {
-			validRequestedScopes = append(validRequestedScopes, scope)
-		}
-	}
-
-	// If no valid requested scopes, no consent required
-	if len(validRequestedScopes) == 0 {
-		return false, nil
-	}
-
-	record := getConsentRecord(userObj, application)
-	if record == nil {
-		return true, nil
-	}
-
-	decided := map[string]bool{}
-	for _, scope := range record.GrantedScopes {
-		decided[scope] = true
-	}
-	for _, scope := range record.DeniedScopes {
-		decided[scope] = true
-	}
-
-	for _, scope := range validRequestedScopes {
-		if !decided[scope] {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
 // GetConsentedScope removes the custom scopes the user has denied from the requested scope
 func GetConsentedScope(userObj *User, application *Application, scopeStr string) string {
 	record := getConsentRecord(userObj, application)

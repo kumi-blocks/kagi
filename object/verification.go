@@ -25,7 +25,6 @@ import (
 
 	"github.com/kumi-blocks/kagi/conf"
 	"github.com/kumi-blocks/kagi/i18n"
-	"github.com/kumi-blocks/kagi/util"
 	"github.com/xorm-io/core"
 )
 
@@ -74,37 +73,6 @@ type VerificationRecord struct {
 	Code       string `xorm:"varchar(10) notnull" json:"code"`
 	Time       int64  `xorm:"notnull" json:"time"`
 	IsUsed     bool   `xorm:"notnull" json:"isUsed"`
-}
-
-func IsAllowSend(user *User, remoteAddr, recordType string, application *Application, lang string) error {
-	userId := ""
-	if user != nil {
-		userId = user.GetId()
-	}
-
-	// the "user" condition has to be spelled out: as a struct field an empty user is
-	// dropped from the WHERE, and an anonymous send is then throttled by every other
-	// user's record coming from the same address
-	record := VerificationRecord{}
-	has, err := ormer.Engine.Where("remote_addr = ? and type = ?", remoteAddr, recordType).
-		And(fmt.Sprintf("%s = ?", quoteColumn("user")), userId).
-		Desc("created_time").Get(&record)
-	if err != nil {
-		return err
-	}
-
-	// Get timeout from application, or use default
-	resendTimeoutInSeconds := int64(60)
-	if application != nil && application.CodeResendTimeout > 0 {
-		resendTimeoutInSeconds = int64(application.CodeResendTimeout)
-	}
-
-	now := time.Now().Unix()
-	if has && now-record.Time < resendTimeoutInSeconds {
-		return fmt.Errorf(i18n.Translate(lang, "verification:you can only send one code in %ds"), resendTimeoutInSeconds)
-	}
-
-	return nil
 }
 
 func filterRecordIn24Hours(record *VerificationRecord) *VerificationRecord {
@@ -331,20 +299,6 @@ func resetVerifyCodeErrorTimes(user *User, dest string) {
 	defer verifyCodeErrorMapLock.Unlock()
 
 	delete(verifyCodeErrorMap, key)
-}
-
-// IsUserVerifyDest checks that dest, the email or E.164 phone a code is checked against, is the
-// user's own: the user is looked up by name first, so it may not be the owner of the typed address
-func IsUserVerifyDest(user *User, dest string, countryCode string) bool {
-	if strings.Contains(dest, "@") {
-		return user.Email != "" && strings.EqualFold(user.Email, dest)
-	}
-
-	if user.CountryCode != "" {
-		countryCode = user.CountryCode
-	}
-	phone, _ := util.GetE164Number(user.Phone, countryCode)
-	return user.Phone != "" && phone == dest
 }
 
 func GetVerifyType(username string) (verificationCodeType string) {

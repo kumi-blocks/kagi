@@ -168,38 +168,6 @@ func GetDelegatedScope(user *User) (*DelegatedScope, error) {
 	return scope, nil
 }
 
-// GetDelegatedAdminInfo is the delegated administration of the user for the console, also when the license has
-// lapsed so that the console can say why the user can't administer anything
-func GetDelegatedAdminInfo(user *User) (*DelegatedAdminInfo, error) {
-	if user == nil || user.IsAdmin || user.IsGlobalAdmin() {
-		return nil, nil
-	}
-	organization, err := getOrganization("admin", user.Owner)
-	if err != nil || organization == nil {
-		return nil, err
-	}
-	delegatedAdmin := organization.EnterprisePolicy.getDelegatedAdmin(user.Name)
-	if delegatedAdmin == nil {
-		return nil, nil
-	}
-
-	info := &DelegatedAdminInfo{RootGroups: []string{}, Groups: []string{}, Applications: []string{}, Actions: []string{}}
-	if err = edition.Require(edition.Enterprise, edition.FeatureDelegatedAdmin); err != nil {
-		info.Message = err.Error()
-		return info, nil
-	}
-	scope, err := GetDelegatedScope(user)
-	if err != nil || scope == nil {
-		return info, err
-	}
-	info.Active = true
-	info.RootGroups = scope.RootGroups
-	info.Groups = scope.Groups
-	info.Applications = scope.Applications
-	info.Actions = scope.Actions
-	return info, nil
-}
-
 func (scope *DelegatedScope) Can(action string) bool {
 	return scope != nil && util.InSlice(scope.Actions, action)
 }

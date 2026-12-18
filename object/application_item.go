@@ -116,15 +116,6 @@ func (application *Application) getSignupItemForField(fieldName string) *SignupI
 	return nil
 }
 
-func (application *Application) IsSignupFieldVisible(fieldName string) bool {
-	signupItem := application.getSignupItemForField(fieldName)
-	if signupItem == nil {
-		return false
-	}
-
-	return signupItem.Visible
-}
-
 func (application *Application) GetSignupFieldRule(fieldName string) string {
 	signupItem := application.getSignupItemForField(fieldName)
 	if signupItem == nil {

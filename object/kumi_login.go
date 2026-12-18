@@ -30,15 +30,6 @@ func IsKumiPasswordRecoveryStored(owner string, name string) (bool, error) {
 	return isKumiForgotPasswordVisible(application.SigninItems), nil
 }
 
-// IsKumiPasswordRecoveryEnabled says whether the console of the tenant's organization turned the recovery on; the
-// installation's own organization never recovers through the login pages.
-func IsKumiPasswordRecoveryEnabled(organization string) (bool, error) {
-	if organization == "" || organization == "built-in" {
-		return false, nil
-	}
-	return IsKumiPasswordRecoveryStored("admin", organization+kumiConsoleSuffix)
-}
-
 func isKumiForgotPasswordVisible(items []*SigninItem) bool {
 	for _, item := range items {
 		if item.Name == kumiForgotPasswordItem {

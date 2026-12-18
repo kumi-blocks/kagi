@@ -15,13 +15,10 @@
 package object
 
 import (
-	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
 
-	"github.com/kumi-blocks/kagi/action"
-	"github.com/kumi-blocks/kagi/i18n"
 	"github.com/kumi-blocks/kagi/log"
 	"github.com/kumi-blocks/kagi/util"
 	"github.com/xorm-io/core"
@@ -321,52 +318,8 @@ func DeleteProvider(provider *Provider) (bool, error) {
 // ProviderTypePlugin is a provider whose code is an action installed from the Marketplace, named by SubType
 const ProviderTypePlugin = "Plugin"
 
-func (p *Provider) getActionConfig() *action.Config {
-	return &action.Config{
-		ClientId:      p.ClientId,
-		ClientSecret:  p.ClientSecret,
-		ClientId2:     p.ClientId2,
-		ClientSecret2: p.ClientSecret2,
-		Host:          p.Host,
-		Metadata:      p.Metadata,
-		SignName:      p.SignName,
-		TemplateCode:  p.TemplateCode,
-	}
-}
-
 func (p *Provider) GetId() string {
 	return fmt.Sprintf("%s/%s", p.Owner, p.Name)
-}
-
-func GetCaptchaProviderByOwnerName(applicationId, lang string) (*Provider, error) {
-	owner, name, err := util.GetOwnerAndNameFromIdWithError(applicationId)
-	if err != nil {
-		return nil, err
-	}
-	provider := Provider{Owner: owner, Name: name, Category: "Captcha"}
-	existed, err := ormer.Engine.Get(&provider)
-	if err != nil {
-		return nil, err
-	}
-
-	if !existed {
-		return nil, fmt.Errorf(i18n.Translate(lang, "provider:the provider: %s does not exist"), applicationId)
-	}
-
-	return &provider, nil
-}
-
-// GetCaptchaProviderByApplicationObject reads the CAPTCHA provider from an application object
-func GetCaptchaProviderByApplicationObject(application *Application, lang string) (*Provider, error) {
-	if application == nil || len(application.Providers) == 0 {
-		return nil, errors.New(i18n.Translate(lang, "provider:Invalid application id"))
-	}
-
-	providerItem := GetCaptchaProviderItem(application)
-	if providerItem == nil {
-		return nil, nil
-	}
-	return GetCaptchaProviderByOwnerName(util.GetId(providerItem.Provider.Owner, providerItem.Provider.Name), lang)
 }
 
 func providerChangeTrigger(owner string, oldName string, newName string) error {

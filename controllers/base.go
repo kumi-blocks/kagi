@@ -123,17 +123,6 @@ func (c *ApiController) IsAdmin() bool {
 	return isGlobalAdmin || user.IsAdmin
 }
 
-// IsAdminOf checks that the current user administers user2: a global admin does, an
-// org admin only for the users of their own organization.
-func (c *ApiController) IsAdminOf(user2 *object.User) bool {
-	isGlobalAdmin, user := c.isGlobalAdmin()
-	if isGlobalAdmin {
-		return true
-	}
-
-	return user != nil && user2 != nil && user.IsAdmin && user.Owner == user2.Owner
-}
-
 // IsAdminOfOrganization checks that the current user administers the organization: a
 // global admin does, an org admin only their own organization.
 func (c *ApiController) IsAdminOfOrganization(organization string) bool {

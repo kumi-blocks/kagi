@@ -279,14 +279,6 @@ func (user *User) GetCountryCode(countryCode string) string {
 	return ""
 }
 
-func (user *User) IsAdminUser() bool {
-	if user == nil {
-		return false
-	}
-
-	return user.IsAdmin || user.IsGlobalAdmin()
-}
-
 func IsAppUser(userId string) bool {
 	if strings.HasPrefix(userId, "app/") {
 		return true
@@ -321,15 +313,6 @@ func getAppUserApplication(name string) (*Application, error) {
 
 func GetAppUserId(application *Application) string {
 	return fmt.Sprintf("app/%s", application.Name)
-}
-
-// GetUserOrAppUser returns the real user for userId, or the virtual user of an
-// application credential, see GetAppUser().
-func GetUserOrAppUser(userId string) (*User, error) {
-	if IsAppUser(userId) {
-		return GetAppUser(userId)
-	}
-	return GetUser(userId)
 }
 
 func replaceAttributeValue(user *User, value string) []string {

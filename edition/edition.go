@@ -362,13 +362,6 @@ func FindRequired(message string) (*RequiredError, int, int) {
 	return required, match[0], match[1]
 }
 
-// HidesUpgrades tells whether the console should leave out the offers of higher editions: an on-premise deployment
-// bought its edition by contract and does not upgrade from the console, while a hosted instance can
-func HidesUpgrades() bool {
-	license, _, _ := getState()
-	return license != nil && license.Kind == KindOnPremise
-}
-
 // GetFeatures returns the features that the license grants on their own
 func GetFeatures() []string {
 	license, _, _ := getState()

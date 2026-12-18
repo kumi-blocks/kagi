@@ -560,28 +560,6 @@ func writeAccessReviewRecord(review *AccessReview, item *AccessReviewItem, actor
 	})
 }
 
-// GetPendingReviewItemCount counts the undecided items of the running campaigns the user reviews, 0 without an
-// enterprise edition license
-func GetPendingReviewItemCount(owner string, reviewer string) (int64, error) {
-	if !edition.Has(edition.Enterprise) {
-		return 0, nil
-	}
-	reviews := []*AccessReview{}
-	err := ormer.Engine.Cols("name", "round").Where("owner = ? and state = ?", owner, AccessReviewStateActive).Find(&reviews)
-	if err != nil {
-		return 0, err
-	}
-	var count int64
-	for _, review := range reviews {
-		n, err := ormer.Engine.Where("owner = ? and review = ? and round = ? and reviewer = ? and decision = ?", owner, review.Name, review.Round, reviewer, AccessReviewDecisionPending).Count(&AccessReviewItem{})
-		if err != nil {
-			return 0, err
-		}
-		count += n
-	}
-	return count, nil
-}
-
 // AccessReviewReminderResult tells whom the reminder reached
 type AccessReviewReminderResult struct {
 	Reviewers  []string `json:"reviewers"`

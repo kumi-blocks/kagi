@@ -55,25 +55,3 @@ func checkPasswordSecurityPolicy(organization *Organization, password string, us
 	}
 	return ""
 }
-
-// MarkWeakPasswordOnSignin asks the user to change the password at this sign-in when a check action of the
-// organization refuses it, e.g. because it has appeared in data breaches since it was set
-func MarkWeakPasswordOnSignin(user *User, password string) {
-	if user == nil || user.NeedUpdatePassword || password == "" {
-		return
-	}
-	policy := GetCachedSecurityPolicy(user.Owner)
-	if policy == nil || len(policy.PasswordCheckPlugins) == 0 {
-		return
-	}
-
-	if runPasswordChecks(user.Owner, policy, password, user.Name, true) == "" {
-		return
-	}
-
-	user.NeedUpdatePassword = true
-	_, err := ormer.Engine.Where("owner = ? and name = ?", user.Owner, user.Name).Cols("need_update_password").Update(user)
-	if err != nil {
-		logs.Warn("the user: %s is not asked to change the password: %s", user.GetId(), err.Error())
-	}
-}

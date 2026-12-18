@@ -15,94 +15,12 @@
 package object
 
 import (
-	"errors"
-	"fmt"
-	"net/http"
-	"time"
-
-	"github.com/kumi-blocks/kagi/action"
 	"github.com/kumi-blocks/kagi/edition"
-	"github.com/kumi-blocks/kagi/idp"
-	"golang.org/x/oauth2"
 )
 
 // Third-party sign-in and ID verification by actions of kind "idp" and "idv" installed from the Marketplace, such as
 // the government and office IM platforms (Zhejiang Zhengding, WeLink, Yunzhijia) and the real-name checks of Tencent
 // Cloud. They need an enterprise edition license.
-
-const idpTokenExtraKey = "casdoorPluginExtra"
-
-type pluginIdProvider struct {
-	module      *action.Module
-	config      *action.Config
-	redirectUri string
-}
-
-// GetPluginIdProvider is the idp.IdProvider of an OAuth provider of type Plugin
-func GetPluginIdProvider(provider *Provider, redirectUri string) (idp.IdProvider, error) {
-	if err := edition.Require(edition.Enterprise, edition.FeaturePluginIdp); err != nil {
-		return nil, err
-	}
-	if provider.SubType == "" {
-		return nil, fmt.Errorf("choose the plugin of the provider: %s", provider.Name)
-	}
-	m, _, err := getInstalledAction(provider.Owner, provider.SubType, "idp")
-	if err != nil {
-		return nil, err
-	}
-	return &pluginIdProvider{module: m, config: provider.getActionConfig(), redirectUri: redirectUri}, nil
-}
-
-func (p *pluginIdProvider) SetHttpClient(client *http.Client) {}
-
-func (p *pluginIdProvider) GetToken(code string) (*oauth2.Token, error) {
-	token, err := action.GetIdpToken(p.module, p.config, code, p.redirectUri)
-	if err != nil {
-		return nil, err
-	}
-	if token.AccessToken == "" {
-		return nil, errors.New("the plugin returned no access token")
-	}
-
-	res := &oauth2.Token{AccessToken: token.AccessToken, RefreshToken: token.RefreshToken, TokenType: "Bearer"}
-	if token.ExpiresIn > 0 {
-		res.Expiry = time.Now().Add(time.Duration(token.ExpiresIn) * time.Second)
-	}
-	return res.WithExtra(map[string]interface{}{idpTokenExtraKey: token.Extra}), nil
-}
-
-func (p *pluginIdProvider) GetUserInfo(token *oauth2.Token) (*idp.UserInfo, error) {
-	pluginToken := &action.IdpToken{AccessToken: token.AccessToken, RefreshToken: token.RefreshToken}
-	if !token.Expiry.IsZero() {
-		pluginToken.ExpiresIn = int(time.Until(token.Expiry).Seconds())
-	}
-	if extra, ok := token.Extra(idpTokenExtraKey).(map[string]string); ok {
-		pluginToken.Extra = extra
-	}
-
-	user, err := action.GetIdpUserInfo(p.module, p.config, pluginToken)
-	if err != nil {
-		return nil, err
-	}
-	if user.Id == "" {
-		return nil, errors.New("the plugin returned no user ID")
-	}
-
-	username := user.Username
-	if username == "" {
-		username = user.Id
-	}
-	return &idp.UserInfo{
-		Id:          user.Id,
-		Username:    username,
-		DisplayName: user.DisplayName,
-		Email:       user.Email,
-		Phone:       user.Phone,
-		CountryCode: user.CountryCode,
-		AvatarUrl:   user.Avatar,
-		Extra:       user.Extra,
-	}, nil
-}
 
 // CheckProviderEdition refuses saving a provider of a kind that needs a license the instance doesn't have
 func CheckProviderEdition(provider *Provider) error {

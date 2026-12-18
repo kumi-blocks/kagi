@@ -704,20 +704,6 @@ func GetUserMfaItems(org *Organization, user *User) []*MfaItem {
 	return nil
 }
 
-// IsMfaTypeAllowed reports whether the user may set up the MFA type, an empty MFA items list allows all types
-func IsMfaTypeAllowed(org *Organization, user *User, mfaType string) bool {
-	mfaItems := GetUserMfaItems(org, user)
-	if len(mfaItems) == 0 {
-		return true
-	}
-	for _, item := range mfaItems {
-		if item != nil && item.Name == mfaType {
-			return true
-		}
-	}
-	return false
-}
-
 // IsMfaRequired says the organization asks a second factor of its people: Kumi's tenants keep one item, "app", whose
 // rule the tenant turns between Required and Optional (ADR 32).
 func (org *Organization) IsMfaRequired() bool {

@@ -21,7 +21,6 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -101,21 +100,6 @@ func (rt ResponseType) IsNonceRequired(scope string) bool {
 		return false
 	}
 	return rt.IdToken || (rt.Code && rt.Token)
-}
-
-// IsSessionAuthFresh tells whether signing in with an existing session satisfies the prompt and
-// max_age parameters of an authorization request: prompt=login and a max_age older than the time the
-// user entered credentials (authTime, 0 if unknown) require entering them again
-func IsSessionAuthFresh(prompt string, maxAge string, authTime int64) bool {
-	if util.InSlice(strings.Fields(prompt), "login") {
-		return false
-	}
-
-	seconds, err := strconv.ParseInt(maxAge, 10, 64)
-	if err != nil {
-		return true
-	}
-	return authTime != 0 && time.Now().Unix()-authTime <= seconds
 }
 
 // checkResponseTypeGrant checks the parts of the response type returning tokens from the

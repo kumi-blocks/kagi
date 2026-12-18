@@ -37,12 +37,6 @@ func (c *ApiController) ResponseJsonData(resp *Response, data ...interface{}) {
 	c.ServeJSON()
 }
 
-// ResponseOk ...
-func (c *ApiController) ResponseOk(data ...interface{}) {
-	resp := &Response{Status: "ok"}
-	c.ResponseJsonData(resp, data...)
-}
-
 // ResponseError ...
 func (c *ApiController) ResponseError(error string, data ...interface{}) {
 	c.ResponseErrorWithCode("", error, data...)

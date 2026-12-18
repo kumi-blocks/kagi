@@ -592,64 +592,8 @@ func (application *Application) IsExternalUser(user *User) bool {
 	return false
 }
 
-func (application *Application) IsCodeSigninViaEmailEnabled() bool {
-	if len(application.SigninMethods) == 0 {
-		return application.EnableCodeSignin
-	} else {
-		for _, signinMethod := range application.SigninMethods {
-			if signinMethod.Name == "Verification code" && signinMethod.Rule != "Phone only" {
-				return true
-			}
-		}
-		return false
-	}
-}
-
-func (application *Application) IsCodeSigninViaSmsEnabled() bool {
-	if len(application.SigninMethods) == 0 {
-		return application.EnableCodeSignin
-	} else {
-		for _, signinMethod := range application.SigninMethods {
-			if signinMethod.Name == "Verification code" && signinMethod.Rule != "Email only" {
-				return true
-			}
-		}
-		return false
-	}
-}
-
-// IsMagicLinkSignupEnabled tells whether a link may also create the account, the
-// application has to allow the signup itself as well.
-func (application *Application) IsMagicLinkSignupEnabled() bool {
-	if !application.IsSelfSignupEnabled() {
-		return false
-	}
-
-	for _, signinMethod := range application.SigninMethods {
-		if signinMethod != nil && signinMethod.Name == "Magic link" && signinMethod.Rule == SigninMethodRuleMagicLinkSignup && !signinMethod.IsHidden() {
-			return true
-		}
-	}
-
-	return false
-}
-
 // NextSignup answers a verification-code sign-in of an email or phone that has no account yet
 const NextSignup = "NextSignup"
-
-// IsCodeSigninSignupEnabled tells whether a verification-code sign-in of an email or phone
-// that has no account may go on to the application's own signup page, which takes the
-// address the code proved and asks for the rest of the signup items
-func (application *Application) IsCodeSigninSignupEnabled(verifyType string) bool {
-	if !application.IsSelfSignupEnabled() || application.SignupUrl != "" {
-		return false
-	}
-
-	if verifyType == VerifyTypeEmail {
-		return application.IsCodeSigninViaEmailEnabled() && application.IsSignupFieldVisible("Email")
-	}
-	return application.IsCodeSigninViaSmsEnabled() && application.IsSignupFieldVisible("Phone")
-}
 
 // IsSelfSignupEnabled tells whether users may sign themselves up on the signup page, by a
 // magic link or by a verification code. "Disable self signup" leaves only the signups of
