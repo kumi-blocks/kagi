@@ -45,6 +45,20 @@ func TestLoadEmbeddedCatalog(t *testing.T) {
 	}
 }
 
+func TestEveryScopeOfTheEmbeddedCatalogHasALabelInEnglishAndPortuguese(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, module := range c.ListModules(true) {
+		for _, s := range module.Scopes {
+			if s.Label.En == "" || s.Label.Pt == "" {
+				t.Errorf("scope %s has no label: %+v", s.Name, s.Label)
+			}
+		}
+	}
+}
+
 func TestAuditorOnlyReadsAndVerifiesTheTrail(t *testing.T) {
 	c, err := Load()
 	if err != nil {
@@ -215,9 +229,9 @@ func TestParseJoinsTheProductFilesWithTheHandCatalog(t *testing.T) {
 		t.Fatalf("modules = %+v", modules)
 	}
 	want := []domain.ScopeEntry{
-		{Name: "p:own:read", Description: "Read your own thing", Baseline: true},
-		{Name: "p:things:write", Description: "Change things", Money: true},
-		{Name: "p:all:read", Description: "Read everything", PlatformOnly: true, StepUp: true},
+		{Name: "p:own:read", Description: "Read your own thing", Label: domain.ScopeLabel{En: "Own", Pt: "Próprio"}, Baseline: true},
+		{Name: "p:things:write", Description: "Change things", Label: domain.ScopeLabel{En: "Things", Pt: "Coisas"}, Money: true},
+		{Name: "p:all:read", Description: "Read everything", Label: domain.ScopeLabel{En: "All", Pt: "Tudo"}, PlatformOnly: true, StepUp: true},
 	}
 	if !slices.Equal(modules[0].Scopes, want) {
 		t.Fatalf("scopes of the product = %+v", modules[0].Scopes)

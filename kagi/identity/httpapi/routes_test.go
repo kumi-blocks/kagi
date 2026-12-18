@@ -11,6 +11,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -337,6 +338,19 @@ func TestScopesAndAuthorization(t *testing.T) {
 	catalog := s.call("GET", "/v1/scopes", "", s.sign(identitytest.TenantID, "anyone")).expect(t, 200, "")
 	if len(catalog.body["modules"].([]any)) == 0 || len(catalog.body["profiles"].([]any)) == 0 {
 		t.Fatalf("catalog = %v", catalog.body)
+	}
+	labels := map[string]any{}
+	for _, module := range catalog.body["modules"].([]any) {
+		for _, scope := range module.(map[string]any)["scopes"].([]any) {
+			entry := scope.(map[string]any)
+			labels[entry["name"].(string)] = entry["label"]
+		}
+	}
+	if got := labels["kura:ledgers:read"]; !reflect.DeepEqual(got, map[string]any{"en": "Ledgers", "pt": "Ledgers"}) {
+		t.Fatalf("label of kura:ledgers:read = %v", got)
+	}
+	if got := labels["kagi:users:read"]; !reflect.DeepEqual(got, map[string]any{"en": "People", "pt": "Pessoas"}) {
+		t.Fatalf("label of kagi:users:read = %v", got)
 	}
 	s.call("POST", "/v1/users", `{}`, readOnly).expect(t, 403, "KUMI-0004")
 	s.call("GET", "/v1/users", "", "").expect(t, 401, "KUMI-0002")

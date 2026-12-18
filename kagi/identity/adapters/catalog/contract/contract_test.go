@@ -54,8 +54,8 @@ func TestExtractRendersTheBlockInOneForm(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []domain.ScopeEntry{
-		{Name: "p:things:write", Description: "Change things", Money: true, StepUp: true},
-		{Name: "p:things:read", Description: "Read things: all of them"},
+		{Name: "p:things:write", Description: "Change things", Label: domain.ScopeLabel{En: "Things", Pt: "Coisas"}, Money: true, StepUp: true},
+		{Name: "p:things:read", Description: "Read things: all of them", Label: domain.ScopeLabel{En: "Things", Pt: "Coisas"}},
 	}
 	if product.Module != "p" || !slices.Equal(product.ListScopes(), want) {
 		t.Fatalf("product = %+v", product)

@@ -920,6 +920,9 @@ components:
           type: boolean
         description:
           type: string
+        label:
+          $ref: "#/components/schemas/ScopeLabelBody"
+          description: The page of the console the scope serves, in English and Portuguese, as the product's contract names it (Kagi's own catalog for kagi scopes)
         money:
           description: "Moves money: the products ask a DPoP-bound token and, when the tenant requires it, the second factor"
           type: boolean
@@ -937,6 +940,7 @@ components:
       required:
         - name
         - description
+        - label
         - platform_only
         - money
         - step_up
@@ -961,6 +965,17 @@ components:
       required:
         - modules
         - profiles
+      type: object
+    ScopeLabelBody:
+      additionalProperties: false
+      properties:
+        en:
+          type: string
+        pt:
+          type: string
+      required:
+        - en
+        - pt
       type: object
     SignInCodeBody:
       additionalProperties: false

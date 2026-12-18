@@ -29,12 +29,16 @@ type file struct {
 		// Contract names the product whose contract declares the scopes of the module, in products/<contract>.yaml.
 		Contract string `yaml:"contract"`
 		Scopes   []struct {
-			Name         string `yaml:"name"`
-			Description  string `yaml:"description"`
-			PlatformOnly bool   `yaml:"platform_only"`
-			Money        bool   `yaml:"money"`
-			StepUp       bool   `yaml:"step_up"`
-			Separated    bool   `yaml:"separated"`
+			Name        string `yaml:"name"`
+			Description string `yaml:"description"`
+			Label       struct {
+				En string `yaml:"en"`
+				Pt string `yaml:"pt"`
+			} `yaml:"label"`
+			PlatformOnly bool `yaml:"platform_only"`
+			Money        bool `yaml:"money"`
+			StepUp       bool `yaml:"step_up"`
+			Separated    bool `yaml:"separated"`
 		} `yaml:"scopes"`
 	} `yaml:"modules"`
 	Baseline []string `yaml:"baseline"`
@@ -85,8 +89,8 @@ func Parse(data []byte, products fs.FS) (*domain.Catalog, error) {
 		}
 		for _, s := range m.Scopes {
 			module.Scopes = append(module.Scopes, domain.ScopeEntry{
-				Name: s.Name, Description: s.Description, PlatformOnly: s.PlatformOnly, Money: s.Money, StepUp: s.StepUp,
-				Separated: s.Separated,
+				Name: s.Name, Description: s.Description, Label: domain.ScopeLabel{En: s.Label.En, Pt: s.Label.Pt},
+				PlatformOnly: s.PlatformOnly, Money: s.Money, StepUp: s.StepUp, Separated: s.Separated,
 			})
 		}
 		modules = append(modules, module)

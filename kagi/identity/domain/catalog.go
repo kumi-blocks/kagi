@@ -34,9 +34,16 @@ const ActionRead = "read"
 
 const anyValue = "*"
 
+// ScopeLabel names the page of the console a scope serves, in the languages of the console (ADR 32, 2.1).
+type ScopeLabel struct {
+	En string
+	Pt string
+}
+
 type ScopeEntry struct {
 	Name        string
 	Description string
+	Label       ScopeLabel
 	// PlatformOnly scopes are granted only in the platform tenant (ADR 26 part B).
 	PlatformOnly bool
 	// Money scopes move money: the products ask DPoP and amr mfa, the console the second factor.

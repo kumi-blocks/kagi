@@ -118,7 +118,7 @@ func (p Product) ListScopes() []domain.ScopeEntry {
 	scopes := make([]domain.ScopeEntry, 0, len(p.Scopes))
 	for _, s := range p.Scopes {
 		scopes = append(scopes, domain.ScopeEntry{
-			Name: s.Name, Description: s.Description,
+			Name: s.Name, Description: s.Description, Label: domain.ScopeLabel{En: s.Label.En, Pt: s.Label.Pt},
 			PlatformOnly: slices.Contains(s.Marks, domain.MarkPlatformOnly), Money: slices.Contains(s.Marks, domain.MarkMoney),
 			StepUp: slices.Contains(s.Marks, domain.MarkStepUp), Separated: slices.Contains(s.Marks, domain.MarkSeparated),
 		})

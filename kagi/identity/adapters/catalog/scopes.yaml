@@ -13,29 +13,29 @@ modules:
   - module: kagi
     block: kagi
     scopes:
-      - {name: "kagi:users:read", description: "Read the people of the tenant"}
-      - {name: "kagi:users:write", description: "Create people and change their profiles and scopes", step_up: true}
-      - {name: "kagi:users:status", description: "Disable, enable and unlock people"}
-      - {name: "kagi:users:mfa", description: "Reset the second factor of other people", step_up: true}
-      - {name: "kagi:profiles:read", description: "Read the profiles of the tenant"}
-      - {name: "kagi:profiles:write", description: "Create, change and delete the profiles of the tenant", step_up: true}
-      - {name: "kagi:apps:read", description: "Read apps"}
-      - {name: "kagi:apps:write", description: "Create and delete apps and change their scopes", step_up: true}
-      - {name: "kagi:idps:read", description: "Read the identity providers of the tenant"}
-      - {name: "kagi:idps:write", description: "Add, change and remove the identity providers of the tenant", step_up: true}
-      - {name: "kagi:policies:read", description: "Read the sign-in policy: password, recovery, second factor and system settings"}
-      - {name: "kagi:policies:write", description: "Change the sign-in policy: password, recovery, second factor and system settings", step_up: true}
-      - {name: "kagi:allowlist:read", description: "Read the IP allowlist of the tenant"}
-      - {name: "kagi:allowlist:write", description: "Change the IP allowlist of the tenant", step_up: true}
-      - {name: "kagi:messaging:read", description: "Read the email and SMS providers of the tenant"}
-      - {name: "kagi:messaging:write", description: "Set, test and remove the email and SMS providers of the tenant"}
-      - {name: "kagi:branding:read", description: "Read the branding of the tenant"}
-      - {name: "kagi:branding:write", description: "Change the branding of the tenant"}
-      - {name: "kagi:audit:read", description: "Read the audit log of the tenant"}
-      - {name: "kagi:tenants:write", description: "Apply the state of a tenant from the Kanri and create its first admin app (platform operators only)", platform_only: true}
-      - {name: "kagi:tenants:onboard", description: "Onboard the first people of a customer tenant and follow their first sign-in (platform operators only)", platform_only: true, step_up: true}
-      - {name: "kagi:keys:read", description: "List the access token signing keys (platform operators only)", platform_only: true}
-      - {name: "kagi:keys:write", description: "Rotate the access token signing key (platform operators only)", platform_only: true, step_up: true}
+      - {name: "kagi:users:read", description: "Read the people of the tenant", label: {en: "People", pt: "Pessoas"}}
+      - {name: "kagi:users:write", description: "Create people and change their profiles and scopes", label: {en: "People", pt: "Pessoas"}, step_up: true}
+      - {name: "kagi:users:status", description: "Disable, enable and unlock people", label: {en: "People", pt: "Pessoas"}}
+      - {name: "kagi:users:mfa", description: "Reset the second factor of other people", label: {en: "People", pt: "Pessoas"}, step_up: true}
+      - {name: "kagi:profiles:read", description: "Read the profiles of the tenant", label: {en: "Profiles", pt: "Perfis"}}
+      - {name: "kagi:profiles:write", description: "Create, change and delete the profiles of the tenant", label: {en: "Profiles", pt: "Perfis"}, step_up: true}
+      - {name: "kagi:apps:read", description: "Read apps", label: {en: "Apps", pt: "Apps"}}
+      - {name: "kagi:apps:write", description: "Create and delete apps and change their scopes", label: {en: "Apps", pt: "Apps"}, step_up: true}
+      - {name: "kagi:idps:read", description: "Read the identity providers of the tenant", label: {en: "Single sign-on", pt: "Login único"}}
+      - {name: "kagi:idps:write", description: "Add, change and remove the identity providers of the tenant", label: {en: "Single sign-on", pt: "Login único"}, step_up: true}
+      - {name: "kagi:policies:read", description: "Read the sign-in policy: password, recovery, second factor and system settings", label: {en: "Security", pt: "Segurança"}}
+      - {name: "kagi:policies:write", description: "Change the sign-in policy: password, recovery, second factor and system settings", label: {en: "Security", pt: "Segurança"}, step_up: true}
+      - {name: "kagi:allowlist:read", description: "Read the IP allowlist of the tenant", label: {en: "IP allowlist", pt: "IPs permitidos"}}
+      - {name: "kagi:allowlist:write", description: "Change the IP allowlist of the tenant", label: {en: "IP allowlist", pt: "IPs permitidos"}, step_up: true}
+      - {name: "kagi:messaging:read", description: "Read the email and SMS providers of the tenant", label: {en: "Email and SMS", pt: "E-mail e SMS"}}
+      - {name: "kagi:messaging:write", description: "Set, test and remove the email and SMS providers of the tenant", label: {en: "Email and SMS", pt: "E-mail e SMS"}}
+      - {name: "kagi:branding:read", description: "Read the branding of the tenant", label: {en: "Brand", pt: "Marca"}}
+      - {name: "kagi:branding:write", description: "Change the branding of the tenant", label: {en: "Brand", pt: "Marca"}}
+      - {name: "kagi:audit:read", description: "Read the audit log of the tenant", label: {en: "Audit trail", pt: "Trilha de auditoria"}}
+      - {name: "kagi:tenants:write", description: "Apply the state of a tenant from the Kanri and create its first admin app (platform operators only)", label: {en: "Tenants", pt: "Tenants"}, platform_only: true}
+      - {name: "kagi:tenants:onboard", description: "Onboard the first people of a customer tenant and follow their first sign-in (platform operators only)", label: {en: "Tenants", pt: "Tenants"}, platform_only: true, step_up: true}
+      - {name: "kagi:keys:read", description: "List the access token signing keys (platform operators only)", label: {en: "Signing keys", pt: "Chaves de assinatura"}, platform_only: true}
+      - {name: "kagi:keys:write", description: "Rotate the access token signing key (platform operators only)", label: {en: "Signing keys", pt: "Chaves de assinatura"}, platform_only: true, step_up: true}
 baseline: ["kanri:tenant:read"]
 profiles:
   - name: tenant-admin
