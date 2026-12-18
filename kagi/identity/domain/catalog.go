@@ -322,11 +322,10 @@ func (c *Catalog) CheckGrantable(scopes []string, platform bool) error {
 	return nil
 }
 
-// CheckHeld refuses to grant a scope the caller does not hold. It guards the scopes that carry power over the
-// installation: Kagi's own, which administer identities, and the platform-only ones.
+// CheckHeld refuses to grant a scope the caller does not hold, whatever its module (ADR 26, ADR 32 section 2.5).
 func (c *Catalog) CheckHeld(granted, held []string) error {
 	for _, s := range granted {
-		if (c.blocks[s] == IdentityBlock || c.isPlatformOnly(s)) && !slices.Contains(held, s) {
+		if !slices.Contains(held, s) {
 			return errs.Newf(ErrScopeNotHeld, "scope %s is not held by the caller", s)
 		}
 	}
