@@ -23,7 +23,6 @@ import (
 
 	"github.com/beego/beego/v2/core/logs"
 	"github.com/beego/beego/v2/server/web"
-	"github.com/kumi-blocks/kagi/mcpself"
 	"github.com/kumi-blocks/kagi/object"
 	"github.com/kumi-blocks/kagi/tracing"
 	"github.com/kumi-blocks/kagi/util"
@@ -412,17 +411,6 @@ func (c *ApiController) Finish() {
 		}
 	}
 	c.Controller.Finish()
-}
-
-func (c *ApiController) McpResponseError(id interface{}, code int, message string, data interface{}) {
-	resp := mcpself.BuildMcpResponse(id, nil, &mcpself.McpError{
-		Code:    code,
-		Message: message,
-		Data:    data,
-	})
-	c.Ctx.Output.Header("Content-Type", "application/json")
-	c.Data["json"] = resp
-	c.ServeJSON()
 }
 
 // traceStep starts a child span of the request's trace, for the steps of the sign-in

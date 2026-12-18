@@ -45,7 +45,6 @@ const (
 	FeatureInactiveTimeout  = "Inactivity timeout"
 	FeatureMobileOneClick   = "Mobile one-click login"
 	FeatureIdJag            = "ID-JAG"
-	FeatureMcpGateway       = "MCP gateway"
 	FeatureSecurityPolicy   = "Security policy"
 	FeatureKeyRotation      = "Signing key rotation"
 	FeaturePushMfa          = "Push notification MFA"
@@ -71,7 +70,6 @@ const (
 	FeaturePam              = "Privileged account management"
 	FeatureAccessReview     = "Access reviews"
 	FeatureDelegatedAdmin   = "Delegated administration"
-	FeatureMcpApproval      = "MCP tool call approval"
 )
 
 const KindOnPremise = "OnPremise"

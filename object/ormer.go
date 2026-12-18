@@ -379,16 +379,6 @@ func (a *Ormer) createTable() {
 		panic(err)
 	}
 
-	err = a.Engine.Sync2(new(McpRecord))
-	if err != nil {
-		panic(err)
-	}
-
-	err = a.Engine.Sync2(new(McpApproval))
-	if err != nil {
-		panic(err)
-	}
-
 	err = a.Engine.Sync2(new(ConsentLog))
 	if err != nil {
 		panic(err)
@@ -445,16 +435,6 @@ func (a *Ormer) createTable() {
 	}
 
 	err = a.Engine.Sync2(new(Ticket))
-	if err != nil {
-		panic(err)
-	}
-
-	err = a.Engine.Sync2(new(Agent))
-	if err != nil {
-		panic(err)
-	}
-
-	err = a.Engine.Sync2(new(Server))
 	if err != nil {
 		panic(err)
 	}

@@ -93,8 +93,6 @@ p, *, *, POST, /api/init-admin-password, *, *
 p, *, *, POST, /api/send-verification-code, *, *
 p, *, *, POST, /api/mfa/push/send, *, *
 p, *, *, GET, /api/get-user-personal-info, *, *
-p, *, *, GET, /api/get-mcp-records, *, *
-p, *, *, GET, /api/get-my-mcp-servers, *, *
 p, *, *, GET, /api/get-form-fill-sites, *, *
 p, *, *, GET, /api/get-form-fill-account, *, *
 p, *, *, POST, /api/save-form-fill-account, *, *
@@ -131,8 +129,6 @@ p, *, *, GET, /.well-known/access-token-jwks, *, *
 p, *, *, GET, /.well-known/:application/openid-configuration, *, *
 p, *, *, GET, /.well-known/:application/oauth-authorization-server, *, *
 p, *, *, GET, /.well-known/:application/oauth-protected-resource, *, *
-p, *, *, GET, /.well-known/oauth-protected-resource/api/server/:owner/:name, *, *
-p, *, *, GET, /.well-known/oauth-protected-resource/api/mcp/orgs/:organization, *, *
 p, *, *, GET, /.well-known/:application/webfinger, *, *
 p, *, *, GET, /orgs/:organization/.well-known/openid-configuration, *, *
 p, *, *, GET, /orgs/:organization/.well-known/oauth-authorization-server, *, *
@@ -188,18 +184,6 @@ p, *, *, POST, /api/revoke-consent, *, *
 }
 
 func IsAllowed(subOwner string, subName string, method string, urlPath string, objOwner string, objName string, extraInfo map[string]interface{}) (bool, error) {
-	if urlPath == "/api/mcp" {
-		// every MCP request needs a credential, so that MCP clients start the OAuth flow when they connect
-		if subOwner == "anonymous" && subName == "anonymous" {
-			return false, nil
-		}
-
-		// only a tool call acts on objects, the MCP server answers the other methods by itself
-		if detailPath, _ := extraInfo["detailPathUrl"].(string); detailPath != "tools/call" {
-			return true, nil
-		}
-	}
-
 	if conf.IsDemoMode() {
 		if !isAllowedInDemoMode(subOwner, subName, method, urlPath, objOwner, objName) {
 			return false, nil
@@ -240,12 +224,6 @@ func IsAllowed(subOwner string, subName string, method string, urlPath string, o
 			return true, nil
 		}
 
-		if strings.HasPrefix(urlPath, "/api/server/") && subOwner == objOwner {
-			allowed, err := object.IsServerAllowed(user, objOwner, objName)
-			if err != nil || allowed {
-				return allowed, err
-			}
-		}
 	}
 
 	objOwner, objName = dropAnonymousSelfObject(subOwner, subName, objOwner, objName)

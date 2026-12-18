@@ -259,3 +259,12 @@ func isHttpUrl(rawUrl string) bool {
 
 	return (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
+}

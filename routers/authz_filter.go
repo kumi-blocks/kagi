@@ -27,7 +27,6 @@ import (
 	"github.com/beego/beego/v2/core/logs"
 	"github.com/kumi-blocks/kagi/conf"
 	"github.com/kumi-blocks/kagi/controllers"
-	"github.com/kumi-blocks/kagi/mcpself"
 	"github.com/kumi-blocks/kagi/object"
 
 	"github.com/beego/beego/v2/server/web/context"
@@ -417,16 +416,6 @@ func getObjectFromJson(body []byte, path string) (string, string, bool) {
 // of their own organization and executed against another organization's object.
 func getObjects(ctx *context.Context) ([]Object, error) {
 	path := getRequestPath(ctx)
-	if object.IsBuiltinMcpPath(path) && ctx.Request.Method == http.MethodPost {
-		objects, err := getMcpObjects(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if len(objects) == 0 {
-			objects = []Object{{}}
-		}
-		return objects, nil
-	}
 
 	owner, name, err := getObject(ctx)
 	if err != nil {
@@ -492,10 +481,6 @@ func getRequestPath(ctx *context.Context) string {
 func getUrlPath(ctx *context.Context) string {
 	urlPath := getRequestPath(ctx)
 
-	if object.IsBuiltinMcpPath(urlPath) {
-		return "/api/mcp"
-	}
-
 	if strings.HasPrefix(urlPath, "/api/login/oauth") {
 		return "/api/login/oauth"
 	}
@@ -513,16 +498,6 @@ func getUrlPath(ctx *context.Context) string {
 
 func getExtraInfo(ctx *context.Context, urlPath string) map[string]interface{} {
 	var extra map[string]interface{}
-	if urlPath == "/api/mcp" {
-		var req mcpself.McpRequest
-		if err := json.Unmarshal(ctx.Input.RequestBody, &req); err != nil || req.Method == "" {
-			return nil
-		}
-
-		return map[string]interface{}{
-			"detailPathUrl": req.Method,
-		}
-	}
 	return extra
 }
 
@@ -557,14 +532,6 @@ func getImpersonateUser(ctx *context.Context, subOwner, subName, username string
 
 func ApiFilter(ctx *context.Context) {
 	urlPath := getUrlPath(ctx)
-	// the MCP server has no SSE stream to open with GET, so the Streamable HTTP transport requires 405 for it
-	if urlPath == "/api/mcp" && ctx.Request.Method != http.MethodPost && ctx.Request.Method != http.MethodOptions {
-		ctx.Output.Header("Allow", http.MethodPost)
-		ctx.Output.SetStatus(http.StatusMethodNotAllowed)
-		ctx.Output.Body([]byte{})
-		return
-	}
-
 	// before the subject is read: it may sign out a session left by another application's token
 	if !checkDynamicClientSession(ctx, urlPath) {
 		return
@@ -697,7 +664,6 @@ func ApiFilter(ctx *context.Context) {
 var dynamicClientApis = []string{
 	"/api/userinfo",
 	"/api/user",
-	"/api/mcp",
 	"/api/login/oauth",
 }
 

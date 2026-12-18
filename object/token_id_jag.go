@@ -16,7 +16,6 @@ package object
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -169,25 +168,10 @@ func GetIdJagToken(application *Application, clientSecret string, subjectToken s
 func getIdJagTargetApplication(application *Application, user *User, audience string, resource string) (*Application, *TokenError, error) {
 	var targetApplication *Application
 	if resource != "" {
-		servers, err := GetServers(user.Owner)
-		if err != nil {
-			return nil, nil, err
-		}
-		for _, server := range servers {
-			if server.Application != "" && strings.TrimSuffix(server.Url, "/") == strings.TrimSuffix(resource, "/") {
-				targetApplication, err = getApplication("admin", server.Application)
-				if err != nil {
-					return nil, nil, err
-				}
-				break
-			}
-		}
-		if targetApplication == nil {
-			return nil, &TokenError{
-				Error:            InvalidTarget,
-				ErrorDescription: fmt.Sprintf("the requested resource is not a known server with an application: %s", resource),
-			}, nil
-		}
+		return nil, &TokenError{
+			Error:            InvalidTarget,
+			ErrorDescription: fmt.Sprintf("the requested resource is not a known server with an application: %s", resource),
+		}, nil
 	} else {
 		var err error
 		targetApplication, err = GetApplicationByClientId(audience)

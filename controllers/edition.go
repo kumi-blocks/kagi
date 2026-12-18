@@ -66,8 +66,6 @@ func (c *ApiController) getEditionFeatureName(feature string) string {
 		return c.T("edition:Mobile one-click login")
 	case edition.FeatureIdJag:
 		return c.T("edition:ID-JAG")
-	case edition.FeatureMcpGateway:
-		return c.T("edition:MCP gateway")
 	case edition.FeatureSecurityPolicy:
 		return c.T("edition:Security policy")
 	case edition.FeatureKeyRotation:
@@ -118,8 +116,6 @@ func (c *ApiController) getEditionFeatureName(feature string) string {
 		return c.T("edition:Access reviews")
 	case edition.FeatureDelegatedAdmin:
 		return c.T("edition:Delegated administration")
-	case edition.FeatureMcpApproval:
-		return c.T("edition:MCP tool call approval")
 	default:
 		return feature
 	}

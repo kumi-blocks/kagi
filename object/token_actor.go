@@ -20,24 +20,13 @@ import (
 	"github.com/kumi-blocks/kagi/util"
 )
 
-// getActorClaim says who the application acts as: its agent when it is one, otherwise the application itself
+// getActorClaim says who the application acts as: the application itself
 func getActorClaim(application *Application) (*ActClaim, *TokenError, error) {
-	agent, err := GetAgentByApplication(application.Name)
-	if err != nil {
-		return nil, nil, err
-	}
-	actor := &ActClaim{Sub: GetAppUserId(application), ClientId: application.ClientId}
-	if agent != nil {
-		if agent.IsForbidden {
-			return nil, &TokenError{Error: InvalidGrant, ErrorDescription: fmt.Sprintf("the agent: %s is disabled", agent.GetId())}, nil
-		}
-		actor.Agent = agent.GetId()
-	}
-	return actor, nil, nil
+	return &ActClaim{Sub: GetAppUserId(application), ClientId: application.ClientId}, nil, nil
 }
 
 // getTokenExchangeActor finds who acts for the user in an RFC 8693 token exchange: the client of the actor token when
-// one is given, otherwise the requesting client when it is an agent. Whoever acted in the subject token is nested in
+// one is given, otherwise nobody new. Whoever acted in the subject token is nested in
 // the new actor, so the token tells the whole chain of delegation.
 func getTokenExchangeActor(application *Application, user *User, subjectToken string, actorToken string, actorTokenType string) (*ActClaim, *TokenError, error) {
 	subjectRecord, err := GetTokenByAccessToken(subjectToken)
@@ -86,18 +75,7 @@ func getTokenExchangeActor(application *Application, user *User, subjectToken st
 			return nil, tokenError, err
 		}
 	} else {
-		agent, err := GetAgentByApplication(application.Name)
-		if err != nil {
-			return nil, nil, err
-		}
-		if agent == nil {
-			return subjectActor, nil, nil
-		}
-
-		actor, tokenError, err = getActorClaim(application)
-		if err != nil || tokenError != nil {
-			return nil, tokenError, err
-		}
+		return subjectActor, nil, nil
 	}
 
 	if subjectActor != nil && subjectActor.Sub != actor.Sub {

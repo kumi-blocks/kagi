@@ -16,7 +16,6 @@ package routers
 
 import (
 	"fmt"
-	"net/http"
 	"strings"
 
 	"github.com/beego/beego/v2/server/web/context"
@@ -32,10 +31,6 @@ func AutoSigninFilter(ctx *context.Context) {
 	// The RFC 7591/7592 DCR endpoints authenticate themselves: the bearer value is the
 	// application's "registration_access_token", which is not a row in the "token" table.
 	if strings.HasPrefix(urlPath, "/api/oauth/register") {
-		return
-	}
-	// ApiFilter answers 405 to the other methods of the MCP server before any credential is checked
-	if object.IsBuiltinMcpPath(urlPath) && ctx.Request.Method != http.MethodPost {
 		return
 	}
 	if refuseKumiNonSessionCredential(ctx) {
@@ -56,18 +51,6 @@ func AutoSigninFilter(ctx *context.Context) {
 		if accessToken != "" {
 			skipSessionPersistence(ctx)
 		}
-		// "Authorization: Bearer <accessKey>:<accessSecret>" for the agent platforms that call the MCP gateway with a fixed key
-		if accessKey, accessSecret, ok := strings.Cut(accessToken, ":"); ok && strings.HasPrefix(urlPath, "/api/server/") {
-			userId, err := getUsernameByKeyPair(accessKey, accessSecret)
-			if err != nil {
-				denyMcpRequest(ctx, err.Error(), true)
-				return
-			}
-			if userId != "" {
-				setSessionUser(ctx, userId)
-				return
-			}
-		}
 	}
 
 	if accessToken != "" {
@@ -80,16 +63,6 @@ func AutoSigninFilter(ctx *context.Context) {
 		// an ID-JAG is a grant to be redeemed at another authorization server, not an access token
 		if token == nil || token.TokenType == "ID-JAG" {
 			responseInvalidToken(ctx, nil, "invalid_token", "Access token doesn't exist in database")
-			return
-		}
-
-		// RFC 8707: a token bound to a resource works only for that resource
-		if strings.HasPrefix(urlPath, "/api/server/") && token.Resource != "" && strings.TrimSuffix(token.Resource, "/") != object.GetServerProxyUrl(ctx.Request.Host, ctx.Input.Param(":owner"), ctx.Input.Param(":name")) {
-			responseInvalidToken(ctx, token, "invalid_token", "The access token is for another resource")
-			return
-		}
-		if object.IsBuiltinMcpPath(urlPath) && token.Resource != "" && !object.IsBuiltinMcpResource(ctx.Request.Host, token.Resource) {
-			responseInvalidToken(ctx, token, "invalid_token", "The access token is for another resource")
 			return
 		}
 

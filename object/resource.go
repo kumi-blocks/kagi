@@ -116,13 +116,3 @@ func DeleteResource(resource *Resource) (bool, error) {
 func (resource *Resource) GetId() string {
 	return fmt.Sprintf("%s/%s", resource.Owner, resource.Name)
 }
-
-func AddOrUpdateResource(resource *Resource) (bool, error) {
-	if r, err := getResource(resource.Owner, resource.Name); err != nil {
-		return false, err
-	} else if r == nil {
-		return AddResource(resource)
-	} else {
-		return UpdateResource(resource.GetId(), resource)
-	}
-}

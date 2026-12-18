@@ -46,7 +46,6 @@ type OidcIdTokenClaims struct {
 type ActClaim struct {
 	Sub      string    `json:"sub"`
 	ClientId string    `json:"client_id,omitempty"`
-	Agent    string    `json:"agent,omitempty"`
 	Act      *ActClaim `json:"act,omitempty"`
 }
 
