@@ -291,3 +291,37 @@ func (q *Queries) ListProfiles(ctx context.Context) (view ProfilesView, err erro
 	}
 	return ProfilesView{Custom: custom, UsersCount: counts}, nil
 }
+
+// SignInPolicy is the tenant's SSO policy with what the console shows before it saves required: the people with the
+// emergency access and how many passwords go.
+type SignInPolicy struct {
+	SSO              domain.SSOPolicy
+	BreakGlass       []ids.UUID
+	PasswordsToClear int
+}
+
+func (q *Queries) GetSignInPolicy(ctx context.Context) (policy SignInPolicy, err error) {
+	ctx, span := startSpan(ctx, "get_sign_in_policy")
+	defer func() { endSpan(span, err) }()
+
+	tenantID, err := readTenantID(ctx)
+	if err != nil {
+		return SignInPolicy{}, err
+	}
+	if policy.SSO, err = q.directory.FindSSOPolicy(ctx, tenantID); err != nil {
+		return SignInPolicy{}, err
+	}
+	users, err := q.directory.ListUsers(ctx, tenantID)
+	if err != nil {
+		return SignInPolicy{}, err
+	}
+	policy.BreakGlass = []ids.UUID{}
+	for _, u := range users {
+		if u.BreakGlass {
+			policy.BreakGlass = append(policy.BreakGlass, u.ID)
+		} else {
+			policy.PasswordsToClear++
+		}
+	}
+	return policy, nil
+}

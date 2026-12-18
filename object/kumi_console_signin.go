@@ -141,6 +141,25 @@ func setKumiConsolePassword(user *User, newPassword string, lang string, after f
 	return "", nil
 }
 
+// ClearKumiConsolePassword makes the person's password unusable with a random one nobody is told, when the tenant
+// requires SSO (ADR 34 point 4); the sessions stay until they expire.
+func ClearKumiConsolePassword(user *User) error {
+	organization, err := GetOrganizationByUser(user)
+	if err != nil {
+		return err
+	}
+	if organization == nil {
+		return fmt.Errorf("the organization of user %s does not exist", user.GetId())
+	}
+	user.Password = util.GenerateId() + util.GenerateId()
+	user.UpdateUserPassword(organization)
+	user.NeedUpdatePassword = false
+	user.TemporaryPasswordExpiresAt = ""
+	columns := []string{"password", "password_salt", "need_update_password", "password_type", "temporary_password_expires_at"}
+	_, err = UpdateUser(user.GetId(), user, columns, false)
+	return err
+}
+
 // InitiateKumiTotp draws the TOTP secret of an enrolment, labelled with the tenant's console.
 func InitiateKumiTotp(user *User) (*MfaProps, error) {
 	organization, err := GetOrganizationByUser(user)

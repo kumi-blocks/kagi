@@ -88,6 +88,14 @@ func (uc *RequestPasswordReset) findAccount(ctx context.Context, email string) (
 	if err != nil || !recovery.Enabled {
 		return domain.SignInAccount{}, "the tenant's recovery is off", err
 	}
+	required, err := uc.d.readSSORequired(ctx, account.TenantID)
+	if err != nil {
+		return domain.SignInAccount{}, "", err
+	}
+	if required && !account.BreakGlass {
+		uc.d.auditSignIn(ctx, account, domain.SignInClient{}, domain.ActionPasswordResetSkip, nil)
+		return domain.SignInAccount{}, "the tenant requires SSO", nil
+	}
 	return account, "", nil
 }
 
@@ -182,6 +190,13 @@ func (uc *ConfirmPasswordReset) resetPassword(ctx context.Context, in ConfirmPas
 	}
 	if err != nil {
 		return domain.SignInAccount{}, err
+	}
+	required, err := uc.d.readSSORequired(ctx, account.TenantID)
+	if err != nil {
+		return domain.SignInAccount{}, err
+	}
+	if required && !account.BreakGlass {
+		return domain.SignInAccount{}, expired
 	}
 	violation, err := uc.d.SignIn.ResetSignInPassword(ctx, account, in.NewPassword)
 	if err == nil && violation != "" {

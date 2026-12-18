@@ -10,6 +10,7 @@ import (
 	"github.com/kumi-blocks/kagi/kagi/identity/command"
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 	"github.com/kumi-blocks/kagi/kagi/identity/errcodes"
+	"github.com/kumi-blocks/kagi/kagi/identity/query"
 )
 
 type emailProviderBody struct {
@@ -118,6 +119,20 @@ type mfaPolicyOutput struct {
 
 type updateMFAPolicyInput struct {
 	Body mfaPolicyBody
+}
+
+type signInPolicyOutput struct {
+	Body struct {
+		SSO              string   `json:"sso" enum:"required,optional" doc:"required: the people sign in only through the tenant's provider, except the emergency access"`
+		BreakGlass       []string `json:"break_glass" nullable:"false" doc:"Ids of the people with the emergency access"`
+		PasswordsToClear int      `json:"passwords_to_clear" doc:"How many passwords saving required makes unusable: every person without the emergency mark"`
+	}
+}
+
+type updateSignInPolicyInput struct {
+	Body struct {
+		SSO string `json:"sso" enum:"required,optional"`
+	}
 }
 
 type passwordRecoveryBody struct {
@@ -387,6 +402,36 @@ func (r registrar) registerLoginSettings() {
 		return &mfaPolicyOutput{Body: mfaPolicyBody{MFA: string(policy)}}, nil
 	})
 	register(r, operation{
+		id: "getSignInPolicy", method: http.MethodGet, path: "/v1/sign-in-policy", summary: "Get the SSO policy of the tenant",
+		tag: tagLogin, scope: "kagi:policies:read", surface: surfaceQuery,
+	}, func(ctx context.Context, _ *struct{}) (*signInPolicyOutput, error) {
+		policy, err := r.uc.Queries.GetSignInPolicy(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return toSignInPolicy(policy), nil
+	})
+	register(r, operation{
+		id: "updateSignInPolicy", method: http.MethodPut, path: "/v1/sign-in-policy", summary: "Require SSO of the tenant's people or not",
+		description: "required needs a provider on the console, a verified domain and an active tenant-admin with the emergency mark " +
+			"and the second factor (sso_policy_locked otherwise), and makes the password of every person without the mark unusable " +
+			"at once, each one in the audit: discover then answers password false, the password sign-in and the recovery serve " +
+			"only the emergency access, which always asks the second factor. Back to optional, those people need a new password, " +
+			"by recovery or a temporary one. Deleting the console's last provider turns it back to optional. Asks a token with amr " +
+			"mfa from a person when the tenant requires the second factor.",
+		tag: tagLogin, scope: "kagi:policies:write", surface: surfaceWrite, errors: []errs.Definition{errcodes.MFARequired, errcodes.SSOPolicyLocked},
+	}, func(ctx context.Context, in *updateSignInPolicyInput) (*signInPolicyOutput, error) {
+		_, err := r.uc.UpdateSignInPolicy.Execute(ctx, command.UpdateSignInPolicyInput{Actor: readActor(ctx), SSO: domain.SSOPolicy(in.Body.SSO)})
+		if err != nil {
+			return nil, err
+		}
+		policy, err := r.uc.Queries.GetSignInPolicy(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return toSignInPolicy(policy), nil
+	})
+	register(r, operation{
 		id: "getPasswordPolicy", method: http.MethodGet, path: "/v1/password-policy", summary: "Get the password policy",
 		tag: tagLogin, scope: "kagi:policies:read", surface: surfaceQuery,
 	}, func(ctx context.Context, _ *struct{}) (*passwordPolicyOutput, error) {
@@ -523,6 +568,16 @@ func toSigningKey(k domain.SigningKey) signingKeyBody {
 	if k.ActivatedAt != nil {
 		t := toTimestamp(*k.ActivatedAt)
 		out.ActivatedAt = &t
+	}
+	return out
+}
+
+func toSignInPolicy(policy query.SignInPolicy) *signInPolicyOutput {
+	out := &signInPolicyOutput{}
+	out.Body.SSO, out.Body.PasswordsToClear = string(policy.SSO), policy.PasswordsToClear
+	out.Body.BreakGlass = make([]string, 0, len(policy.BreakGlass))
+	for _, id := range policy.BreakGlass {
+		out.Body.BreakGlass = append(out.Body.BreakGlass, id.String())
 	}
 	return out
 }

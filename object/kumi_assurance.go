@@ -34,7 +34,8 @@ func readKumiAuthMethods(user *User, methods []string) []string {
 }
 
 // readKumiMfaPolicy answers the kumi_mfa of a person's token, the policy of its tenant when the token is issued or
-// refreshed: optional only when the organization turned the second factor off (ADR 32). An app's token has none.
+// refreshed: optional only when the organization turned the second factor off (ADR 32), never for the emergency access
+// of a tenant that requires SSO, which always proves it (ADR 34). An app's token has none.
 func readKumiMfaPolicy(user *User) (string, error) {
 	if user == nil || user.Type == "application" {
 		return "", nil
@@ -43,7 +44,7 @@ func readKumiMfaPolicy(user *User) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if org != nil && !org.IsMfaRequired() {
+	if org != nil && !org.IsMfaRequired() && !(user.BreakGlass && org.SsoPolicy == kumi.SSOPolicyRequired) {
 		return kumi.MFAPolicyOptional, nil
 	}
 	return kumi.MFAPolicyRequired, nil

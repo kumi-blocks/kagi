@@ -104,6 +104,9 @@ type Organization struct {
 	// IpAllowlist are the networks the tenant's people (console) and apps (api) may get tokens from (ADR 32).
 	IpAllowlist []*IpAllowlistEntry `xorm:"mediumtext" json:"ipAllowlist"`
 
+	// SsoPolicy is required when the tenant's people sign in only through its identity provider (ADR 34); empty is optional.
+	SsoPolicy string `xorm:"varchar(20)" json:"-"`
+
 	// TimeZone is the IANA zone the console shows the tenant's dates in (ADR 32); empty is America/Sao_Paulo.
 	TimeZone string `xorm:"varchar(100)" json:"timeZone"`
 

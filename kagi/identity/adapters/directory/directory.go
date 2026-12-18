@@ -160,6 +160,27 @@ func (d *Directory) SaveMFAPolicy(_ context.Context, tenantID ids.UUID, policy d
 	return err
 }
 
+func (d *Directory) FindSSOPolicy(_ context.Context, tenantID ids.UUID) (domain.SSOPolicy, error) {
+	org, err := d.findOrganization(tenantID)
+	if err != nil {
+		return "", err
+	}
+	if org.SsoPolicy == string(domain.SSOPolicyRequired) {
+		return domain.SSOPolicyRequired, nil
+	}
+	return domain.SSOPolicyOptional, nil
+}
+
+func (d *Directory) SaveSSOPolicy(_ context.Context, tenantID ids.UUID, policy domain.SSOPolicy) error {
+	org, err := d.findOrganization(tenantID)
+	if err != nil {
+		return err
+	}
+	org.SsoPolicy = string(policy)
+	_, err = object.UpdateOrganization(buildID(org.Name), org, true, lang)
+	return err
+}
+
 func (d *Directory) FindSigningCert(_ context.Context, name string) (domain.SigningCert, error) {
 	cert, err := object.GetCert(buildID(name))
 	if err != nil {

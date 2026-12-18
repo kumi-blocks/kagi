@@ -38,6 +38,8 @@ var (
 	DomainRefused           = errs.Define("KAGI-0041", "domain_refused", 400, 3, "The domain is a public email domain or a public suffix")
 	DomainUnverified        = errs.Define("KAGI-0042", "domain_unverified", 409, 9, "The domain does not answer the TXT record of its challenge")
 	SSOUnavailable          = errs.Define("KAGI-0043", "sso_unavailable", 409, 9, "The email's domain has no single sign-on")
+	SSOPolicyLocked         = errs.Define("KAGI-0045", "sso_policy_locked", 409, 9, "SSO can be required only with a provider on the console, a verified domain and an active tenant-admin with the emergency access and the second factor")
+	LastBreakGlass          = errs.Define("KAGI-0046", "last_break_glass", 409, 9, "The person is the last emergency access of a tenant that requires SSO")
 	// IdPTokenInvalid stays inside Kagi: the sign-in answers sign_in_failed and audits the reason.
 	IdPTokenInvalid = errs.Define("KAGI-0044", "idp_token_invalid", 502, 14, "The identity provider refused the code or answered an id token that fails its checks")
 )
@@ -50,7 +52,7 @@ func ListCatalog() []errs.Definition {
 		MessagingDeliveryFailed, TenantVersionBehind, ScopePlatformOnly, ScopeNotHeld, MFARequired, OnboardingClosed,
 		SignInFailed, TemporaryPasswordExpiry, SignInLocked, MfaFailed, FlowExpired, TenantUnavailable, EmailUnavailable, LastTenantAdmin, ProfileInUse, MFAPolicyLocked, IPNotAllowed, AllowlistLocksOut, IssuerDiscoveryFailed,
 		LogoUploadOff, LogoTypeUnsupported, LogoTooLarge, LogoDimensionsInvalid, ResetLinkExpired, DomainTaken, DomainRefused, DomainUnverified,
-		SSOUnavailable,
+		SSOUnavailable, SSOPolicyLocked, LastBreakGlass,
 		errs.NotFound, errs.Conflict, errs.InvalidCursor,
 	}
 }

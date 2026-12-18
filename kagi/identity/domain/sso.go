@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -138,4 +139,18 @@ func ReadEmailDomain(email string) string {
 		return ""
 	}
 	return strings.ToLower(strings.TrimSpace(email[at+1:]))
+}
+
+// SSOPolicy says whether the tenant's people sign in only through its identity provider (ADR 34 point 4).
+type SSOPolicy string
+
+const (
+	SSOPolicyOptional SSOPolicy = "optional"
+	SSOPolicyRequired SSOPolicy = "required"
+)
+
+// CanBeBreakGlass answers whether the person keeps the tenant's sign-in when it requires SSO: active, a tenant-admin
+// and with the second factor, which the emergency access always asks.
+func (u User) CanBeBreakGlass() bool {
+	return u.BreakGlass && u.Enabled && u.MFAEnrolled && slices.Contains(u.Profiles, ProfileTenantAdmin)
 }

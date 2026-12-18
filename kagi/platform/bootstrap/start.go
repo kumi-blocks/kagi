@@ -224,6 +224,8 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		StartSsoSignIn:           command.NewStartSsoSignIn(deps),
 		FinishSsoSignIn:          command.NewFinishSsoSignIn(deps),
 		UnlinkFederatedIdentity:  command.NewUnlinkFederatedIdentity(deps),
+		UpdateSignInPolicy:       command.NewUpdateSignInPolicy(deps),
+		UpdateUserBreakGlass:     command.NewUpdateUserBreakGlass(deps),
 		RequestPasswordReset:     command.NewRequestPasswordReset(deps),
 		ConfirmPasswordReset:     command.NewConfirmPasswordReset(deps),
 		ApplyTenantState:         command.NewApplyTenantState(deps),

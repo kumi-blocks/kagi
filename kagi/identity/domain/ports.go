@@ -132,6 +132,11 @@ type Directory interface {
 	SaveIPAllowlist(ctx context.Context, tenantID ids.UUID, allowlist IPAllowlist) error
 	FindMFAPolicy(ctx context.Context, tenantID ids.UUID) (MFAPolicy, error)
 	SaveMFAPolicy(ctx context.Context, tenantID ids.UUID, policy MFAPolicy) error
+	FindSSOPolicy(ctx context.Context, tenantID ids.UUID) (SSOPolicy, error)
+	SaveSSOPolicy(ctx context.Context, tenantID ids.UUID, policy SSOPolicy) error
+	SaveUserBreakGlass(ctx context.Context, user User) error
+	// ClearUserPassword makes the person's password unusable, with a random one nobody is told.
+	ClearUserPassword(ctx context.Context, user User) error
 	FindPasswordPolicy(ctx context.Context, tenantID ids.UUID) (PasswordPolicy, error)
 	SavePasswordPolicy(ctx context.Context, tenantID ids.UUID, policy PasswordPolicy) error
 	// CheckPassword answers why the password breaks the tenant's policy, or "" when it does not.

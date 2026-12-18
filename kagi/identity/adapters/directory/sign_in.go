@@ -168,7 +168,7 @@ func toSignInAccount(u *object.User) domain.SignInAccount {
 	userID, _ := ids.Parse(u.Id)
 	return domain.SignInAccount{
 		TenantID: tenantID, UserID: userID, MFAEnrolled: u.TotpSecret != "", Email: u.Email,
-		Disabled: u.IsDeleted || u.IsForbidden || u.Tag == "guest-user",
+		Disabled: u.IsDeleted || u.IsForbidden || u.Tag == "guest-user", BreakGlass: u.BreakGlass,
 	}
 }
 

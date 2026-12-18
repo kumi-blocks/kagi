@@ -36,7 +36,7 @@ func newSignInEnv(t *testing.T, ana identitytest.SignInPerson) signInEnv {
 	env := identitytest.NewEnv()
 	provisioned := identitytest.Start
 	env.Store.Tenants[identitytest.TenantID] = domain.Tenant{ID: identitytest.TenantID, Status: domain.StatusActive, ProvisionedAt: &provisioned}
-	ana.Account = domain.SignInAccount{TenantID: identitytest.TenantID, UserID: anaID, MFAEnrolled: ana.Account.MFAEnrolled}
+	ana.Account = domain.SignInAccount{TenantID: identitytest.TenantID, UserID: anaID, MFAEnrolled: ana.Account.MFAEnrolled, BreakGlass: ana.Account.BreakGlass}
 	ana.Email, ana.Password = anaEmail, anaPassword
 	return signInEnv{Env: env, ana: env.SignIn.AddPerson(ana)}
 }

@@ -184,6 +184,9 @@ func (uc *UpdateUserAccess) updateAccess(ctx context.Context, in UpdateUserAcces
 		if err = checkNotLastTenantAdmin(ctx, uc.d, user); err != nil {
 			return domain.User{}, err
 		}
+		if err = checkNotLastBreakGlass(ctx, uc.d, user); err != nil {
+			return domain.User{}, err
+		}
 	}
 	user.Profiles, user.Scopes = profiles, scopes
 	user.EffectiveScopes = set.ComputeEffectiveScopes(profiles, scopes, uc.d.isPlatform(user.TenantID))
@@ -226,6 +229,9 @@ func (uc *DisableUser) Execute(ctx context.Context, in UserActionInput) (user do
 	user, err = findUser(ctx, uc.d, in.UserID)
 	if err == nil {
 		err = checkNotLastTenantAdmin(ctx, uc.d, user)
+	}
+	if err == nil {
+		err = checkNotLastBreakGlass(ctx, uc.d, user)
 	}
 	if err == nil {
 		err = uc.d.Directory.DisableUser(ctx, user)

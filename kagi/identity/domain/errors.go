@@ -42,6 +42,8 @@ var (
 	ErrResetLinkExpired        = errcodes.ResetLinkExpired
 	ErrSSOUnavailable          = errcodes.SSOUnavailable
 	ErrIdPTokenInvalid         = errcodes.IdPTokenInvalid
+	ErrSSOPolicyLocked         = errcodes.SSOPolicyLocked
+	ErrLastBreakGlass          = errcodes.LastBreakGlass
 )
 
 // ProfileInUseError refuses to delete a profile people have; the caller gets how many.

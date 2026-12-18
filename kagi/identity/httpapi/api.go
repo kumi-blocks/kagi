@@ -72,6 +72,8 @@ type UseCases struct {
 	StartSsoSignIn           *command.StartSsoSignIn
 	FinishSsoSignIn          *command.FinishSsoSignIn
 	UnlinkFederatedIdentity  *command.UnlinkFederatedIdentity
+	UpdateSignInPolicy       *command.UpdateSignInPolicy
+	UpdateUserBreakGlass     *command.UpdateUserBreakGlass
 	RequestPasswordReset     *command.RequestPasswordReset
 	ConfirmPasswordReset     *command.ConfirmPasswordReset
 	ApplyTenantState         *command.ApplyTenantState

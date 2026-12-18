@@ -1268,6 +1268,29 @@ components:
         - code
         - client_id
       type: object
+    SignInPolicyOutputBody:
+      additionalProperties: false
+      properties:
+        break_glass:
+          description: Ids of the people with the emergency access
+          items:
+            type: string
+          type: array
+        passwords_to_clear:
+          description: "How many passwords saving required makes unusable: every person without the emergency mark"
+          format: int64
+          type: integer
+        sso:
+          description: "required: the people sign in only through the tenant's provider, except the emergency access"
+          enum:
+            - required
+            - optional
+          type: string
+      required:
+        - sso
+        - break_glass
+        - passwords_to_clear
+      type: object
     SignInProviderBody:
       additionalProperties: false
       properties:
@@ -1585,6 +1608,25 @@ components:
       required:
         - to
       type: object
+    UpdateBreakGlassInputBody:
+      additionalProperties: false
+      properties:
+        break_glass:
+          type: boolean
+      required:
+        - break_glass
+      type: object
+    UpdateSignInPolicyInputBody:
+      additionalProperties: false
+      properties:
+        sso:
+          enum:
+            - required
+            - optional
+          type: string
+      required:
+        - sso
+      type: object
     UpdateUserAccessInputBody:
       additionalProperties: false
       properties:
@@ -1609,6 +1651,9 @@ components:
     UserBody:
       additionalProperties: false
       properties:
+        break_glass:
+          description: Keeps the password when the tenant requires SSO, for the emergency access, which always asks the second factor
+          type: boolean
         created_at:
           format: date-time
           type: string
@@ -1668,6 +1713,7 @@ components:
         - scopes
         - effective_scopes
         - created_at
+        - break_glass
       type: object
     UserListOutputBody:
       additionalProperties: false
@@ -10659,6 +10705,379 @@ paths:
         - KUMI-0014
         - KUMI-0015
       x-kumi-surface: query
+  /v1/sign-in-policy:
+    get:
+      operationId: getSignInPolicy
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignInPolicyOutputBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0001:
+                  summary: Validation failed
+                  value:
+                    code: KUMI-0001
+                    status: 400
+                    title: Validation failed
+                    type: https://kumi.dev/errors/KUMI-0001
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0001
+                        type: string
+                    type: object
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0002:
+                  summary: Unauthenticated
+                  value:
+                    code: KUMI-0002
+                    status: 401
+                    title: Unauthenticated
+                    type: https://kumi.dev/errors/KUMI-0002
+                KUMI-0013:
+                  summary: Tenant not resolved
+                  value:
+                    code: KUMI-0013
+                    status: 401
+                    title: Tenant not resolved
+                    type: https://kumi.dev/errors/KUMI-0013
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0002
+                          - KUMI-0013
+                        type: string
+                    type: object
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
+                KUMI-0004:
+                  summary: Insufficient scope
+                  value:
+                    code: KUMI-0004
+                    status: 403
+                    title: Insufficient scope
+                    type: https://kumi.dev/errors/KUMI-0004
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0003
+                          - KUMI-0004
+                        type: string
+                    type: object
+          description: Forbidden
+        "429":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0012:
+                  summary: Quota exceeded
+                  value:
+                    code: KUMI-0012
+                    status: 429
+                    title: Quota exceeded
+                    type: https://kumi.dev/errors/KUMI-0012
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0012
+                        type: string
+                    type: object
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0014:
+                  summary: Internal error
+                  value:
+                    code: KUMI-0014
+                    status: 500
+                    title: Internal error
+                    type: https://kumi.dev/errors/KUMI-0014
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0014
+                        type: string
+                    type: object
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0015:
+                  summary: Service unavailable
+                  value:
+                    code: KUMI-0015
+                    status: 503
+                    title: Service unavailable
+                    type: https://kumi.dev/errors/KUMI-0015
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0015
+                        type: string
+                    type: object
+          description: Service Unavailable
+      security:
+        - bearerAuth:
+            - kagi:policies:read
+      summary: Get the SSO policy of the tenant
+      tags:
+        - Login settings
+      x-kumi-error-codes:
+        - KUMI-0001
+        - KUMI-0002
+        - KUMI-0003
+        - KUMI-0004
+        - KUMI-0012
+        - KUMI-0013
+        - KUMI-0014
+        - KUMI-0015
+      x-kumi-surface: query
+    put:
+      description: "required needs a provider on the console, a verified domain and an active tenant-admin with the emergency mark and the second factor (sso_policy_locked otherwise), and makes the password of every person without the mark unusable at once, each one in the audit: discover then answers password false, the password sign-in and the recovery serve only the emergency access, which always asks the second factor. Back to optional, those people need a new password, by recovery or a temporary one. Deleting the console's last provider turns it back to optional. Asks a token with amr mfa from a person when the tenant requires the second factor."
+      operationId: updateSignInPolicy
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSignInPolicyInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignInPolicyOutputBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0001:
+                  summary: Validation failed
+                  value:
+                    code: KUMI-0001
+                    status: 400
+                    title: Validation failed
+                    type: https://kumi.dev/errors/KUMI-0001
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0001
+                        type: string
+                    type: object
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0002:
+                  summary: Unauthenticated
+                  value:
+                    code: KUMI-0002
+                    status: 401
+                    title: Unauthenticated
+                    type: https://kumi.dev/errors/KUMI-0002
+                KUMI-0013:
+                  summary: Tenant not resolved
+                  value:
+                    code: KUMI-0013
+                    status: 401
+                    title: Tenant not resolved
+                    type: https://kumi.dev/errors/KUMI-0013
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0002
+                          - KUMI-0013
+                        type: string
+                    type: object
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0012:
+                  summary: Multi-factor authentication required
+                  value:
+                    code: KAGI-0012
+                    status: 403
+                    title: Multi-factor authentication required
+                    type: https://kumi.dev/errors/KAGI-0012
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
+                KUMI-0004:
+                  summary: Insufficient scope
+                  value:
+                    code: KUMI-0004
+                    status: 403
+                    title: Insufficient scope
+                    type: https://kumi.dev/errors/KUMI-0004
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0012
+                          - KUMI-0003
+                          - KUMI-0004
+                        type: string
+                    type: object
+          description: Forbidden
+        "409":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0045:
+                  summary: SSO can be required only with a provider on the console, a verified domain and an active tenant-admin with the emergency access and the second factor
+                  value:
+                    code: KAGI-0045
+                    status: 409
+                    title: SSO can be required only with a provider on the console, a verified domain and an active tenant-admin with the emergency access and the second factor
+                    type: https://kumi.dev/errors/KAGI-0045
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0045
+                        type: string
+                    type: object
+          description: Conflict
+        "429":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0012:
+                  summary: Quota exceeded
+                  value:
+                    code: KUMI-0012
+                    status: 429
+                    title: Quota exceeded
+                    type: https://kumi.dev/errors/KUMI-0012
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0012
+                        type: string
+                    type: object
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0014:
+                  summary: Internal error
+                  value:
+                    code: KUMI-0014
+                    status: 500
+                    title: Internal error
+                    type: https://kumi.dev/errors/KUMI-0014
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0014
+                        type: string
+                    type: object
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0015:
+                  summary: Service unavailable
+                  value:
+                    code: KUMI-0015
+                    status: 503
+                    title: Service unavailable
+                    type: https://kumi.dev/errors/KUMI-0015
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0015
+                        type: string
+                    type: object
+          description: Service Unavailable
+      security:
+        - bearerAuth:
+            - kagi:policies:write
+      summary: Require SSO of the tenant's people or not
+      tags:
+        - Login settings
+      x-kumi-error-codes:
+        - KAGI-0012
+        - KAGI-0045
+        - KUMI-0001
+        - KUMI-0002
+        - KUMI-0003
+        - KUMI-0004
+        - KUMI-0012
+        - KUMI-0013
+        - KUMI-0014
+        - KUMI-0015
+      x-kumi-surface: write
   /v1/sign-in/discover:
     post:
       description: The same answer for every email, known or not; it never tells the tenant. Only the console's BFF calls it, with its client assertion; the browser's IP is the assertion's client_ip, never X-Forwarded-For.
@@ -15751,6 +16170,234 @@ paths:
         - KUMI-0014
         - KUMI-0015
       x-kumi-surface: write
+  /v1/users/{user_id}/break-glass:
+    put:
+      description: In a tenant that requires SSO only the people with the mark sign in by password, always with the second factor. Unmarking the last active tenant-admin with the mark and the second factor of such a tenant is last_break_glass.
+      operationId: updateUserBreakGlass
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateBreakGlassInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0001:
+                  summary: Validation failed
+                  value:
+                    code: KUMI-0001
+                    status: 400
+                    title: Validation failed
+                    type: https://kumi.dev/errors/KUMI-0001
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0001
+                        type: string
+                    type: object
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0002:
+                  summary: Unauthenticated
+                  value:
+                    code: KUMI-0002
+                    status: 401
+                    title: Unauthenticated
+                    type: https://kumi.dev/errors/KUMI-0002
+                KUMI-0013:
+                  summary: Tenant not resolved
+                  value:
+                    code: KUMI-0013
+                    status: 401
+                    title: Tenant not resolved
+                    type: https://kumi.dev/errors/KUMI-0013
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0002
+                          - KUMI-0013
+                        type: string
+                    type: object
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0012:
+                  summary: Multi-factor authentication required
+                  value:
+                    code: KAGI-0012
+                    status: 403
+                    title: Multi-factor authentication required
+                    type: https://kumi.dev/errors/KAGI-0012
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
+                KUMI-0004:
+                  summary: Insufficient scope
+                  value:
+                    code: KUMI-0004
+                    status: 403
+                    title: Insufficient scope
+                    type: https://kumi.dev/errors/KUMI-0004
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0012
+                          - KUMI-0003
+                          - KUMI-0004
+                        type: string
+                    type: object
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0005:
+                  summary: Resource not found
+                  value:
+                    code: KUMI-0005
+                    status: 404
+                    title: Resource not found
+                    type: https://kumi.dev/errors/KUMI-0005
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0005
+                        type: string
+                    type: object
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0046:
+                  summary: The person is the last emergency access of a tenant that requires SSO
+                  value:
+                    code: KAGI-0046
+                    status: 409
+                    title: The person is the last emergency access of a tenant that requires SSO
+                    type: https://kumi.dev/errors/KAGI-0046
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0046
+                        type: string
+                    type: object
+          description: Conflict
+        "429":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0012:
+                  summary: Quota exceeded
+                  value:
+                    code: KUMI-0012
+                    status: 429
+                    title: Quota exceeded
+                    type: https://kumi.dev/errors/KUMI-0012
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0012
+                        type: string
+                    type: object
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0014:
+                  summary: Internal error
+                  value:
+                    code: KUMI-0014
+                    status: 500
+                    title: Internal error
+                    type: https://kumi.dev/errors/KUMI-0014
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0014
+                        type: string
+                    type: object
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0015:
+                  summary: Service unavailable
+                  value:
+                    code: KUMI-0015
+                    status: 503
+                    title: Service unavailable
+                    type: https://kumi.dev/errors/KUMI-0015
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0015
+                        type: string
+                    type: object
+          description: Service Unavailable
+      security:
+        - bearerAuth:
+            - kagi:users:write
+      summary: Mark or unmark the emergency access of a user
+      tags:
+        - Users
+      x-kumi-error-codes:
+        - KAGI-0012
+        - KAGI-0046
+        - KUMI-0001
+        - KUMI-0002
+        - KUMI-0003
+        - KUMI-0004
+        - KUMI-0005
+        - KUMI-0012
+        - KUMI-0013
+        - KUMI-0014
+        - KUMI-0015
+      x-kumi-surface: write
   /v1/users/{user_id}/disable:
     post:
       operationId: disableUser
@@ -15881,6 +16528,13 @@ paths:
                     status: 409
                     title: The last active tenant-admin keeps the profile
                     type: https://kumi.dev/errors/KAGI-0021
+                KAGI-0046:
+                  summary: The person is the last emergency access of a tenant that requires SSO
+                  value:
+                    code: KAGI-0046
+                    status: 409
+                    title: The person is the last emergency access of a tenant that requires SSO
+                    type: https://kumi.dev/errors/KAGI-0046
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -15888,6 +16542,7 @@ paths:
                       code:
                         enum:
                           - KAGI-0021
+                          - KAGI-0046
                         type: string
                     type: object
           description: Conflict
@@ -15962,6 +16617,7 @@ paths:
         - Users
       x-kumi-error-codes:
         - KAGI-0021
+        - KAGI-0046
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -17137,6 +17793,14 @@ x-kumi-errors:
     name: sso_unavailable
     status: 409
     title: The email's domain has no single sign-on
+  - code: KAGI-0045
+    name: sso_policy_locked
+    status: 409
+    title: SSO can be required only with a provider on the console, a verified domain and an active tenant-admin with the emergency access and the second factor
+  - code: KAGI-0046
+    name: last_break_glass
+    status: 409
+    title: The person is the last emergency access of a tenant that requires SSO
   - code: KUMI-0001
     name: validation_failed
     status: 400

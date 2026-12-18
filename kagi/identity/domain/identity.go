@@ -132,6 +132,8 @@ type User struct {
 	// must change it and it signs in no more once expired (ADR 29 point A). ActivatedAt is when the user changed it.
 	TemporaryPasswordExpiresAt time.Time
 	ActivatedAt                time.Time
+	// BreakGlass keeps the person's password when the tenant requires SSO (ADR 34 point 4).
+	BreakGlass bool
 }
 
 // IsLocked mirrors the identity provider: enough failed sign-ins, the last one within the lockout.

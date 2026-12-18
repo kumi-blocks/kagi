@@ -68,6 +68,7 @@ type SignInAccount struct {
 	MFAEnrolled bool
 	Email       string
 	Disabled    bool
+	BreakGlass  bool
 }
 
 type SignInReason string

@@ -206,9 +206,15 @@ func (uc *DiscoverSignIn) Execute(ctx context.Context, in DiscoverSignInInput) (
 		uc.d.Logger.WarnContext(ctx, "console sign-in discover answered without SSO", "error", err)
 		return options, nil
 	}
-	if ok {
-		options.SSO = &SignInProvider{Name: target.provider.Name, DisplayName: target.provider.DisplayName}
+	if !ok {
+		return options, nil
 	}
+	options.SSO = &SignInProvider{Name: target.provider.Name, DisplayName: target.provider.DisplayName}
+	required, err := uc.d.readSSORequired(ctx, target.tenantID)
+	if err != nil {
+		uc.d.Logger.WarnContext(ctx, "console sign-in discover answered the password", "error", err)
+	}
+	options.Password = !required
 	return options, nil
 }
 
@@ -256,6 +262,9 @@ func (uc *SignInWithPassword) Execute(ctx context.Context, in SignInWithPassword
 		return SignInStep{}, uc.refuse(ctx, emailKey, in.Client, check)
 	}
 	account := check.Accounts[0]
+	if err = uc.checkSSORequired(ctx, account, in.Client); err != nil {
+		return SignInStep{}, err
+	}
 	err = uc.d.checkTenant(ctx, account)
 	if err == nil {
 		err = uc.d.checkAllowlist(ctx, account, in.Client)
@@ -271,6 +280,22 @@ func (uc *SignInWithPassword) Execute(ctx context.Context, in SignInWithPassword
 		return SignInStep{}, err
 	}
 	return uc.openFlow(ctx, in, account, check.MustChangePassword)
+}
+
+// checkSSORequired lets only the emergency access sign in by password in a tenant that requires SSO, and audits it;
+// the others have no usable password, so this refusal is the one of a wrong password (ADR 34 point 4).
+func (uc *SignInWithPassword) checkSSORequired(ctx context.Context, account domain.SignInAccount, client domain.SignInClient) error {
+	required, err := uc.d.readSSORequired(ctx, account.TenantID)
+	if err != nil || !required {
+		return err
+	}
+	if !account.BreakGlass {
+		refused := errs.New(domain.ErrSignInFailed, "")
+		uc.d.auditSignInWith(ctx, account, client, domain.ActionSignInFailed, refused, map[string]any{"reason": "sso_required"})
+		return refused
+	}
+	uc.d.auditSignIn(ctx, account, client, domain.ActionSignInBreakGlass, nil)
+	return nil
 }
 
 func (uc *SignInWithPassword) openFlow(ctx context.Context, in SignInWithPasswordInput, account domain.SignInAccount, mustChange bool) (SignInStep, error) {
@@ -293,7 +318,8 @@ func (uc *SignInWithPassword) openFlow(ctx context.Context, in SignInWithPasswor
 }
 
 // moveToSecondFactor sends the flow to the code, or to the enrolment of one, when the tenant requires the second
-// factor; with it off the flow ends here, also for who enrolled one (ADR 32), with the amr of the password only.
+// factor; with it off the flow ends here, also for who enrolled one (ADR 32), with the amr of the first factor only.
+// The emergency access of a tenant that requires SSO always proves the second factor (ADR 34 point 4).
 func (d Deps) moveToSecondFactor(ctx context.Context, flow domain.SignInFlow, token string, account domain.SignInAccount, client domain.SignInClient) (SignInStep, error) {
 	policy, err := d.Directory.FindMFAPolicy(ctx, account.TenantID)
 	if err != nil {
@@ -305,6 +331,15 @@ func (d Deps) moveToSecondFactor(ctx context.Context, flow domain.SignInFlow, to
 	}
 	if err = d.saveSignInFlow(ctx, flow); err != nil {
 		return SignInStep{}, err
+	}
+	if policy == domain.MFAPolicyOptional && account.BreakGlass {
+		required, err := d.readSSORequired(ctx, account.TenantID)
+		if err != nil {
+			return SignInStep{}, err
+		}
+		if required {
+			policy = domain.MFAPolicyRequired
+		}
 	}
 	if policy == domain.MFAPolicyOptional {
 		code, err := d.finishSignIn(ctx, flow, account, client, false)

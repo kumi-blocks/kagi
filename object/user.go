@@ -85,47 +85,49 @@ type User struct {
 	EffectiveScopes []string `xorm:"mediumtext" json:"-"`
 	// TemporaryPasswordExpiresAt is set while the person still has the temporary password Kagi issued (ADR 29);
 	// its first change clears it and sets ActivatedAt.
-	TemporaryPasswordExpiresAt string     `xorm:"varchar(100)" json:"-"`
-	ActivatedAt                string     `xorm:"varchar(100)" json:"-"`
-	EmailVerified              bool       `json:"emailVerified"`
-	Phone                      string     `xorm:"varchar(100) index" json:"phone"`
-	CountryCode                string     `xorm:"varchar(6)" json:"countryCode"`
-	Region                     string     `xorm:"varchar(100)" json:"region"`
-	Location                   string     `xorm:"varchar(100)" json:"location"`
-	Address                    []string   `json:"address"`
-	Addresses                  []*Address `xorm:"addresses blob" json:"addresses"`
-	Affiliation                string     `xorm:"varchar(100)" json:"affiliation"`
-	Title                      string     `xorm:"varchar(100)" json:"title"`
-	IdCardType                 string     `xorm:"varchar(100)" json:"idCardType"`
-	IdCard                     string     `xorm:"varchar(100) index" json:"idCard"`
-	RealName                   string     `xorm:"varchar(100)" json:"realName"`
-	IsVerified                 bool       `json:"isVerified"`
-	Homepage                   string     `xorm:"varchar(100)" json:"homepage"`
-	Bio                        string     `xorm:"varchar(100)" json:"bio"`
-	Tag                        string     `xorm:"varchar(100)" json:"tag"`
-	Language                   string     `xorm:"varchar(100)" json:"language"`
-	Gender                     string     `xorm:"varchar(100)" json:"gender"`
-	Birthday                   string     `xorm:"varchar(100)" json:"birthday"`
-	Education                  string     `xorm:"varchar(100)" json:"education"`
-	Score                      int        `json:"score"`
-	Karma                      int        `json:"karma"`
-	Ranking                    int        `json:"ranking"`
-	Balance                    float64    `json:"balance"`
-	BalanceCredit              float64    `json:"balanceCredit"`
-	Currency                   string     `xorm:"varchar(100)" json:"currency"`
-	BalanceCurrency            string     `xorm:"varchar(100)" json:"balanceCurrency"`
-	IsDefaultAvatar            bool       `json:"isDefaultAvatar"`
-	IsOnline                   bool       `json:"isOnline"`
-	IsAdmin                    bool       `json:"isAdmin"`
-	IsForbidden                bool       `json:"isForbidden"`
-	IsDeleted                  bool       `json:"isDeleted"`
-	PendingApproval            bool       `json:"pendingApproval"`
-	SignupApplication          string     `xorm:"varchar(100)" json:"signupApplication"`
-	RegisterType               string     `xorm:"varchar(100)" json:"registerType"`
-	RegisterSource             string     `xorm:"varchar(100)" json:"registerSource"`
-	AccessToken                string     `xorm:"mediumtext" json:"accessToken"`
-	OriginalToken              string     `xorm:"mediumtext" json:"originalToken"`
-	OriginalRefreshToken       string     `xorm:"mediumtext" json:"originalRefreshToken"`
+	TemporaryPasswordExpiresAt string `xorm:"varchar(100)" json:"-"`
+	ActivatedAt                string `xorm:"varchar(100)" json:"-"`
+	// BreakGlass keeps the password of a person of a tenant that requires SSO, for the emergency access (ADR 34).
+	BreakGlass           bool       `xorm:"bool" json:"-"`
+	EmailVerified        bool       `json:"emailVerified"`
+	Phone                string     `xorm:"varchar(100) index" json:"phone"`
+	CountryCode          string     `xorm:"varchar(6)" json:"countryCode"`
+	Region               string     `xorm:"varchar(100)" json:"region"`
+	Location             string     `xorm:"varchar(100)" json:"location"`
+	Address              []string   `json:"address"`
+	Addresses            []*Address `xorm:"addresses blob" json:"addresses"`
+	Affiliation          string     `xorm:"varchar(100)" json:"affiliation"`
+	Title                string     `xorm:"varchar(100)" json:"title"`
+	IdCardType           string     `xorm:"varchar(100)" json:"idCardType"`
+	IdCard               string     `xorm:"varchar(100) index" json:"idCard"`
+	RealName             string     `xorm:"varchar(100)" json:"realName"`
+	IsVerified           bool       `json:"isVerified"`
+	Homepage             string     `xorm:"varchar(100)" json:"homepage"`
+	Bio                  string     `xorm:"varchar(100)" json:"bio"`
+	Tag                  string     `xorm:"varchar(100)" json:"tag"`
+	Language             string     `xorm:"varchar(100)" json:"language"`
+	Gender               string     `xorm:"varchar(100)" json:"gender"`
+	Birthday             string     `xorm:"varchar(100)" json:"birthday"`
+	Education            string     `xorm:"varchar(100)" json:"education"`
+	Score                int        `json:"score"`
+	Karma                int        `json:"karma"`
+	Ranking              int        `json:"ranking"`
+	Balance              float64    `json:"balance"`
+	BalanceCredit        float64    `json:"balanceCredit"`
+	Currency             string     `xorm:"varchar(100)" json:"currency"`
+	BalanceCurrency      string     `xorm:"varchar(100)" json:"balanceCurrency"`
+	IsDefaultAvatar      bool       `json:"isDefaultAvatar"`
+	IsOnline             bool       `json:"isOnline"`
+	IsAdmin              bool       `json:"isAdmin"`
+	IsForbidden          bool       `json:"isForbidden"`
+	IsDeleted            bool       `json:"isDeleted"`
+	PendingApproval      bool       `json:"pendingApproval"`
+	SignupApplication    string     `xorm:"varchar(100)" json:"signupApplication"`
+	RegisterType         string     `xorm:"varchar(100)" json:"registerType"`
+	RegisterSource       string     `xorm:"varchar(100)" json:"registerSource"`
+	AccessToken          string     `xorm:"mediumtext" json:"accessToken"`
+	OriginalToken        string     `xorm:"mediumtext" json:"originalToken"`
+	OriginalRefreshToken string     `xorm:"mediumtext" json:"originalRefreshToken"`
 
 	CreatedIp      string `xorm:"varchar(100)" json:"createdIp"`
 	LastSigninTime string `xorm:"varchar(100)" json:"lastSigninTime"`

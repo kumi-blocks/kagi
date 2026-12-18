@@ -35,6 +35,10 @@ type Directory struct {
 	Allowlists map[ids.UUID]domain.IPAllowlist
 	// MFAPolicies are the second factor policies of the tenants; a tenant without one requires it.
 	MFAPolicies map[ids.UUID]domain.MFAPolicy
+	// SSOPolicies are the SSO policies of the tenants; a tenant without one is optional.
+	SSOPolicies map[ids.UUID]domain.SSOPolicy
+	// ClearedPasswords are the people whose password was made unusable.
+	ClearedPasswords []ids.UUID
 }
 
 var _ domain.Directory = (*Directory)(nil)
@@ -43,7 +47,7 @@ func NewDirectory() *Directory {
 	return &Directory{
 		Orgs: map[ids.UUID]domain.Organization{}, Apps: map[string]domain.App{}, Users: map[ids.UUID]domain.User{},
 		Providers: map[string]domain.IdentityProvider{}, Certs: map[string]domain.SigningCert{}, failures: map[string]error{},
-		MFAPolicies: map[ids.UUID]domain.MFAPolicy{}, Allowlists: map[ids.UUID]domain.IPAllowlist{}, Systems: map[ids.UUID]domain.SystemSettings{}, Profiles: map[ids.UUID]map[string]domain.TenantProfile{},
+		MFAPolicies: map[ids.UUID]domain.MFAPolicy{}, SSOPolicies: map[ids.UUID]domain.SSOPolicy{}, Allowlists: map[ids.UUID]domain.IPAllowlist{}, Systems: map[ids.UUID]domain.SystemSettings{}, Profiles: map[ids.UUID]map[string]domain.TenantProfile{},
 	}
 }
 
@@ -360,6 +364,39 @@ func (c *Directory) UpdateUserAccess(_ context.Context, user domain.User) error 
 
 func (c *Directory) UnlockUser(_ context.Context, user domain.User) error {
 	return c.updateUser("UnlockUser", user, func(u *domain.User) { u.FailedSignins = 0 })
+}
+
+func (c *Directory) FindSSOPolicy(_ context.Context, tenantID ids.UUID) (domain.SSOPolicy, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.record("FindSSOPolicy"); err != nil {
+		return "", err
+	}
+	if policy, ok := c.SSOPolicies[tenantID]; ok {
+		return policy, nil
+	}
+	return domain.SSOPolicyOptional, nil
+}
+
+func (c *Directory) SaveSSOPolicy(_ context.Context, tenantID ids.UUID, policy domain.SSOPolicy) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.record("SaveSSOPolicy"); err != nil {
+		return err
+	}
+	c.SSOPolicies[tenantID] = policy
+	return nil
+}
+
+func (c *Directory) SaveUserBreakGlass(_ context.Context, user domain.User) error {
+	return c.updateUser("SaveUserBreakGlass", user, func(u *domain.User) { u.BreakGlass = user.BreakGlass })
+}
+
+func (c *Directory) ClearUserPassword(_ context.Context, user domain.User) error {
+	return c.updateUser("ClearUserPassword", user, func(u *domain.User) {
+		c.ClearedPasswords = append(c.ClearedPasswords, u.ID)
+		u.TemporaryPasswordExpiresAt = time.Time{}
+	})
 }
 
 func (c *Directory) DisableUser(_ context.Context, user domain.User) error {

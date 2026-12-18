@@ -124,6 +124,21 @@ func (d *Directory) EnableUser(_ context.Context, user domain.User) error {
 	return d.updateUser(user, []string{"is_forbidden"}, func(u *object.User) { u.IsForbidden = false })
 }
 
+func (d *Directory) SaveUserBreakGlass(_ context.Context, user domain.User) error {
+	return d.updateUser(user, []string{"break_glass"}, func(u *object.User) { u.BreakGlass = user.BreakGlass })
+}
+
+func (d *Directory) ClearUserPassword(_ context.Context, user domain.User) error {
+	stored, err := object.GetUserByUserId(user.TenantID.String(), user.ID.String())
+	if err != nil {
+		return err
+	}
+	if stored == nil {
+		return errs.Newf(errs.NotFound, "user %s not found", user.ID)
+	}
+	return object.ClearKumiConsolePassword(stored)
+}
+
 // ResetUserMFA clears every second factor; with MFA required by the organization the next sign-in enrols a new one.
 func (d *Directory) ResetUserMFA(_ context.Context, user domain.User) error {
 	columns := []string{"preferred_mfa_type", "totp_secret", "recovery_codes", "mfa_phone_enabled", "mfa_email_enabled", "mfa_remember_deadline"}
@@ -173,6 +188,7 @@ func parseUser(tenantID ids.UUID, u *object.User) (domain.User, bool) {
 		CreatedAt:                  parseTime(u.CreatedTime),
 		TemporaryPasswordExpiresAt: parseTime(u.TemporaryPasswordExpiresAt),
 		ActivatedAt:                parseTime(u.ActivatedAt),
+		BreakGlass:                 u.BreakGlass,
 	}
 	for key := range u.Properties {
 		if strings.HasPrefix(key, "oauth_") {

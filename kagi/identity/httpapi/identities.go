@@ -56,6 +56,7 @@ type userBody struct {
 	CreatedAt                  time.Time  `json:"created_at"`
 	TemporaryPassword          string     `json:"temporary_password,omitempty" doc:"Only in the answer of the create without a password, once"`
 	TemporaryPasswordExpiresAt *time.Time `json:"temporary_password_expires_at,omitempty" doc:"While the first sign-in has not changed the temporary password: when it stops signing in"`
+	BreakGlass                 bool       `json:"break_glass" doc:"Keeps the password when the tenant requires SSO, for the emergency access, which always asks the second factor"`
 }
 
 type userOutput struct {
@@ -394,7 +395,7 @@ func (r registrar) registerUsers() {
 		return &userOutput{Body: toUser(r.uc.Queries.ToUserView(user))}, nil
 	})
 	r.registerUserAction("unlockUser", "/v1/users/{user_id}/unlock", "Unlock a user", "kagi:users:status", func() userAction { return r.uc.UnlockUser.Execute })
-	r.registerUserAction("disableUser", "/v1/users/{user_id}/disable", "Disable a user", "kagi:users:status", func() userAction { return r.uc.DisableUser.Execute }, errcodes.LastTenantAdmin)
+	r.registerUserAction("disableUser", "/v1/users/{user_id}/disable", "Disable a user", "kagi:users:status", func() userAction { return r.uc.DisableUser.Execute }, errcodes.LastTenantAdmin, errcodes.LastBreakGlass)
 	r.registerUserAction("enableUser", "/v1/users/{user_id}/enable", "Enable a disabled user", "kagi:users:status", func() userAction { return r.uc.EnableUser.Execute })
 	r.registerUserAction("resetUserMfa", "/v1/users/{user_id}/mfa/reset", "Reset the MFA of a user", "kagi:users:mfa", func() userAction { return r.uc.ResetUserMFA.Execute }, errcodes.SelfMfaReset)
 }
@@ -422,7 +423,29 @@ type federatedIdentityPath struct {
 	ProviderName string `path:"provider_name" maxLength:"100" doc:"Name of the identity provider"`
 }
 
+type updateBreakGlassInput struct {
+	userPath
+	Body struct {
+		BreakGlass bool `json:"break_glass"`
+	}
+}
+
 func (r registrar) registerFederatedIdentities() {
+	register(r, operation{
+		id: "updateUserBreakGlass", method: http.MethodPut, path: "/v1/users/{user_id}/break-glass", summary: "Mark or unmark the emergency access of a user",
+		description: "In a tenant that requires SSO only the people with the mark sign in by password, always with the second factor. " +
+			"Unmarking the last active tenant-admin with the mark and the second factor of such a tenant is last_break_glass.",
+		tag: tagUsers, scope: "kagi:users:write", surface: surfaceWrite,
+		errors: []errs.Definition{errs.NotFound, errcodes.MFARequired, errcodes.LastBreakGlass},
+	}, func(ctx context.Context, in *updateBreakGlassInput) (*userOutput, error) {
+		user, err := r.uc.UpdateUserBreakGlass.Execute(ctx, command.UpdateUserBreakGlassInput{
+			Actor: readActor(ctx), UserID: in.toID(), BreakGlass: in.Body.BreakGlass,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &userOutput{Body: toUser(r.uc.Queries.ToUserView(user))}, nil
+	})
 	register(r, operation{
 		id: "listFederatedIdentities", method: http.MethodGet, path: "/v1/users/{user_id}/federated-identities",
 		summary: "List the links of a user to the provider's accounts", tag: tagUsers, scope: "kagi:users:read", surface: surfaceQuery,
@@ -699,7 +722,7 @@ func toUser(v query.UserView) userBody {
 		UserID: v.ID.String(), Username: v.Username, DisplayName: v.DisplayName, Email: v.Email, Enabled: v.Enabled,
 		Locked: v.Locked, MFAEnrolled: v.MFAEnrolled, Federated: v.Federated, Profiles: orEmpty(v.Profiles),
 		Scopes: orEmpty(v.Scopes), EffectiveScopes: orEmpty(v.EffectiveScopes), CreatedAt: toTimestamp(v.CreatedAt),
-		TemporaryPasswordExpiresAt: toOptionalTimestamp(&v.TemporaryPasswordExpiresAt),
+		TemporaryPasswordExpiresAt: toOptionalTimestamp(&v.TemporaryPasswordExpiresAt), BreakGlass: v.BreakGlass,
 	}
 }
 

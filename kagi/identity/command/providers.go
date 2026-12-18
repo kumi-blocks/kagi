@@ -4,6 +4,8 @@ import (
 	"context"
 	"slices"
 
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 )
 
@@ -95,6 +97,9 @@ func (uc *DeleteIdentityProvider) Execute(ctx context.Context, in DeleteIdentity
 	if err == nil {
 		err = uc.d.Directory.DeleteIdentityProvider(ctx, provider.TenantID, provider.Name)
 	}
+	if err == nil {
+		err = uc.relaxSSOPolicy(ctx, provider.TenantID, &c)
+	}
 	return uc.d.finish(ctx, c, err, func(ctx context.Context) error {
 		if uc.d.FederatedIdentities == nil {
 			return nil
@@ -146,4 +151,19 @@ func attachProvider(ctx context.Context, d Deps, provider domain.IdentityProvide
 		return nil
 	}
 	return d.Directory.UpdateApp(ctx, console)
+}
+
+// relaxSSOPolicy turns a required SSO policy back to optional when the console has no provider left (ADR 34 point 4):
+// the people without the emergency mark then need a new password, by recovery or a temporary one.
+func (uc *DeleteIdentityProvider) relaxSSOPolicy(ctx context.Context, tenantID ids.UUID, c *change) error {
+	required, err := uc.d.readSSORequired(ctx, tenantID)
+	if err != nil || !required {
+		return err
+	}
+	_, left, err := uc.d.findConsoleProvider(ctx, tenantID)
+	if err != nil || left {
+		return err
+	}
+	c.details = map[string]any{"sso_policy": string(domain.SSOPolicyOptional)}
+	return uc.d.Directory.SaveSSOPolicy(ctx, tenantID, domain.SSOPolicyOptional)
 }

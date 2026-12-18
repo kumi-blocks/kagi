@@ -23,6 +23,9 @@ const (
 	MFAPolicyClaim    = "kumi_mfa"
 	MFAPolicyRequired = "required"
 	MFAPolicyOptional = "optional"
+
+	// SSOPolicyRequired is the organization whose people sign in only through its identity provider (ADR 34).
+	SSOPolicyRequired = "required"
 )
 
 var (
