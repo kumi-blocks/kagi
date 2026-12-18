@@ -18,12 +18,8 @@ import (
 	"fmt"
 	"strings"
 
-	jsoniter "github.com/json-iterator/go"
 	"github.com/kumi-blocks/kagi/conf"
-	"github.com/kumi-blocks/kagi/idp"
 	"github.com/kumi-blocks/kagi/util"
-	"github.com/xorm-io/core"
-	"golang.org/x/oauth2"
 )
 
 func GetUserByField(organizationName string, field string, value string) (*User, error) {
@@ -48,14 +44,6 @@ func GetUserByField(organizationName string, field string, value string) (*User,
 	}
 }
 
-func HasUserByField(organizationName string, field string, value string) bool {
-	user, err := GetUserByField(organizationName, field, value)
-	if err != nil {
-		panic(err)
-	}
-	return user != nil
-}
-
 func GetUserByPhoneAndCountryCode(organizationName string, phone string, countryCode string) (*User, error) {
 	if phone == "" {
 		return nil, nil
@@ -72,21 +60,6 @@ func GetUserByPhoneAndCountryCode(organizationName string, phone string, country
 	} else {
 		return nil, nil
 	}
-}
-
-func HasUserByPhoneAndCountryCode(organizationName string, phone string, countryCode string) bool {
-	user, err := GetUserByPhoneAndCountryCode(organizationName, phone, countryCode)
-	if err != nil {
-		panic(err)
-	}
-	return user != nil
-}
-
-func GetUserByName(organization string, name string) (*User, error) {
-	if conf.GetConfigBool("isUsernameLowered") {
-		name = strings.ToLower(name)
-	}
-	return GetUserByField(organization, "name", strings.TrimSpace(name))
 }
 
 func GetUserByFields(organization string, field string) (*User, error) {
@@ -258,29 +231,6 @@ func getExternalUserByFields(application *Application, field string) (*User, err
 	return result, nil
 }
 
-func SetUserField(user *User, field string, value string) (bool, error) {
-	bean := make(map[string]interface{})
-	if field == "password" {
-		organization, err := GetOrganizationByUser(user)
-		if err != nil {
-			return false, err
-		}
-
-		user.UpdateUserPassword(organization)
-		bean[strings.ToLower(field)] = user.Password
-		bean["password_type"] = user.PasswordType
-	} else {
-		bean[strings.ToLower(field)] = value
-	}
-
-	affected, err := ormer.Engine.Table(user).ID(core.PK{user.Owner, user.Name}).Update(bean)
-	if err != nil {
-		return false, err
-	}
-
-	return affected != 0, nil
-}
-
 func setUserProperty(user *User, field string, value string) {
 	if value == "" {
 		delete(user.Properties, field)
@@ -303,97 +253,6 @@ func getUserProperty(user *User, field string) string {
 // getOAuthTokenPropertyKey returns the property key for storing OAuth tokens
 func getOAuthTokenPropertyKey(providerType string, tokenType string) string {
 	return fmt.Sprintf("oauth_%s_%s", providerType, tokenType)
-}
-
-func SetUserOAuthProperties(organization *Organization, user *User, providerType string, userInfo *idp.UserInfo, token *oauth2.Token, userMapping ...map[string]string) (bool, error) {
-	if IsFlexibleCustomProvider(providerType) {
-		return true, nil
-	}
-
-	// Store the original OAuth provider token if available
-	if token != nil && token.AccessToken != "" {
-		// Store tokens per provider in Properties map
-		setUserProperty(user, getOAuthTokenPropertyKey(providerType, "accessToken"), token.AccessToken)
-
-		if token.RefreshToken != "" {
-			setUserProperty(user, getOAuthTokenPropertyKey(providerType, "refreshToken"), token.RefreshToken)
-		}
-
-		// Also update the legacy fields for backward compatibility
-		user.OriginalToken = token.AccessToken
-		user.OriginalRefreshToken = token.RefreshToken
-	}
-
-	if userInfo.Id != "" {
-		propertyName := fmt.Sprintf("oauth_%s_id", providerType)
-		setUserProperty(user, propertyName, userInfo.Id)
-	}
-	if userInfo.Username != "" {
-		propertyName := fmt.Sprintf("oauth_%s_username", providerType)
-		setUserProperty(user, propertyName, userInfo.Username)
-	}
-	if userInfo.DisplayName != "" {
-		propertyName := fmt.Sprintf("oauth_%s_displayName", providerType)
-		setUserProperty(user, propertyName, userInfo.DisplayName)
-		if user.DisplayName == "" {
-			user.DisplayName = userInfo.DisplayName
-		}
-	} else if user.DisplayName == "" {
-		if userInfo.Username != "" {
-			user.DisplayName = userInfo.Username
-		} else {
-			user.DisplayName = userInfo.Id
-		}
-	}
-	if userInfo.Email != "" {
-		propertyName := fmt.Sprintf("oauth_%s_email", providerType)
-		setUserProperty(user, propertyName, userInfo.Email)
-		if user.Email == "" {
-			user.Email = userInfo.Email
-		}
-	}
-
-	if userInfo.UnionId != "" {
-		propertyName := fmt.Sprintf("oauth_%s_unionId", providerType)
-		setUserProperty(user, propertyName, userInfo.UnionId)
-	}
-
-	if userInfo.AvatarUrl != "" {
-		propertyName := fmt.Sprintf("oauth_%s_avatarUrl", providerType)
-
-		setUserProperty(user, propertyName, userInfo.AvatarUrl)
-		if user.Avatar == "" || user.Avatar == organization.DefaultAvatar {
-			user.Avatar = userInfo.AvatarUrl
-		}
-	}
-
-	// Apply custom user mapping from provider configuration
-	if len(userMapping) > 0 && userMapping[0] != nil && len(userMapping[0]) > 0 && userInfo.Extra != nil {
-		applyUserMapping(user, userInfo.Extra, userMapping[0])
-	}
-
-	if userInfo.Extra != nil {
-		// Save extra info as json string
-		propertyName := fmt.Sprintf("oauth_%s_extra", providerType)
-		oldExtraJson := getUserProperty(user, propertyName)
-		extra := make(map[string]string)
-		if oldExtraJson != "" {
-			if err := jsoniter.Unmarshal([]byte(oldExtraJson), &extra); err != nil {
-				return false, err
-			}
-		}
-		for k, v := range userInfo.Extra {
-			extra[k] = v
-		}
-
-		newExtraJson, err := jsoniter.Marshal(extra)
-		if err != nil {
-			return false, err
-		}
-		setUserProperty(user, propertyName, string(newExtraJson))
-	}
-
-	return UpdateUserForAllFields(user.GetId(), user)
 }
 
 func applyUserMapping(user *User, extraClaims map[string]string, userMapping map[string]string) {

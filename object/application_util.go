@@ -234,153 +234,6 @@ func isApplicationAdmin(user *User, application *Application) (bool, error) {
 	return existed && storedApplication.Organization == user.Owner, nil
 }
 
-func GetMaskedApplication(application *Application, userId string) *Application {
-	if application == nil {
-		return nil
-	}
-
-	if application.TokenFields == nil {
-		application.TokenFields = []string{}
-	}
-
-	if application.FailedSigninLimit == 0 {
-		application.FailedSigninLimit = DefaultFailedSigninLimit
-	}
-	if application.FailedSigninFrozenTime == 0 {
-		application.FailedSigninFrozenTime = DefaultFailedSigninFrozenTime
-	}
-
-	isOrgUser := false
-	if userId != "" {
-		isGlobalAdmin, err := isUserIdGlobalAdmin(userId)
-		if err != nil {
-			panic(err)
-		}
-		if isGlobalAdmin {
-			return application
-		}
-
-		user, err := GetUserOrAppUser(userId)
-		if err != nil {
-			panic(err)
-		}
-		if user != nil {
-			isAdmin, err := isApplicationAdmin(user, application)
-			if err != nil {
-				panic(err)
-			}
-			if isAdmin {
-				return application
-			}
-
-			if user.Owner == application.Organization {
-				isOrgUser = true
-			}
-		}
-	}
-
-	application.ClientSecret = "***"
-	application.ClientCert = "***"
-	application.Cert = "***"
-	application.RegistrationAccessToken = "***"
-	application.IpWhitelist = "***"
-	application.BackchannelLogoutUri = "***"
-	application.ExternalUsers = nil
-	application.ExternalGroups = nil
-	application.EnablePassword = false
-	application.EnableSigninSession = false
-	application.EnableCodeSignin = false
-	application.EnableWebAuthn = false
-	application.EnableLinkWithEmail = false
-
-	providerItems := []*ProviderItem{}
-	for _, providerItem := range application.Providers {
-		if providerItem.Provider == nil {
-			continue
-		}
-
-		category := providerItem.Provider.Category
-		if category == "OAuth" || category == "Captcha" || category == "Face ID" {
-			providerItems = append(providerItems, providerItem)
-		} else if category == "Email" || category == "SMS" {
-			// The login pages need to know whether an Email or SMS provider is available,
-			// e.g. the forget-password page hides the verification methods that have no
-			// provider. So keep the provider item, but only expose its category and rule
-			// and hide all the provider's own (sensitive) config.
-			providerItems = append(providerItems, &ProviderItem{
-				CountryCodes: providerItem.CountryCodes,
-				Rule:         providerItem.Rule,
-				Provider: &Provider{
-					Category: category,
-				},
-			})
-		} else if category == "MFA" || category == "Notification" {
-			// the MFA setup page needs the provider's ID, but not its config
-			providerItems = append(providerItems, &ProviderItem{
-				CountryCodes: providerItem.CountryCodes,
-				Rule:         providerItem.Rule,
-				Provider: &Provider{
-					Owner:    providerItem.Provider.Owner,
-					Name:     providerItem.Provider.Name,
-					Category: category,
-					Type:     providerItem.Provider.Type,
-				},
-			})
-		}
-	}
-	application.Providers = providerItems
-
-	application.GrantTypes = []string{}
-	application.RedirectUris = []string{}
-	application.TokenFormat = "***"
-	application.TokenFields = []string{}
-	application.TokenSigningMethod = "***"
-	application.TokenAttributes = []*JwtItem{}
-	application.FederatedCredentials = []*FederatedCredential{}
-	application.TokenGroupFormat = "***"
-	application.ExpireInHours = -1
-	application.RefreshExpireInHours = -1
-	application.CookieExpireInHours = -1
-	application.FailedSigninLimit = -1
-	application.FailedSigninFrozenTime = -1
-
-	// the reverse proxy fields expose the internal deployment topology
-	application.Domain = "***"
-	application.OtherDomains = []string{}
-	application.UpstreamHost = "***"
-	application.SslMode = "***"
-	application.SslCert = "***"
-
-	if application.OrganizationObj != nil {
-		application.OrganizationObj.MasterPassword = "***"
-		application.OrganizationObj.DefaultPassword = "***"
-		application.OrganizationObj.MasterVerificationCode = "***"
-		application.OrganizationObj.PasswordType = "***"
-		application.OrganizationObj.PasswordSalt = "***"
-		application.OrganizationObj.IpWhitelist = "***"
-		application.OrganizationObj.KerberosRealm = "***"
-		application.OrganizationObj.KerberosKdcHost = "***"
-		application.OrganizationObj.KerberosKeytab = "***"
-		application.OrganizationObj.KerberosServiceName = "***"
-		application.OrganizationObj.InitScore = -1
-		application.OrganizationObj.EnableSoftDeletion = false
-		application.OrganizationObj.OrgBalance = -1
-		application.OrganizationObj.UserBalance = -1
-		application.OrganizationObj.BalanceCredit = -1
-		application.OrganizationObj.SecurityPolicy = application.OrganizationObj.SecurityPolicy.getPublic()
-		application.OrganizationObj.EnterprisePolicy = application.OrganizationObj.EnterprisePolicy.getPublic()
-
-		if !isOrgUser {
-			application.OrganizationObj.MfaItems = nil
-			if !application.OrganizationObj.IsProfilePublic {
-				application.OrganizationObj.AccountItems = nil
-			}
-		}
-	}
-
-	return application
-}
-
 func checkMultipleCaptchaProviders(application *Application, lang string) error {
 	// API clients may send the provider items without the providers themselves
 	m, err := getProviderMap(application.Organization)
@@ -755,14 +608,6 @@ func (application *Application) IsExternalUser(user *User) bool {
 	return false
 }
 
-func (application *Application) IsPasswordEnabled() bool {
-	if len(application.SigninMethods) == 0 {
-		return application.EnablePassword
-	}
-
-	return application.HasSigninMethod("Password")
-}
-
 func (application *Application) IsCodeSigninViaEmailEnabled() bool {
 	if len(application.SigninMethods) == 0 {
 		return application.EnableCodeSignin
@@ -787,10 +632,6 @@ func (application *Application) IsCodeSigninViaSmsEnabled() bool {
 		}
 		return false
 	}
-}
-
-func (application *Application) IsMagicLinkEnabled() bool {
-	return application.HasSigninMethod("Magic link")
 }
 
 // IsMagicLinkSignupEnabled tells whether a link may also create the account, the
@@ -842,14 +683,6 @@ func (application *Application) IsSignupAllowedFor(organization string) bool {
 		return true
 	}
 	return organization == application.Organization
-}
-
-func (application *Application) IsWebAuthnEnabled() bool {
-	return application.HasSigninMethod("WebAuthn")
-}
-
-func (application *Application) IsFaceIdEnabled() bool {
-	return application.HasSigninMethod("Face ID")
 }
 
 func (application *Application) IsOriginValid(origin string) bool {
@@ -915,29 +748,6 @@ func getApplicationMap(organization string) (map[string]*Application, error) {
 	}
 
 	return applicationMap, nil
-}
-
-func ExtendManagedAccountsWithUser(user *User) (*User, error) {
-	if user.ManagedAccounts == nil || len(user.ManagedAccounts) == 0 {
-		return user, nil
-	}
-
-	applicationMap, err := getApplicationMap(user.Owner)
-	if err != nil {
-		return user, err
-	}
-
-	var managedAccounts []ManagedAccount
-	for _, managedAccount := range user.ManagedAccounts {
-		application := applicationMap[managedAccount.Application]
-		if application != nil {
-			managedAccount.SigninUrl = application.SigninUrl
-			managedAccounts = append(managedAccounts, managedAccount)
-		}
-	}
-	user.ManagedAccounts = managedAccounts
-
-	return user, nil
 }
 
 func applicationChangeTrigger(oldName string, newName string) error {

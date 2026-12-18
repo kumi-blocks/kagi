@@ -22,7 +22,6 @@ import (
 	"time"
 
 	"github.com/kumi-blocks/kagi/cred"
-	"github.com/kumi-blocks/kagi/form"
 	"github.com/kumi-blocks/kagi/i18n"
 	"github.com/kumi-blocks/kagi/util"
 )
@@ -31,38 +30,6 @@ const (
 	DefaultFailedSigninLimit      = 5
 	DefaultFailedSigninFrozenTime = 15
 )
-
-func CheckInvitationCode(application *Application, organization *Organization, authForm *form.AuthForm, lang string) (*Invitation, string) {
-	if authForm.InvitationCode == "" {
-		if application.IsSignupItemRequired("Invitation code") {
-			return nil, i18n.Translate(lang, "check:Invitation code cannot be blank")
-		} else {
-			return nil, ""
-		}
-	}
-
-	invitations, err := GetInvitations(organization.Name)
-	if err != nil {
-		return nil, err.Error()
-	}
-	errMsg := ""
-	for _, invitation := range invitations {
-		if invitation.Application != application.Name && invitation.Application != "All" {
-			continue
-		}
-		if isValid, msg := invitation.IsInvitationCodeValid(application, authForm.InvitationCode, authForm.Username, authForm.Email, authForm.Phone, lang); isValid {
-			return invitation, msg
-		} else if msg != "" && errMsg == "" {
-			errMsg = msg
-		}
-	}
-
-	if errMsg != "" {
-		return nil, errMsg
-	} else {
-		return nil, i18n.Translate(lang, "check:Invitation code is invalid")
-	}
-}
 
 func CheckInvitationDefaultCode(code string, defaultCode string, lang string) error {
 	if matched, err := util.IsInvitationCodeMatch(code, defaultCode); err != nil {
@@ -221,55 +188,6 @@ func CheckUserPassword(organization string, username string, password string, la
 	}
 
 	return user, nil
-}
-
-func CheckUserPermission(requestUserId, userId string, strict bool, lang string) (bool, error) {
-	if requestUserId == "" {
-		return false, errors.New(i18n.Translate(lang, "general:Please login first"))
-	}
-
-	userOwner := util.GetOwnerFromId(userId)
-
-	if userId != "" {
-		targetUser, err := GetUser(userId)
-		if err != nil {
-			return false, err
-		}
-
-		if targetUser == nil {
-			if strings.HasPrefix(requestUserId, "built-in/") {
-				return true, nil
-			}
-
-			return false, fmt.Errorf(i18n.Translate(lang, "general:The user: %s doesn't exist"), userId)
-		}
-
-		userOwner = targetUser.Owner
-	}
-
-	requestUser, err := GetUserOrAppUser(requestUserId)
-	if err != nil {
-		return false, err
-	}
-
-	if requestUser == nil {
-		return false, errors.New(i18n.Translate(lang, "check:Session outdated, please login again"))
-	}
-
-	hasPermission := false
-	if requestUser.IsGlobalAdmin() {
-		hasPermission = true
-	} else if requestUserId == userId {
-		hasPermission = true
-	} else if userOwner == requestUser.Owner {
-		if strict {
-			hasPermission = requestUser.IsAdmin
-		} else {
-			hasPermission = true
-		}
-	}
-
-	return hasPermission, errors.New(i18n.Translate(lang, "auth:Unauthorized operation"))
 }
 
 func CheckApiPermission(userId string, organization string, path string, method string) (bool, error) {
@@ -674,33 +592,4 @@ func GetCaptchaProviderItem(application *Application) *ProviderItem {
 		}
 	}
 	return nil
-}
-
-func CheckToEnableCaptcha(application *Application, organization, username string, clientIp string) (bool, error) {
-	providerItem := GetCaptchaProviderItem(application)
-	if providerItem == nil {
-		return false, nil
-	}
-
-	switch providerItem.Rule {
-	case "Always":
-		return true, nil
-	case "Internet-Only":
-		return util.IsInternetIp(clientIp), nil
-	}
-
-	user, err := GetUserByFields(organization, username)
-	if err != nil {
-		return false, err
-	}
-	if user == nil {
-		return false, nil
-	}
-
-	failedSigninLimit, _, err := GetFailedSigninConfigByUser(user)
-	if err != nil {
-		return false, err
-	}
-
-	return user.SigninWrongTimes >= failedSigninLimit, nil
 }

@@ -20,30 +20,6 @@ import (
 	"github.com/kumi-blocks/kagi/form"
 )
 
-func (application *Application) GetProviderByCategory(category string) (*Provider, error) {
-	providers, err := GetProviders(application.Organization)
-	if err != nil {
-		return nil, err
-	}
-
-	m := map[string]*Provider{}
-	for _, provider := range providers {
-		if provider.Category != category {
-			continue
-		}
-
-		m[provider.Name] = provider
-	}
-
-	for _, providerItem := range application.Providers {
-		if provider, ok := m[providerItem.Name]; ok {
-			return provider, nil
-		}
-	}
-
-	return nil, nil
-}
-
 func isProviderItemCountryCodeMatched(providerItem *ProviderItem, countryCode string) bool {
 	if len(providerItem.CountryCodes) == 0 {
 		return true
@@ -102,10 +78,6 @@ func (application *Application) GetEmailProvider(method string) (*Provider, erro
 	return application.GetProviderByCategoryAndRule("Email", method, "All")
 }
 
-func (application *Application) GetSmsProvider(method string, countryCode string) (*Provider, error) {
-	return application.GetProviderByCategoryAndRule("SMS", method, countryCode)
-}
-
 func (application *Application) getSignupItem(itemName string) *SignupItem {
 	for _, signupItem := range application.SignupItems {
 		if signupItem.Name == itemName {
@@ -162,15 +134,6 @@ func (application *Application) GetSignupFieldRule(fieldName string) string {
 	return signupItem.Rule
 }
 
-func (application *Application) IsSignupItemRequired(itemName string) bool {
-	signupItem := application.getSignupItem(itemName)
-	if signupItem == nil {
-		return false
-	}
-
-	return signupItem.Required
-}
-
 func (si *SignupItem) isSignupItemPrompted() bool {
 	return si.Visible && si.Prompted
 }
@@ -211,20 +174,6 @@ func (application *Application) isAffiliationPrompted() bool {
 	}
 
 	return signupItem.Prompted
-}
-
-func (application *Application) HasPromptPage() bool {
-	providerItems := application.getAllPromptedProviderItems()
-	if len(providerItems) != 0 {
-		return true
-	}
-
-	signupItems := application.getAllPromptedSignupItems()
-	if len(signupItems) != 0 {
-		return true
-	}
-
-	return application.isAffiliationPrompted()
 }
 
 // the auth form fields each signup item owns

@@ -30,11 +30,6 @@ const GEETESTCaptchaVerifyUrl = "http://gcaptcha4.geetest.com/validate"
 
 type GEETESTCaptchaProvider struct{}
 
-func NewGEETESTCaptchaProvider() *GEETESTCaptchaProvider {
-	captcha := &GEETESTCaptchaProvider{}
-	return captcha
-}
-
 func (captcha *GEETESTCaptchaProvider) VerifyCaptcha(token, clientId, clientSecret, clientId2 string) (bool, error) {
 	pathData, err := url.ParseQuery(token)
 	if err != nil {

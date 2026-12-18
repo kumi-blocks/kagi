@@ -82,10 +82,6 @@ var (
 	oidUid          = asn1.ObjectIdentifier{0, 9, 2342, 19200300, 100, 1, 1}
 )
 
-func (application *Application) IsCertLoginEnabled() bool {
-	return application.HasSigninMethod(SigninMethodCertificate)
-}
-
 func (policy *CertLoginPolicy) isEnabled() bool {
 	return policy != nil && policy.Enabled
 }

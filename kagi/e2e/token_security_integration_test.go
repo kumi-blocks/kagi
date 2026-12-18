@@ -17,7 +17,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -33,7 +32,6 @@ import (
 	"github.com/kumi-blocks/libs/kumi-auth/go/rotation"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
-	"github.com/pquerna/otp/totp"
 )
 
 const (
@@ -67,11 +65,11 @@ func newDPoPKey(t *testing.T) dpopKey {
 // checkTokenSecurity proves ADR 16 against the running fork: the resource binds the audience, money needs a DPoP
 // bound token and, for a user, the second factor, and a key rotation keeps the live tokens verifying and reaches a
 // product through kagi.key.rotated.v1.
-func checkTokenSecurity(t *testing.T, f startedFork, watched watchedProduct, tenant ids.UUID, adminToken, usersToken string) {
+func checkTokenSecurity(t *testing.T, f startedFork, bff consoleBFF, watched watchedProduct, adminToken, usersToken string) {
 	t.Helper()
 	product := startProduct(t, f)
 	appID, appSecret := checkMoneyApp(t, f, product, adminToken)
-	session := checkUserLoginWithMFA(t, f, product, tenant, usersToken)
+	session := checkUserLoginWithMFA(t, f, bff, product, usersToken)
 	checkRotationKeepsLiveTokens(t, f, watched, appID, appSecret, session)
 }
 
@@ -266,63 +264,8 @@ func checkMoneyRoute(t *testing.T, product *httptest.Server, token string, key d
 	}
 }
 
-type console struct {
-	client   *http.Client
-	idp      string
-	tenant   ids.UUID
-	username string
-}
-
-func (c console) login(t *testing.T, challenge string, extra map[string]any) map[string]any {
-	t.Helper()
-	return c.loginFor(t, kuraResource, challenge, extra)
-}
-
-func (c console) loginFor(t *testing.T, resource string, challenge string, extra map[string]any) map[string]any {
-	t.Helper()
-	query := url.Values{
-		"clientId": {c.tenant.String() + ".console"}, "responseType": {"code"}, "redirectUri": {consoleURI},
-		"scope": {"openid"}, "state": {"e2e"}, "nonce": {"n"}, "code_challenge_method": {"S256"}, "code_challenge": {challenge},
-		"resource": {resource},
-	}
-	body := map[string]any{"application": c.tenant.String() + "-console", "organization": c.tenant.String(), "type": "code"}
-	if extra == nil {
-		body["username"], body["password"], body["signinMethod"] = c.username, userPassword, "Password"
-	}
-	for k, v := range extra {
-		body[k] = v
-	}
-	raw, _ := json.Marshal(body)
-	resp, err := c.client.Post(c.idp+"/api/login?"+query.Encode(), "application/json", strings.NewReader(string(raw)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	var out map[string]any
-	if err = json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
-func (c console) postForm(t *testing.T, path string, form url.Values) map[string]any {
-	t.Helper()
-	resp, err := c.client.PostForm(c.idp+path, form)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	var out map[string]any
-	if err = json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		t.Fatal(err)
-	}
-	if out["status"] != "ok" {
-		t.Fatalf("%s = %v", path, out)
-	}
-	return out
-}
-
 type userSession struct {
+	bff          consoleBFF
 	key          dpopKey
 	accessToken  string
 	idToken      string
@@ -330,97 +273,56 @@ type userSession struct {
 	clientID     string
 }
 
-// checkUserLoginWithMFA signs a console user in through the routes the login pages call: no code without the second
-// factor, then the TOTP enrolment, the second factor and the code exchange with PKCE, DPoP and the resource.
-func checkUserLoginWithMFA(t *testing.T, f startedFork, product *httptest.Server, tenant ids.UUID, adminToken string) userSession {
+// checkUserLoginWithMFA signs a console user in through the sign-in API (ADR 30): no code without the second
+// factor, then the TOTP enrolment, the code exchange with PKCE and DPoP, and a Kura token for money that needs the
+// DPoP proof and carries the second factor.
+func checkUserLoginWithMFA(t *testing.T, f startedFork, bff consoleBFF, product *httptest.Server, adminToken string) userSession {
 	t.Helper()
-	body := fmt.Sprintf(`{"username":"alice","display_name":"Alice","email":"alice@example.com","password":%q,"scopes":["%s","kura:ledgers:read"]}`, userPassword, moneyScope)
+	const ip, email = "198.51.100.30", "alice@example.com"
+	body := fmt.Sprintf(`{"username":"alice","display_name":"Alice","email":%q,"password":%q,"scopes":["%s","kura:ledgers:read"]}`, email, userPassword, moneyScope)
 	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/users", body, http.StatusCreated, nil)
 
-	jar, err := cookiejar.New(nil)
-	if err != nil {
-		t.Fatal(err)
+	p := newPKCE()
+	step := bff.startSignIn(t, f, ip, email, userPassword, p).expect(t, http.StatusOK, "")
+	if step.body["next"] != "mfa_setup" || step.body["code"] != nil {
+		t.Fatalf("the password alone must not give a code: %s", step.raw)
 	}
-	c := console{client: &http.Client{Jar: jar}, idp: f.idp, tenant: tenant, username: "alice"}
-	verifier := strings.Repeat("v", 50)
-	sum := sha256.Sum256([]byte(verifier))
-	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
-
-	first := c.login(t, challenge, nil)
-	if first["data"] != "RequiredMfa" {
-		t.Fatalf("the password alone must not give a code: %v", first)
-	}
-	user := url.Values{"owner": {tenant.String()}, "name": {"alice"}, "mfaType": {"app"}}
-	setup := c.postForm(t, "/api/mfa/setup/initiate", user)
-	props, _ := setup["data"].(map[string]any)
-	secret, _ := props["secret"].(string)
-	recovery, _ := props["recoveryCodes"].([]any)
-	if secret == "" || len(recovery) == 0 {
-		t.Fatalf("mfa setup = %v", setup)
-	}
-	code, err := totp.GenerateCode(secret, time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	verify := url.Values{"owner": {tenant.String()}, "name": {"alice"}, "mfaType": {"app"}, "secret": {secret}, "passcode": {code}}
-	c.postForm(t, "/api/mfa/setup/verify", verify)
-	enable := url.Values{"owner": {tenant.String()}, "name": {"alice"}, "mfaType": {"app"}, "secret": {secret}, "recoveryCodes": {recovery[0].(string)}}
-	c.postForm(t, "/api/mfa/setup/enable", enable)
-
-	second := c.login(t, challenge, nil)
-	if second["data"] != "NextMfa" {
-		t.Fatalf("an enrolled user is asked for the second factor: %v", second)
-	}
-	wrong := c.login(t, challenge, map[string]any{"passcode": "000000", "mfaType": "app"})
-	if wrong["status"] == "ok" {
-		t.Fatalf("a wrong passcode gave a code: %v", wrong)
-	}
-	if again := c.login(t, challenge, nil); again["data"] != "NextMfa" {
-		t.Fatalf("the second factor is asked again: %v", again)
-	}
-	next, err := totp.GenerateCode(secret, time.Now().Add(30*time.Second))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ofAlice := fmt.Sprintf("organization = '%s' and \"user\" = 'alice'", tenant)
-	refused := c.loginFor(t, "urn:kumi:nagare", challenge, map[string]any{"passcode": next, "mfaType": "app"})
-	if refused["status"] == "ok" || !strings.Contains(fmt.Sprint(refused["msg"]), "no scope") {
-		t.Fatalf("a resource alice holds no scope of gave a code: %v", refused)
-	}
-	if rows := countTokens(t, f, ofAlice); rows != "0" {
-		t.Fatalf("a refused authorize wrote %s token rows", rows)
-	}
-	if again := c.login(t, challenge, nil); again["data"] != "NextMfa" {
-		t.Fatalf("the second factor is asked after a refused authorize: %v", again)
-	}
-	signed := c.login(t, challenge, map[string]any{"passcode": next, "mfaType": "app"})
-	authCode, _ := signed["data"].(string)
-	if signed["status"] != "ok" || authCode == "" {
-		t.Fatalf("the second factor gives the code: %v", signed)
-	}
-
+	flow := step.body["flow_token"]
+	setup := bff.signIn(t, f, "mfa/setup", ip, map[string]any{"flow_token": flow, "type": "app"}).expect(t, http.StatusOK, "")
+	secret, _ := setup.body["secret"].(string)
+	bff.signIn(t, f, "mfa/confirm", ip, map[string]any{"flow_token": flow, "passcode": "000000"}).expect(t, http.StatusUnauthorized, "KAGI-0017")
+	done := bff.signIn(t, f, "mfa/confirm", ip, map[string]any{"flow_token": flow, "passcode": readTOTP(t, secret)}).expect(t, http.StatusOK, "")
+	clientID, _ := done.body["client_id"].(string)
 	key := newDPoPKey(t)
-	clientID := tenant.String() + ".console"
-	exchange := url.Values{"grant_type": {"authorization_code"}, "client_id": {clientID}, "code": {authCode}, "code_verifier": {verifier}, "resource": {kuraResource}}
-	if unbound := postToken(t, f.idp, exchange, ""); unbound.Error != "invalid_request" || unbound.AccessToken != "" {
-		t.Fatalf("a code with a money scope redeemed without DPoP = %+v", unbound)
+	grant := bff.exchangeCode(t, f, clientID, done.body["code"].(string), p, key)
+	if grant.RefreshToken == "" {
+		t.Fatalf("exchange = %+v", grant)
 	}
-	if rows := countTokens(t, f, ofAlice); rows != "1" {
-		t.Fatalf("the refused redemption must keep the code's one row, found %s", rows)
+
+	refresh := url.Values{
+		"grant_type": {"refresh_token"}, "client_id": {clientID}, "refresh_token": {grant.RefreshToken}, "resource": {kuraResource},
+		"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
+		"client_assertion":      {signAssertion(t, bff.key, buildClientClaims(clientID, []string{f.idp, f.idp + tokenPath}, "198.51.100.1", 30*time.Second))},
 	}
-	out := postToken(t, f.idp, exchange, key.prove(t, http.MethodPost, f.idp+tokenPath, ""))
+	if unbound := postToken(t, f.idp, refresh, ""); unbound.AccessToken != "" {
+		t.Fatalf("a money token renewed without DPoP = %+v", unbound)
+	}
+	out := bff.refreshToken(t, f, clientID, grant.RefreshToken, kuraResource, key)
 	claims, _ := readClaims(t, out.AccessToken)
 	if out.AccessToken == "" || !slices.Equal(claims.Audience, jwt.Audience{"kura"}) || !slices.Contains(claims.AMR, "mfa") || claims.Cnf == nil || claims.Cnf.JKT != key.jkt || !strings.Contains(claims.Scope, moneyScope) {
 		t.Fatalf("user token = %+v, claims = %+v", out, claims)
 	}
 	checkMoneyRoute(t, product, out.AccessToken, key)
-	return userSession{key: key, accessToken: out.AccessToken, idToken: out.IdToken, refreshToken: out.RefreshToken, clientID: clientID}
+	refreshToken := grant.RefreshToken
+	if out.RefreshToken != "" {
+		refreshToken = out.RefreshToken
+	}
+	return userSession{bff: bff, key: key, accessToken: out.AccessToken, idToken: grant.IdToken, refreshToken: refreshToken, clientID: clientID}
 }
 
 func (s userSession) refresh(t *testing.T, f startedFork) tokenResponse {
 	t.Helper()
-	form := url.Values{"grant_type": {"refresh_token"}, "client_id": {s.clientID}, "refresh_token": {s.refreshToken}, "resource": {kuraResource}}
-	out := postToken(t, f.idp, form, s.key.prove(t, http.MethodPost, f.idp+tokenPath, ""))
+	out := s.bff.refreshToken(t, f, s.clientID, s.refreshToken, kuraResource, s.key)
 	if out.AccessToken == "" {
 		t.Fatalf("refresh = %+v", out)
 	}

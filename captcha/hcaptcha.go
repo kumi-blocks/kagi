@@ -27,11 +27,6 @@ const HCaptchaVerifyUrl = "https://hcaptcha.com/siteverify"
 
 type HCaptchaProvider struct{}
 
-func NewHCaptchaProvider() *HCaptchaProvider {
-	captcha := &HCaptchaProvider{}
-	return captcha
-}
-
 func (captcha *HCaptchaProvider) VerifyCaptcha(token, clientId, clientSecret, clientId2 string) (bool, error) {
 	reqData := url.Values{
 		"secret":   {clientSecret},

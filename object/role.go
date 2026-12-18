@@ -363,14 +363,6 @@ func roleChangeTrigger(owner string, oldName string, newName string) error {
 	return session.Commit()
 }
 
-func GetMaskedRoles(roles []*Role) []*Role {
-	for _, role := range roles {
-		role.Users = nil
-	}
-
-	return roles
-}
-
 // GetAncestorRoles returns a list of roles that contain the given roleIds
 func GetAncestorRoles(roleIds ...string) ([]*Role, error) {
 	if len(roleIds) == 0 {

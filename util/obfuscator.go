@@ -16,9 +16,7 @@ package util
 
 import (
 	"bytes"
-	"crypto/aes"
 	"crypto/cipher"
-	"crypto/des"
 	"encoding/hex"
 	"fmt"
 )
@@ -62,29 +60,4 @@ func decryptDesOrAes(passwordCipher string, block cipher.Block) (string, error) 
 	}
 
 	return string(password), nil
-}
-
-func GetUnobfuscatedPassword(passwordObfuscatorType string, passwordObfuscatorKey string, passwordCipher string) (string, error) {
-	if passwordObfuscatorType == "Plain" || passwordObfuscatorType == "" {
-		return passwordCipher, nil
-	} else if passwordObfuscatorType == "DES" || passwordObfuscatorType == "AES" {
-		key, err := hex.DecodeString(passwordObfuscatorKey)
-		if err != nil {
-			return "", err
-		}
-
-		var block cipher.Block
-		if passwordObfuscatorType == "DES" {
-			block, err = des.NewCipher(key)
-		} else {
-			block, err = aes.NewCipher(key)
-		}
-		if err != nil {
-			return "", err
-		}
-
-		return decryptDesOrAes(passwordCipher, block)
-	} else {
-		return "", fmt.Errorf("unsupported password obfuscator type: %s", passwordObfuscatorType)
-	}
 }

@@ -114,15 +114,6 @@ func MfaRecover(user *User, recoveryCode string) error {
 	return nil
 }
 
-func GetAllMfaProps(user *User, masked bool) []*MfaProps {
-	mfaProps := []*MfaProps{}
-
-	for _, mfaType := range []string{SmsType, EmailType, TotpType, PushType} {
-		mfaProps = append(mfaProps, user.GetMfaProps(mfaType, masked))
-	}
-	return mfaProps
-}
-
 func (user *User) GetMfaProps(mfaType string, masked bool) *MfaProps {
 	mfaProps := &MfaProps{}
 

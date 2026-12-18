@@ -14,22 +14,5 @@
 
 package controllers
 
-import (
-	"github.com/kumi-blocks/kagi/object"
-	"github.com/kumi-blocks/kagi/util"
-)
-
 // DelegatedScopeKey is where the authorization filter leaves the scope of a delegated admin's request
 const DelegatedScopeKey = "delegatedScope"
-
-// getDelegatedScope is the scope of the current request when it is made by a delegated admin, nil otherwise
-func (c *ApiController) getDelegatedScope() *object.DelegatedScope {
-	scope, ok := c.Ctx.Input.GetData(DelegatedScopeKey).(*object.DelegatedScope)
-	if !ok || scope == nil || scope.User == "" || c.IsAdmin() {
-		return nil
-	}
-	if c.GetSessionUsername() != util.GetId(scope.Organization, scope.User) {
-		return nil
-	}
-	return scope
-}

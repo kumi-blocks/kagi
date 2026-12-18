@@ -26,27 +26,6 @@ import (
 	"github.com/kumi-blocks/kagi/conf"
 )
 
-func GetWebAuthnObject(host string) (*webauthn.WebAuthn, error) {
-	_, originBackend := getOriginFromHost(host)
-
-	rpId, rpOrigins, err := getWebAuthnRpIdAndOrigins(originBackend)
-	if err != nil {
-		return nil, err
-	}
-
-	webAuthn, err := webauthn.New(&webauthn.Config{
-		RPDisplayName: conf.GetConfigString("appname"), // Display Name for your site
-		RPID:          rpId,                            // Generally the domain name for your site
-		RPOrigins:     rpOrigins,                       // The origin URLs for WebAuthn requests, without the base path
-		// RPIcon:     "https://duo.com/logo.png",           // Optional icon URL for your site
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	return webAuthn, nil
-}
-
 // getWebAuthnRpIdAndOrigins lets webAuthnRpId and webAuthnRpOrigins widen the defaults taken from the backend origin
 func getWebAuthnRpIdAndOrigins(originBackend string) (string, []string, error) {
 	localUrl, err := url.Parse(originBackend)

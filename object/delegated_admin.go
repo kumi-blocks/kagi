@@ -223,10 +223,6 @@ func (scope *DelegatedScope) IsRootGroup(group string) bool {
 	return scope != nil && scope.rootSet[group]
 }
 
-func (scope *DelegatedScope) HasApplication(application *Application) bool {
-	return scope != nil && application != nil && application.Organization == scope.Organization && util.InSlice(scope.Applications, application.Name)
-}
-
 // CanManageUser tells whether the delegated admin administers the user: a user of the organization in at least one
 // administered group, who is not an admin, a delegated admin or one of the three admins, and not themselves
 func (scope *DelegatedScope) CanManageUser(user *User) bool {

@@ -693,18 +693,6 @@ func replaceIdOwnerInId(id string, oldOwner string, newOwner string, changed boo
 	return id, changed
 }
 
-func IsSigninPending(user *User) (bool, error) {
-	if user.NeedUpdatePassword {
-		return true, nil
-	}
-
-	organization, err := GetOrganizationByUser(user)
-	if err != nil {
-		return false, err
-	}
-	return IsNeedPromptMfa(organization, user), nil
-}
-
 // GetUserMfaItems returns the user's own MFA items, or the organization's when the user has none
 func GetUserMfaItems(org *Organization, user *User) []*MfaItem {
 	if user != nil && len(user.MfaItems) > 0 {

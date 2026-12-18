@@ -441,40 +441,6 @@ func EnforceBrowserSessionLimit(user *User, currentSessionId string, limit int, 
 	return nil
 }
 
-func EnforceApplicationSessionLimit(user *User, application string, currentSessionId string, limit int) error {
-	if user == nil || currentSessionId == "" {
-		return nil
-	}
-
-	sessions, err := GetUserSessions(user.Owner, user.Name)
-	if err != nil {
-		return err
-	}
-
-	index := slices.IndexFunc(sessions, func(session *Session) bool { return session.Application == application })
-	if index < 0 {
-		return nil
-	}
-	session := sessions[index]
-
-	oldIds := getEvictedSessionIds(sessions, getOtherSessionIds([]*Session{session}, currentSessionId), limit)
-	if len(oldIds) == 0 {
-		return nil
-	}
-
-	_, err = ExpireTokensByApplicationAndSessionIds(user.Owner, user.Name, application, oldIds)
-	if err != nil {
-		return err
-	}
-
-	DeleteBeegoSession(oldIds)
-
-	session.SessionId = slices.DeleteFunc(session.SessionId, func(sessionId string) bool { return slices.Contains(oldIds, sessionId) })
-	pruneSessionInfos(session)
-	_, err = updateSessionIds(session)
-	return err
-}
-
 func getOtherSessionIds(sessions []*Session, currentSessionId string) []string {
 	sessionIds := []string{}
 	for _, session := range sessions {

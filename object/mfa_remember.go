@@ -17,11 +17,8 @@ package object
 import (
 	"crypto/hmac"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"fmt"
-	"strings"
-	"time"
 )
 
 const MfaRememberCookieName = "casdoor_mfa_remember"
@@ -50,42 +47,4 @@ func getMfaRememberSignature(userId string, deadline string) (string, error) {
 	mac := hmac.New(sha256.New, key[:])
 	mac.Write([]byte(userId + "|" + deadline))
 	return hex.EncodeToString(mac.Sum(nil)), nil
-}
-
-func GetMfaRememberToken(user *User, deadline string) (string, error) {
-	signature, err := getMfaRememberSignature(user.GetId(), deadline)
-	if err != nil {
-		return "", err
-	}
-
-	payload := base64.RawURLEncoding.EncodeToString([]byte(user.GetId() + "|" + deadline))
-	return payload + "." + signature, nil
-}
-
-func IsMfaRemembered(user *User, token string) bool {
-	userDeadline, err := time.Parse(time.RFC3339, user.MfaRememberDeadline)
-	if err != nil || !userDeadline.After(time.Now()) {
-		return false
-	}
-
-	payload, signature, ok := strings.Cut(token, ".")
-	if !ok {
-		return false
-	}
-	payloadBytes, err := base64.RawURLEncoding.DecodeString(payload)
-	if err != nil {
-		return false
-	}
-	userId, deadline, ok := strings.Cut(string(payloadBytes), "|")
-	if !ok || userId != user.GetId() {
-		return false
-	}
-
-	expectedSignature, err := getMfaRememberSignature(userId, deadline)
-	if err != nil || !hmac.Equal([]byte(signature), []byte(expectedSignature)) {
-		return false
-	}
-
-	deadlineTime, err := time.Parse(time.RFC3339, deadline)
-	return err == nil && deadlineTime.After(time.Now()) && !deadlineTime.After(userDeadline)
 }

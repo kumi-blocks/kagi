@@ -348,15 +348,6 @@ func getPermissionsAndRolesByUser(userId string) ([]*Permission, []*Role, error)
 	return permissions, roles, nil
 }
 
-func GetMaskedPermissions(permissions []*Permission) []*Permission {
-	for _, permission := range permissions {
-		permission.Users = nil
-		permission.Submitter = ""
-	}
-
-	return permissions
-}
-
 func (p *Permission) GetId() string {
 	return util.GetId(p.Owner, p.Name)
 }

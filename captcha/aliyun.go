@@ -62,11 +62,6 @@ type VerifyIntelligentCaptchaResponse struct {
 }
 type AliyunCaptchaProvider struct{}
 
-func NewAliyunCaptchaProvider() *AliyunCaptchaProvider {
-	captcha := &AliyunCaptchaProvider{}
-	return captcha
-}
-
 func (captcha *AliyunCaptchaProvider) VerifyCaptcha(token, clientId, clientSecret, clientId2 string) (bool, error) {
 	config := &openapi.Config{}
 

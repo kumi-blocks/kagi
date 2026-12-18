@@ -35,15 +35,6 @@ func GetHostname() string {
 	return name
 }
 
-func IsInternetIp(ip string) bool {
-	addr, ok := parseAddr(ip)
-	if !ok {
-		return false
-	}
-
-	return !addr.IsPrivate() && !addr.IsLoopback() && !addr.IsMulticast() && !addr.IsUnspecified()
-}
-
 func IsHostIntranet(ip string) bool {
 	addr, ok := parseAddr(ip)
 	if !ok {

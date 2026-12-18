@@ -875,23 +875,6 @@ func getSubjectTokenUser(application *Application, subjectToken string, subjectT
 	return user, subjectScope, nil, nil
 }
 
-func GetAccessTokenByUser(user *User, host string) (string, error) {
-	application, err := GetApplicationByUser(user)
-	if err != nil {
-		return "", err
-	}
-	if application == nil {
-		return "", fmt.Errorf("the application for user %s is not found", user.Id)
-	}
-
-	token, err := GetTokenByUser(application, user, "profile", "", "", host)
-	if err != nil {
-		return "", err
-	}
-
-	return token.AccessToken, nil
-}
-
 // getFederatedTokenExchangeToken exchanges a token of an external issuer trusted by the application.
 // The verified token is the credential, so no client secret is involved.
 func getFederatedTokenExchangeToken(application *Application, credential *FederatedCredential, claims jwt.MapClaims, audience string, scope string, host string) (*Token, *TokenError, error) {
