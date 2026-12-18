@@ -87,7 +87,6 @@ func runServer() {
 		return
 	}
 
-	object.InitDefaultStorageProvider()
 	object.InitLogProviders()
 	proxy.InitHttpClient()
 	authz.InitApi()

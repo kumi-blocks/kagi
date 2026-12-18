@@ -22,8 +22,6 @@ config: |
   dataSourceName = {{ include "casdoor.dataSourceName" . }}
   dbName = {{ .Values.database.databaseName }}
   redisEndpoint =
-  defaultStorageProvider =
-  isCloudIntranet = false
   authState = "casdoor"
   socks5Proxy = ""
   verificationCodeTimeout = 10

@@ -19,7 +19,7 @@ has extraVolume and extraVolumeMounts:
       template:
         metadata:
           annotations:
-            checksum/config: 8d86e07fb460af74f4d44d2675f6af07ce5b41d47a45d77de050aaae0837fa5f
+            checksum/config: 7dbe4ea0715e0895779a8359f034bd87c73f924be01e2422c16a4f01bc4fb0b8
           labels:
             app.kubernetes.io/instance: RELEASE-NAME
             app.kubernetes.io/name: casdoor
@@ -101,7 +101,7 @@ manifest should match snapshot:
       template:
         metadata:
           annotations:
-            checksum/config: 8d86e07fb460af74f4d44d2675f6af07ce5b41d47a45d77de050aaae0837fa5f
+            checksum/config: 7dbe4ea0715e0895779a8359f034bd87c73f924be01e2422c16a4f01bc4fb0b8
           labels:
             app.kubernetes.io/instance: RELEASE-NAME
             app.kubernetes.io/name: casdoor

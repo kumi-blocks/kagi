@@ -71,7 +71,6 @@ type Organization struct {
 	RecordRetentionDays    int        `json:"recordRetentionDays"`
 	CountryCodes           []string   `xorm:"mediumtext"  json:"countryCodes"`
 	DefaultAvatar          string     `xorm:"varchar(200)" json:"defaultAvatar"`
-	UsePermanentAvatar     bool       `xorm:"bool" json:"usePermanentAvatar"`
 	DefaultApplication     string     `xorm:"varchar(100)" json:"defaultApplication"`
 	DefaultTokenFormat     string     `xorm:"varchar(100)" json:"defaultTokenFormat"`
 	DefaultTokenFields     []string   `xorm:"varchar(1000)" json:"defaultTokenFields"`

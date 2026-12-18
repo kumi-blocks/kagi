@@ -106,10 +106,6 @@ func (application *Application) GetSmsProvider(method string, countryCode string
 	return application.GetProviderByCategoryAndRule("SMS", method, countryCode)
 }
 
-func (application *Application) GetStorageProvider() (*Provider, error) {
-	return application.GetProviderByCategory("Storage")
-}
-
 func (application *Application) getSignupItem(itemName string) *SignupItem {
 	for _, signupItem := range application.SignupItems {
 		if signupItem.Name == itemName {

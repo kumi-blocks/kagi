@@ -682,13 +682,6 @@ func UpdateUser(id string, user *User, columns []string, isAdmin bool) (bool, er
 		user.Id = oldUser.Id
 	}
 
-	if user.Avatar != oldUser.Avatar && user.Avatar != "" && user.PermanentAvatar != "*" {
-		user.PermanentAvatar, err = getPermanentAvatarUrl(user.Owner, user.Name, user.Avatar, false)
-		if err != nil {
-			return false, err
-		}
-	}
-
 	if len(columns) == 0 {
 		columns = GetDefaultUserUpdateColumns(isAdmin)
 	}
@@ -893,13 +886,6 @@ func UpdateUserForAllFields(id string, user *User) (bool, error) {
 		}
 	}
 
-	if user.Avatar != oldUser.Avatar && user.Avatar != "" {
-		user.PermanentAvatar, err = getPermanentAvatarUrl(user.Owner, user.Name, user.Avatar, false)
-		if err != nil {
-			return false, err
-		}
-	}
-
 	user.UpdatedTime = util.GetCurrentTime()
 	setSignInEmail(user)
 
@@ -1004,18 +990,6 @@ func AddUser(user *User, lang string) (bool, error) {
 		user.UpdatedTime = user.CreatedTime
 	}
 
-	updated, err := user.refreshAvatar()
-	if err != nil {
-		return false, err
-	}
-
-	if updated && user.PermanentAvatar != "*" {
-		user.PermanentAvatar, err = getPermanentAvatarUrl(user.Owner, user.Name, user.Avatar, false)
-		if err != nil {
-			return false, err
-		}
-	}
-
 	rankingItem := GetAccountItemByName("Ranking", organization)
 	if rankingItem != nil {
 		count, err := GetUserCount(user.Owner, "", "", "")
@@ -1066,14 +1040,8 @@ func AddUsers(users []*User) (bool, error) {
 			user.UpdatedTime = user.CreatedTime
 		}
 
-		var err error
-		user.PermanentAvatar, err = getPermanentAvatarUrl(user.Owner, user.Name, user.Avatar, true)
-		if err != nil {
-			return false, err
-		}
-
 		if user.Groups != nil && len(user.Groups) > 0 {
-			_, err = userEnforcer.UpdateGroupsForUser(user.GetId(), user.Groups)
+			_, err := userEnforcer.UpdateGroupsForUser(user.GetId(), user.Groups)
 			if err != nil {
 				return false, err
 			}
