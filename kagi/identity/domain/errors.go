@@ -36,6 +36,9 @@ var (
 	ErrLogoTypeUnsupported     = errcodes.LogoTypeUnsupported
 	ErrLogoTooLarge            = errcodes.LogoTooLarge
 	ErrLogoDimensions          = errcodes.LogoDimensionsInvalid
+	ErrDomainTaken             = errcodes.DomainTaken
+	ErrDomainRefused           = errcodes.DomainRefused
+	ErrDomainUnverified        = errcodes.DomainUnverified
 )
 
 // ProfileInUseError refuses to delete a profile people have; the caller gets how many.

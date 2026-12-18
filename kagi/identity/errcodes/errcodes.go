@@ -33,6 +33,9 @@ var (
 	LogoTypeUnsupported     = errs.Define("KAGI-0028", "logo_type_unsupported", 415, 3, "The logo must be a PNG, JPEG or WebP image")
 	LogoTooLarge            = errs.Define("KAGI-0029", "logo_too_large", 413, 3, "The logo is larger than 512 KiB")
 	LogoDimensionsInvalid   = errs.Define("KAGI-0030", "logo_dimensions_invalid", 400, 3, "The logo must be from 32x32 to 1024x1024 pixels")
+	DomainTaken             = errs.Define("KAGI-0040", "domain_taken", 409, 9, "Another tenant of the installation verified the domain")
+	DomainRefused           = errs.Define("KAGI-0041", "domain_refused", 400, 3, "The domain is a public email domain or a public suffix")
+	DomainUnverified        = errs.Define("KAGI-0042", "domain_unverified", 409, 9, "The domain does not answer the TXT record of its challenge")
 )
 
 // ListCatalog is every code Kagi answers besides the chain ones; the contract test fails when one of them is not
@@ -42,6 +45,7 @@ func ListCatalog() []errs.Definition {
 		ScopeNotInCatalog, PasswordPolicyViolation, SelfMfaReset, RecoveryWithoutProvider, KeyProviderCannotRotate,
 		MessagingDeliveryFailed, TenantVersionBehind, ScopePlatformOnly, ScopeNotHeld, MFARequired, OnboardingClosed,
 		SignInFailed, TemporaryPasswordExpiry, SignInLocked, MfaFailed, FlowExpired, TenantUnavailable, EmailUnavailable, LastTenantAdmin, ProfileInUse, MFAPolicyLocked, IPNotAllowed, AllowlistLocksOut, IssuerDiscoveryFailed,
-		LogoUploadOff, LogoTypeUnsupported, LogoTooLarge, LogoDimensionsInvalid, errs.NotFound, errs.Conflict, errs.InvalidCursor,
+		LogoUploadOff, LogoTypeUnsupported, LogoTooLarge, LogoDimensionsInvalid, DomainTaken, DomainRefused, DomainUnverified,
+		errs.NotFound, errs.Conflict, errs.InvalidCursor,
 	}
 }

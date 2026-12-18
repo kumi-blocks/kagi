@@ -84,10 +84,15 @@ type UseCases struct {
 	UpdateMFAPolicy          *command.UpdateMFAPolicy
 	ReplaceIPAllowlist       *command.ReplaceIPAllowlist
 	UpdateSystemSettings     *command.UpdateSystemSettings
+	ClaimIdentityDomain      *command.ClaimIdentityDomain
+	VerifyIdentityDomain     *command.VerifyIdentityDomain
+	DeleteIdentityDomain     *command.DeleteIdentityDomain
+	ReleaseTenantDomain      *command.ReleaseTenantDomain
 	SigningKeys              *command.SigningKeys
 	Queries                  *query.Queries
 	Onboardings              *query.Onboardings
 	Logos                    *query.Logos
+	Domains                  *query.Domains
 	Catalog                  *domain.Catalog
 	// PlatformTenantID is the tenant that sees the platform-only scopes and profiles of the catalog.
 	PlatformTenantID ids.UUID
@@ -138,6 +143,7 @@ func NewAPI(mux humago.Mux, uc UseCases, logger *slog.Logger) huma.API {
 	r.registerUsers()
 	r.registerApps()
 	r.registerIdentityProviders()
+	r.registerIdentityDomains()
 	r.registerTenants()
 	r.registerOnboarding()
 	r.registerCatalog()

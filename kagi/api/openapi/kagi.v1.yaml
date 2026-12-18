@@ -262,6 +262,17 @@ components:
         - flow_token
         - new_password
       type: object
+    ClaimDomainInputBody:
+      additionalProperties: false
+      properties:
+        domain:
+          description: An email domain of the tenant, as example.com; an international one is kept in punycode
+          maxLength: 253
+          minLength: 1
+          type: string
+      required:
+        - domain
+      type: object
     ConfirmMfaSetupInputBody:
       additionalProperties: false
       properties:
@@ -412,6 +423,53 @@ components:
       required:
         - password
         - passkey
+      type: object
+    DomainBody:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        domain:
+          description: Lower case, in punycode
+          type: string
+        last_checked_at:
+          format: date-time
+          type: string
+        status:
+          description: "lost: the daily check failed three times in a row; verify again once the TXT record is back"
+          enum:
+            - pending
+            - verified
+            - lost
+          type: string
+        txt_name:
+          description: The DNS name of the TXT record that proves the domain
+          type: string
+        txt_value:
+          description: The text of the TXT record
+          type: string
+        verified_at:
+          format: date-time
+          type: string
+      required:
+        - domain
+        - status
+        - txt_name
+        - txt_value
+        - created_at
+      type: object
+    DomainListOutputBody:
+      additionalProperties: false
+      properties:
+        data:
+          items:
+            $ref: "#/components/schemas/DomainBody"
+          type:
+            - array
+            - "null"
+      required:
+        - data
       type: object
     EmailProviderBody:
       additionalProperties: false
@@ -3834,6 +3892,836 @@ paths:
         - KAGI-0028
         - KAGI-0029
         - KAGI-0030
+        - KUMI-0001
+        - KUMI-0002
+        - KUMI-0003
+        - KUMI-0004
+        - KUMI-0005
+        - KUMI-0012
+        - KUMI-0013
+        - KUMI-0014
+        - KUMI-0015
+      x-kumi-surface: write
+  /v1/identity-domains:
+    get:
+      description: Each with the TXT record that proves it.
+      operationId: listIdentityDomains
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DomainListOutputBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0001:
+                  summary: Validation failed
+                  value:
+                    code: KUMI-0001
+                    status: 400
+                    title: Validation failed
+                    type: https://kumi.dev/errors/KUMI-0001
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0001
+                        type: string
+                    type: object
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0002:
+                  summary: Unauthenticated
+                  value:
+                    code: KUMI-0002
+                    status: 401
+                    title: Unauthenticated
+                    type: https://kumi.dev/errors/KUMI-0002
+                KUMI-0013:
+                  summary: Tenant not resolved
+                  value:
+                    code: KUMI-0013
+                    status: 401
+                    title: Tenant not resolved
+                    type: https://kumi.dev/errors/KUMI-0013
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0002
+                          - KUMI-0013
+                        type: string
+                    type: object
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
+                KUMI-0004:
+                  summary: Insufficient scope
+                  value:
+                    code: KUMI-0004
+                    status: 403
+                    title: Insufficient scope
+                    type: https://kumi.dev/errors/KUMI-0004
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0003
+                          - KUMI-0004
+                        type: string
+                    type: object
+          description: Forbidden
+        "429":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0012:
+                  summary: Quota exceeded
+                  value:
+                    code: KUMI-0012
+                    status: 429
+                    title: Quota exceeded
+                    type: https://kumi.dev/errors/KUMI-0012
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0012
+                        type: string
+                    type: object
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0014:
+                  summary: Internal error
+                  value:
+                    code: KUMI-0014
+                    status: 500
+                    title: Internal error
+                    type: https://kumi.dev/errors/KUMI-0014
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0014
+                        type: string
+                    type: object
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0015:
+                  summary: Service unavailable
+                  value:
+                    code: KUMI-0015
+                    status: 503
+                    title: Service unavailable
+                    type: https://kumi.dev/errors/KUMI-0015
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0015
+                        type: string
+                    type: object
+          description: Service Unavailable
+      security:
+        - bearerAuth:
+            - kagi:idps:read
+      summary: List the email domains of the tenant
+      tags:
+        - Identity providers
+      x-kumi-error-codes:
+        - KUMI-0001
+        - KUMI-0002
+        - KUMI-0003
+        - KUMI-0004
+        - KUMI-0012
+        - KUMI-0013
+        - KUMI-0014
+        - KUMI-0015
+      x-kumi-surface: query
+    post:
+      description: "The domain is pending until POST /v1/identity-domains/{domain}/verify finds its TXT record. Only the exact domain: each subdomain is claimed apart. Public email domains and public suffixes are refused (KAGI-0041). Asks a token with amr mfa from a person, when the tenant requires the second factor."
+      operationId: claimIdentityDomain
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClaimDomainInputBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DomainBody"
+          description: Created
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0041:
+                  summary: The domain is a public email domain or a public suffix
+                  value:
+                    code: KAGI-0041
+                    status: 400
+                    title: The domain is a public email domain or a public suffix
+                    type: https://kumi.dev/errors/KAGI-0041
+                KUMI-0001:
+                  summary: Validation failed
+                  value:
+                    code: KUMI-0001
+                    status: 400
+                    title: Validation failed
+                    type: https://kumi.dev/errors/KUMI-0001
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0041
+                          - KUMI-0001
+                        type: string
+                    type: object
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0002:
+                  summary: Unauthenticated
+                  value:
+                    code: KUMI-0002
+                    status: 401
+                    title: Unauthenticated
+                    type: https://kumi.dev/errors/KUMI-0002
+                KUMI-0013:
+                  summary: Tenant not resolved
+                  value:
+                    code: KUMI-0013
+                    status: 401
+                    title: Tenant not resolved
+                    type: https://kumi.dev/errors/KUMI-0013
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0002
+                          - KUMI-0013
+                        type: string
+                    type: object
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0012:
+                  summary: Multi-factor authentication required
+                  value:
+                    code: KAGI-0012
+                    status: 403
+                    title: Multi-factor authentication required
+                    type: https://kumi.dev/errors/KAGI-0012
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
+                KUMI-0004:
+                  summary: Insufficient scope
+                  value:
+                    code: KUMI-0004
+                    status: 403
+                    title: Insufficient scope
+                    type: https://kumi.dev/errors/KUMI-0004
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0012
+                          - KUMI-0003
+                          - KUMI-0004
+                        type: string
+                    type: object
+          description: Forbidden
+        "409":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0006:
+                  summary: Conflict
+                  value:
+                    code: KUMI-0006
+                    status: 409
+                    title: Conflict
+                    type: https://kumi.dev/errors/KUMI-0006
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0006
+                        type: string
+                    type: object
+          description: Conflict
+        "429":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0012:
+                  summary: Quota exceeded
+                  value:
+                    code: KUMI-0012
+                    status: 429
+                    title: Quota exceeded
+                    type: https://kumi.dev/errors/KUMI-0012
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0012
+                        type: string
+                    type: object
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0014:
+                  summary: Internal error
+                  value:
+                    code: KUMI-0014
+                    status: 500
+                    title: Internal error
+                    type: https://kumi.dev/errors/KUMI-0014
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0014
+                        type: string
+                    type: object
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0015:
+                  summary: Service unavailable
+                  value:
+                    code: KUMI-0015
+                    status: 503
+                    title: Service unavailable
+                    type: https://kumi.dev/errors/KUMI-0015
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0015
+                        type: string
+                    type: object
+          description: Service Unavailable
+      security:
+        - bearerAuth:
+            - kagi:idps:write
+      summary: Claim an email domain
+      tags:
+        - Identity providers
+      x-kumi-error-codes:
+        - KAGI-0012
+        - KAGI-0041
+        - KUMI-0001
+        - KUMI-0002
+        - KUMI-0003
+        - KUMI-0004
+        - KUMI-0006
+        - KUMI-0012
+        - KUMI-0013
+        - KUMI-0014
+        - KUMI-0015
+      x-kumi-surface: write
+  /v1/identity-domains/{domain}:
+    delete:
+      description: A verified domain is free for another tenant to verify. Asks a token with amr mfa from a person, when the tenant requires the second factor.
+      operationId: deleteIdentityDomain
+      parameters:
+        - description: The domain, as example.com
+          in: path
+          name: domain
+          required: true
+          schema:
+            description: The domain, as example.com
+            maxLength: 253
+            minLength: 1
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0001:
+                  summary: Validation failed
+                  value:
+                    code: KUMI-0001
+                    status: 400
+                    title: Validation failed
+                    type: https://kumi.dev/errors/KUMI-0001
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0001
+                        type: string
+                    type: object
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0002:
+                  summary: Unauthenticated
+                  value:
+                    code: KUMI-0002
+                    status: 401
+                    title: Unauthenticated
+                    type: https://kumi.dev/errors/KUMI-0002
+                KUMI-0013:
+                  summary: Tenant not resolved
+                  value:
+                    code: KUMI-0013
+                    status: 401
+                    title: Tenant not resolved
+                    type: https://kumi.dev/errors/KUMI-0013
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0002
+                          - KUMI-0013
+                        type: string
+                    type: object
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0012:
+                  summary: Multi-factor authentication required
+                  value:
+                    code: KAGI-0012
+                    status: 403
+                    title: Multi-factor authentication required
+                    type: https://kumi.dev/errors/KAGI-0012
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
+                KUMI-0004:
+                  summary: Insufficient scope
+                  value:
+                    code: KUMI-0004
+                    status: 403
+                    title: Insufficient scope
+                    type: https://kumi.dev/errors/KUMI-0004
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0012
+                          - KUMI-0003
+                          - KUMI-0004
+                        type: string
+                    type: object
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0005:
+                  summary: Resource not found
+                  value:
+                    code: KUMI-0005
+                    status: 404
+                    title: Resource not found
+                    type: https://kumi.dev/errors/KUMI-0005
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0005
+                        type: string
+                    type: object
+          description: Not Found
+        "429":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0012:
+                  summary: Quota exceeded
+                  value:
+                    code: KUMI-0012
+                    status: 429
+                    title: Quota exceeded
+                    type: https://kumi.dev/errors/KUMI-0012
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0012
+                        type: string
+                    type: object
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0014:
+                  summary: Internal error
+                  value:
+                    code: KUMI-0014
+                    status: 500
+                    title: Internal error
+                    type: https://kumi.dev/errors/KUMI-0014
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0014
+                        type: string
+                    type: object
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0015:
+                  summary: Service unavailable
+                  value:
+                    code: KUMI-0015
+                    status: 503
+                    title: Service unavailable
+                    type: https://kumi.dev/errors/KUMI-0015
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0015
+                        type: string
+                    type: object
+          description: Service Unavailable
+      security:
+        - bearerAuth:
+            - kagi:idps:write
+      summary: Remove an email domain
+      tags:
+        - Identity providers
+      x-kumi-error-codes:
+        - KAGI-0012
+        - KUMI-0001
+        - KUMI-0002
+        - KUMI-0003
+        - KUMI-0004
+        - KUMI-0005
+        - KUMI-0012
+        - KUMI-0013
+        - KUMI-0014
+        - KUMI-0015
+      x-kumi-surface: write
+  /v1/identity-domains/{domain}/verify:
+    post:
+      description: Kagi reads the TXT record now. A record without the claim's value answers KAGI-0042; a domain another tenant verified first answers KAGI-0040. Asks a token with amr mfa from a person, when the tenant requires the second factor.
+      operationId: verifyIdentityDomain
+      parameters:
+        - description: The domain, as example.com
+          in: path
+          name: domain
+          required: true
+          schema:
+            description: The domain, as example.com
+            maxLength: 253
+            minLength: 1
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DomainBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0001:
+                  summary: Validation failed
+                  value:
+                    code: KUMI-0001
+                    status: 400
+                    title: Validation failed
+                    type: https://kumi.dev/errors/KUMI-0001
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0001
+                        type: string
+                    type: object
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0002:
+                  summary: Unauthenticated
+                  value:
+                    code: KUMI-0002
+                    status: 401
+                    title: Unauthenticated
+                    type: https://kumi.dev/errors/KUMI-0002
+                KUMI-0013:
+                  summary: Tenant not resolved
+                  value:
+                    code: KUMI-0013
+                    status: 401
+                    title: Tenant not resolved
+                    type: https://kumi.dev/errors/KUMI-0013
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0002
+                          - KUMI-0013
+                        type: string
+                    type: object
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0012:
+                  summary: Multi-factor authentication required
+                  value:
+                    code: KAGI-0012
+                    status: 403
+                    title: Multi-factor authentication required
+                    type: https://kumi.dev/errors/KAGI-0012
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
+                KUMI-0004:
+                  summary: Insufficient scope
+                  value:
+                    code: KUMI-0004
+                    status: 403
+                    title: Insufficient scope
+                    type: https://kumi.dev/errors/KUMI-0004
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0012
+                          - KUMI-0003
+                          - KUMI-0004
+                        type: string
+                    type: object
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0005:
+                  summary: Resource not found
+                  value:
+                    code: KUMI-0005
+                    status: 404
+                    title: Resource not found
+                    type: https://kumi.dev/errors/KUMI-0005
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0005
+                        type: string
+                    type: object
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0040:
+                  summary: Another tenant of the installation verified the domain
+                  value:
+                    code: KAGI-0040
+                    status: 409
+                    title: Another tenant of the installation verified the domain
+                    type: https://kumi.dev/errors/KAGI-0040
+                KAGI-0042:
+                  summary: The domain does not answer the TXT record of its challenge
+                  value:
+                    code: KAGI-0042
+                    status: 409
+                    title: The domain does not answer the TXT record of its challenge
+                    type: https://kumi.dev/errors/KAGI-0042
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0040
+                          - KAGI-0042
+                        type: string
+                    type: object
+          description: Conflict
+        "429":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0012:
+                  summary: Quota exceeded
+                  value:
+                    code: KUMI-0012
+                    status: 429
+                    title: Quota exceeded
+                    type: https://kumi.dev/errors/KUMI-0012
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0012
+                        type: string
+                    type: object
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0014:
+                  summary: Internal error
+                  value:
+                    code: KUMI-0014
+                    status: 500
+                    title: Internal error
+                    type: https://kumi.dev/errors/KUMI-0014
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0014
+                        type: string
+                    type: object
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0015:
+                  summary: Service unavailable
+                  value:
+                    code: KUMI-0015
+                    status: 503
+                    title: Service unavailable
+                    type: https://kumi.dev/errors/KUMI-0015
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0015
+                        type: string
+                    type: object
+          description: Service Unavailable
+      security:
+        - bearerAuth:
+            - kagi:idps:write
+      summary: Verify an email domain
+      tags:
+        - Identity providers
+      x-kumi-error-codes:
+        - KAGI-0012
+        - KAGI-0040
+        - KAGI-0042
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -11778,6 +12666,218 @@ paths:
         - KUMI-0014
         - KUMI-0015
       x-kumi-surface: write
+  /v1/tenants/{tenant_id}/identity-domains/{domain}/release:
+    post:
+      description: "Platform tenant only, for a dispute the support settles: the tenant loses its claim, and both audit logs record it. Asks a token with amr mfa from a person, when the tenant requires the second factor."
+      operationId: releaseTenantDomain
+      parameters:
+        - description: Tenant that loses the domain
+          in: path
+          name: tenant_id
+          required: true
+          schema:
+            description: Tenant that loses the domain
+            format: uuid
+            type: string
+        - in: path
+          name: domain
+          required: true
+          schema:
+            maxLength: 253
+            minLength: 1
+            type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0001:
+                  summary: Validation failed
+                  value:
+                    code: KUMI-0001
+                    status: 400
+                    title: Validation failed
+                    type: https://kumi.dev/errors/KUMI-0001
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0001
+                        type: string
+                    type: object
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0002:
+                  summary: Unauthenticated
+                  value:
+                    code: KUMI-0002
+                    status: 401
+                    title: Unauthenticated
+                    type: https://kumi.dev/errors/KUMI-0002
+                KUMI-0013:
+                  summary: Tenant not resolved
+                  value:
+                    code: KUMI-0013
+                    status: 401
+                    title: Tenant not resolved
+                    type: https://kumi.dev/errors/KUMI-0013
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0002
+                          - KUMI-0013
+                        type: string
+                    type: object
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0012:
+                  summary: Multi-factor authentication required
+                  value:
+                    code: KAGI-0012
+                    status: 403
+                    title: Multi-factor authentication required
+                    type: https://kumi.dev/errors/KAGI-0012
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
+                KUMI-0004:
+                  summary: Insufficient scope
+                  value:
+                    code: KUMI-0004
+                    status: 403
+                    title: Insufficient scope
+                    type: https://kumi.dev/errors/KUMI-0004
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0012
+                          - KUMI-0003
+                          - KUMI-0004
+                        type: string
+                    type: object
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0005:
+                  summary: Resource not found
+                  value:
+                    code: KUMI-0005
+                    status: 404
+                    title: Resource not found
+                    type: https://kumi.dev/errors/KUMI-0005
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0005
+                        type: string
+                    type: object
+          description: Not Found
+        "429":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0012:
+                  summary: Quota exceeded
+                  value:
+                    code: KUMI-0012
+                    status: 429
+                    title: Quota exceeded
+                    type: https://kumi.dev/errors/KUMI-0012
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0012
+                        type: string
+                    type: object
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0014:
+                  summary: Internal error
+                  value:
+                    code: KUMI-0014
+                    status: 500
+                    title: Internal error
+                    type: https://kumi.dev/errors/KUMI-0014
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0014
+                        type: string
+                    type: object
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0015:
+                  summary: Service unavailable
+                  value:
+                    code: KUMI-0015
+                    status: 503
+                    title: Service unavailable
+                    type: https://kumi.dev/errors/KUMI-0015
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0015
+                        type: string
+                    type: object
+          description: Service Unavailable
+      security:
+        - bearerAuth:
+            - kagi:tenants:write
+      summary: Release the email domain of a tenant
+      tags:
+        - Tenants
+      x-kumi-error-codes:
+        - KAGI-0012
+        - KUMI-0001
+        - KUMI-0002
+        - KUMI-0003
+        - KUMI-0004
+        - KUMI-0005
+        - KUMI-0012
+        - KUMI-0013
+        - KUMI-0014
+        - KUMI-0015
+      x-kumi-surface: write
   /v1/tenants/{tenant_id}/onboarding/people:
     get:
       description: Only the people the platform onboarded, newest first; the rest of the tenant's people are the customer's. Platform tenant only, with a token that proves MFA (amr mfa); the audit goes to the platform tenant and to the customer tenant.
@@ -14612,6 +15712,18 @@ x-kumi-errors:
     name: logo_dimensions_invalid
     status: 400
     title: The logo must be from 32x32 to 1024x1024 pixels
+  - code: KAGI-0040
+    name: domain_taken
+    status: 409
+    title: Another tenant of the installation verified the domain
+  - code: KAGI-0041
+    name: domain_refused
+    status: 400
+    title: The domain is a public email domain or a public suffix
+  - code: KAGI-0042
+    name: domain_unverified
+    status: 409
+    title: The domain does not answer the TXT record of its challenge
   - code: KUMI-0001
     name: validation_failed
     status: 400

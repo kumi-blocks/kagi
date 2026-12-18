@@ -40,6 +40,10 @@ type Settings struct {
 	MaxProfiles int
 	// ProviderRedirectURI is where the identity providers send the person back, which the admin registers there.
 	ProviderRedirectURI string
+	// PublicEmailDomains are the domains no tenant claims; nil means domain.DefaultPublicEmailDomains.
+	PublicEmailDomains []string
+	// DomainRecheckAfter is how long a verified domain goes before the worker reads its TXT record again.
+	DomainRecheckAfter time.Duration
 }
 
 // Deps are the ports shared by the use cases.
@@ -62,6 +66,9 @@ type Deps struct {
 	GenerateSecret func() (string, error)
 	// Logos is nil without KAGI_BRANDING_BUCKET: the logo upload is off (ADR 33).
 	Logos domain.LogoStore
+	// Domains and DNS are the tenants' claimed email domains and the resolver that proves them (ADR 34 point 6).
+	Domains domain.DomainRepository
+	DNS     domain.DNSResolver
 }
 
 // change is one management action of the audit log.

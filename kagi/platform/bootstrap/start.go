@@ -28,6 +28,7 @@ import (
 
 	"github.com/kumi-blocks/kagi/kagi/identity/adapters/catalog"
 	"github.com/kumi-blocks/kagi/kagi/identity/adapters/directory"
+	"github.com/kumi-blocks/kagi/kagi/identity/adapters/dns"
 	"github.com/kumi-blocks/kagi/kagi/identity/adapters/objectstore"
 	identitypostgres "github.com/kumi-blocks/kagi/kagi/identity/adapters/postgres"
 	"github.com/kumi-blocks/kagi/kagi/identity/command"
@@ -161,6 +162,7 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 	}
 	return command.Deps{
 		UoW: store, Tenants: store, Audit: store, Events: store, InitialCredentials: store, Directory: admin, SignIns: store, Catalog: scopes,
+		Domains: store, DNS: dns.NewResolver(cfg.DNSServer),
 		Discovery: directory.NewIssuerDiscovery(cfg.IdPPrivateHosts),
 		IDs:       ids.NewGenerator(clock.System()), Clock: clock.System(), Logger: logger,
 		Settings: command.Settings{
@@ -174,6 +176,8 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 			TemporaryPasswordTTL: cfg.TemporaryPasswordTTL,
 			SignIn:               cfg.SignIn.toLimits(),
 			ProviderRedirectURI:  cfg.readProviderRedirectURI(),
+			PublicEmailDomains:   cfg.PublicEmailDomains,
+			DomainRecheckAfter:   cfg.DomainRecheckAfter,
 		},
 	}, nil
 }
@@ -218,9 +222,14 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		ReplaceLogo:              command.NewReplaceLogo(deps),
 		DeleteLogo:               command.NewDeleteLogo(deps),
 		UpdatePasswordPolicy:     command.NewUpdatePasswordPolicy(deps),
+		ClaimIdentityDomain:      command.NewClaimIdentityDomain(deps),
+		VerifyIdentityDomain:     command.NewVerifyIdentityDomain(deps),
+		DeleteIdentityDomain:     command.NewDeleteIdentityDomain(deps),
+		ReleaseTenantDomain:      command.NewReleaseTenantDomain(deps),
 		SigningKeys:              keys,
 		Queries:                  query.New(deps.Directory, deps.Audit, deps.Settings.Lockout, deps.Clock),
 		Logos:                    query.NewLogos(deps.Directory, deps.Logos),
+		Domains:                  query.NewDomains(deps.Domains),
 		Onboardings:              query.NewOnboardings(deps.Tenants, deps.InitialCredentials, deps.Directory, deps.Settings.PlatformTenantID, deps.Clock),
 		Catalog:                  deps.Catalog,
 		PlatformTenantID:         deps.Settings.PlatformTenantID,
@@ -328,6 +337,7 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 	}))
 	a.AddWorker(app.NewPollingLoop("profile-recompute", cfg.ProfileRecomputeEvery, a.Logger(), command.NewRecomputePendingProfiles(deps).Execute))
 	a.AddWorker(app.NewPollingLoop("sign-in-purge", cfg.SignIn.PurgeEvery, a.Logger(), command.NewPurgeSignIns(deps).Execute))
+	a.AddWorker(app.NewPollingLoop("domain-recheck", cfg.DomainRecheckEvery, a.Logger(), command.NewRecheckIdentityDomains(deps).Execute))
 	closeRelay := func() {}
 	if slices.Contains(cfg.Workers, workerRelay) {
 		producer, err := relay.NewProducer(cfg.KafkaBrokers)

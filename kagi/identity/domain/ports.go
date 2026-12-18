@@ -143,6 +143,21 @@ type IssuerEndpoints struct {
 	UserinfoURL      string
 }
 
+// DomainRepository keeps the tenant's claimed domains, under RLS. SaveTenantDomain answers ErrDomainTaken when
+// another tenant already verified the domain.
+type DomainRepository interface {
+	ListTenantDomains(ctx context.Context) ([]TenantDomain, error)
+	FindTenantDomain(ctx context.Context, domain string) (TenantDomain, error)
+	AddTenantDomain(ctx context.Context, domain TenantDomain) error
+	SaveTenantDomain(ctx context.Context, domain TenantDomain) error
+	DeleteTenantDomain(ctx context.Context, domain string) error
+}
+
+// DNSResolver reads the TXT records of a name; a name without them answers none and no error.
+type DNSResolver interface {
+	LookupTXT(ctx context.Context, name string) ([]string, error)
+}
+
 // IssuerDiscovery reads <issuer>/.well-known/openid-configuration. It answers ErrIssuerDiscovery when the issuer does
 // not answer, answers no endpoints or names another issuer (OpenID Connect Discovery 1.0, section 4.3).
 type IssuerDiscovery interface {

@@ -151,6 +151,9 @@ func buildServer(t *testing.T, signer keys.Signer, logos domain.LogoStore) *serv
 			UpdatePasswordRecovery: command.NewUpdatePasswordRecovery(d), UpdateBranding: command.NewUpdateBranding(d),
 			ReplaceLogo: command.NewReplaceLogo(d), DeleteLogo: command.NewDeleteLogo(d), Logos: query.NewLogos(d.Directory, d.Logos),
 			UpdatePasswordPolicy: command.NewUpdatePasswordPolicy(d), SigningKeys: signingKeys,
+			ClaimIdentityDomain: command.NewClaimIdentityDomain(d), VerifyIdentityDomain: command.NewVerifyIdentityDomain(d),
+			DeleteIdentityDomain: command.NewDeleteIdentityDomain(d), ReleaseTenantDomain: command.NewReleaseTenantDomain(d),
+			Domains: query.NewDomains(d.Domains),
 			Queries: query.New(d.Directory, d.Audit, d.Settings.Lockout, d.Clock), Catalog: d.Catalog,
 			PlatformTenantID: d.Settings.PlatformTenantID, ProviderRedirectURI: providerRedirectURI,
 		},
@@ -649,4 +652,42 @@ func TestIPAllowlistAPI(t *testing.T) {
 	if entry["cidr"] != "203.0.113.0/24" || entry["label"] != "office" || entry["key"] != "console" {
 		t.Fatalf("saved = %v", saved.body)
 	}
+}
+
+func TestIdentityDomainsAPI(t *testing.T) {
+	s := newServer(t)
+	read := s.sign(identitytest.TenantID, adminSubject, "kagi:idps:read")
+	write := s.signMFA(identitytest.TenantID, adminSubject, "kagi:idps:write")
+
+	s.call("POST", "/v1/identity-domains", `{"domain":"acme.com"}`, read).expect(t, 403, "KUMI-0004")
+	s.call("POST", "/v1/identity-domains", `{"domain":"acme.com"}`, s.sign(identitytest.TenantID, adminSubject, "kagi:idps:write")).expect(t, 403, "KAGI-0012")
+	s.call("POST", "/v1/identity-domains", `{"domain":"gmail.com"}`, write).expect(t, 400, "KAGI-0041")
+	s.call("POST", "/v1/identity-domains", `{"domain":"not a domain"}`, write).expect(t, 400, "KUMI-0001")
+	claimed := s.call("POST", "/v1/identity-domains", `{"domain":"Acme.com"}`, write).expect(t, 201, "")
+	value, _ := claimed.body["txt_value"].(string)
+	if claimed.body["domain"] != "acme.com" || claimed.body["status"] != "pending" || claimed.body["txt_name"] != "_kumi-challenge.acme.com" ||
+		!strings.HasPrefix(value, "kumi-verify=") || claimed.body["verified_at"] != nil {
+		t.Fatalf("claimed = %v", claimed.body)
+	}
+	s.call("POST", "/v1/identity-domains", `{"domain":"acme.com"}`, write).expect(t, 409, "KUMI-0006")
+
+	s.call("POST", "/v1/identity-domains/acme.com/verify", "", write).expect(t, 409, "KAGI-0042")
+	s.env.DNS.SetTXT("_kumi-challenge.acme.com", value)
+	verified := s.call("POST", "/v1/identity-domains/acme.com/verify", "", write).expect(t, 200, "")
+	if verified.body["status"] != "verified" || verified.body["verified_at"] == nil {
+		t.Fatalf("verified = %v", verified.body)
+	}
+	s.call("POST", "/v1/identity-domains/other.com/verify", "", write).expect(t, 404, "KUMI-0005")
+
+	list := s.call("GET", "/v1/identity-domains", "", read).expect(t, 200, "")
+	if data := list.body["data"].([]any); len(data) != 1 || data[0].(map[string]any)["status"] != "verified" {
+		t.Fatalf("list = %v", list.body)
+	}
+
+	release := "/v1/tenants/" + identitytest.TenantID.String() + "/identity-domains/acme.com/release"
+	s.call("POST", release, "", s.signMFA(identitytest.TenantID, adminSubject, "kagi:tenants:write")).expect(t, 403, "")
+	s.call("POST", release, "", s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:write")).expect(t, 204, "")
+	s.call("DELETE", "/v1/identity-domains/acme.com", "", write).expect(t, 404, "KUMI-0005")
+	s.call("POST", "/v1/identity-domains", `{"domain":"acme.com"}`, write).expect(t, 201, "")
+	s.call("DELETE", "/v1/identity-domains/acme.com", "", write).expect(t, 204, "")
 }

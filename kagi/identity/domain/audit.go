@@ -17,6 +17,7 @@ const (
 	TargetMessaging        TargetType = "messaging_provider"
 	TargetLoginSettings    TargetType = "login_settings"
 	TargetProfile          TargetType = "profile"
+	TargetDomain           TargetType = "domain"
 )
 
 type Channel string
@@ -80,6 +81,11 @@ const (
 	ActionSignInPassword      = "signin.password_changed"
 	ActionSignInMFAEnrolled   = "signin.mfa_enrolled"
 	ActionSignInAmbiguous     = "signin.ambiguous_email"
+	ActionDomainClaimed       = "domain.claimed"
+	ActionDomainVerified      = "domain.verified"
+	ActionDomainLost          = "domain.lost"
+	ActionDomainDeleted       = "domain.deleted"
+	ActionDomainReleased      = "domain.released"
 )
 
 // Actor is who asked for a change: the caller's token, or a system subject for events and workers.

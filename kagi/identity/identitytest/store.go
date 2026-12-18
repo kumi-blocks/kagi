@@ -23,7 +23,9 @@ type Store struct {
 	Rotations   []domain.KeyRotation
 	Keys        map[string]domain.SigningKeyState
 	Credentials map[ids.UUID]domain.InitialCredential
-	FailWrites  error
+	// Domains are the claimed domains by tenant and name.
+	Domains    map[ids.UUID]map[string]domain.TenantDomain
+	FailWrites error
 }
 
 var (
@@ -33,10 +35,14 @@ var (
 	_ domain.EventRecorder               = (*Store)(nil)
 	_ domain.SigningKeyRepository        = (*Store)(nil)
 	_ domain.InitialCredentialRepository = (*Store)(nil)
+	_ domain.DomainRepository            = (*Store)(nil)
 )
 
 func NewStore() *Store {
-	return &Store{Tenants: map[ids.UUID]domain.Tenant{}, Keys: map[string]domain.SigningKeyState{}, Credentials: map[ids.UUID]domain.InitialCredential{}}
+	return &Store{
+		Tenants: map[ids.UUID]domain.Tenant{}, Keys: map[string]domain.SigningKeyState{}, Credentials: map[ids.UUID]domain.InitialCredential{},
+		Domains: map[ids.UUID]map[string]domain.TenantDomain{},
+	}
 }
 
 type txKey struct{}
