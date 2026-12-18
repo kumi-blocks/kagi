@@ -32,6 +32,8 @@ const (
 	forwardedFor  = "203.0.113.250"
 	signInCodeTTL = 10 * time.Second
 	timingRuns    = 7
+
+	backfilledLine = "sign-in emails backfilled"
 )
 
 // consoleBFF is the console's BFF as Kagi sees it: the keys at KAGI_CONSOLE_JWKS_URI sign its assertions on
@@ -162,7 +164,7 @@ func TestConsoleSignInEndToEnd(t *testing.T) {
 		"KAGI_SIGN_IN_CODE_TTL=" + signInCodeTTL.String(),
 	}})
 	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write kagi:users:read")
-	waitForLog(t, f, "unique email index ensured")
+	waitForLog(t, f, backfilledLine)
 
 	tenant := ids.NewV7()
 	provisionTenant(t, f, platformToken, tenant)
@@ -184,7 +186,9 @@ func TestConsoleSignInEndToEnd(t *testing.T) {
 	}
 
 	t.Run("email_unavailable on create", func(t *testing.T) {
+		checkEmailUnavailable(t, f, adminToken, "ANA@acme.test")
 		checkEmailUnavailable(t, f, adminToken, " ANA@acme.test ")
+		checkSignInEmailIndex(t, f, adminToken)
 	})
 	t.Run("assertion checks", func(t *testing.T) {
 		checkConsoleAssertion(t, f, bff)
@@ -234,8 +238,8 @@ func TestConsoleSignInEndToEnd(t *testing.T) {
 	t.Run("audit takes the assertion IP", func(t *testing.T) {
 		checkSignInAudit(t, f, adminToken)
 	})
-	t.Run("repeated emails keep the index off", func(t *testing.T) {
-		checkRepeatedEmails(t, f, bff, platformToken)
+	t.Run("restarts and repeated emails", func(t *testing.T) {
+		checkRepeatedEmails(t, f, bff, adminToken, platformToken)
 	})
 }
 
@@ -250,7 +254,7 @@ func checkEmailUnavailable(t *testing.T, f startedFork, adminToken, email string
 	var problem struct {
 		Code string `json:"code"`
 	}
-	body := fmt.Sprintf(`{"username":"ana2","email":%q,"profiles":["auditor"]}`, strings.TrimSpace(email))
+	body := fmt.Sprintf(`{"username":"ana2","email":%q,"profiles":["auditor"]}`, email)
 	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/users", body, http.StatusConflict, &problem)
 	if problem.Code != "KAGI-0020" {
 		t.Fatalf("code = %s", problem.Code)
@@ -492,23 +496,70 @@ func checkSignInAudit(t *testing.T, f startedFork, adminToken string) {
 	}
 }
 
-// checkRepeatedEmails gives two people one email behind the index's back, as a database from before the index has:
-// the fork warns at start and keeps the index off, the email cannot sign in, and the create still refuses it.
-func checkRepeatedEmails(t *testing.T, f startedFork, bff consoleBFF, platformToken string) {
+// checkSignInEmailIndex moves a person's email behind the application's back, so only the unique index on
+// sign_in_email still holds the old one: a create with it passes the application's check and the index answers 409.
+func checkSignInEmailIndex(t *testing.T, f startedFork, adminToken string) {
 	t.Helper()
-	execCasdoorSQL(t, f, `DROP INDEX IF EXISTS kumi_user_console_email`)
-	execCasdoorSQL(t, f, `UPDATE "user" SET email = 'timing0@acme.test' WHERE name = 'timing1' AND owner <> 'built-in'`)
+	createPerson(t, f, adminToken, "race", "race@acme.test")
+	execCasdoorSQL(t, f, `UPDATE "user" SET email = 'race-moved@acme.test' WHERE name = 'race' AND owner <> 'built-in'`)
+	checkEmailUnavailable(t, f, adminToken, "Race@acme.test")
+}
+
+// checkRepeatedEmails first restarts the fork twice over the column and its unique index, which the table sync must
+// read as its own. Then it gives two people one email behind the index's back, as a database from before the column
+// has: the fork warns at start by hash, the email cannot sign in, and the create still refuses it.
+func checkRepeatedEmails(t *testing.T, f startedFork, bff consoleBFF, adminToken, platformToken string) {
+	t.Helper()
+	for range 2 {
+		restartAndBackfill(t, f, platformToken)
+	}
+	if out := readLog(t, f); strings.Contains(out, "panic") {
+		t.Fatal("the fork panicked on a restart")
+	}
+	if got := queryCasdoorSQL(t, f, `SELECT count(*)::text FROM pg_indexes WHERE tablename = 'user' AND indexname = 'UQE_user_sign_in_email'`); got != "1" {
+		t.Fatalf("unique index on sign_in_email = %s", got)
+	}
+	if got := queryCasdoorSQL(t, f, `SELECT sign_in_email FROM "user" WHERE name = 'timing0' AND owner <> 'built-in'`); got != "timing0@acme.test" {
+		t.Fatalf("sign_in_email of timing0 = %q", got)
+	}
+
+	execCasdoorSQL(t, f, `UPDATE "user" SET email = 'timing0@acme.test', sign_in_email = NULL WHERE name = 'timing1' AND owner <> 'built-in'`)
+	restartAndBackfill(t, f, platformToken)
+	out := readLog(t, f)
+	if !strings.Contains(out, "email repeated among the tenants' people") || strings.Contains(out, "timing0@acme.test") {
+		t.Fatal("the fork must warn of the repeated email by its hash only")
+	}
+	if got := queryCasdoorSQL(t, f, `SELECT coalesce(sign_in_email, 'null') FROM "user" WHERE name = 'timing1' AND owner <> 'built-in'`); got != "null" {
+		t.Fatalf("the backfill gave the repeated email to timing1: %s", got)
+	}
+	bff.startSignIn(t, f, "198.51.100.80", "timing0@acme.test", userPassword, newPKCE()).expect(t, http.StatusUnauthorized, "KAGI-0014")
+	checkEmailUnavailable(t, f, adminToken, "timing0@acme.test")
+}
+
+func restartAndBackfill(t *testing.T, f startedFork, platformToken string) {
+	t.Helper()
+	backfilled := countLogLines(t, f, backfilledLine)
 	f.restart(t)
-	waitForLog(t, f, "unique email index not created")
+	for deadline := time.Now().Add(2 * time.Minute); countLogLines(t, f, backfilledLine) == backfilled; time.Sleep(time.Second) {
+		if time.Now().After(deadline) {
+			t.Fatal("the restarted fork never backfilled the sign-in emails")
+		}
+	}
 	waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write kagi:users:read")
-	out, err := os.ReadFile(f.log)
+}
+
+func queryCasdoorSQL(t *testing.T, f startedFork, sql string) string {
+	t.Helper()
+	conn, err := pgx.Connect(t.Context(), f.casdoorDB)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(out), "email repeated among the tenants' people") || strings.Contains(string(out), "timing0@acme.test") {
-		t.Fatal("the fork must warn of the repeated email by its hash only")
+	defer conn.Close(context.Background())
+	var value string
+	if err = conn.QueryRow(t.Context(), sql).Scan(&value); err != nil {
+		t.Fatalf("%s: %v", sql, err)
 	}
-	bff.startSignIn(t, f, "198.51.100.80", "timing0@acme.test", userPassword, newPKCE()).expect(t, http.StatusUnauthorized, "KAGI-0014")
+	return value
 }
 
 func execCasdoorSQL(t *testing.T, f startedFork, sql string, args ...any) {
@@ -521,6 +572,20 @@ func execCasdoorSQL(t *testing.T, f startedFork, sql string, args ...any) {
 	if _, err = conn.Exec(t.Context(), sql, args...); err != nil {
 		t.Fatalf("%s: %v", sql, err)
 	}
+}
+
+func readLog(t *testing.T, f startedFork) string {
+	t.Helper()
+	out, err := os.ReadFile(f.log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}
+
+func countLogLines(t *testing.T, f startedFork, line string) int {
+	t.Helper()
+	return strings.Count(readLog(t, f), line)
 }
 
 func waitForLog(t *testing.T, f startedFork, line string) {

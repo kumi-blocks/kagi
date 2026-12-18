@@ -108,9 +108,10 @@ func (syncer *Syncer) updateUserForOriginalFields(user *User, key string) (bool,
 		columns = append(columns, "lark")
 	}
 
+	columns = includeSignInEmail(user, columns)
 	affected, err := ormer.Engine.Where(key+" = ? and owner = ?", syncer.getUserValue(&oldUser, key), oldUser.Owner).Cols(columns...).Update(user)
 	if err != nil {
-		return false, err
+		return false, mapSignInEmailError(err)
 	}
 
 	if affected != 0 {

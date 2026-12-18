@@ -2,6 +2,7 @@ package casdoor
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"strings"
 	"time"
@@ -84,6 +85,9 @@ func (a *Admin) AddUser(_ context.Context, user domain.User) error {
 		SignupApplication:  domain.BuildConsoleAppName(user.TenantID),
 		Properties:         properties,
 	}, lang)
+	if errors.Is(err, object.ErrSignInEmailTaken) {
+		return errs.New(domain.ErrEmailUnavailable, "another person already has the email")
+	}
 	return err
 }
 

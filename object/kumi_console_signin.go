@@ -17,12 +17,12 @@ package object
 import (
 	"errors"
 	"fmt"
-	"strconv"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/kumi-blocks/kagi/conf"
 	"github.com/kumi-blocks/kagi/i18n"
 	"github.com/kumi-blocks/kagi/util"
 )
@@ -36,7 +36,6 @@ const (
 
 	kumiConsoleUserType     = "normal-user"
 	kumiConsolePasswordType = "bcrypt"
-	kumiConsoleEmailIndex   = "kumi_user_console_email"
 	kumiConsoleUserFilter   = "type = 'normal-user' AND owner NOT IN ('built-in', 'admin') AND email <> ''"
 )
 
@@ -215,26 +214,47 @@ type KumiRepeatedEmail struct {
 	Count int
 }
 
-// EnsureKumiConsoleEmailIndex makes the database refuse a second person with the same email, once no email repeats.
-// It answers the repeated emails, and creates no index while there is one. Only Postgres has partial expression
-// indexes; on another database the application check is the only one.
-func EnsureKumiConsoleEmailIndex() ([]KumiRepeatedEmail, bool, error) {
-	if conf.GetConfigString("driverName") != "postgres" {
-		return nil, false, nil
-	}
-	rows, err := ormer.Engine.QueryString(`SELECT lower(email) AS email, count(*) AS count FROM "user" WHERE ` + kumiConsoleUserFilter +
-		` GROUP BY lower(email) HAVING count(*) > 1`)
+// BackfillSignInEmails gives sign_in_email to the tenants' people without one, as a database from before the column
+// has. An email more than one person has stays NULL and is answered: those people do not sign in to the console until
+// an admin fixes it. It answers how many people it filled.
+func BackfillSignInEmails() ([]KumiRepeatedEmail, int, error) {
+	rows, err := ormer.Engine.QueryString(`SELECT owner, name, email, sign_in_email FROM "user" WHERE ` + kumiConsoleUserFilter)
 	if err != nil {
-		return nil, false, err
+		return nil, 0, err
 	}
-	repeated := make([]KumiRepeatedEmail, 0, len(rows))
+	people := map[string][]map[string]string{}
 	for _, row := range rows {
-		count, _ := strconv.Atoi(row["count"])
-		repeated = append(repeated, KumiRepeatedEmail{Email: row["email"], Count: count})
+		email := NormalizeKumiConsoleEmail(row["email"])
+		if email != "" {
+			people[email] = append(people[email], row)
+		}
 	}
-	if len(repeated) > 0 {
-		return repeated, false, nil
+	emails := slices.Sorted(maps.Keys(people))
+	repeated := []KumiRepeatedEmail{}
+	filled := 0
+	for _, email := range emails {
+		group := people[email]
+		if len(group) > 1 {
+			repeated = append(repeated, KumiRepeatedEmail{Email: email, Count: len(group)})
+			continue
+		}
+		if group[0]["sign_in_email"] != "" {
+			continue
+		}
+		affected, err := fillSignInEmail(group[0]["owner"], group[0]["name"], email)
+		if err != nil {
+			return nil, filled, err
+		}
+		filled += int(affected)
 	}
-	_, err = ormer.Engine.Exec(`CREATE UNIQUE INDEX IF NOT EXISTS ` + kumiConsoleEmailIndex + ` ON "user" (lower(email)) WHERE ` + kumiConsoleUserFilter)
-	return nil, err == nil, err
+	return repeated, filled, nil
+}
+
+func fillSignInEmail(owner string, name string, email string) (int64, error) {
+	result, err := ormer.Engine.Exec(`UPDATE "user" SET sign_in_email = ? WHERE owner = ? AND name = ? AND sign_in_email IS NULL `+
+		`AND NOT EXISTS (SELECT 1 FROM "user" WHERE sign_in_email = ?)`, email, owner, name, email)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

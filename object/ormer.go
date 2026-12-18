@@ -100,6 +100,10 @@ func InitAdapter() {
 		}
 	}
 
+	if err := checkDriverName(conf.GetConfigString("driverName")); err != nil {
+		panic(err)
+	}
+
 	if createDatabase {
 		err := createDatabaseForPostgres(conf.GetConfigString("driverName"), conf.GetConfigDataSourceName(), conf.GetConfigString("dbName"))
 		if err != nil {
@@ -116,6 +120,15 @@ func InitAdapter() {
 	tableNamePrefix := conf.GetConfigString("tableNamePrefix")
 	tbMapper := names.NewPrefixMapper(names.SnakeMapper{}, tableNamePrefix)
 	ormer.Engine.SetTableMapper(tbMapper)
+}
+
+// checkDriverName refuses any database but Postgres (ADR 31): Kagi's own tables, its migrations and the unique
+// sign-in email need it.
+func checkDriverName(driverName string) error {
+	if driverName != "postgres" {
+		return fmt.Errorf("kagi runs only on Postgres: set driverName = postgres in app.conf, not %q", driverName)
+	}
+	return nil
 }
 
 func CreateTables() {

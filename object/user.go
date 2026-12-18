@@ -34,10 +34,17 @@ import (
 	"github.com/kumi-blocks/kagi/faceId"
 	"github.com/kumi-blocks/kagi/i18n"
 	"github.com/kumi-blocks/kagi/util"
+	"github.com/lib/pq"
+	"github.com/lib/pq/pqerror"
 	"github.com/xorm-io/builder"
 	"github.com/xorm-io/core"
 	"github.com/xorm-io/xorm"
 )
+
+const signInEmailIndex = "UQE_user_sign_in_email"
+
+// ErrSignInEmailTaken is the refusal of the unique index on sign_in_email: another person of a tenant has the email.
+var ErrSignInEmailTaken = errors.New("another person of a tenant already has the email")
 
 const (
 	UserPropertiesWechatUnionId = "wechatUnionId"
@@ -80,6 +87,7 @@ type User struct {
 	AvatarType           string     `xorm:"varchar(100)" json:"avatarType"`
 	PermanentAvatar      string     `xorm:"varchar(500)" json:"permanentAvatar"`
 	Email                string     `xorm:"varchar(100) index" json:"email"`
+	SignInEmail          *string    `xorm:"varchar(100) null unique" json:"-"`
 	EmailVerified        bool       `json:"emailVerified"`
 	Phone                string     `xorm:"varchar(100) index" json:"phone"`
 	CountryCode          string     `xorm:"varchar(6)" json:"countryCode"`
@@ -1062,11 +1070,44 @@ func updateUser(id string, user *User, columns []string) (int64, error) {
 		columns = append(columns, "hash")
 	}
 
+	columns = includeSignInEmail(user, columns)
+
 	affected, err := ormer.Engine.ID(core.PK{owner, name}).Cols(columns...).Update(user)
 	if err != nil {
-		return 0, err
+		return 0, mapSignInEmailError(err)
 	}
 	return affected, nil
+}
+
+// setSignInEmail gives a person of a tenant the normalized email, which the unique index keeps to one person of the
+// installation; apps, the built-in organization and people without email keep NULL.
+func setSignInEmail(user *User) {
+	email := NormalizeKumiConsoleEmail(user.Email)
+	if user.Type != kumiConsoleUserType || user.Owner == "built-in" || user.Owner == "admin" || email == "" {
+		user.SignInEmail = nil
+		return
+	}
+	user.SignInEmail = &email
+}
+
+// includeSignInEmail sets sign_in_email and adds it to the columns of an update that writes the email.
+func includeSignInEmail(user *User, columns []string) []string {
+	if len(columns) > 0 && !util.InSlice(columns, "email") {
+		return columns
+	}
+	setSignInEmail(user)
+	if len(columns) > 0 && !util.InSlice(columns, "sign_in_email") {
+		columns = append(columns, "sign_in_email")
+	}
+	return columns
+}
+
+func mapSignInEmailError(err error) error {
+	var pqErr *pq.Error
+	if errors.As(err, &pqErr) && pqErr.Code == pqerror.UniqueViolation && pqErr.Constraint == signInEmailIndex {
+		return fmt.Errorf("%w: %s", ErrSignInEmailTaken, pqErr.Message)
+	}
+	return err
 }
 
 func UpdateUserForAllFields(id string, user *User) (bool, error) {
@@ -1104,6 +1145,7 @@ func UpdateUserForAllFields(id string, user *User) (bool, error) {
 	}
 
 	user.UpdatedTime = util.GetCurrentTime()
+	setSignInEmail(user)
 
 	if len(user.Groups) > 0 {
 		_, err = userEnforcer.UpdateGroupsForUser(user.GetId(), user.Groups)
@@ -1114,7 +1156,7 @@ func UpdateUserForAllFields(id string, user *User) (bool, error) {
 
 	affected, err := ormer.Engine.ID(core.PK{owner, name}).AllCols().Update(user)
 	if err != nil {
-		return false, err
+		return false, mapSignInEmailError(err)
 	}
 
 	if affected != 0 {
@@ -1247,9 +1289,10 @@ func AddUser(user *User, lang string) (bool, error) {
 		user.Name = strings.ToLower(user.Name)
 	}
 
+	setSignInEmail(user)
 	affected, err := ormer.Engine.Insert(user)
 	if err != nil {
-		return false, err
+		return false, mapSignInEmailError(err)
 	}
 
 	if affected != 0 {
@@ -1301,12 +1344,13 @@ func AddUsers(users []*User) (bool, error) {
 		if isUsernameLowered {
 			user.Name = strings.ToLower(user.Name)
 		}
+		setSignInEmail(user)
 	}
 
 	affected, err := ormer.Engine.Insert(users)
 	if err != nil {
 		if !strings.Contains(err.Error(), "Duplicate entry") {
-			return false, err
+			return false, mapSignInEmailError(err)
 		}
 	}
 

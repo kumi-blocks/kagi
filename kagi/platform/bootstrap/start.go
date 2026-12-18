@@ -276,8 +276,8 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 		}
 		return err
 	}))
-	a.AddWorker(newStartupTask("unique-emails", a.Logger(), func(ctx context.Context) error {
-		return ensureUniqueEmails(ctx, a.Logger())
+	a.AddWorker(newStartupTask("sign-in-emails", a.Logger(), func(ctx context.Context) error {
+		return backfillSignInEmails(ctx, a.Logger())
 	}))
 	a.AddWorker(app.NewPollingLoop("sign-in-purge", cfg.SignIn.PurgeEvery, a.Logger(), command.NewPurgeSignIns(deps).Execute))
 	closeRelay := func() {}
@@ -303,11 +303,10 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 	return closeRelay, nil
 }
 
-// ensureUniqueEmails makes the identity provider's database refuse a repeated email of a person once none repeats
-// (ADR 30 point 2). The identity provider keeps its own database, so this is no migration of Kagi's schema. While
+// backfillSignInEmails gives the people from before the unique sign-in email theirs (ADR 30 point 2, ADR 31). While
 // emails repeat, the people with them do not sign in to the console and the log names them by hash.
-func ensureUniqueEmails(ctx context.Context, logger *slog.Logger) error {
-	repeated, created, err := casdoor.EnsureUniqueEmails(ctx)
+func backfillSignInEmails(ctx context.Context, logger *slog.Logger) error {
+	repeated, filled, err := casdoor.BackfillSignInEmails(ctx)
 	if err != nil {
 		return err
 	}
@@ -315,12 +314,7 @@ func ensureUniqueEmails(ctx context.Context, logger *slog.Logger) error {
 		logger.WarnContext(ctx, "email repeated among the tenants' people: they cannot sign in to the console until an admin fixes it",
 			"email_hash", hex.EncodeToString(domain.HashSignInKey(r.Email)), "people", r.Count)
 	}
-	if len(repeated) > 0 {
-		logger.WarnContext(ctx, "unique email index not created", "kagi_duplicate_emails", len(repeated))
-	}
-	if created {
-		logger.InfoContext(ctx, "unique email index ensured")
-	}
+	logger.InfoContext(ctx, "sign-in emails backfilled", "people", filled, "kagi_duplicate_emails", len(repeated))
 	return nil
 }
 

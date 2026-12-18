@@ -232,8 +232,8 @@ func (c *ConsoleClients) useJTI(jti string, until time.Time) bool {
 	return true
 }
 
-// EnsureUniqueEmails creates the identity provider's unique index of the people's emails when no email repeats, and
-// answers the repeated ones (ADR 30 point 2).
-func EnsureUniqueEmails(_ context.Context) ([]object.KumiRepeatedEmail, bool, error) {
-	return object.EnsureKumiConsoleEmailIndex()
+// BackfillSignInEmails fills the unique sign-in email of the people from before it, and answers the repeated emails
+// and how many people it filled (ADR 30 point 2, ADR 31).
+func BackfillSignInEmails(_ context.Context) ([]object.KumiRepeatedEmail, int, error) {
+	return object.BackfillSignInEmails()
 }
