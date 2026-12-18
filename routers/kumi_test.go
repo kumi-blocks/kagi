@@ -15,11 +15,14 @@
 package routers
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 
 	"github.com/beego/beego/v2/server/web/context"
+	"github.com/kumi-blocks/kagi/object"
 )
 
 func runKumiSurfaceFilter(req *http.Request, api http.Handler) *httptest.ResponseRecorder {
@@ -106,5 +109,37 @@ func TestKumiSurfaceHidesTheBuiltInOrganization(t *testing.T) {
 	recorder := runKumiSurfaceFilter(httptest.NewRequest(http.MethodGet, "/api/login/oauth/access_token?client_id=app-built-in-x", nil), nil)
 	if recorder.Code != http.StatusOK || recorder.Body.Len() != 0 {
 		t.Errorf("a client named like the built-in app was answered by the filter: %d", recorder.Code)
+	}
+}
+
+func TestKumiDiscoveryAdvertisesOnlyTheServedEndpoints(t *testing.T) {
+	discovery := object.GetOidcDiscovery("kagi.test", "")
+	for _, endpoint := range []string{
+		discovery.TokenEndpoint, discovery.UserinfoEndpoint, discovery.JwksUri, discovery.IntrospectionEndpoint, discovery.RevocationEndpoint,
+	} {
+		u, err := url.Parse(endpoint)
+		if err != nil || !isKumiProtocolPath(u.Path) {
+			t.Errorf("discovery advertises %q, which the engine does not serve", endpoint)
+		}
+	}
+
+	raw, err := json.Marshal(discovery)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]any
+	if err = json.Unmarshal(raw, &fields); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{
+		"authorization_endpoint", "end_session_endpoint", "response_modes_supported", "request_object_signing_alg_values_supported",
+		"authorization_response_iss_parameter_supported",
+	} {
+		if _, ok := fields[field]; ok {
+			t.Errorf("discovery advertises %s = %v", field, fields[field])
+		}
+	}
+	if fields["request_parameter_supported"] != false || fields["request_uri_parameter_supported"] != false {
+		t.Errorf("request objects advertised: %v, %v", fields["request_parameter_supported"], fields["request_uri_parameter_supported"])
 	}
 }

@@ -32,30 +32,25 @@ import (
 )
 
 type OidcDiscovery struct {
-	Issuer                                     string   `json:"issuer"`
-	AuthorizationEndpoint                      string   `json:"authorization_endpoint"`
-	TokenEndpoint                              string   `json:"token_endpoint"`
-	TokenEndpointAuthMethodsSupported          []string `json:"token_endpoint_auth_methods_supported"`
-	UserinfoEndpoint                           string   `json:"userinfo_endpoint"`
-	JwksUri                                    string   `json:"jwks_uri"`
-	IntrospectionEndpoint                      string   `json:"introspection_endpoint"`
-	RevocationEndpoint                         string   `json:"revocation_endpoint"`
-	ResponseTypesSupported                     []string `json:"response_types_supported"`
-	ResponseModesSupported                     []string `json:"response_modes_supported"`
-	GrantTypesSupported                        []string `json:"grant_types_supported"`
-	SubjectTypesSupported                      []string `json:"subject_types_supported"`
-	IdTokenSigningAlgValuesSupported           []string `json:"id_token_signing_alg_values_supported"`
-	ScopesSupported                            []string `json:"scopes_supported"`
-	CodeChallengeMethodsSupported              []string `json:"code_challenge_methods_supported"`
-	ClaimsSupported                            []string `json:"claims_supported"`
-	RequestParameterSupported                  bool     `json:"request_parameter_supported"`
-	RequestUriParameterSupported               bool     `json:"request_uri_parameter_supported"`
-	RequestObjectSigningAlgValuesSupported     []string `json:"request_object_signing_alg_values_supported"`
-	EndSessionEndpoint                         string   `json:"end_session_endpoint"`
-	BackchannelLogoutSupported                 bool     `json:"backchannel_logout_supported"`                   // OIDC Back-Channel Logout 1.0
-	BackchannelLogoutSessionSupported          bool     `json:"backchannel_logout_session_supported"`           // OIDC Back-Channel Logout 1.0
-	DPoPSigningAlgValuesSupported              []string `json:"dpop_signing_alg_values_supported,omitempty"`    // RFC 9449
-	AuthorizationResponseIssParameterSupported bool     `json:"authorization_response_iss_parameter_supported"` // RFC 9207
+	Issuer                            string   `json:"issuer"`
+	TokenEndpoint                     string   `json:"token_endpoint"`
+	TokenEndpointAuthMethodsSupported []string `json:"token_endpoint_auth_methods_supported"`
+	UserinfoEndpoint                  string   `json:"userinfo_endpoint"`
+	JwksUri                           string   `json:"jwks_uri"`
+	IntrospectionEndpoint             string   `json:"introspection_endpoint"`
+	RevocationEndpoint                string   `json:"revocation_endpoint"`
+	ResponseTypesSupported            []string `json:"response_types_supported"`
+	GrantTypesSupported               []string `json:"grant_types_supported"`
+	SubjectTypesSupported             []string `json:"subject_types_supported"`
+	IdTokenSigningAlgValuesSupported  []string `json:"id_token_signing_alg_values_supported"`
+	ScopesSupported                   []string `json:"scopes_supported"`
+	CodeChallengeMethodsSupported     []string `json:"code_challenge_methods_supported"`
+	ClaimsSupported                   []string `json:"claims_supported"`
+	RequestParameterSupported         bool     `json:"request_parameter_supported"`
+	RequestUriParameterSupported      bool     `json:"request_uri_parameter_supported"`
+	BackchannelLogoutSupported        bool     `json:"backchannel_logout_supported"`                // OIDC Back-Channel Logout 1.0
+	BackchannelLogoutSessionSupported bool     `json:"backchannel_logout_session_supported"`        // OIDC Back-Channel Logout 1.0
+	DPoPSigningAlgValuesSupported     []string `json:"dpop_signing_alg_values_supported,omitempty"` // RFC 9449
 }
 
 var (
@@ -161,8 +156,11 @@ func GetOidcIssuerByApplication(host string, application *Application) (string, 
 	return GetOidcIssuer(host), nil
 }
 
+// GetOidcDiscovery advertises only the endpoints the engine serves. There is no authorization_endpoint: the console's
+// codes come from the sign-in API of /v1 and SSO returns through the console's BFF (ADR 30, ADR 34), so the authorize
+// request, its response modes and request objects, and the logout endpoint of the hosted pages are not offered.
 func GetOidcDiscovery(host string, applicationName string) OidcDiscovery {
-	originFrontend, originBackend := getOriginFromHost(host)
+	_, originBackend := getOriginFromHost(host)
 
 	// Issuer must match the `iss` claim in JWT tokens so that clients can validate tokens correctly
 	issuer := originBackend
@@ -174,8 +172,6 @@ func GetOidcDiscovery(host string, applicationName string) OidcDiscovery {
 
 	// Default OIDC scopes
 	scopes := []string{"openid", "email", "profile", "address", "phone", "offline_access"}
-
-	authorizationEndpoint := fmt.Sprintf("%s/login/oauth/authorize", originFrontend)
 
 	// Merge application-specific custom scopes if application is provided
 	if applicationName != "" {
@@ -202,30 +198,25 @@ func GetOidcDiscovery(host string, applicationName string) OidcDiscovery {
 	// https://accounts.google.com/.well-known/openid-configuration
 	// https://access.line.me/.well-known/openid-configuration
 	oidcDiscovery := OidcDiscovery{
-		Issuer:                                     issuer,
-		AuthorizationEndpoint:                      authorizationEndpoint,
-		TokenEndpoint:                              fmt.Sprintf("%s/api/login/oauth/access_token", originBackend),
-		TokenEndpointAuthMethodsSupported:          []string{"client_secret_basic", "client_secret_post", "private_key_jwt", "none"},
-		UserinfoEndpoint:                           fmt.Sprintf("%s/api/userinfo", originBackend),
-		JwksUri:                                    jwksUri,
-		IntrospectionEndpoint:                      fmt.Sprintf("%s/api/login/oauth/introspect", originBackend),
-		RevocationEndpoint:                         fmt.Sprintf("%s/api/login/oauth/revoke", originBackend),
-		ResponseTypesSupported:                     []string{"code"},
-		ResponseModesSupported:                     []string{"query", "form_post"},
-		GrantTypesSupported:                        kumi.ListAllowedGrantTypes(),
-		SubjectTypesSupported:                      []string{"public"},
-		IdTokenSigningAlgValuesSupported:           []string{"RS256", "RS512", "ES256", "ES384", "ES512"},
-		ScopesSupported:                            scopes,
-		CodeChallengeMethodsSupported:              []string{"S256"},
-		ClaimsSupported:                            []string{"iss", "ver", "sub", "aud", "iat", "exp", "id", "type", "displayName", "avatar", "permanentAvatar", "email", "phone", "location", "affiliation", "title", "homepage", "bio", "tag", "region", "language", "score", "ranking", "isOnline", "isAdmin", "isForbidden", "signupApplication", "ldap"},
-		RequestParameterSupported:                  true,
-		RequestUriParameterSupported:               false,
-		RequestObjectSigningAlgValuesSupported:     RequestObjectSigningAlgs,
-		EndSessionEndpoint:                         fmt.Sprintf("%s/api/logout", originBackend),
-		BackchannelLogoutSupported:                 true,
-		BackchannelLogoutSessionSupported:          true,
-		DPoPSigningAlgValuesSupported:              DPoPSigningAlgs,
-		AuthorizationResponseIssParameterSupported: true,
+		Issuer:                            issuer,
+		TokenEndpoint:                     fmt.Sprintf("%s/api/login/oauth/access_token", originBackend),
+		TokenEndpointAuthMethodsSupported: []string{"client_secret_basic", "client_secret_post", "private_key_jwt", "none"},
+		UserinfoEndpoint:                  fmt.Sprintf("%s/api/userinfo", originBackend),
+		JwksUri:                           jwksUri,
+		IntrospectionEndpoint:             fmt.Sprintf("%s/api/login/oauth/introspect", originBackend),
+		RevocationEndpoint:                fmt.Sprintf("%s/api/login/oauth/revoke", originBackend),
+		ResponseTypesSupported:            []string{"code"},
+		GrantTypesSupported:               kumi.ListAllowedGrantTypes(),
+		SubjectTypesSupported:             []string{"public"},
+		IdTokenSigningAlgValuesSupported:  []string{"RS256", "RS512", "ES256", "ES384", "ES512"},
+		ScopesSupported:                   scopes,
+		CodeChallengeMethodsSupported:     []string{"S256"},
+		ClaimsSupported:                   []string{"iss", "ver", "sub", "aud", "iat", "exp", "id", "type", "displayName", "avatar", "permanentAvatar", "email", "phone", "location", "affiliation", "title", "homepage", "bio", "tag", "region", "language", "score", "ranking", "isOnline", "isAdmin", "isForbidden", "signupApplication", "ldap"},
+		RequestParameterSupported:         false,
+		RequestUriParameterSupported:      false,
+		BackchannelLogoutSupported:        true,
+		BackchannelLogoutSessionSupported: true,
+		DPoPSigningAlgValuesSupported:     DPoPSigningAlgs,
 	}
 
 	if edition.Has(edition.Enterprise) {

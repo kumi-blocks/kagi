@@ -85,6 +85,9 @@ func TestTheTokenEndpointKeepsOnlyKumisGrants(t *testing.T) {
 	if !slices.Equal(discovery.CodeChallengeMethods, []string{"S256"}) {
 		t.Fatalf("code_challenge_methods_supported = %v", discovery.CodeChallengeMethods)
 	}
+	if discovery.Authorization != nil || discovery.EndSession != nil {
+		t.Fatal("discovery advertises an authorization or end session endpoint, which the engine does not serve")
+	}
 }
 
 func postTokenForm(t *testing.T, idp string, form url.Values) (int, tokenResponse) {
@@ -107,6 +110,8 @@ type openIDConfiguration struct {
 	ResponseTypes        []string `json:"response_types_supported"`
 	ResponseModes        []string `json:"response_modes_supported"`
 	CodeChallengeMethods []string `json:"code_challenge_methods_supported"`
+	Authorization        *string  `json:"authorization_endpoint"`
+	EndSession           *string  `json:"end_session_endpoint"`
 }
 
 func readDiscovery(t *testing.T, f startedFork) openIDConfiguration {
