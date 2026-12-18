@@ -4,6 +4,8 @@ package e2e
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"net"
 	"net/http"
@@ -116,6 +118,7 @@ func TestLoginPagesInABrowser(t *testing.T) {
 		authorize := "/login/oauth/authorize?" + url.Values{
 			"client_id": {tenant.String() + ".console"}, "response_type": {"code"}, "redirect_uri": {callback.url},
 			"scope": {"openid"}, "state": {"kum-125"},
+			"code_challenge": {buildS256Challenge("login-pages-verifier-0123456789abcdefghijklmnop")}, "code_challenge_method": {"S256"},
 		}.Encode()
 		b.open(t, authorize)
 		b.expectBrand(t, tenantBrand, "")
@@ -586,6 +589,12 @@ func findWebBuild(t *testing.T) string {
 		t.Fatalf("build the Kumi frontend first (cd web && yarn build --config vite.kumi.config.ts): %v", err)
 	}
 	return dir
+}
+
+// buildS256Challenge is the PKCE challenge of the verifier: the code is issued only with one (ADR 31).
+func buildS256Challenge(verifier string) string {
+	sum := sha256.Sum256([]byte(verifier))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
 type consoleCallback struct {
