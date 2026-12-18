@@ -468,6 +468,14 @@ func GetOAuthCode(userId string, clientId string, provider string, signinMethod 
 		return nil, err
 	}
 
+	// Kumi (ADR 31): refused here, before the code goes out, so no refused token is ever written
+	if tokenError := buildKumiTokenTargetError(accessToken, resource); tokenError != nil {
+		return &Code{
+			Message: tokenError.ErrorDescription,
+			Code:    "",
+		}, nil
+	}
+
 	if challenge == "null" {
 		challenge = ""
 	}

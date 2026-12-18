@@ -74,8 +74,9 @@ func checkKumiResource(resource string) *TokenError {
 	return nil
 }
 
-// checkKumiIssuedToken refuses the access token the fork is about to hand out when it carries a money scope without
-// a DPoP binding, or no scope for the resource asked; the refused token is deleted
+// checkKumiIssuedToken refuses the access token of a grant that writes it before its DPoP binding when it carries a
+// money scope without the binding, or no scope for the resource asked; the refused token is deleted. The grants of
+// Kumi's apps are checked before the write: the code at the authorize step, client_credentials before AddToken.
 func checkKumiIssuedToken(token *Token, resource string) (*TokenError, error) {
 	tokenError := buildKumiIssuedTokenError(token.AccessToken, resource)
 	if tokenError == nil {
@@ -88,11 +89,26 @@ func checkKumiIssuedToken(token *Token, resource string) (*TokenError, error) {
 }
 
 func buildKumiIssuedTokenError(accessToken string, resource string) *TokenError {
+	return buildKumiTokenError(accessToken, func(claims jwt.MapClaims) error { return kumi.CheckIssuedToken(claims, resource) })
+}
+
+// buildKumiTokenTargetError refuses, at the authorize step, a code whose access token has no scope of the resource
+func buildKumiTokenTargetError(accessToken string, resource string) *TokenError {
+	return buildKumiTokenError(accessToken, func(claims jwt.MapClaims) error { return kumi.CheckTokenTarget(claims, resource) })
+}
+
+// buildKumiMoneyBindingError refuses to redeem a code whose access token carries a money scope without a DPoP proof
+// of thumbprint jkt, before the code is used up
+func buildKumiMoneyBindingError(accessToken string, jkt string) *TokenError {
+	return buildKumiTokenError(accessToken, func(claims jwt.MapClaims) error { return kumi.CheckMoneyBinding(claims, jkt) })
+}
+
+func buildKumiTokenError(accessToken string, check func(claims jwt.MapClaims) error) *TokenError {
 	claims := jwt.MapClaims{}
 	if _, _, err := jwt.NewParser().ParseUnverified(accessToken, claims); err != nil {
 		return &TokenError{Error: EndpointError, ErrorDescription: "the issued access token is unreadable"}
 	}
-	err := kumi.CheckIssuedToken(claims, resource)
+	err := check(claims)
 	switch {
 	case errors.Is(err, kumi.ErrInvalidTarget):
 		return &TokenError{Error: InvalidTarget, ErrorDescription: err.Error()}

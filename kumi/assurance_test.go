@@ -93,6 +93,31 @@ func TestCheckIssuedTokenRefusesMoneyWithoutBinding(t *testing.T) {
 	}
 }
 
+func TestCheckTokenTargetRefusesOnlyAResourceWithoutScope(t *testing.T) {
+	if err := CheckTokenTarget(map[string]any{"scope": ""}, "urn:kumi:nagare"); !errors.Is(err, ErrInvalidTarget) {
+		t.Fatalf("err = %v, want invalid target", err)
+	}
+	if err := CheckTokenTarget(map[string]any{"scope": ""}, ""); err != nil {
+		t.Fatalf("no resource asked: %v", err)
+	}
+	if err := CheckTokenTarget(map[string]any{"scope": "kura:transactions:write"}, "urn:kumi:kura"); err != nil {
+		t.Fatalf("a money scope is not the target rule's business: %v", err)
+	}
+}
+
+func TestCheckMoneyBindingNeedsAKeyOnlyForMoney(t *testing.T) {
+	money := map[string]any{"scope": "kura:ledgers:read kura:holds:write"}
+	if err := CheckMoneyBinding(money, ""); !errors.Is(err, ErrUnboundMoney) {
+		t.Fatalf("err = %v, want unbound money", err)
+	}
+	if err := CheckMoneyBinding(money, "thumbprint"); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckMoneyBinding(map[string]any{"scope": "kura:ledgers:read"}, ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestBuildAuthMethodsNamesTheFactors(t *testing.T) {
 	cases := []struct {
 		federated, second bool

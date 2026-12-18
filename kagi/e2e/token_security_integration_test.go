@@ -205,6 +205,7 @@ func checkMoneyApp(t *testing.T, f startedFork, product *httptest.Server, adminT
 		return form
 	}
 
+	tokensBefore := countTokens(t, f, "application in (select name from application where client_id = '"+app.ClientID+"')")
 	if out := postToken(t, f.idp, grant(moneyScope, kuraResource), ""); out.Error != "invalid_request" || out.AccessToken != "" {
 		t.Fatalf("a money scope without DPoP = %+v", out)
 	}
@@ -213,6 +214,9 @@ func checkMoneyApp(t *testing.T, f startedFork, product *httptest.Server, adminT
 	}
 	if out := postToken(t, f.idp, grant("kura:ledgers:read", "urn:kumi:kanri"), ""); out.Error != "invalid_target" {
 		t.Fatalf("a resource without a scope of the client = %+v", out)
+	}
+	if after := countTokens(t, f, "application in (select name from application where client_id = '"+app.ClientID+"')"); after != tokensBefore {
+		t.Fatalf("a refused client_credentials grant wrote a token: %s rows, %s before", after, tokensBefore)
 	}
 	wide := postToken(t, f.idp, grant("kura:ledgers:read nagare:deliveries:read", ""), "")
 	if claims, _ := readClaims(t, wide.AccessToken); !slices.Equal(claims.Audience, jwt.Audience{"kura", "nagare"}) {
@@ -271,10 +275,15 @@ type console struct {
 
 func (c console) login(t *testing.T, challenge string, extra map[string]any) map[string]any {
 	t.Helper()
+	return c.loginFor(t, kuraResource, challenge, extra)
+}
+
+func (c console) loginFor(t *testing.T, resource string, challenge string, extra map[string]any) map[string]any {
+	t.Helper()
 	query := url.Values{
 		"clientId": {c.tenant.String() + ".console"}, "responseType": {"code"}, "redirectUri": {consoleURI},
 		"scope": {"openid"}, "state": {"e2e"}, "nonce": {"n"}, "code_challenge_method": {"S256"}, "code_challenge": {challenge},
-		"resource": {kuraResource},
+		"resource": {resource},
 	}
 	body := map[string]any{"application": c.tenant.String() + "-console", "organization": c.tenant.String(), "type": "code"}
 	if extra == nil {
@@ -373,6 +382,17 @@ func checkUserLoginWithMFA(t *testing.T, f startedFork, product *httptest.Server
 	if err != nil {
 		t.Fatal(err)
 	}
+	ofAlice := fmt.Sprintf("organization = '%s' and \"user\" = 'alice'", tenant)
+	refused := c.loginFor(t, "urn:kumi:nagare", challenge, map[string]any{"passcode": next, "mfaType": "app"})
+	if refused["status"] == "ok" || !strings.Contains(fmt.Sprint(refused["msg"]), "no scope") {
+		t.Fatalf("a resource alice holds no scope of gave a code: %v", refused)
+	}
+	if rows := countTokens(t, f, ofAlice); rows != "0" {
+		t.Fatalf("a refused authorize wrote %s token rows", rows)
+	}
+	if again := c.login(t, challenge, nil); again["data"] != "NextMfa" {
+		t.Fatalf("the second factor is asked after a refused authorize: %v", again)
+	}
 	signed := c.login(t, challenge, map[string]any{"passcode": next, "mfaType": "app"})
 	authCode, _ := signed["data"].(string)
 	if signed["status"] != "ok" || authCode == "" {
@@ -382,6 +402,12 @@ func checkUserLoginWithMFA(t *testing.T, f startedFork, product *httptest.Server
 	key := newDPoPKey(t)
 	clientID := tenant.String() + ".console"
 	exchange := url.Values{"grant_type": {"authorization_code"}, "client_id": {clientID}, "code": {authCode}, "code_verifier": {verifier}, "resource": {kuraResource}}
+	if unbound := postToken(t, f.idp, exchange, ""); unbound.Error != "invalid_request" || unbound.AccessToken != "" {
+		t.Fatalf("a code with a money scope redeemed without DPoP = %+v", unbound)
+	}
+	if rows := countTokens(t, f, ofAlice); rows != "1" {
+		t.Fatalf("the refused redemption must keep the code's one row, found %s", rows)
+	}
 	out := postToken(t, f.idp, exchange, key.prove(t, http.MethodPost, f.idp+tokenPath, ""))
 	claims, _ := readClaims(t, out.AccessToken)
 	if out.AccessToken == "" || !slices.Equal(claims.Audience, jwt.Audience{"kura"}) || !slices.Contains(claims.AMR, "mfa") || claims.Cnf == nil || claims.Cnf.JKT != key.jkt || !strings.Contains(claims.Scope, moneyScope) {
@@ -497,4 +523,10 @@ func writeKeyVersion(t *testing.T, keysDir, ring string, version int) {
 	if err = os.Chtimes(path, now, now); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// countTokens answers how many rows of the engine's token table match where.
+func countTokens(t *testing.T, f startedFork, where string) string {
+	t.Helper()
+	return queryEngineSQL(t, f, "select count(*)::text from token where "+where)
 }

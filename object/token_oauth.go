@@ -100,11 +100,11 @@ func GetOAuthToken(grantType string, clientId string, clientSecret string, code 
 	var tokenError *TokenError
 	switch grantType {
 	case "authorization_code": // Authorization Code Grant
-		token, tokenError, err = GetAuthorizationCodeToken(application, clientSecret, code, verifier, resource, lang)
+		token, tokenError, err = GetAuthorizationCodeToken(application, clientSecret, code, verifier, resource, dpopJkt, lang)
 	case "password": // Resource Owner Password Credentials Grant
 		token, tokenError, err = GetPasswordToken(application, username, password, scope, host, clientIp, lang)
 	case "client_credentials": // Client Credentials Grant
-		token, tokenError, err = GetClientCredentialsToken(application, clientSecret, scope, resource, host, clientIp)
+		token, tokenError, err = GetClientCredentialsToken(application, clientSecret, scope, resource, dpopJkt, host, clientIp)
 	case VerificationCodeGrantType:
 		token, tokenError, err = GetVerificationCodeToken(application, username, countryCode, code, scope, host, clientIp, lang)
 	case "token", "id_token": // Implicit Grant
@@ -150,13 +150,15 @@ func GetOAuthToken(grantType string, clientId string, clientSecret string, code 
 		return tokenError, nil
 	}
 
-	if dpopJkt != "" {
+	if dpopJkt != "" && token.DPoPJkt == "" {
 		if err = bindTokenToDPoPKey(application, token, dpopJkt); err != nil {
 			return nil, err
 		}
 	}
-	if tokenError, err = checkKumiIssuedToken(token, resource); tokenError != nil || err != nil {
-		return tokenError, err
+	if grantType != "authorization_code" && grantType != "client_credentials" {
+		if tokenError, err = checkKumiIssuedToken(token, resource); tokenError != nil || err != nil {
+			return tokenError, err
+		}
 	}
 
 	token.CodeIsUsed = true
@@ -178,8 +180,9 @@ func GetOAuthToken(grantType string, clientId string, clientSecret string, code 
 	return tokenWrapper, nil
 }
 
-// GetAuthorizationCodeToken handles the Authorization Code Grant flow.
-func GetAuthorizationCodeToken(application *Application, clientSecret string, code string, verifier string, resource string, lang string) (*Token, *TokenError, error) {
+// GetAuthorizationCodeToken handles the Authorization Code Grant flow. dpopJkt is the thumbprint of the request's DPoP
+// proof, which a code whose token carries a money scope needs.
+func GetAuthorizationCodeToken(application *Application, clientSecret string, code string, verifier string, resource string, dpopJkt string, lang string) (*Token, *TokenError, error) {
 	if code == "" {
 		return nil, &TokenError{
 			Error:            InvalidRequest,
@@ -280,6 +283,11 @@ func GetAuthorizationCodeToken(application *Application, clientSecret string, co
 			Error:            InvalidGrant,
 			ErrorDescription: fmt.Sprintf("authorization code has expired, nowUnix: [%s], token.CodeExpireIn: [%s]", time.Unix(nowUnix, 0).Format(time.RFC3339), time.Unix(token.CodeExpireIn, 0).Format(time.RFC3339)),
 		}, nil
+	}
+
+	// Kumi (ADR 16 D3): refused before the code is used up, so the client can redeem it again with a proof
+	if tokenError := buildKumiMoneyBindingError(token.AccessToken, dpopJkt); tokenError != nil {
+		return nil, tokenError, nil
 	}
 
 	claimed, err := claimAuthorizationCode(token.Code)
@@ -398,7 +406,7 @@ func getUserGrantToken(application *Application, user *User, scope string, host 
 }
 
 // GetClientCredentialsToken handles the Client Credentials Grant flow.
-func GetClientCredentialsToken(application *Application, clientSecret string, scope string, resource string, host string, clientIp string) (*Token, *TokenError, error) {
+func GetClientCredentialsToken(application *Application, clientSecret string, scope string, resource string, dpopJkt string, host string, clientIp string) (*Token, *TokenError, error) {
 	if application.ClientSecret != clientSecret {
 		return nil, &TokenError{
 			Error:            InvalidClient,
@@ -415,11 +423,12 @@ func GetClientCredentialsToken(application *Application, clientSecret string, sc
 			ErrorDescription: err.Error(),
 		}, nil
 	}
-	return getApplicationToken(application, scope, resource, host, "client_credentials")
+	return getApplicationToken(application, scope, resource, dpopJkt, host, "client_credentials")
 }
 
 // getApplicationToken mints the token of the application itself, resource is the RFC 8707 resource indicator to bind it to
-func getApplicationToken(application *Application, scope string, resource string, host string, grantType string) (*Token, *TokenError, error) {
+// and dpopJkt the thumbprint of the DPoP key it is born bound to (RFC 9449)
+func getApplicationToken(application *Application, scope string, resource string, dpopJkt string, host string, grantType string) (*Token, *TokenError, error) {
 	expandedScope, ok := IsScopeValidAndExpand(scope, application)
 	if !ok {
 		return nil, &TokenError{
@@ -435,12 +444,20 @@ func getApplicationToken(application *Application, scope string, resource string
 		Type:  "application",
 	}
 
-	accessToken, _, _, tokenName, err := generateJwtToken(application, nullUser, "", "", "", scope, resource, host)
+	accessToken, _, _, tokenName, err := generateJwtTokenWithOptions(application, nullUser, "", "", "", scope, resource, host, jwtTokenOptions{DPoPJkt: dpopJkt})
 	if err != nil {
 		return nil, &TokenError{
 			Error:            EndpointError,
 			ErrorDescription: fmt.Sprintf("generate jwt token error: %s", err.Error()),
 		}, nil
+	}
+	// Kumi (ADR 31): refused before the write, like the refresh
+	if tokenError := buildKumiIssuedTokenError(accessToken, resource); tokenError != nil {
+		return nil, tokenError, nil
+	}
+	tokenType := "Bearer"
+	if dpopJkt != "" {
+		tokenType = "DPoP"
 	}
 	token := &Token{
 		Owner:        application.Owner,
@@ -453,7 +470,8 @@ func getApplicationToken(application *Application, scope string, resource string
 		AccessToken:  accessToken,
 		ExpiresIn:    int(application.ExpireInHours * float64(hourSeconds)),
 		Scope:        scope,
-		TokenType:    "Bearer",
+		TokenType:    tokenType,
+		DPoPJkt:      dpopJkt,
 		GrantType:    grantType,
 		Resource:     resource,
 		CodeIsUsed:   true,
@@ -577,7 +595,7 @@ func GetJwtBearerToken(application *Application, assertion string, scope string,
 			return nil, tokenError, err
 		}
 		if user == nil {
-			return getApplicationToken(application, scope, "", host, "urn:ietf:params:oauth:grant-type:jwt-bearer")
+			return getApplicationToken(application, scope, "", "", host, "urn:ietf:params:oauth:grant-type:jwt-bearer")
 		}
 		if tokenError = checkGrantUserSignin(application, user, clientIp, lang); tokenError != nil {
 			return nil, tokenError, nil

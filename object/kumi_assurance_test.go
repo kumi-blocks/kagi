@@ -77,6 +77,31 @@ func TestKumiIssuedTokenRefusesUnboundMoneyAndAResourceWithoutScope(t *testing.T
 	}
 }
 
+func TestKumiCodeIsRefusedAtAuthorizeOnlyForAResourceWithoutScope(t *testing.T) {
+	if got := buildKumiTokenTargetError(signKumiTestToken(t, jwt.MapClaims{"scope": ""}), "urn:kumi:nagare"); got == nil || got.Error != InvalidTarget {
+		t.Fatalf("token error = %+v", got)
+	}
+	if got := buildKumiTokenTargetError(signKumiTestToken(t, jwt.MapClaims{"scope": "kura:transactions:write"}), "urn:kumi:kura"); got != nil {
+		t.Fatalf("money waits for the DPoP proof of the redemption: %+v", got)
+	}
+	if got := buildKumiTokenTargetError("not a token", ""); got == nil || got.Error != EndpointError {
+		t.Fatalf("token error = %+v", got)
+	}
+}
+
+func TestKumiCodeWithMoneyIsRedeemedOnlyWithADPoPProof(t *testing.T) {
+	money := signKumiTestToken(t, jwt.MapClaims{"scope": "kura:ledgers:read kura:transactions:write"})
+	if got := buildKumiMoneyBindingError(money, ""); got == nil || got.Error != InvalidRequest {
+		t.Fatalf("token error = %+v", got)
+	}
+	if got := buildKumiMoneyBindingError(money, "thumbprint"); got != nil {
+		t.Fatalf("token error = %+v", got)
+	}
+	if got := buildKumiMoneyBindingError(signKumiTestToken(t, jwt.MapClaims{"scope": "kura:ledgers:read"}), ""); got != nil {
+		t.Fatalf("token error = %+v", got)
+	}
+}
+
 func TestKumiResourceMustNameAProduct(t *testing.T) {
 	if checkKumiResource("") != nil || checkKumiResource("urn:kumi:kura") != nil {
 		t.Fatal("a known resource or none is accepted")

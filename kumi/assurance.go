@@ -89,12 +89,28 @@ func ReadAuthMethods(claims map[string]any) []string {
 // CheckIssuedToken checks the access token the fork is about to hand out, after its DPoP binding: a money scope
 // needs cnf.jkt, and a token asked for a resource needs a scope of it
 func CheckIssuedToken(claims map[string]any, resource string) error {
-	scopes := splitScopes(readString(claims["scope"]))
-	if resource != "" && len(scopes) == 0 {
+	if err := CheckTokenTarget(claims, resource); err != nil {
+		return err
+	}
+	return CheckMoneyBinding(claims, readConfirmation(claims))
+}
+
+// CheckTokenTarget refuses a token asked for a resource it has no scope of (RFC 8707). It is decided when the
+// authorization code is issued, before any token is written.
+func CheckTokenTarget(claims map[string]any, resource string) error {
+	if resource != "" && len(splitScopes(readString(claims["scope"]))) == 0 {
 		return fmt.Errorf("%w: the client has no scope for %q", ErrInvalidTarget, resource)
 	}
-	for _, scope := range scopes {
-		if IsMoneyScope(scope) && readConfirmation(claims) == "" {
+	return nil
+}
+
+// CheckMoneyBinding refuses a money scope in a token that is not bound to the DPoP key of thumbprint jkt (ADR 16 D3)
+func CheckMoneyBinding(claims map[string]any, jkt string) error {
+	if jkt != "" {
+		return nil
+	}
+	for _, scope := range splitScopes(readString(claims["scope"])) {
+		if IsMoneyScope(scope) {
 			return fmt.Errorf("%w: the scope %s requires a DPoP proof (RFC 9449)", ErrUnboundMoney, scope)
 		}
 	}
