@@ -18,9 +18,9 @@ config: |
   runmode = dev
   SessionOn = true
   copyrequestbody = true
-  driverName = {{ .Values.database.driver }}
+  driverName = postgres
   dataSourceName = {{ include "casdoor.dataSourceName" . }}
-  dbName = {{ include "casdoor.dbName" . }}
+  dbName = {{ .Values.database.databaseName }}
   redisEndpoint =
   defaultStorageProvider =
   isCloudIntranet = false
@@ -88,17 +88,14 @@ initData:
   #        - https://portal.acme.example.com/callback
 
 database:
-  # Supports mysql, postgres, cockroachdb, sqlite
-  driver: sqlite
-
+  # Kagi runs only on Postgres (ADR 31)
   user: ""
   password: ""
   host: ""
-  # If port is empty, default port will be used.
-  # mysql: 3306, postgres: 5432, cockroachdb: 26257
+  # If port is empty, 5432 is used.
   port: ""
   databaseName: casdoor
-  # -- Postgres only: the schema of the engine's tables, in the one database Kagi shares with its own schema
+  # -- The schema of the engine's tables, in the one database Kagi shares with its own schema
   # (kagi/migrations/README.md). The role in `user` owns it.
   schema: casdoor
 

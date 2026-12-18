@@ -21,7 +21,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/go-sql-driver/mysql"
 	"github.com/kumi-blocks/kagi/conf"
 	"github.com/kumi-blocks/kagi/util"
 )
@@ -74,44 +73,13 @@ func isTrustedDbHost(organizationName string, host string, port int) bool {
 
 func getOwnDbAddress() (host string, port int, ok bool) {
 	dataSourceName := conf.GetConfigDataSourceName()
-	switch conf.GetConfigString("driverName") {
-	case "mysql":
-		cfg, err := mysql.ParseDSN(dataSourceName)
-		if err != nil {
-			return "", 0, false
-		}
-		if cfg.Net == "unix" {
-			return "localhost", 3306, true
-		}
-		return splitDbHostPort(cfg.Addr, 3306)
-	case "postgres":
-		host = strings.Trim(util.GetValueFromDataSourceName("host", dataSourceName), `'"`)
-		if host == "" || strings.HasPrefix(host, "/") {
-			host = "localhost"
-		}
-		port = 5432
-		if value := strings.Trim(util.GetValueFromDataSourceName("port", dataSourceName), `'"`); value != "" {
-			port, _ = strconv.Atoi(value)
-		}
-		return host, port, true
-	case "mssql":
-		urlObj, err := url.Parse(dataSourceName)
-		if err != nil || urlObj.Hostname() == "" {
-			return "", 0, false
-		}
-		return splitDbHostPort(urlObj.Host, 1433)
+	host = strings.Trim(util.GetValueFromDataSourceName("host", dataSourceName), `'"`)
+	if host == "" || strings.HasPrefix(host, "/") {
+		host = "localhost"
 	}
-	return "", 0, false
-}
-
-func splitDbHostPort(address string, defaultPort int) (string, int, bool) {
-	host, portStr, err := net.SplitHostPort(address)
-	if err != nil {
-		return address, defaultPort, address != ""
-	}
-	port, err := strconv.Atoi(portStr)
-	if err != nil {
-		return "", 0, false
+	port = 5432
+	if value := strings.Trim(util.GetValueFromDataSourceName("port", dataSourceName), `'"`); value != "" {
+		port, _ = strconv.Atoi(value)
 	}
 	return host, port, true
 }

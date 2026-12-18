@@ -75,13 +75,12 @@ kubectl create secret generic casdoor-admin --from-literal=initAdminPassword='<a
 
 | Parameter | Description | Default |
 |---|---|---|
-| `database.driver` | Database driver: `mysql`, `postgres`, `cockroachdb`, `sqlite` | `sqlite` |
 | `database.user` | Database username | `""` |
 | `database.password` | Database password | `""` |
 | `database.host` | Database host | `""` |
-| `database.port` | Database port (empty = driver default) | `""` |
+| `database.port` | Database port (empty = 5432) | `""` |
 | `database.databaseName` | Database name | `casdoor` |
-| `database.schema` | Postgres only: schema of the engine's tables, owned by `database.user` | `casdoor` |
+| `database.schema` | Schema of the engine's tables, owned by `database.user` | `casdoor` |
 | `database.sslMode` | SSL mode for the connection | `disable` |
 
 ### LDAP

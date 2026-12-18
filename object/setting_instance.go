@@ -91,14 +91,7 @@ func initLicenseReporter() {
 }
 
 func getDbVersion() string {
-	query := "SELECT VERSION()"
-	switch ormer.driverName {
-	case "sqlite":
-		query = "SELECT sqlite_version()"
-	case "mssql":
-		query = "SELECT @@VERSION"
-	}
-	res, err := ormer.Engine.QueryString(query)
+	res, err := ormer.Engine.QueryString("SELECT VERSION()")
 	if err != nil || len(res) == 0 {
 		return ""
 	}

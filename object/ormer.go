@@ -25,15 +25,12 @@ import (
 
 	"github.com/beego/beego/v2/server/web"
 	xormadapter "github.com/casdoor/xorm-adapter/v3"
-	_ "github.com/go-sql-driver/mysql" // db = mysql
 	"github.com/kumi-blocks/kagi/conf"
 	"github.com/kumi-blocks/kagi/util"
-	_ "github.com/lib/pq"               // db = postgres
-	_ "github.com/microsoft/go-mssqldb" // db = mssql
+	_ "github.com/lib/pq"
 	"github.com/xorm-io/xorm"
 	"github.com/xorm-io/xorm/core"
 	"github.com/xorm-io/xorm/names"
-	_ "modernc.org/sqlite" // db = sqlite
 )
 
 const (
@@ -105,7 +102,7 @@ func InitAdapter() {
 	}
 
 	if createDatabase {
-		err := createDatabaseForPostgres(conf.GetConfigString("driverName"), conf.GetConfigDataSourceName(), conf.GetConfigString("dbName"))
+		err := createDatabaseForPostgres(conf.GetConfigDataSourceName(), conf.GetConfigString("dbName"))
 		if err != nil {
 			panic(err)
 		}
@@ -132,17 +129,10 @@ func checkDriverName(driverName string) error {
 }
 
 func CreateTables() {
-	if createDatabase {
-		err := ormer.CreateDatabase()
-		if err != nil {
-			panic(err)
-		}
-	}
-
 	ormer.createTable()
 }
 
-// Ormer represents the MySQL adapter for policy storage.
+// Ormer is the engine's connection to its Postgres database.
 type Ormer struct {
 	driverName     string
 	dataSourceName string
@@ -214,55 +204,37 @@ func refineDataSourceNameForPostgres(dataSourceName string) string {
 	return reg.ReplaceAllString(dataSourceName, "dbname=postgres")
 }
 
-func createDatabaseForPostgres(driverName string, dataSourceName string, dbName string) error {
-	if driverName == "postgres" {
-		db, err := sql.Open(driverName, refineDataSourceNameForPostgres(dataSourceName))
-		if err != nil {
-			return err
-		}
-		defer db.Close()
-
-		_, err = db.Exec(fmt.Sprintf("CREATE DATABASE \"%s\";", dbName))
-		if err != nil {
-			if !strings.Contains(err.Error(), "already exists") {
-				return err
-			}
-		}
-		schema := util.GetValueFromDataSourceName("search_path", dataSourceName)
-		if schema != "" {
-			db, err = sql.Open(driverName, dataSourceName)
-			if err != nil {
-				return err
-			}
-			defer db.Close()
-
-			_, err = db.Exec(fmt.Sprintf("CREATE SCHEMA %s;", schema))
-			if err != nil {
-				if !strings.Contains(err.Error(), "already exists") {
-					return err
-				}
-			}
-		}
-
-		return nil
-	} else {
-		return nil
-	}
-}
-
-func (a *Ormer) CreateDatabase() error {
-	if a.driverName == "postgres" {
-		return nil
-	}
-
-	engine, err := xorm.NewEngine(a.driverName, a.dataSourceName)
+func createDatabaseForPostgres(dataSourceName string, dbName string) error {
+	db, err := sql.Open("postgres", refineDataSourceNameForPostgres(dataSourceName))
 	if err != nil {
 		return err
 	}
-	defer engine.Close()
+	defer db.Close()
 
-	_, err = engine.Exec(fmt.Sprintf("CREATE DATABASE IF NOT EXISTS %s default charset utf8mb4 COLLATE utf8mb4_general_ci", a.dbName))
-	return err
+	_, err = db.Exec(fmt.Sprintf("CREATE DATABASE \"%s\";", dbName))
+	if err != nil {
+		if !strings.Contains(err.Error(), "already exists") {
+			return err
+		}
+	}
+	schema := util.GetValueFromDataSourceName("search_path", dataSourceName)
+	if schema == "" {
+		return nil
+	}
+
+	schemaDb, err := sql.Open("postgres", dataSourceName)
+	if err != nil {
+		return err
+	}
+	defer schemaDb.Close()
+
+	_, err = schemaDb.Exec(fmt.Sprintf("CREATE SCHEMA %s;", schema))
+	if err != nil {
+		if !strings.Contains(err.Error(), "already exists") {
+			return err
+		}
+	}
+	return nil
 }
 
 func setPostgresSchema(engine *xorm.Engine, dataSourceName string) error {
@@ -289,55 +261,36 @@ func setPostgresSchema(engine *xorm.Engine, dataSourceName string) error {
 }
 
 func (a *Ormer) open() error {
-	dataSourceName := a.dataSourceName + a.dbName
-	if a.driverName != "mysql" {
-		dataSourceName = a.dataSourceName
-	}
-
-	driverName := a.driverName
-	if driverName == "sqlite3" {
-		driverName = "sqlite"
-	}
-	engine, err := xorm.NewEngine(driverName, dataSourceName)
+	engine, err := xorm.NewEngine(a.driverName, a.getDataSourceName())
 	if err != nil {
 		return err
 	}
-
-	if a.driverName == "postgres" {
-		err = setPostgresSchema(engine, dataSourceName)
-		if err != nil {
-			return err
-		}
-	}
-
-	a.Engine = engine
-	return nil
+	return a.setEngine(engine)
 }
 
 func (a *Ormer) openFromDb(db *sql.DB) error {
-	dataSourceName := a.dataSourceName + a.dbName
-	if a.driverName != "mysql" {
-		dataSourceName = a.dataSourceName
-	}
-
-	xormDb := core.FromDB(db)
-
-	driverName := a.driverName
-	if driverName == "sqlite3" {
-		driverName = "sqlite"
-	}
-	engine, err := xorm.NewEngineWithDB(driverName, dataSourceName, xormDb)
+	engine, err := xorm.NewEngineWithDB(a.driverName, a.getDataSourceName(), core.FromDB(db))
 	if err != nil {
 		return err
 	}
+	return a.setEngine(engine)
+}
 
+// getDataSourceName serves the engine's own Postgres database and the external databases a syncer reads
+func (a *Ormer) getDataSourceName() string {
+	if a.driverName == "mysql" {
+		return a.dataSourceName + a.dbName
+	}
+	return a.dataSourceName
+}
+
+func (a *Ormer) setEngine(engine *xorm.Engine) error {
 	if a.driverName == "postgres" {
-		err = setPostgresSchema(engine, dataSourceName)
+		err := setPostgresSchema(engine, a.dataSourceName)
 		if err != nil {
 			return err
 		}
 	}
-
 	a.Engine = engine
 	return nil
 }

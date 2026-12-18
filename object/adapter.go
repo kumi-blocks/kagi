@@ -223,11 +223,6 @@ func (adapter *Adapter) InitAdapter() error {
 	if adapter.UseSameDb || adapter.isBuiltIn() {
 		driverName = conf.GetConfigString("driverName")
 		dataSourceName = conf.GetConfigString("dataSourceName")
-		if conf.GetConfigString("driverName") == "mysql" {
-			dataSourceName = dataSourceName + conf.GetConfigString("dbName")
-		} else if driverName == "sqlite3" {
-			driverName = "sqlite"
-		}
 	} else {
 		driverName = adapter.DatabaseType
 		if driverName == "sqlite3" {
