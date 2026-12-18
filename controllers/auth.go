@@ -31,7 +31,6 @@ import (
 	"github.com/kumi-blocks/kagi/form"
 	"github.com/kumi-blocks/kagi/i18n"
 	"github.com/kumi-blocks/kagi/idp"
-	"github.com/kumi-blocks/kagi/kumi"
 	"github.com/kumi-blocks/kagi/object"
 	"github.com/kumi-blocks/kagi/proxy"
 	"github.com/kumi-blocks/kagi/tracing"
@@ -80,19 +79,6 @@ func (c *ApiController) checkUserOfApplication(user *object.User, application *o
 		return false
 	}
 	return true
-}
-
-func (c *ApiController) checkUserOfApplicationId(user *object.User, applicationId string) bool {
-	application, err := object.GetApplication(applicationId)
-	if err != nil {
-		c.ResponseError(err.Error())
-		return false
-	}
-	if application == nil {
-		c.ResponseError(fmt.Sprintf(c.T("auth:The application: %s does not exist"), applicationId))
-		return false
-	}
-	return c.checkUserOfApplication(user, application)
 }
 
 func (c *ApiController) checkCredentialApplication(user *object.User, application *object.Application, form *form.AuthForm) bool {
@@ -257,50 +243,6 @@ func (c *ApiController) HandleLoggedIn(application *object.Application, user *ob
 				}
 			}
 		}
-	} else if form.Type == ResponseTypeDevice && !kumi.IsGrantAllowed(kumi.DeviceCodeGrantType) {
-		c.ResponseError("the device flow is not supported")
-		return
-	} else if form.Type == ResponseTypeDevice {
-		authCache, ok := object.DeviceAuthMap.LoadAndDelete(form.UserCode)
-		if !ok {
-			c.ResponseError(c.T("auth:UserCode Expired"))
-			return
-		}
-
-		authCacheCast := authCache.(object.DeviceAuthCache)
-		if authCacheCast.Status == object.DeviceAuthStatusDenied {
-			if authCacheCast.UserName != "" {
-				object.DeviceAuthMap.Delete(authCacheCast.UserName)
-			}
-			c.ResponseError(c.T("auth:DeviceCode Invalid"))
-			return
-		}
-
-		if authCacheCast.IsExpired() {
-			if authCacheCast.UserName != "" {
-				object.DeviceAuthMap.Delete(authCacheCast.UserName)
-			}
-			c.ResponseError(c.T("auth:UserCode Expired"))
-			return
-		}
-
-		deviceAuthCacheDeviceCode, ok := object.DeviceAuthMap.Load(authCacheCast.UserName)
-		if !ok {
-			c.ResponseError(c.T("auth:DeviceCode Invalid"))
-			return
-		}
-
-		deviceAuthCacheDeviceCodeCast := deviceAuthCacheDeviceCode.(object.DeviceAuthCache)
-		if !c.checkUserOfApplicationId(user, deviceAuthCacheDeviceCodeCast.ApplicationId) {
-			return
-		}
-		deviceAuthCacheDeviceCodeCast.UserName = user.GetId()
-		deviceAuthCacheDeviceCodeCast.UserSignIn = true
-		deviceAuthCacheDeviceCodeCast.Status = object.DeviceAuthStatusApproved
-
-		object.DeviceAuthMap.Store(authCacheCast.UserName, deviceAuthCacheDeviceCodeCast)
-
-		resp = &Response{Status: "ok", Msg: "", Data: userId}
 	} else {
 		resp = wrapErrorResponse(fmt.Errorf("unknown response type: %s", form.Type))
 	}
@@ -405,7 +347,6 @@ func (c *ApiController) GetApplicationLogin() {
 	state := c.Ctx.Input.Query("state")
 	nonce := c.Ctx.Input.Query("nonce")
 	loginType := c.Ctx.Input.Query("type")
-	userCode := c.Ctx.Input.Query("userCode")
 	organization := c.Ctx.Input.Query("organization")
 
 	var application *object.Application
@@ -413,19 +354,6 @@ func (c *ApiController) GetApplicationLogin() {
 	var err error
 	if loginType == "code" {
 		msg, application, err = object.CheckOAuthLogin(clientId, organization, responseType, redirectUri, scope, state, nonce, c.GetAcceptLanguage())
-		if err != nil {
-			c.ResponseError(err.Error())
-			return
-		}
-	} else if loginType == "device" {
-		deviceAuthCache, ok := object.DeviceAuthMap.Load(userCode)
-		if !ok {
-			c.ResponseError(c.T("auth:UserCode Invalid"))
-			return
-		}
-
-		deviceAuthCacheCast := deviceAuthCache.(object.DeviceAuthCache)
-		application, err = object.GetApplication(deviceAuthCacheCast.ApplicationId)
 		if err != nil {
 			c.ResponseError(err.Error())
 			return

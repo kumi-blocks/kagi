@@ -32,7 +32,6 @@ const (
 	ResponseTypeCode    = "code"
 	ResponseTypeToken   = "token"
 	ResponseTypeIdToken = "id_token"
-	ResponseTypeDevice  = "device"
 )
 
 type Response struct {

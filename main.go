@@ -95,7 +95,6 @@ func runServer() {
 	object.InitFromFile()
 	object.InitCleanupTokens()
 	object.InitCleanupRecords()
-	object.InitCleanupDeviceAuthMap()
 	object.InitExpirePermissions()
 	object.InitSecurityPolicyJobs()
 	object.InitPrivilegedAccessJobs()

@@ -42,19 +42,7 @@ const (
 	InvalidScope         = "invalid_scope"
 	InvalidTarget        = "invalid_target"
 	EndpointError        = "endpoint_error"
-	DeviceAuthExpiresIn  = 120
-	DeviceAuthInterval   = 5
-
-	DeviceAuthStatusPending     = "pending"
-	DeviceAuthStatusApproved    = "approved"
-	DeviceAuthStatusDenied      = "denied"
-	DeviceAuthStatusTokenIssued = "token_issued"
 )
-
-// DeviceAuthMap stores the transient state of the OAuth 2.0 Device Authorization Grant (RFC 8628).
-// It defaults to an in-memory store; call InitDeviceAuthStore() at startup to switch to Redis
-// when redisEndpoint is configured, enabling correct behaviour across multiple replicas.
-var DeviceAuthMap deviceAuthStore = &memoryDeviceAuthStore{}
 
 type Code struct {
 	Message string `xorm:"varchar(100)" json:"message"`
@@ -175,54 +163,6 @@ type IntrospectionResponse struct {
 	Iss       string            `json:"iss,omitempty"`
 	Jti       string            `json:"jti,omitempty"`
 	Cnf       *DPoPConfirmation `json:"cnf,omitempty"` // RFC 9449 DPoP key binding
-}
-
-type DeviceAuthCache struct {
-	UserSignIn    bool
-	UserName      string
-	ApplicationId string
-	ClientId      string
-	Scope         string
-	Resource      string
-	RequestAt     time.Time
-	Status        string
-	CancelToken   string
-	ExpiresIn     int
-}
-
-func (cache DeviceAuthCache) GetExpiresIn() int {
-	if cache.ExpiresIn <= 0 {
-		return DeviceAuthExpiresIn
-	}
-	return cache.ExpiresIn
-}
-
-func (cache DeviceAuthCache) IsExpired() bool {
-	return cache.RequestAt.Add(time.Duration(cache.GetExpiresIn()) * time.Second).Before(time.Now())
-}
-
-func InitCleanupDeviceAuthMap() {
-	InitDeviceAuthStore()
-	util.SafeGoroutine(func() {
-		ticker := time.NewTicker(time.Minute)
-		defer ticker.Stop()
-		for range ticker.C {
-			DeviceAuthMap.Range(func(key, value any) bool {
-				if value.(DeviceAuthCache).IsExpired() {
-					DeviceAuthMap.Delete(key)
-				}
-				return true
-			})
-		}
-	})
-}
-
-type DeviceAuthResponse struct {
-	DeviceCode      string `json:"device_code"`
-	UserCode        string `json:"user_code"`
-	VerificationUri string `json:"verification_uri"`
-	ExpiresIn       int    `json:"expires_in"`
-	Interval        int    `json:"interval"`
 }
 
 // ValidateResourceURI validates that the resource parameter is a valid absolute URI
@@ -926,17 +866,6 @@ func mintImplicitToken(application *Application, username string, scope string, 
 		}
 	}
 	return mintTokenForUser(application, user, scope, nonce, host, "")
-}
-
-// GetDeviceCodeToken takes the full user ID recorded by the browser approval: looking a bare name
-// up again in the application's organization may resolve to another organization's namesake.
-// resource is the resource indicator the device authorization request was approved for (RFC 8707).
-func GetDeviceCodeToken(application *Application, userId string, scope string, nonce string, host string, resource string) (*Token, *TokenError, error) {
-	user, err := GetUser(userId)
-	if err != nil {
-		return nil, nil, err
-	}
-	return mintTokenForUser(application, user, scope, nonce, host, resource)
 }
 
 func mintTokenForUser(application *Application, user *User, scope string, nonce string, host string, resource string) (*Token, *TokenError, error) {

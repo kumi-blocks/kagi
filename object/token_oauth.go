@@ -128,10 +128,6 @@ func GetOAuthToken(grantType string, clientId string, clientSecret string, code 
 		} else {
 			token, tokenError, err = GetJwtBearerToken(application, assertion, scope, nonce, host, clientIp, lang)
 		}
-	case "urn:ietf:params:oauth:grant-type:device_code":
-		// The user has already authenticated via browser in the device flow,
-		// so we skip password verification and mint a token directly.
-		token, tokenError, err = GetDeviceCodeToken(application, username, scope, nonce, host, resource)
 	case "urn:ietf:params:oauth:grant-type:token-exchange": // Token Exchange Grant (RFC 8693)
 		if requestedTokenType == IdJagTokenType {
 			if tokenError := getEditionTokenError(edition.Commercial, edition.FeatureIdJag); tokenError != nil {
