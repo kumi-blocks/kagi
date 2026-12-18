@@ -293,5 +293,8 @@ func validateAccess(catalog *domain.Catalog, set domain.ProfileSet, profiles, sc
 	if err := catalog.ValidateScopes(scopes); err != nil {
 		return nil, nil, err
 	}
+	if err := catalog.CheckNotBaseline(scopes); err != nil {
+		return nil, nil, err
+	}
 	return profiles, scopes, nil
 }

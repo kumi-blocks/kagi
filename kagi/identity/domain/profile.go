@@ -86,9 +86,9 @@ func (s ProfileSet) ExpandScopes(profiles, scopes []string) []string {
 }
 
 // ComputeEffectiveScopes is what a user holds: the expanded scopes, without the platform-only ones outside the
-// platform tenant.
+// platform tenant, plus the baseline every person holds.
 func (s ProfileSet) ComputeEffectiveScopes(profiles, scopes []string, platform bool) []string {
-	return s.catalog.DropPlatformOnly(s.ExpandScopes(profiles, scopes), platform)
+	return s.catalog.addBaseline(s.catalog.DropPlatformOnly(s.ExpandScopes(profiles, scopes), platform))
 }
 
 // CheckContracted refuses, in a tenant whose products Kagi knows, a scope of a product it did not contract (ADR 26).

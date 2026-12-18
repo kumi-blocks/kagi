@@ -915,6 +915,9 @@ components:
     ScopeBody:
       additionalProperties: false
       properties:
+        baseline:
+          description: Held by every person of the tenant whatever their profiles; no profile or person write grants or revokes it
+          type: boolean
         description:
           type: string
         money:
@@ -938,6 +941,7 @@ components:
         - money
         - step_up
         - separated
+        - baseline
       type: object
     ScopeCatalogOutputBody:
       additionalProperties: false

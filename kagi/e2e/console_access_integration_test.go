@@ -173,6 +173,10 @@ func checkTenantProfiles(t *testing.T, f startedFork, adminToken string) {
 	if problem.Code != "KUMI-0003" {
 		t.Fatalf("a product the tenant did not contract = %s", problem.Code)
 	}
+	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/profiles", `{"name":"tenant","scopes":["kanri:tenant:read"]}`, http.StatusBadRequest, &problem)
+	if problem.Code != "KUMI-0001" {
+		t.Fatalf("a profile with the baseline = %s", problem.Code)
+	}
 
 	var limited struct {
 		ClientID     string `json:"client_id"`
@@ -196,7 +200,7 @@ func checkTenantProfiles(t *testing.T, f startedFork, adminToken string) {
 		EffectiveScopes []string `json:"effective_scopes"`
 	}
 	callAPI(t, f.api, adminToken, http.MethodGet, "/v1/users/"+bia.UserID, "", http.StatusOK, &user)
-	if !slices.Equal(user.EffectiveScopes, []string{"kura:accounts:read"}) {
+	if !slices.Equal(user.EffectiveScopes, []string{"kanri:tenant:read", "kura:accounts:read"}) {
 		t.Fatalf("the profile change did not reach its people: %v", user.EffectiveScopes)
 	}
 	var list struct {

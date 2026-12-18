@@ -55,6 +55,7 @@ func TestCreateProfileRefusals(t *testing.T) {
 		"no scope":       {command.ProfileInput{Actor: withMFA(admin), Name: "empty"}, errs.ValidationFailed},
 		"unknown scope":  {command.ProfileInput{Actor: withMFA(admin), Name: "ops", Scopes: []string{"kagi:roles:read"}}, domain.ErrScopeNotInCatalog},
 		"platform scope": {command.ProfileInput{Actor: withMFA(admin), Name: "ops", Scopes: []string{"kanri:tenants:read"}}, domain.ErrScopePlatformOnly},
+		"baseline scope": {command.ProfileInput{Actor: withMFA(admin), Name: "ops", Scopes: []string{"kura:ledgers:read", "kanri:tenant:read"}}, errs.ValidationFailed},
 		"no mfa":         {command.ProfileInput{Actor: admin, Name: "ops", Scopes: []string{"kura:ledgers:read"}}, domain.ErrMFARequired},
 		"not held":       {command.ProfileInput{Actor: withMFA(seedSupport(env)), Name: "ops", Scopes: []string{"kura:transactions:write"}}, domain.ErrScopeNotHeld},
 	}
@@ -79,7 +80,7 @@ func TestProfilesTakeOnlyContractedProducts(t *testing.T) {
 	if !errs.HasCode(err, errs.ModuleNotContracted) {
 		t.Fatalf("uncontracted product = %v", err)
 	}
-	if _, err = uc.Execute(tenantCtx(), command.ProfileInput{Actor: withMFA(admin), Name: "ops", Scopes: []string{"kura:ledgers:read", "kagi:users:read", "kanri:tenant:read"}}); err != nil {
+	if _, err = uc.Execute(tenantCtx(), command.ProfileInput{Actor: withMFA(admin), Name: "ops", Scopes: []string{"kura:ledgers:read", "kagi:users:read"}}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -104,7 +105,7 @@ func TestPeopleGetATenantProfileAndItsChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(user.EffectiveScopes, []string{"kagi:users:read", "kura:ledgers:read"}) {
+	if !slices.Equal(user.EffectiveScopes, []string{"kagi:users:read", "kanri:tenant:read", "kura:ledgers:read"}) {
 		t.Fatalf("effective = %v", user.EffectiveScopes)
 	}
 
@@ -112,7 +113,7 @@ func TestPeopleGetATenantProfileAndItsChanges(t *testing.T) {
 	if err != nil || p.RecomputePending {
 		t.Fatalf("replace = %+v, %v", p, err)
 	}
-	if got := env.Casdoor.Users[user.ID].EffectiveScopes; !slices.Equal(got, []string{"kagi:users:read", "kura:accounts:read"}) {
+	if got := env.Casdoor.Users[user.ID].EffectiveScopes; !slices.Equal(got, []string{"kagi:users:read", "kanri:tenant:read", "kura:accounts:read"}) {
 		t.Fatalf("recomputed = %v", got)
 	}
 	if env.Casdoor.Profiles[identitytest.TenantID]["ops"].RecomputePending {
@@ -140,7 +141,7 @@ func TestAFailedRecomputeStaysPendingUntilTheWorker(t *testing.T) {
 	if err := command.NewRecomputePendingProfiles(env.Deps).Execute(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := env.Casdoor.Users[userID].EffectiveScopes; !slices.Equal(got, []string{"kura:accounts:read"}) || env.Casdoor.Profiles[identitytest.TenantID]["ops"].RecomputePending {
+	if got := env.Casdoor.Users[userID].EffectiveScopes; !slices.Equal(got, []string{"kanri:tenant:read", "kura:accounts:read"}) || env.Casdoor.Profiles[identitytest.TenantID]["ops"].RecomputePending {
 		t.Fatalf("after the worker = %v", got)
 	}
 }

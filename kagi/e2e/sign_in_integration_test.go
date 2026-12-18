@@ -373,7 +373,8 @@ func (c consoleBFF) refreshToken(t *testing.T, f startedFork, clientID, refreshT
 }
 
 // checkRefusedResourceKeepsTheGrant asks a resource the person holds no scope of: the refusal must leave the refresh
-// token usable, or one product the profile lacks would end the console session.
+// token usable, or one product the profile lacks would end the console session. The Kanri is never refused: every
+// person reads their own tenant, though the auditor profile does not list kanri:tenant:read.
 func checkRefusedResourceKeepsTheGrant(t *testing.T, f startedFork, bff consoleBFF, email, password, secret string) {
 	t.Helper()
 	const ip = "198.51.100.25"
@@ -389,8 +390,16 @@ func checkRefusedResourceKeepsTheGrant(t *testing.T, f startedFork, bff consoleB
 	if refused := bff.refreshToken(t, f, clientID, grant.RefreshToken, "urn:kumi:kura", key); refused.Error != "invalid_target" {
 		t.Fatalf("refresh for a resource without scope = %+v", refused)
 	}
-	if renewed := bff.refreshToken(t, f, clientID, grant.RefreshToken, "urn:kumi:kiroku", key); renewed.AccessToken == "" {
-		t.Fatalf("the refused refresh ended the grant: %+v", renewed)
+	kanri := bff.refreshToken(t, f, clientID, grant.RefreshToken, "urn:kumi:kanri", key)
+	if kanri.AccessToken == "" || readKumiClaims(t, kanri.AccessToken).Scope != "kanri:tenant:read" {
+		t.Fatalf("the refused refresh ended the grant, or the baseline left the token: %+v", kanri)
+	}
+	refreshToken := grant.RefreshToken
+	if kanri.RefreshToken != "" {
+		refreshToken = kanri.RefreshToken
+	}
+	if renewed := bff.refreshToken(t, f, clientID, refreshToken, "urn:kumi:kiroku", key); renewed.AccessToken == "" {
+		t.Fatalf("a refresh after the Kanri's = %+v", renewed)
 	}
 }
 

@@ -215,9 +215,9 @@ func recomputeProfile(ctx context.Context, d Deps, tenantID ids.UUID, profile do
 	return d.Casdoor.UpdateProfile(ctx, tenantID, profile)
 }
 
-// checkProfileScopes answers the scopes a tenant's profile may have: from the catalog, none platform-only outside
-// the platform, only of contracted products, at least one, and none the actor does not hold of those it adds to
-// current. A profile change asks the second factor, as it changes the access of many people at once.
+// checkProfileScopes answers the scopes a tenant's profile may have: from the catalog, none baseline, none
+// platform-only outside the platform, only of contracted products, at least one, and none the actor does not hold of
+// those it adds to current. A profile change asks the second factor, as it changes the access of many people at once.
 func (d Deps) checkProfileScopes(ctx context.Context, tenantID ids.UUID, actor domain.Actor, scopes, current []string) ([]string, error) {
 	scopes = domain.NormalizeScopes(scopes)
 	if len(scopes) == 0 {
@@ -225,6 +225,9 @@ func (d Deps) checkProfileScopes(ctx context.Context, tenantID ids.UUID, actor d
 			WithFields(errs.FieldError{Field: "scopes", Code: errs.InvalidField.Code, Message: "a profile needs at least one scope"})
 	}
 	if err := d.Catalog.ValidateScopes(scopes); err != nil {
+		return nil, err
+	}
+	if err := d.Catalog.CheckNotBaseline(scopes); err != nil {
 		return nil, err
 	}
 	if err := d.checkStepUp(ctx, tenantID, actor); err != nil {

@@ -252,7 +252,7 @@ func TestUsersAPI(t *testing.T) {
 	s.call("GET", "/v1/users?cursor=bogus", "", token).expect(t, 400, "KUMI-0011")
 
 	access := s.call("PUT", "/v1/users/"+userID+"/access", `{"profiles":[],"scopes":["kura:ledgers:read"]}`, token).expect(t, 200, "")
-	if got := toStrings(access.body["effective_scopes"]); !slices.Equal(got, []string{"kura:ledgers:read"}) {
+	if got := toStrings(access.body["effective_scopes"]); !slices.Equal(got, []string{"kanri:tenant:read", "kura:ledgers:read"}) {
 		t.Fatalf("access = %v", got)
 	}
 	s.call("POST", "/v1/users/"+userID+"/unlock", "", token).expect(t, 200, "")

@@ -237,6 +237,7 @@ type scopeBody struct {
 	Money        bool   `json:"money" doc:"Moves money: the products ask a DPoP-bound token and, when the tenant requires it, the second factor"`
 	StepUp       bool   `json:"step_up" doc:"The console asks the second factor before it sends a call that needs it"`
 	Separated    bool   `json:"separated" doc:"Out of every system profile; granted scope by scope"`
+	Baseline     bool   `json:"baseline" doc:"Held by every person of the tenant whatever their profiles; no profile or person write grants or revokes it"`
 }
 
 type moduleBody struct {
@@ -637,7 +638,7 @@ func (r registrar) toScopeCatalog(platform bool) *scopeCatalogOutput {
 		scopes := mapList(m.Scopes, func(s domain.ScopeEntry) scopeBody {
 			return scopeBody{
 				Name: s.Name, Description: s.Description, PlatformOnly: s.PlatformOnly, Money: s.Money, StepUp: s.StepUp,
-				Separated: s.Separated,
+				Separated: s.Separated, Baseline: s.Baseline,
 			}
 		})
 		return moduleBody{Module: m.Name, Block: m.Block, Scopes: scopes}

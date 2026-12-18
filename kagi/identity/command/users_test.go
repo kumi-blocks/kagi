@@ -122,7 +122,7 @@ func TestUpdateUserAccessRecomputesScopes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"kura:holds:read", "nagare:deliveries:read"}
+	want := []string{"kanri:tenant:read", "kura:holds:read", "nagare:deliveries:read"}
 	if !slices.Equal(updated.EffectiveScopes, want) || !slices.Equal(env.Casdoor.Users[user.ID].EffectiveScopes, want) {
 		t.Fatalf("scopes = %v / %v", updated.EffectiveScopes, env.Casdoor.Users[user.ID].EffectiveScopes)
 	}
@@ -229,5 +229,20 @@ func TestUseCasesNeedATenant(t *testing.T) {
 	_, err := command.NewCreateApp(env.Deps).Execute(context.Background(), command.CreateAppInput{Actor: admin, Name: "x"})
 	if !errs.HasCode(err, errs.TenantNotResolved) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestUserAccessCannotGrantTheBaseline(t *testing.T) {
+	env := newEnv()
+	user := createUser(t, env)
+	_, err := command.NewUpdateUserAccess(env.Deps).Execute(tenantCtx(), command.UpdateUserAccessInput{
+		Actor: admin, UserID: user.ID, Scopes: []string{"kanri:tenant:read"},
+	})
+	if !errs.HasCode(err, errs.ValidationFailed) {
+		t.Fatalf("baseline granted = %v", err)
+	}
+	updated, err := command.NewUpdateUserAccess(env.Deps).Execute(tenantCtx(), command.UpdateUserAccessInput{Actor: admin, UserID: user.ID})
+	if err != nil || !slices.Equal(updated.EffectiveScopes, []string{"kanri:tenant:read"}) {
+		t.Fatalf("no access = %v, %v", updated.EffectiveScopes, err)
 	}
 }

@@ -137,3 +137,31 @@ func TestProfileRulesExpandOverTheCatalog(t *testing.T) {
 		t.Fatal("a profile with a platform-only scope is platform-only")
 	}
 }
+
+func TestEveryPersonHoldsTheBaseline(t *testing.T) {
+	c, err := NewCatalog(
+		[]Module{{Name: "kanri", Block: "kanri", Scopes: []ScopeEntry{{Name: "kanri:tenant:read", Baseline: true}, {Name: "kanri:tenants:read", PlatformOnly: true}}}, {Name: "kura", Block: "kura", Scopes: []ScopeEntry{{Name: "kura:a:read"}}}},
+		[]Profile{{Name: ProfileTenantAdmin, Rule: &ProfileRule{ExcludeMarks: []string{MarkPlatformOnly}}}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if admin, _ := c.FindProfile(ProfileTenantAdmin); !slices.Equal(admin.Scopes, []string{"kura:a:read"}) {
+		t.Fatalf("a rule takes the baseline: %v", admin.Scopes)
+	}
+	if got := c.ComputeEffectiveScopes(nil, nil, false); !slices.Equal(got, []string{"kanri:tenant:read"}) {
+		t.Fatalf("no profile = %v", got)
+	}
+	if got := NewProfileSet(c, nil).ComputeEffectiveScopes([]string{ProfileTenantAdmin}, nil, false); !slices.Equal(got, []string{"kanri:tenant:read", "kura:a:read"}) {
+		t.Fatalf("tenant-admin = %v", got)
+	}
+	if err = c.CheckNotBaseline([]string{"kura:a:read", "kanri:tenant:read"}); err == nil {
+		t.Fatal("baseline granted")
+	}
+	if err = c.CheckHeld([]string{"kanri:tenant:read"}, nil); err != nil {
+		t.Fatalf("the baseline blocks a grant: %v", err)
+	}
+	if err = c.CheckHeld([]string{"kura:a:read"}, nil); err == nil {
+		t.Fatal("a scope not held granted")
+	}
+}

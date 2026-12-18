@@ -23,6 +23,7 @@ type file struct {
 			Money        bool   `yaml:"money"`
 			StepUp       bool   `yaml:"step_up"`
 			Separated    bool   `yaml:"separated"`
+			Baseline     bool   `yaml:"baseline"`
 		} `yaml:"scopes"`
 	} `yaml:"modules"`
 	Profiles []struct {
@@ -54,7 +55,7 @@ func Parse(data []byte) (*domain.Catalog, error) {
 		for _, s := range m.Scopes {
 			module.Scopes = append(module.Scopes, domain.ScopeEntry{
 				Name: s.Name, Description: s.Description, PlatformOnly: s.PlatformOnly, Money: s.Money, StepUp: s.StepUp,
-				Separated: s.Separated,
+				Separated: s.Separated, Baseline: s.Baseline,
 			})
 		}
 		modules = append(modules, module)

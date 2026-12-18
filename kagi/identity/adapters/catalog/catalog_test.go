@@ -48,10 +48,10 @@ func TestAuditorOnlyReadsAndVerifiesTheTrail(t *testing.T) {
 	if !ok {
 		t.Fatal("auditor profile missing")
 	}
-	if !slices.Equal(auditor.Scopes, []string{"kanri:tenant:read", "kiroku:audit:read", "kiroku:audit:verify"}) {
+	if !slices.Equal(auditor.Scopes, []string{"kiroku:audit:read", "kiroku:audit:verify"}) {
 		t.Fatalf("auditor scopes = %v", auditor.Scopes)
 	}
-	if got := c.ListAudiences(auditor.Scopes); !slices.Equal(got, []string{"kanri", "kiroku"}) {
+	if got := c.ListAudiences(c.ComputeEffectiveScopes([]string{"auditor"}, nil, false)); !slices.Equal(got, []string{"kanri", "kiroku"}) {
 		t.Fatalf("auditor audiences = %v", got)
 	}
 }
@@ -69,8 +69,8 @@ func TestTenantAdminHoldsEveryScopeButThePlatformOnes(t *testing.T) {
 	}
 	for _, m := range c.ListModules(true) {
 		for _, s := range m.Scopes {
-			if held := slices.Contains(admin.Scopes, s.Name); held == s.PlatformOnly {
-				t.Errorf("%s: held = %v, platform only = %v", s.Name, held, s.PlatformOnly)
+			if held := slices.Contains(admin.Scopes, s.Name); held == (s.PlatformOnly || s.Baseline) {
+				t.Errorf("%s: held = %v, platform only = %v, baseline = %v", s.Name, held, s.PlatformOnly, s.Baseline)
 			}
 		}
 	}
@@ -95,12 +95,12 @@ func TestViewerReadsEveryModuleOfTheTenant(t *testing.T) {
 			t.Errorf("viewer has %s", scope)
 		}
 	}
-	for _, scope := range []string{"kura:ledgers:read", "kiroku:audit:read", "kagi:users:read", "kagi:allowlist:read", "kanri:tenant:read", "nagare:events:read"} {
+	for _, scope := range []string{"kura:ledgers:read", "kiroku:audit:read", "kagi:users:read", "kagi:allowlist:read", "nagare:events:read"} {
 		if !slices.Contains(viewer.Scopes, scope) {
 			t.Errorf("viewer lacks %s", scope)
 		}
 	}
-	if slices.Contains(viewer.Scopes, "kagi:keys:read") || slices.Contains(viewer.Scopes, "kiroku:audit:verify") {
+	if slices.Contains(viewer.Scopes, "kagi:keys:read") || slices.Contains(viewer.Scopes, "kiroku:audit:verify") || slices.Contains(viewer.Scopes, "kanri:tenant:read") {
 		t.Fatalf("viewer = %v", viewer.Scopes)
 	}
 }
@@ -177,6 +177,8 @@ func TestParseRejectsBrokenCatalogs(t *testing.T) {
 		"unknown scope": "modules: [{module: a, block: a, scopes: [{name: 'a:b:read'}]}]\nprofiles: [{name: tenant-admin, scopes: ['a:c:read']}]",
 		"no admin":      "modules: [{module: a, block: a, scopes: [{name: 'a:b:read'}]}]\nprofiles: [{name: other, scopes: ['a:b:read']}]",
 		"empty rule":    "modules: [{module: a, block: a, scopes: [{name: 'a:b:read'}]}]\nprofiles: [{name: tenant-admin, include: {modules: [z]}}]",
+		"listed base":   "modules: [{module: a, block: a, scopes: [{name: 'a:b:read', baseline: true}, {name: 'a:c:read'}]}]\nprofiles: [{name: tenant-admin, scopes: ['a:b:read', 'a:c:read']}]",
+		"platform base": "modules: [{module: a, block: a, scopes: [{name: 'a:b:read', baseline: true, platform_only: true}, {name: 'a:c:read'}]}]\nprofiles: [{name: tenant-admin, scopes: ['a:c:read']}]",
 	}
 	for name, data := range cases {
 		if _, err := Parse([]byte(data)); err == nil {
@@ -193,6 +195,28 @@ func TestMoneyPermissionsAreInTheCatalog(t *testing.T) {
 	for _, p := range auth.MoneyPermissions {
 		if err := c.ValidateScopes([]string{string(p)}); err != nil {
 			t.Errorf("money permission %s: %v", p, err)
+		}
+	}
+}
+
+// TestEveryPersonReadsTheirOwnTenant: the console reads the contract with kanri:tenant:read, so it is a baseline of
+// every person and no system profile lists it.
+func TestEveryPersonReadsTheirOwnTenant(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.ListBaseline(); !slices.Equal(got, []string{"kanri:tenant:read"}) {
+		t.Fatalf("baseline = %v", got)
+	}
+	for _, p := range c.ListProfiles(true) {
+		if slices.Contains(p.Scopes, "kanri:tenant:read") {
+			t.Errorf("%s lists the baseline", p.Name)
+		}
+	}
+	for _, profiles := range [][]string{nil, {"auditor"}, {"platform-viewer"}} {
+		if got := c.ComputeEffectiveScopes(profiles, nil, true); !slices.Contains(got, "kanri:tenant:read") {
+			t.Errorf("%v holds %v", profiles, got)
 		}
 	}
 }

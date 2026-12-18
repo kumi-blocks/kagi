@@ -26,6 +26,7 @@ const (
 	MarkMoney        = "money"
 	MarkStepUp       = "step_up"
 	MarkSeparated    = "separated"
+	MarkBaseline     = "baseline"
 )
 
 // ActionRead is the action of the scopes that only read.
@@ -44,6 +45,9 @@ type ScopeEntry struct {
 	StepUp bool
 	// Separated scopes stay out of every system profile and are granted one by one.
 	Separated bool
+	// Baseline scopes are held by every person of a tenant, whatever their profiles: no profile lists them and no
+	// write grants or revokes them.
+	Baseline bool
 }
 
 func (s ScopeEntry) HasMark(mark string) bool {
@@ -56,6 +60,8 @@ func (s ScopeEntry) HasMark(mark string) bool {
 		return s.StepUp
 	case MarkSeparated:
 		return s.Separated
+	case MarkBaseline:
+		return s.Baseline
 	}
 	return false
 }
@@ -108,6 +114,7 @@ type Catalog struct {
 	profiles []Profile
 	blocks   map[string]string
 	entries  map[string]ScopeEntry
+	baseline []string
 }
 
 func NewCatalog(modules []Module, profiles []Profile) (*Catalog, error) {
@@ -120,12 +127,22 @@ func NewCatalog(modules []Module, profiles []Profile) (*Catalog, error) {
 			if _, dup := c.blocks[s.Name]; dup {
 				return nil, fmt.Errorf("catalog: scope %s listed twice", s.Name)
 			}
+			if s.Baseline && s.PlatformOnly {
+				return nil, fmt.Errorf("catalog: baseline scope %s cannot be platform-only", s.Name)
+			}
 			c.blocks[s.Name] = m.Block
 			c.entries[s.Name] = s
+			if s.Baseline {
+				c.baseline = append(c.baseline, s.Name)
+			}
 		}
 	}
+	c.baseline = NormalizeScopes(c.baseline)
 	for _, p := range profiles {
 		if err := c.ValidateScopes(p.Scopes); err != nil {
+			return nil, fmt.Errorf("catalog: profile %s: %w", p.Name, err)
+		}
+		if err := c.CheckNotBaseline(p.Scopes); err != nil {
 			return nil, fmt.Errorf("catalog: profile %s: %w", p.Name, err)
 		}
 		if p.Rule != nil {
@@ -151,7 +168,7 @@ func (c *Catalog) expandRule(rule ProfileRule) []string {
 	var scopes []string
 	for _, m := range c.modules {
 		for _, s := range m.Scopes {
-			if rule.matches(m.Name, s) {
+			if !s.Baseline && rule.matches(m.Name, s) {
 				scopes = append(scopes, s.Name)
 			}
 		}
@@ -232,9 +249,26 @@ func (c *Catalog) ExpandScopes(profiles, scopes []string) []string {
 }
 
 // ComputeEffectiveScopes is what a user holds: the expanded scopes, without the platform-only ones outside the
-// platform tenant.
+// platform tenant, plus the baseline every person holds.
 func (c *Catalog) ComputeEffectiveScopes(profiles, scopes []string, platform bool) []string {
-	return c.DropPlatformOnly(c.ExpandScopes(profiles, scopes), platform)
+	return c.addBaseline(c.DropPlatformOnly(c.ExpandScopes(profiles, scopes), platform))
+}
+
+// ListBaseline answers the scopes every person of a tenant holds.
+func (c *Catalog) ListBaseline() []string { return slices.Clone(c.baseline) }
+
+func (c *Catalog) addBaseline(scopes []string) []string {
+	return NormalizeScopes(append(slices.Clone(scopes), c.baseline...))
+}
+
+// CheckNotBaseline refuses to grant or revoke a baseline scope: every person holds it whatever their profiles.
+func (c *Catalog) CheckNotBaseline(scopes []string) error {
+	if i := slices.IndexFunc(scopes, c.isBaseline); i >= 0 {
+		return errs.New(errs.ValidationFailed, "the request has invalid fields").WithFields(errs.FieldError{
+			Field: "scopes", Code: errs.InvalidField.Code, Message: "scope " + scopes[i] + " is held by every person and cannot be granted",
+		})
+	}
+	return nil
 }
 
 // DropPlatformOnly answers the scopes without the platform-only ones outside the platform tenant.
@@ -256,10 +290,11 @@ func (c *Catalog) CheckGrantable(scopes []string, platform bool) error {
 	return nil
 }
 
-// CheckHeld refuses to grant a scope the caller does not hold, whatever its module (ADR 26, ADR 32 section 2.5).
+// CheckHeld refuses to grant a scope the caller does not hold, whatever its module (ADR 26, ADR 32 section 2.5). A
+// baseline scope is never granted, so it never blocks.
 func (c *Catalog) CheckHeld(granted, held []string) error {
 	for _, s := range granted {
-		if !slices.Contains(held, s) {
+		if !c.isBaseline(s) && !slices.Contains(held, s) {
 			return errs.Newf(ErrScopeNotHeld, "scope %s is not held by the caller", s)
 		}
 	}
@@ -267,6 +302,8 @@ func (c *Catalog) CheckHeld(granted, held []string) error {
 }
 
 func (c *Catalog) isPlatformOnly(scope string) bool { return c.entries[scope].PlatformOnly }
+
+func (c *Catalog) isBaseline(scope string) bool { return c.entries[scope].Baseline }
 
 // ListAudiences answers the blocks of the scopes, which the identity provider puts in aud.
 func (c *Catalog) ListAudiences(scopes []string) []string {

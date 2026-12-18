@@ -1,7 +1,8 @@
 # Scope catalog (KUM-104, ADR 32 point 2) and the system profiles built from it (ADR 32 point 3). A scope outside it
 # is refused. The marks of a scope: platform_only is granted only in the platform tenant (ADR 26 part B); money moves
 # money (DPoP and amr mfa in the products); step_up asks the second factor before the console sends it; separated stays
-# out of every system profile.
+# out of every system profile; baseline is held by every person of a tenant, whatever their profiles, so no profile
+# lists it and no write grants or revokes it.
 modules:
   - module: kura
     block: kura
@@ -37,7 +38,7 @@ modules:
   - module: kanri
     block: kanri
     scopes:
-      - {name: "kanri:tenant:read", description: "Read the caller's own tenant: its contract, plan and products"}
+      - {name: "kanri:tenant:read", description: "Read the caller's own tenant: its contract, plan and products", baseline: true}
       - {name: "kanri:tenants:read", description: "Read tenants (platform operators only)", platform_only: true}
       - {name: "kanri:tenants:write", description: "Create tenants and change their contract (platform operators only)", platform_only: true}
       - {name: "kanri:tenants:lifecycle", description: "Suspend, reactivate and close tenants (platform operators only)", platform_only: true, step_up: true}
@@ -88,8 +89,8 @@ profiles:
     include: {modules: ["*"], actions: [read]}
     exclude: {marks: [platform_only]}
   - name: auditor
-    description: Reads the contract of the tenant, and reads and verifies its audit trail
-    scopes: ["kanri:tenant:read", "kiroku:audit:read", "kiroku:audit:verify"]
+    description: Reads and verifies the audit trail of the tenant
+    scopes: ["kiroku:audit:read", "kiroku:audit:verify"]
   - name: platform-operator
     description: Operates the Kumi platform; only meaningful in the platform tenant
     include: {marks: [platform_only]}

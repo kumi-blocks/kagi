@@ -208,7 +208,7 @@ func TestReconcileProfilesUpdatesOnlyStaleUsers(t *testing.T) {
 		t.Fatalf("updated = %d, %v", updated, err)
 	}
 	profile, _ := env.Deps.Catalog.FindProfile(domain.ProfileTenantAdmin)
-	if !slices.Equal(env.Casdoor.Users[stale].EffectiveScopes, profile.Scopes) {
+	if !slices.Equal(env.Casdoor.Users[stale].EffectiveScopes, domain.NormalizeScopes(append(profile.Scopes, env.Deps.Catalog.ListBaseline()...))) {
 		t.Fatalf("stale user = %v", env.Casdoor.Users[stale].EffectiveScopes)
 	}
 	if got := env.Casdoor.Users[current.ID].EffectiveScopes; !slices.Equal(got, current.EffectiveScopes) {
