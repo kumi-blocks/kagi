@@ -90,6 +90,9 @@ type Config struct {
 
 	MigrationDatabaseURL string `env:"DATABASE_MIGRATION_URL"`
 	AppRole              string `env:"DATABASE_APP_ROLE"`
+	// CreateDatabase creates the database at the start when it is missing; only the per-developer local database
+	// wants it, an environment provisions its databases.
+	CreateDatabase bool `env:"DATABASE_CREATE_IF_MISSING"`
 
 	// PlatformTenantID is the tenant of the installation's operators, provisioned at the start (ADR 21 section 5).
 	PlatformTenantID string `env:"TENANCY_TENANT_ID"`

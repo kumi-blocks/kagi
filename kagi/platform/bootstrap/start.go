@@ -151,7 +151,7 @@ func openLogoStore(ctx context.Context, cfg Config, logger *slog.Logger) (domain
 }
 
 func migrateSchema(ctx context.Context, cfg Config, logger *slog.Logger) error {
-	if _, err := migrate.EnsureDatabase(ctx, cfg.resolveMigrationURL()); err != nil {
+	if err := ensureDatabase(ctx, cfg, logger); err != nil {
 		return err
 	}
 	migrator, err := migrate.New(logger, migrate.Options{
@@ -161,6 +161,17 @@ func migrateSchema(ctx context.Context, cfg Config, logger *slog.Logger) error {
 		return err
 	}
 	return migrator.Up(ctx)
+}
+
+func ensureDatabase(ctx context.Context, cfg Config, logger *slog.Logger) error {
+	if !cfg.CreateDatabase {
+		return nil
+	}
+	created, err := migrate.EnsureDatabase(ctx, cfg.resolveMigrationURL())
+	if created {
+		logger.InfoContext(ctx, "database created")
+	}
+	return err
 }
 
 // NewDeps builds the ports of the use cases; the tests build them with fakes.

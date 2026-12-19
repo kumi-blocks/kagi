@@ -1,6 +1,8 @@
 package bootstrap
 
 import (
+	"context"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -76,5 +78,16 @@ func TestConfigNeedsThePlatformTenantAndTheSchema(t *testing.T) {
 		if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s: err = %v", name, err)
 		}
+	}
+}
+
+func TestEnsureDatabaseTouchesNoDatabaseUnlessAsked(t *testing.T) {
+	cfg := Config{MigrationDatabaseURL: "postgres://kagi_owner@127.0.0.1:1/kagi?connect_timeout=1"}
+	if err := ensureDatabase(context.Background(), cfg, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatalf("without DATABASE_CREATE_IF_MISSING the start must not connect: %v", err)
+	}
+	cfg.CreateDatabase = true
+	if err := ensureDatabase(context.Background(), cfg, slog.New(slog.DiscardHandler)); err == nil {
+		t.Fatal("with DATABASE_CREATE_IF_MISSING the start connects, and fails on a closed port")
 	}
 }
