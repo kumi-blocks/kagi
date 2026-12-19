@@ -127,6 +127,7 @@ func NewConfig() huma.Config {
 	config.Tags = []*huma.Tag{
 		{Name: tagUsers, Description: "Console users of the tenant."},
 		{Name: tagApps, Description: "M2M apps of the tenant and their scopes."},
+		{Name: tagProfiles, Description: "Profiles of the tenant: named sets of scopes given to its users."},
 		{Name: tagProviders, Description: "Identity providers (OpenID Connect, Google, Microsoft Entra ID) federated into the tenant's login."},
 		{Name: tagTenants, Description: "Platform operations on other tenants."},
 		{Name: tagCatalog, Description: "The scope catalog and the audit log of the tenant."},

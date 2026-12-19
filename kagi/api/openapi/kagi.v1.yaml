@@ -17663,6 +17663,8 @@ tags:
     name: Users
   - description: M2M apps of the tenant and their scopes.
     name: Apps
+  - description: "Profiles of the tenant: named sets of scopes given to its users."
+    name: Profiles
   - description: Identity providers (OpenID Connect, Google, Microsoft Entra ID) federated into the tenant's login.
     name: Identity providers
   - description: Platform operations on other tenants.
