@@ -197,6 +197,11 @@ func (adapter *Adapter) GetId() string {
 	return fmt.Sprintf("%s/%s", adapter.Owner, adapter.Name)
 }
 
+// getSameDbDataSource is the engine's own database, with the password conf adds from KUMI_DB_PASSWORD_DIR.
+func getSameDbDataSource() (string, string) {
+	return conf.GetConfigString("driverName"), conf.GetConfigDataSourceName()
+}
+
 func (adapter *Adapter) InitAdapter() error {
 	if adapter.Adapter != nil && adapter.engine != nil {
 		return nil
@@ -205,8 +210,7 @@ func (adapter *Adapter) InitAdapter() error {
 	var driverName string
 	var dataSourceName string
 	if adapter.UseSameDb || adapter.isBuiltIn() {
-		driverName = conf.GetConfigString("driverName")
-		dataSourceName = conf.GetConfigString("dataSourceName")
+		driverName, dataSourceName = getSameDbDataSource()
 	} else {
 		driverName = adapter.DatabaseType
 		if driverName == "sqlite3" {
