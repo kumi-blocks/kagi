@@ -210,3 +210,14 @@ func TestSelectIdTokenKeysPrepublishesByCreationTime(t *testing.T) {
 		t.Fatal("an empty ring has no key")
 	}
 }
+
+func TestReadIdTokenRingDefaultsToASeparateRing(t *testing.T) {
+	t.Setenv(idTokenRingEnv, "")
+	if got := readIdTokenRing("kumi-token-signing"); got != "kumi-token-signing-id-token" {
+		t.Fatalf("ring = %q", got)
+	}
+	t.Setenv(idTokenRingEnv, "custom")
+	if got := readIdTokenRing("kumi-token-signing"); got != "custom" {
+		t.Fatalf("ring = %q", got)
+	}
+}

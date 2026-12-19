@@ -5,6 +5,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -122,24 +123,29 @@ func TestKumiRefreshKeepsTheAuthMethodsOfTheGrant(t *testing.T) {
 }
 
 func TestKumiDPoPProofTakesOnlyES256(t *testing.T) {
-	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES384, Key: key}, (&jose.SignerOptions{EmbedJWK: true}).WithType("dpop+jwt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	object, err := signer.Sign([]byte(`{"jti":"1","htm":"POST","htu":"https://kagi.test/api/login/oauth/access_token","iat":` + jwt.NewNumericDate(time.Now()).String() + `}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	proof, err := object.CompactSerialize()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = ValidateDPoPProof(proof, "POST", "https://kagi.test/api/login/oauth/access_token", ""); err == nil {
-		t.Fatal("an ES384 proof was accepted")
+	const htu = "https://kagi.test/api/login/oauth/access_token"
+	cases := map[jose.SignatureAlgorithm]elliptic.Curve{jose.ES256: elliptic.P256(), jose.ES384: elliptic.P384()}
+	for alg, curve := range cases {
+		key, err := ecdsa.GenerateKey(curve, rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		signer, err := jose.NewSigner(jose.SigningKey{Algorithm: alg, Key: key}, (&jose.SignerOptions{EmbedJWK: true}).WithType("dpop+jwt"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		object, err := signer.Sign([]byte(`{"jti":"` + string(alg) + `","htm":"POST","htu":"` + htu + `","iat":` + strconv.FormatInt(time.Now().Unix(), 10) + `}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		proof, err := object.CompactSerialize()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = ValidateDPoPProof(proof, "POST", htu, "")
+		if accepted := err == nil; accepted != (alg == jose.ES256) {
+			t.Errorf("%s proof accepted = %v, err %v", alg, accepted, err)
+		}
 	}
 	if !slices.Equal(DPoPSigningAlgs, kumi.DPoPAlgorithms) {
 		t.Fatalf("discovery announces %v", DPoPSigningAlgs)
