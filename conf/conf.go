@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	"github.com/beego/beego/v2/server/web"
+	"github.com/kumi-blocks/libs/kumi-store/go/postgres"
 )
 
 //go:embed waf.conf
@@ -88,9 +89,18 @@ func GetVerificationCodeTimeout() int64 {
 	return timeoutInMinutes
 }
 
+// GetConfigDataSourceName adds to a Postgres dataSourceName without a password the one of its user from
+// KUMI_DB_PASSWORD_DIR, so the password never sits in the configuration.
 func GetConfigDataSourceName() string {
-	dataSourceName := GetConfigString("dataSourceName")
-	return ReplaceDataSourceNameByDocker(dataSourceName)
+	dataSourceName := ReplaceDataSourceNameByDocker(GetConfigString("dataSourceName"))
+	if GetConfigString("driverName") != "postgres" {
+		return dataSourceName
+	}
+	withPassword, err := postgres.AppendDSNPassword(dataSourceName)
+	if err != nil {
+		panic(fmt.Errorf("dataSourceName: %w", err))
+	}
+	return withPassword
 }
 
 func ReplaceDataSourceNameByDocker(dataSourceName string) string {
