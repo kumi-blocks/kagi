@@ -14,7 +14,7 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -22,7 +22,6 @@ permissions:
 env:
   GOWORK: "off"
 
-# go.mod resolves the libs from a sibling checkout.
 jobs:
   check:
     name: Build, lint and unit tests
@@ -32,25 +31,26 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          path: kagi
-          persist-credentials: false
-      - uses: actions/checkout@v7
-        with:
-          repository: kumi-blocks/libs
-          ref: develop
-          path: libs
           persist-credentials: false
       - name: Check out the products at develop
         run: |
           for repo in kura nagare kanri kiroku; do
-            git clone --quiet --depth 1 --branch develop "https://github.com/kumi-blocks/${repo}.git" "${repo}"
+            git clone --quiet --depth 1 --branch develop "https://github.com/kumi-blocks/${repo}.git" "$RUNNER_TEMP/products/${repo}"
           done
       - uses: actions/setup-go@v7
         with:
-          go-version-file: kagi/go.mod
-          cache-dependency-path: kagi/go.sum
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.15.0
           install-only: true
-      - run: make -C kagi check lint test contracts-check
+      - run: make check lint test contracts-check PRODUCTS_DIR="$RUNNER_TEMP/products"
+
+  cd:
+    needs: [check]
+    if: ${{ github.event_name == 'push' }}
+    uses: kumi-blocks/tools/.github/workflows/cd.yml@develop
+    permissions:
+      contents: write
+      packages: write

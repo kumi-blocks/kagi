@@ -59,7 +59,7 @@ go run -tags kumi .
 
 Sem a tag `kumi` o build falha de propósito (`kumi_build_tag.go`). Os alvos herdados `make run`, `make backend` e `make ut` não passam a tag.
 
-O binário de produção sai de `build.sh` ou do `Dockerfile`.
+A imagem de produção sai do `Dockerfile`.
 
 ## Testar
 
@@ -88,6 +88,8 @@ O motor lê `conf/app.conf`. A parte da Kumi lê variáveis de ambiente (`kagi/p
 |---|---|---|
 | `DATABASE_URL` | obrigatória | role da aplicação no banco `kagi` (sem `BYPASSRLS`) |
 | `DATABASE_MIGRATION_URL`, `DATABASE_APP_ROLE`, `DATABASE_SCHEMA` | | role das migrações, nome do role da aplicação, prefixo do schema da Kumi |
+| `DATABASE_CREATE_IF_MISSING` | `false` | cria o banco na subida quando falta, para o banco local de desenvolvimento |
+| `KUMI_DB_PASSWORD_DIR` | | pasta com um arquivo por usuário do banco, com a senha; usada quando a URL ou o `dataSourceName` não traz senha |
 | `TENANCY_TENANT_ID` | | o tenant da plataforma |
 | `AUTH_ISSUER` | obrigatória | emissor dos tokens que chamam a `/v1` |
 | `AUTH_AUDIENCE`, `AUTH_LEEWAY` | `kagi`, `30s` | audiência e folga na verificação desses tokens |

@@ -1,0 +1,8 @@
+.git
+.github
+bin
+vendor
+web
+**/*.test
+**/coverage.out
+/server_*

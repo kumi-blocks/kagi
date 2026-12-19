@@ -17,16 +17,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          path: kagi
-          persist-credentials: false
-      - uses: actions/checkout@v7
-        with:
-          repository: kumi-blocks/libs
-          ref: develop
-          path: libs
           persist-credentials: false
       - uses: actions/setup-go@v7
         with:
-          go-version-file: kagi/go.mod
-          cache-dependency-path: kagi/go.sum
-      - run: make -C kagi test-integration e2e
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - run: make test-integration e2e

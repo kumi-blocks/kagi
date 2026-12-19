@@ -42,3 +42,9 @@ func TestGetConfigDataSourceNameFailsWithoutThePasswordFile(t *testing.T) {
 	}()
 	GetConfigDataSourceName()
 }
+
+func TestGetConfigStringLogsToTheConsoleByDefault(t *testing.T) {
+	if got := GetConfigString("logConfig"); !strings.Contains(got, `"console"`) {
+		t.Fatalf("logConfig = %q, want the console adapter", got)
+	}
+}
