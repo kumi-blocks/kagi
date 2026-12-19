@@ -1,346 +1,118 @@
-<div align="center">
-  <a href="https://casdoor.ai">
-    <img src="https://cdn.casbin.org/img/casdoor-logo_1185x256.png" alt="Casdoor" width="500">
-  </a>
+# Kagi
 
-  <h3>An open-source, self-hosted identity and access management platform</h3>
+O Kagi é o serviço de identidade da Kumi. Ele emite os tokens que todo produto aceita (Kura, Nagare, Kanri, Kiroku) e guarda as pessoas, os apps, os profiles e as políticas de login de cada tenant. O console (Mado) entra e administra o tenant pela API `/v1` do Kagi.
 
-  <p>
-    Casdoor is a single sign-on (SSO) and authentication server with a web console.<br>
-    It speaks <strong>OAuth&nbsp;2.0</strong>, <strong>OIDC</strong>, <strong>SAML&nbsp;2.0</strong>, <strong>CAS</strong>, <strong>LDAP</strong>, <strong>SCIM&nbsp;2.0</strong>, <strong>WebAuthn</strong>, <strong>TOTP/MFA</strong> and <strong>MCP</strong>,<br>
-    and connects to Google Workspace, Microsoft Entra ID (Azure AD), GitHub and many other identity providers.
-  </p>
+## Objetivo
 
-  <p>
-    <a href="https://casdoor.ai"><strong>Website</strong></a> &middot;
-    <a href="https://casdoor.ai/docs/overview"><strong>Documentation</strong></a> &middot;
-    <a href="https://demo.casdoor.com"><strong>Live demo</strong></a> &middot;
-    <a href="https://www.casdoor.com/?utm_source=github&amp;utm_medium=readme&amp;utm_content=header"><strong>Casdoor Cloud</strong></a> &middot;
-    <a href="https://discord.gg/5rPsrAzK7S"><strong>Discord</strong></a>
-  </p>
+- Ser o único emissor de token da Kumi: OAuth 2.0 e OIDC, com `aud` por recurso, DPoP nos escopos de dinheiro e `amr` com a MFA (ADR 16).
+- Dar ao console uma API de login: descoberta pelo email, senha, MFA, SSO do tenant e recuperação de senha (ADRs 30 e 34).
+- Guardar a identidade de cada tenant: pessoas, apps M2M, profiles, escopos, domínios verificados, provedores de SSO, lista de IPs e marca (ADRs 26, 29 e 32).
+- Publicar os fatos de auditoria para o Kiroku (ADR 23), e as revogações e a rotação das chaves para os produtos.
 
-  <p>
-    <a href="https://github.com/casdoor/casdoor/releases/latest">
-      <img src="https://img.shields.io/github/v/release/casdoor/casdoor?style=flat-square&color=blue" alt="Release">
-    </a>
-    <a href="https://hub.docker.com/r/casbin/casdoor">
-      <img src="https://img.shields.io/docker/pulls/casbin/casdoor?style=flat-square&color=brightgreen" alt="Docker Pulls">
-    </a>
-    <a href="https://github.com/casdoor/casdoor/actions/workflows/build.yml">
-      <img src="https://img.shields.io/github/actions/workflow/status/casdoor/casdoor/build.yml?style=flat-square&label=build" alt="Build Status">
-    </a>
-    <a href="https://github.com/casdoor/casdoor/actions/workflows/golangci-lint.yml">
-      <img src="https://img.shields.io/github/actions/workflow/status/casdoor/casdoor/golangci-lint.yml?style=flat-square&label=golangci-lint&logo=go&logoColor=white" alt="golangci-lint">
-    </a>
-    <a href="https://www.bestpractices.dev/projects/15254">
-      <img src="https://img.shields.io/cii/level/15254?style=flat-square&label=OpenSSF%20Best%20Practices" alt="OpenSSF Best Practices">
-    </a>
-    <a href="https://discord.gg/5rPsrAzK7S">
-      <img src="https://img.shields.io/discord/1022748306096537660?style=flat-square&logo=discord&label=Discord&color=5865F2" alt="Discord">
-    </a>
-    <a href="https://github.com/casdoor/casdoor/blob/master/LICENSE">
-      <img src="https://img.shields.io/github/license/casdoor/casdoor?style=flat-square&color=orange" alt="License">
-    </a>
-  </p>
+O Kagi não tem frontend nem página de login. Ele não decide plano nem cota: o Kanri manda o estado de cada tenant por `PUT /v1/tenants/{tenant_id}`.
 
-  <p>
-    <a href="https://trendshift.io/repositories/2442" target="_blank"><img src="https://trendshift.io/api/badge/repositories/2442" alt="casdoor%2Fcasdoor | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
-  </p>
-</div>
+## Origem
 
-<div align="center">
-  <a href="https://door.casdoor.com">
-    <img src="https://cdn.casbin.org/img/casdoor-signin.png" alt="Casdoor sign-in page with password, code, WebAuthn and Face ID tabs and social login icons" width="900">
-  </a>
-  <p><sub>The sign-in page your users see: password, email/SMS code, WebAuthn and Face ID, plus every social provider you enable.</sub></p>
-</div>
+O Kagi é um fork do [Casdoor](https://github.com/casdoor/casdoor) v4.29.0, sob a licença Apache 2.0 (`LICENSE`). O código do Casdoor é do Kagi: onde a Kumi precisa de outro comportamento, ele muda no lugar (ADR 31). A superfície pública é a `/v1` e o protocolo OAuth e OIDC. O resto do Casdoor responde 404 (`routers/kumi.go`). As decisões do fork estão nos ADRs [06](https://github.com/kumi-blocks/architecture/blob/develop/adr/06-kagi-e-o-fork.md), [14](https://github.com/kumi-blocks/architecture/blob/develop/adr/14-kagi-v1-completa-e-binario-enxuto.md) e [31](https://github.com/kumi-blocks/architecture/blob/develop/adr/31-kagi-construido-sobre-o-casdoor.md).
 
-<table>
-  <tr>
-    <td width="33%" valign="top" align="center">
-      <a href="https://door.casdoor.com"><img src="https://cdn.casbin.org/img/casdoor-console.png" alt="Casdoor admin console dashboard with user, application and provider statistics"></a>
-      <sub><b>Admin console.</b> Users, tokens, organizations and providers at a glance.</sub>
-    </td>
-    <td width="33%" valign="top" align="center">
-      <a href="https://door.casdoor.com/applications"><img src="https://cdn.casbin.org/img/casdoor-applications.png" alt="Casdoor applications list showing several applications with their organizations and providers"></a>
-      <sub><b>Applications.</b> Every app that delegates login to Casdoor, across all organizations.</sub>
-    </td>
-    <td width="33%" valign="top" align="center">
-      <a href="https://door.casdoor.com/applications/admin/app-built-in"><img src="https://cdn.casbin.org/img/casdoor-application-providers.png" alt="Casdoor application settings, Providers tab, with per-provider signup, signin and unlink toggles"></a>
-      <sub><b>Application settings.</b> OAuth, SAML, providers and branding — no redeploy, no config file.</sub>
-    </td>
-  </tr>
-</table>
+## Onde fica cada coisa
 
-## ❤️ Sponsors
+| Caminho | O que é |
+|---|---|
+| `kagi/identity` | o domínio da Kumi: comandos, consultas, `httpapi` da `/v1`, catálogo de escopos, códigos `KAGI-*` |
+| `kagi/platform` | subida (`bootstrap`) e migrações (`migrate`) |
+| `kagi/migrations` | as migrações goose do schema da Kumi e o [modelo do banco](kagi/migrations/README.md) |
+| `kagi/api/openapi/kagi.v1.yaml` | o contrato da `/v1`, gerado do código |
+| `kagi/e2e` | o e2e do fork sobre Postgres e Kafka em Testcontainers |
+| `kumi` | a porta de chaves, os claims, a MFA, a senha e o envio de mensagens |
+| `object`, `controllers`, `routers` | o motor herdado do Casdoor, com as mudanças da Kumi no lugar |
 
-> [Want to appear here?](mailto:admin@casdoor.org)
+## API
 
-## 🚀 Try it in 30 seconds
+A `/v1` tem estes grupos: `apps`, `audit`, `branding`, `identity-domains`, `identity-providers`, `ip-allowlist`, `keys`, `messaging`, `mfa-policy`, `password-policy`, `password-recovery`, `profiles`, `scopes`, `sign-in`, `sign-in-policy`, `system-settings`, `tenants` e `users`. A página `/v1/docs` serve o contrato (`KAGI_API_DOCS`).
 
-No database and no config file needed. This runs Casdoor on SQLite with sample data:
+O contrato sai do código (ADR 10). `TestCommittedSpecIsWhatTheCodeServes` falha quando `kagi/api/openapi/kagi.v1.yaml` diverge do que o código serve.
 
-```bash
-docker run -p 8000:8000 casbin/casdoor-all-in-one
+O catálogo de escopos dos produtos sai do bloco `x-kumi-scopes` do contrato de cada produto (ADR 32). `make contracts` regrava os arquivos de `kagi/identity/adapters/catalog/products`, e `make contracts-check` falha quando eles divergem. Os dois leem os contratos dos produtos em `PRODUCTS_DIR` (padrão `..`).
+
+## Eventos
+
+| Tópico | Conteúdo |
+|---|---|
+| `kagi.audit.v1` | fatos `kagi.audit.recorded.v1` para a trilha do Kiroku |
+| `kagi.access.v1` | revogações de acesso, lidas pelos produtos via `kumi-auth` |
+| `kagi.key.v1` | rotação das chaves de assinatura, lida pelos produtos via `kumi-auth` |
+
+O relay do outbox e a rotação das chaves rodam no mesmo processo, conforme `KAGI_WORKERS`.
+
+## Rodar
+
+O Kagi precisa de Postgres com o banco `kagi`, o role `kagi_engine` e o schema `casdoor` criados antes da primeira subida. O passo a passo está em [kagi/migrations/README.md](kagi/migrations/README.md).
+
+1. Ajuste `dataSourceName` em `conf/app.conf`, ou passe-o como variável de ambiente. Toda chave de `conf/app.conf` aceita uma variável de ambiente com o mesmo nome.
+2. Defina as variáveis obrigatórias da seção de configuração.
+3. Suba o processo com a tag `kumi`:
+
+```sh
+go run -tags kumi .
 ```
 
-Open <http://localhost:8000> and sign in:
+Sem a tag `kumi` o build falha de propósito (`kumi_build_tag.go`). Os alvos herdados `make run`, `make backend` e `make ut` não passam a tag.
 
-| Field | Value |
-|-------|-------|
-| Organization | `built-in` |
-| Username | `admin` |
-| Password | `123` |
+O binário de produção sai de `build.sh` ou do `Dockerfile`.
 
-> The sign-in form has separate **organization** and **username** fields. Docs sometimes write this pair as `built-in/admin` — that is the same thing, not a username containing a slash.
+## Testar
 
-Prefer not to install anything? Use the hosted demos:
+| Comando | O que roda | Precisa de Docker |
+|---|---|---|
+| `make check` | build e `go vet` com `-tags kumi`, os testes de integração incluídos | não |
+| `make test` | os testes de unidade de todos os pacotes, menos o e2e | não |
+| `make lint` | `go mod vendor` e `golangci-lint` (só gofumpt) | não |
+| `make contracts-check` | o catálogo de escopos contra os contratos dos produtos | não |
+| `make test-integration` | os adaptadores de Postgres em Testcontainers e a porta de chaves no Vault com `KEYS_PROVIDER=vault` | sim |
+| `make e2e` | o fork inteiro sobre Postgres e Kafka em Testcontainers | sim |
 
-| Demo | URL | Notes |
-|------|-----|-------|
-| **Writable** | [demo.casdoor.com](https://demo.casdoor.com) | Full access, so you can click through everything. **All data resets about every 5 minutes.** |
-| **Read-only** | [door.casdoor.com](https://door.casdoor.com) | Stable global demo. **Every write operation fails by design.** |
+Para regravar o contrato depois de mudar uma rota:
 
-Both accept the same `built-in` / `admin` / `123` credentials.
-
-Want it hosted for production instead? [Casdoor Cloud](https://www.casdoor.com/pricing?utm_source=github&utm_medium=readme&utm_content=try) runs a dedicated Casdoor instance and database for you, kept up to date by the Casdoor team. It is the same open-source Casdoor, so you can move between Cloud and self-hosting at any time. New accounts get $20 in free credit to try it, so you can [start a free trial](https://admin.casdoor.com/signup?from=%2Finstances%2Fnew%3Ftier%3Dbasic%26period%3DPostPaid) without talking to anyone.
-
-## 🤔 Why Casdoor
-
-Casdoor is a **complete identity provider**, not an authentication proxy and not a library you embed. It stores your users, issues the tokens, and gives you an admin console to manage all of it — so your applications can delegate login entirely and never handle a password themselves.
-
-- **One server, many protocols.** The same user directory is reachable over OAuth 2.0, OIDC, SAML 2.0, CAS, LDAP and SCIM, so a modern SPA and a legacy CAS-only app can share one set of accounts.
-- **Everything is editable in the UI.** Organizations, applications, providers, sign-in methods, email and SMS templates, and login-page branding are configured in the web console instead of in files you have to redeploy.
-- **Policy-based authorization built in.** Access rules are expressed with [Casbin](https://casbin.apache.org/) — ACL, RBAC, ABAC and custom models — rather than a fixed permission scheme.
-- **Straightforward to self-host.** A single Go binary plus a database. No JVM, no operator, no cluster required.
-
-If all you need is a login screen in front of an existing reverse proxy, a smaller tool may suit you better. Casdoor is for when you want to own the user directory itself.
-
-Coming from another product? See how Casdoor compares with [Keycloak](https://www.casdoor.com/compare/keycloak?utm_source=github&utm_medium=readme&utm_content=why), [Auth0](https://www.casdoor.com/compare/auth0?utm_source=github&utm_medium=readme&utm_content=why), [Okta](https://www.casdoor.com/compare/okta?utm_source=github&utm_medium=readme&utm_content=why) and [others](https://www.casdoor.com/compare?utm_source=github&utm_medium=readme&utm_content=why).
-
-## 📦 Installation
-
-Four supported paths, fastest first. All of them end up at <http://localhost:8000>.
-
-> Rather not run the server, database and upgrades yourself? [Casdoor Cloud](https://www.casdoor.com/pricing?utm_source=github&utm_medium=readme&utm_content=install) gives you a dedicated Casdoor instance in the region you choose, with flat monthly pricing and no per-user fees.
-
-### Docker — all-in-one (evaluation)
-
-```bash
-docker run -p 8000:8000 casbin/casdoor-all-in-one
+```sh
+go test ./kagi/identity/httpapi -run TestCommittedSpec -update
 ```
 
-Bundles SQLite and demo data into a single container. Ideal for a first look, but **not intended for production**: the data lives inside the container and disappears with it.
-
-Guide: [Try with Docker](https://casdoor.ai/docs/basic/try-with-docker)
-
-### Docker Compose — Casdoor with MySQL
-
-[`docker-compose.yml`](docker-compose.yml) starts Casdoor next to a MySQL 8 container.
-
-> **Two things to know before running it:**
->
-> 1. Compose **builds the image from source** (Go backend plus React frontend). The first `docker compose up` takes several minutes, so it is not the quick-trial path — use the all-in-one image above for that.
-> 2. You have to point Casdoor at the bundled database first.
-
-Set the MySQL settings in [`conf/app.conf`](conf/app.conf) to match the `db` service:
-
-```ini
-driverName = mysql
-dataSourceName = root:123456@tcp(localhost:3306)/
-dbName = casdoor
-```
-
-Use `localhost` here even though MySQL runs in a separate container: the compose file sets `RUNNING_IN_DOCKER=true`, and Casdoor rewrites `localhost` to the Docker host address at startup (see [`conf/conf.go`](conf/conf.go)). Then start everything:
-
-```bash
-docker compose up
-```
-
-The compose entrypoint already passes `--createDatabase=true`, so the `casdoor` database is created for you.
-
-Guide: [Try with Docker](https://casdoor.ai/docs/basic/try-with-docker)
-
-### Kubernetes — Helm
-
-Requires Helm v3 and a running cluster:
-
-```bash
-helm install casdoor oci://ghcr.io/casdoor/helm-charts/casdoor
-```
-
-The chart does not expose Casdoor outside the cluster by default. To reach it, find the service and forward a port:
-
-```bash
-kubectl get svc
-```
-
-```bash
-kubectl port-forward svc/<service-name-from-above> 8000:8000
-```
-
-For a real deployment, configure an Ingress and an external database through the chart's values. [`k8s.yaml`](k8s.yaml) in this repo is a minimal plain-manifest example if you would rather not use Helm.
-
-Guide: [Try with Helm](https://casdoor.ai/docs/basic/try-with-helm) &middot; Chart on [Artifact Hub](https://artifacthub.io/packages/helm/casdoor/casdoor)
-
-### Configuration as code
-
-Organizations, applications, users, providers, roles and permissions can be kept in Git instead of being clicked together in the UI:
-
-- **Init data file**: Casdoor applies a JSON or YAML file at startup, and with `initDataMerge = true` and `initDataWatchInterval = 30` it applies every change to the file again without a restart, only touching the fields the file sets. The Helm chart exposes it as `initData` in its values ([chart README](manifests/casdoor/README.md#declarative-configuration-init-data)). Guide: [Data initialization](https://casdoor.ai/docs/deployment/data-initialization)
-- **Terraform**: the official [Terraform provider](https://registry.terraform.io/providers/casdoor/casdoor) manages the same objects through the API, with plan, import and drift detection.
-
-### From source — for development
-
-Use this if you intend to modify Casdoor. Prerequisites: **Go 1.26+** (see [`go.mod`](go.mod)), **Node.js 20 LTS**, **Yarn 1.x**, and a supported database (MySQL, PostgreSQL, SQLite, SQL Server and others).
-
-```bash
-git clone https://github.com/casdoor/casdoor.git
-cd casdoor
-```
-
-Set `driverName`, `dataSourceName` and `dbName` in [`conf/app.conf`](conf/app.conf). For MySQL, create the `casdoor` database first, or start the server with `--createDatabase=true`. Then run the server:
-
-```bash
-go run main.go
-```
-
-Guide: [Server installation](https://casdoor.ai/docs/basic/server-installation)
-
-## 👉 After you sign in
-
-At this point you have a running identity provider with nothing connected to it yet. Next:
-
-1. **Change the `admin` password.** `123` is a demo credential and must not survive contact with production.
-2. **[Connect your first application](https://casdoor.ai/docs/how-to-connect/overview)** — create an Application in the console, copy its Client ID and Client Secret, and point your app's OAuth/OIDC client at Casdoor. For Grafana, GitLab, Nextcloud and other popular apps, open **Marketplace** in the console instead: one click creates the application, and the setup guide shows the app's settings with your values filled in.
-3. **[Add an identity provider](https://casdoor.ai/docs/provider/overview)** if you want Google, GitHub or Entra ID sign-in.
-4. **[Pick an SDK](https://casdoor.ai/docs/category/integrations)** for your language, or call the [Public API](https://casdoor.ai/docs/basic/public-api) directly.
-
-## ✨ Features
-
-**🔐 Authentication**
-
-- **OAuth 2.0 / OIDC** — full authorization server and OpenID Connect provider
-- **SAML 2.0** — enterprise SSO, as both IdP and SP
-- **CAS** — Central Authentication Service for legacy applications
-- **LDAP** — sync from a directory, or serve as one
-- **WebAuthn / passkeys** — passwordless sign-in
-- **TOTP / MFA** — multi-factor authentication, including email and SMS codes
-- **[Casdoor Authenticator](https://app.casdoor.ai)** — open-source TOTP app for Android and iOS that syncs your MFA accounts with Casdoor ([source](https://github.com/casdoor/casdoor-authenticator))
-- **Face ID** — biometric sign-in
-
-**🏢 Organizations and access control**
-
-- **Multi-tenancy** — independent organizations, each with its own users and branding
-- **RBAC and beyond** — roles, permissions and Casbin policy models
-- **SCIM 2.0** — automated user provisioning and de-provisioning
-- **Social login** — Google, GitHub, Entra ID (Azure AD) and many more
-- **Custom providers** — plug in your own identity, email, SMS, storage or payment backends
-- **Audit logs** — a record of sign-ins and administrative changes
-
-**🤖 AI and agents**
-
-- **MCP gateway** — expose Model Context Protocol servers and control access to them
-- **A2A** — agent-to-agent communication support
-
-**🛠️ Developer experience**
-
-- **REST API** — every console action is also an API call
-- **SDKs** — Go, Java, Python, Node.js, .NET, PHP, Rust and more
-- **Swagger UI** — [live API explorer](https://door.casdoor.com/swagger)
-- **Webhooks** — push user and sign-in events into your own systems
-- **Customizable UI** — theme the login page and console per organization
-
-**🧩 Marketplace**
-
-Install ready-made integrations from the **Marketplace** page of the console. Casdoor creates the objects with your values filled in, and uninstalling removes them or restores what was there before. Browse them at **[marketplace.casdoor.com](https://marketplace.casdoor.com)**; contributions go to [casdoor-integrations](https://github.com/casdoor/casdoor-integrations).
-
-- **App integrations** — single sign-on for Grafana, GitLab, Nextcloud, Vaultwarden, Argo CD, Immich, Open WebUI, Portainer, Gitea and Proxmox VE, with a step-by-step guide for the app's side
-- **Identity provider templates** — sign in to Casdoor with Keycloak, authentik, ZITADEL, Authelia or GitLab Self-Managed
-- **Sign-in themes** — login page designs you can preview on your own application before installing
-
-## 🧱 Technology stack
-
-Casdoor is a frontend–backend separated application:
-
-- **Backend** — Go with the [Beego](https://github.com/beego/beego) framework, exposing REST APIs ([repository root](https://github.com/casdoor/casdoor))
-- **Frontend** — none in Kagi: the Kumi console signs people in through Kagi's `/v1` sign-in API (ADR 30)
-- **Database** — MySQL, PostgreSQL, SQLite, SQL Server and others through [XORM](https://xorm.io/)
-- **Cache** — Redis, optional; needed if you run more than one Casdoor replica
-
-## 📖 Documentation
-
-The full documentation lives at **[casdoor.ai/docs](https://casdoor.ai/docs/overview)**. Common starting points:
-
-| I want to… | Go to |
-|------------|-------|
-| Install Casdoor | [From source](https://casdoor.ai/docs/basic/server-installation) &middot; [Docker](https://casdoor.ai/docs/basic/try-with-docker) &middot; [Helm](https://casdoor.ai/docs/basic/try-with-helm) |
-| Connect my application | [How to connect to Casdoor](https://casdoor.ai/docs/how-to-connect/overview) |
-| Use the API | [Public API](https://casdoor.ai/docs/basic/public-api) &middot; [Swagger UI](https://door.casdoor.com/swagger) |
-| Choose an SDK | [Integrations](https://casdoor.ai/docs/category/integrations) |
-| Deploy to production | [Deployment](https://casdoor.ai/docs/category/deployment) |
-| Upgrade from v3 to v4 | [Upgrading from v3 to v4](https://casdoor.ai/docs/deployment/upgrade-v3-to-v4) |
-
-## 🔌 SDKs and integrations
-
-Official SDKs and framework integrations, by language:
-
-- **Go** — [casdoor-go-sdk](https://github.com/casdoor/casdoor-go-sdk)
-- **Java** — [casdoor-java-sdk](https://github.com/casdoor/casdoor-java-sdk) &middot; [Spring Boot starter](https://github.com/casdoor/casdoor-spring-boot-starter)
-- **Python** — [casdoor-python-sdk](https://github.com/casdoor/casdoor-python-sdk)
-- **Node.js** — [casdoor-nodejs-sdk](https://github.com/casdoor/casdoor-nodejs-sdk)
-- **JavaScript** — [casdoor-js-sdk](https://github.com/casdoor/casdoor-js-sdk) &middot; [React](https://github.com/casdoor/casdoor-react-sdk) &middot; [Vue](https://github.com/casdoor/casdoor-vue-sdk) &middot; [Angular](https://github.com/casdoor/casdoor-angular-sdk)
-- **.NET** — [casdoor-dotnet-sdk](https://github.com/casdoor-net/casdoor-dotnet-sdk)
-- **PHP** — [casdoor-php-sdk](https://github.com/casdoor/casdoor-php-sdk)
-- **Rust** — [casdoor-rust-sdk](https://github.com/casdoor/casdoor-rust-sdk)
-
-The complete list, including reverse proxies and third-party applications, is in the [Integrations](https://casdoor.ai/docs/category/integrations) documentation. Self-hosted apps with a one-click setup are on the [Casdoor Marketplace](https://marketplace.casdoor.com/apps/).
-
-## 🔒 Security
-
-**Please do not report security vulnerabilities in public GitHub issues.** Email <admin@casdoor.org> instead — [SECURITY.md](SECURITY.md) has the full policy and disclosure process.
-
-Before exposing a Casdoor instance to the internet:
-
-- Change the built-in `admin` password. Never ship the demo credential `123`.
-- Serve Casdoor over HTTPS only, and set `origin` in [`conf/app.conf`](conf/app.conf) to your public URL.
-- Review [`conf/app.conf`](conf/app.conf) for values inherited from the sample file, especially `dataSourceName` and any provider secrets.
-- Set `runmode = prod` and keep `showSql = false` in production.
-
-## 🤝 Community and support
-
-- **Discord** — [join the community](https://discord.gg/5rPsrAzK7S) for questions and help
-- **GitHub Discussions** — [ask and search here](https://github.com/casdoor/casdoor/discussions)
-- **GitHub Issues** — [bug reports and feature requests](https://github.com/casdoor/casdoor/issues)
-- **Commercial support** — [SLA-backed support, procurement docs and migration help](https://www.casdoor.com/enterprise?utm_source=github&utm_medium=readme&utm_content=support)
-- **Managed hosting** — [Casdoor Cloud](https://www.casdoor.com/?utm_source=github&utm_medium=readme&utm_content=support) runs and upgrades Casdoor for you
-
-## 🌍 Contributing
-
-Contributions are welcome. For anything larger than a small fix, **please open an issue first** so you can agree on the approach with the maintainers before writing code.
-
-Read the [contribution guidelines](https://casdoor.ai/docs/contributing/) before you start.
-
-## 🙌 Support Casdoor
-
-Casdoor is free and open source. If it saves you time, consider supporting its development on [Open Collective](https://opencollective.com/casdoor). Choosing [Casdoor Cloud](https://www.casdoor.com/?utm_source=github&utm_medium=readme&utm_content=sponsor) for hosting also funds the project directly.
-
-<a href="https://opencollective.com/casdoor#sponsor"><img src="https://opencollective.com/casdoor/tiers/sponsor.svg?avatarHeight=74" alt="Sponsors on Open Collective"></a>
-
-<a href="https://opencollective.com/casdoor#backer"><img src="https://opencollective.com/casdoor/tiers/backer.svg?avatarHeight=36" alt="Backers on Open Collective"></a>
-
-## 📄 License
-
-Casdoor is licensed under the [Apache License 2.0](LICENSE).
-
----
-
-<div align="center">
-
-If Casdoor is useful to you, a star helps other people find it.
-
-<a href="https://github.com/casdoor/casdoor/stargazers"><img src="https://img.shields.io/github/stars/casdoor/casdoor?style=social&logo=github&label=Star" alt="GitHub Stars"></a>
-
-<sub>© 2026 <a href="https://casdoor.ai">Casdoor</a> &middot; <a href="LICENSE">Apache License 2.0</a></sub>
-
-</div>
+O CI (`.github/workflows/ci.yml`) roda `make check lint test contracts-check` em todo pull request e merge para `develop`. Ele clona a `libs` e os produtos ao lado do Kagi. O workflow `integration.yml` roda `make test-integration e2e` e só sobe à mão (`workflow_dispatch`).
+
+## Configuração
+
+O motor lê `conf/app.conf`. A parte da Kumi lê variáveis de ambiente (`kagi/platform/bootstrap/config.go`), e o processo não sobe sem as obrigatórias.
+
+| Variável | Padrão | Uso |
+|---|---|---|
+| `DATABASE_URL` | obrigatória | role da aplicação no banco `kagi` (sem `BYPASSRLS`) |
+| `DATABASE_MIGRATION_URL`, `DATABASE_APP_ROLE`, `DATABASE_SCHEMA` | | role das migrações, nome do role da aplicação, prefixo do schema da Kumi |
+| `TENANCY_TENANT_ID` | | o tenant da plataforma |
+| `AUTH_ISSUER` | obrigatória | emissor dos tokens que chamam a `/v1` |
+| `AUTH_AUDIENCE`, `AUTH_LEEWAY` | `kagi`, `30s` | audiência e folga na verificação desses tokens |
+| `KAFKA_BROKERS` | obrigatória | brokers dos tópicos (o Kagi publica pelo outbox) |
+| `KAGI_PLATFORM_ADMIN_SECRET` | obrigatória | segredo do app de administração da plataforma |
+| `KAGI_WORKERS` | `relay,rotation` | laços que o processo roda |
+| `KEYS_PROVIDER`, `KEYS_SIGNING_RING`, `KEYS_*` | `KEYS_PROVIDER` e `KEYS_SIGNING_RING` obrigatórias | provedor das chaves de assinatura (`kumi-keys`: local, Vault ou KMS) |
+| `KAGI_KEYS_*` | | ativação, rotação e retirada das chaves |
+| `KAGI_CONSOLE_URL`, `KAGI_CONSOLE_REDIRECT_URIS`, `KAGI_CONSOLE_JWKS_URI` | | o console que confia no Kagi |
+| `KAGI_SIGN_IN_*` | | validade do fluxo e do código, limites por IP, email e cliente |
+| `KAGI_PASSWORD_RESET_*` | `KAGI_PASSWORD_RESET_EMAIL=off` | envio do email de recuperação (`off`, `env` ou `platform`) |
+| `KAGI_BOOTSTRAP_ADMIN_*` | | a primeira pessoa do tenant da plataforma |
+| `KAGI_BRANDING_BUCKET` | | bucket do logo do tenant (`kumi-storage`) |
+| `KAGI_API_DOCS` | `protected` | página `/v1/docs` |
+
+## ADRs
+
+- [06: O Kagi é o fork do Casdoor](https://github.com/kumi-blocks/architecture/blob/develop/adr/06-kagi-e-o-fork.md)
+- [14: A `/v1` completa e um binário enxuto](https://github.com/kumi-blocks/architecture/blob/develop/adr/14-kagi-v1-completa-e-binario-enxuto.md)
+- [16: Rotação, audiência por recurso, DPoP e MFA nos escopos de dinheiro](https://github.com/kumi-blocks/architecture/blob/develop/adr/16-seguranca-do-token-rotacao-audiencia-dpop-mfa.md)
+- [26: Profiles do tenant e profiles da plataforma](https://github.com/kumi-blocks/architecture/blob/develop/adr/26-profiles-do-tenant-e-profiles-da-plataforma.md)
+- [27: Quem é a pessoa, no token e na trilha](https://github.com/kumi-blocks/architecture/blob/develop/adr/27-quem-e-a-pessoa-no-token-e-na-trilha.md)
+- [29: Onboarding das pessoas de um cliente](https://github.com/kumi-blocks/architecture/blob/develop/adr/29-onboarding-das-pessoas-de-um-cliente.md)
+- [30: Login no console pela API do Kagi](https://github.com/kumi-blocks/architecture/blob/develop/adr/30-login-no-console-pela-api-do-kagi.md)
+- [31: O Kagi construído sobre o Casdoor](https://github.com/kumi-blocks/architecture/blob/develop/adr/31-kagi-construido-sobre-o-casdoor.md)
+- [32: Escopos, profiles e áreas do console](https://github.com/kumi-blocks/architecture/blob/develop/adr/32-escopos-perfis-e-areas-do-console.md)
+- [33: `kumi-storage`, object storage unificado](https://github.com/kumi-blocks/architecture/blob/develop/adr/33-kumi-storage-object-storage-unificado.md)
+- [34: Login no console pelo SSO do tenant](https://github.com/kumi-blocks/architecture/blob/develop/adr/34-login-no-console-pelo-sso-do-tenant.md)

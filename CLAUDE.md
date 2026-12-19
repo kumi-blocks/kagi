@@ -1,3 +1,13 @@
+# Commands
+
+- `make check`: build and vet with `-tags kumi`, the integration tests included. Run it before every commit.
+- `make test`: unit tests of every package but `kagi/e2e`. No database.
+- One test: `go test -tags kumi ./kagi/identity/command -run TestName`.
+- `make lint`: runs `go mod vendor`, then `golangci-lint` (gofumpt only). `make lint-install` pins the CI version.
+- `make test-integration` and `make e2e`: Testcontainers (Postgres, Kafka). They need Docker.
+- After a `/v1` route change: `go test ./kagi/identity/httpapi -run TestCommittedSpec -update` regenerates `kagi/api/openapi/kagi.v1.yaml`.
+- After a product changes its `x-kumi-scopes`: `make contracts`, then `make contracts-check`. Both read the products' contracts from `PRODUCTS_DIR` (default `..`).
+
 # Code style
 
 - Casdoor code we do not touch gets no Go tests by obligation. All Kumi code, including a change made in place in a
@@ -5,9 +15,32 @@
   under `-tags 'integration kumi'` (`kagi/e2e`). A bug fixed in the engine gets the test that would have caught it (ADR 31).
 - Keep comments sparse: only for genuinely non-obvious mechanics, not one per block.
 
+# Casdoor code is ours
+
+Change Casdoor code in place when Kagi needs other behavior (ADR 31). Do not wrap it, patch around it from a `kumi_*`
+file, or run DDL outside xorm: the engine's `Sync2` owns the `casdoor` schema from the struct tags and drops what they
+do not declare.
+
 # No frontend
 
 Kagi has no frontend. The engine serves no login page and no static file: the Kumi console (Mado) signs people in,
 recovers passwords and administers the tenant through Kagi's `/v1` (ADR 30), and the engine's public surface is `/v1`
 plus the OAuth and OIDC protocol (`routers/kumi.go`). The `web` and `web-old` frontends of the upstream were removed in
 ADR 30 phase B; do not bring back pages, static serving or their `/api` routes.
+
+# Gotchas
+
+- Without `-tags kumi` the build fails on purpose (`kumi_build_tag.go`). The upstream targets `make run`, `make backend`
+  and `make ut` do not pass it. Run with `go run -tags kumi .`.
+- Integration tests carry `//go:build integration` and need `-tags 'integration kumi'`.
+- `vendor/` is gitignored. `golangci-lint` reads it (`modules-download-mode: vendor`), so `make lint` regenerates it.
+- `go.mod` replaces the libs with `../libs/...`: a `libs` checkout must sit next to this repo.
+- Every key of `conf/app.conf` can be overridden by an env var of the same name (`conf.GetConfigString`).
+- One database, two schemas: the engine's `casdoor` and Kagi's `<DATABASE_SCHEMA>_identity` (`kagi/migrations/README.md`).
+
+# Boundaries
+
+- Kagi issues tokens and owns identity. Plans, quotas and the tenant lifecycle belong to Kanri, which pushes state with
+  `PUT /v1/tenants/{tenant_id}`.
+- Platform-only profiles and scopes never go to a client tenant (ADR 26).
+- Do not hand edit `kagi/api/openapi/kagi.v1.yaml` or `kagi/identity/adapters/catalog/products/*.yaml`: both are generated.
