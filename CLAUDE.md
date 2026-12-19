@@ -34,7 +34,7 @@ ADR 30 phase B; do not bring back pages, static serving or their `/api` routes.
   and `make ut` do not pass it. Run with `go run -tags kumi .`.
 - Integration tests carry `//go:build integration` and need `-tags 'integration kumi'`.
 - `vendor/` is gitignored. `golangci-lint` reads it (`modules-download-mode: vendor`), so `make lint` regenerates it.
-- `go.mod` replaces the libs with `../libs/...`: a `libs` checkout must sit next to this repo.
+- `go.mod` requires the libs by published version, with no `replace`. Bump them with tools `scripts/release/libs-bump.sh <version>`; try an unreleased libs change from a `go.work` outside the repos. CI uses `GOWORK=off`.
 - Every key of `conf/app.conf` can be overridden by an env var of the same name (`conf.GetConfigString`).
 - One database, two schemas: the engine's `casdoor` and Kagi's `<DATABASE_SCHEMA>_identity` (`kagi/migrations/README.md`).
 
