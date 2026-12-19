@@ -11,7 +11,7 @@ env:
 
 jobs:
   integration:
-    name: End to end on Testcontainers
+    name: Integration and end to end on Testcontainers
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -29,4 +29,4 @@ jobs:
         with:
           go-version-file: kagi/go.mod
           cache-dependency-path: kagi/go.sum
-      - run: make -C kagi e2e
+      - run: make -C kagi test-integration e2e

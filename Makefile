@@ -98,9 +98,10 @@ lint: vendor ## Run golangci-lint
 GO_PACKAGES = $(shell go list -tags kumi ./... | grep -v /kagi/e2e)
 
 .PHONY: check
-check: ## Build and vet the fork with the kumi tag.
+check: ## Build and vet the fork with the kumi tag, the integration tests included.
 	go build -tags kumi ./...
 	go vet -tags kumi ./...
+	go vet -tags 'integration kumi' ./...
 
 .PHONY: test
 test: ## Run the unit tests of every package but the e2e; they need no database.
@@ -110,6 +111,13 @@ test: ## Run the unit tests of every package but the e2e; they need no database.
 e2e: export DOCKER_HOST ?= $(shell docker context inspect --format '{{.Endpoints.docker.Host}}')
 e2e: ## Run the fork end to end on Postgres and Kafka in Testcontainers; needs Docker.
 	go test -tags 'integration kumi' -count=1 -timeout 40m ./kagi/e2e/
+
+INTEGRATION_PACKAGES = $(shell grep -rl --include='*_test.go' '^//go:build.*integration' . | grep -v -e /kagi/e2e/ -e /vendor/ | xargs -n1 dirname | sort -u)
+
+.PHONY: test-integration
+test-integration: export DOCKER_HOST ?= $(shell docker context inspect --format '{{.Endpoints.docker.Host}}')
+test-integration: ## Run the integration tests outside the e2e (the Postgres adapters in Testcontainers, the key port on a Vault when KEYS_PROVIDER=vault); needs Docker.
+	go test -tags 'integration kumi' -count=1 -timeout 15m $(INTEGRATION_PACKAGES)
 
 ##@ Deployment
 
