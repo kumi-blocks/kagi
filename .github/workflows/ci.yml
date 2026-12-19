@@ -46,11 +46,3 @@ jobs:
           version: v2.15.0
           install-only: true
       - run: make check lint test contracts-check PRODUCTS_DIR="$RUNNER_TEMP/products"
-
-  cd:
-    needs: [check]
-    if: ${{ github.event_name == 'push' }}
-    uses: kumi-blocks/tools/.github/workflows/cd.yml@develop
-    permissions:
-      contents: write
-      packages: write
