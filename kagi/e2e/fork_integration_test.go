@@ -516,10 +516,10 @@ func provisionTenant(t *testing.T, f startedFork, tenant ids.UUID) {
 	}
 }
 
-// issueKanriToken signs in as the only app that applies the state of tenants.
+// issueKanriToken signs in as the only app that applies the state of tenants, which names no scope, as the Kanri does.
 func issueKanriToken(t *testing.T, f startedFork) string {
 	t.Helper()
-	return waitForToken(t, f.idp, f.platform.String()+".kanri", kanriSecret, "kagi:tenants:apply")
+	return waitForToken(t, f.idp, f.platform.String()+".kanri", kanriSecret, "")
 }
 
 func applyTenantState(t *testing.T, f startedFork, tenant ids.UUID, status string, version int64, want int) {
