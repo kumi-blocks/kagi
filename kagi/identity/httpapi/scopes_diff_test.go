@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -15,8 +16,9 @@ import (
 
 // TestScopeCatalogAnswersWhatItAnsweredBeforeTheContracts compares GET /v1/scopes with the answers recorded while the
 // whole catalog was written by hand in Kagi (testdata/scopes_before_*.json). Every module, scope, mark, profile and
-// rule of before is there with the same value; the answer may only have more. The one value that changed owner is the
-// description of a product's scope, which is now the text of the product's contract.
+// rule of before is there with the same value; the answer may only have more, and a profile only the scopes the catalog
+// did not have then. The one value that changed owner is the description of a scope that comes from a contract, which is
+// now the contract's text.
 func TestScopeCatalogAnswersWhatItAnsweredBeforeTheContracts(t *testing.T) {
 	s := newServer(t)
 	descriptions := readContractDescriptions(t)
@@ -39,9 +41,25 @@ func TestScopeCatalogAnswersWhatItAnsweredBeforeTheContracts(t *testing.T) {
 				}
 			}
 		}
+		dropNewScopes(before, now)
 		for _, difference := range listMissing(name, before, now) {
 			t.Error(difference)
 		}
+	}
+}
+
+// dropNewScopes takes from the profiles of now the scopes the catalog of before did not have: a rule of a profile gives
+// it every scope a contract adds. A scope of before that a profile did not hold stays, and is a difference.
+func dropNewScopes(before, now map[string]any) {
+	known := map[string]bool{}
+	for _, module := range before["modules"].([]any) {
+		for _, scope := range module.(map[string]any)["scopes"].([]any) {
+			known[readName(scope)] = true
+		}
+	}
+	for _, profile := range now["profiles"].([]any) {
+		entry := profile.(map[string]any)
+		entry["scopes"] = slices.DeleteFunc(entry["scopes"].([]any), func(scope any) bool { return !known[scope.(string)] })
 	}
 }
 
@@ -147,5 +165,27 @@ func TestListMissingSeesWhatAnAnswerLost(t *testing.T) {
 	}, "profiles": []any{map[string]any{"name": "viewer", "scopes": []any{"a:b:read", "a:c:read", "a:d:read"}}}}
 	if missing := listMissing("x", before, less); len(missing) != 3 {
 		t.Fatalf("a changed mark, a scope that is gone and a profile that grew: %v", missing)
+	}
+}
+
+func TestDropNewScopesKeepsAnOldScopeAProfileGained(t *testing.T) {
+	before := map[string]any{"modules": []any{
+		map[string]any{"module": "a", "scopes": []any{map[string]any{"name": "a:b:read"}, map[string]any{"name": "a:b:write"}}},
+	}, "profiles": []any{map[string]any{"name": "viewer", "scopes": []any{"a:b:read"}}}}
+	answer := func(scopes ...any) map[string]any {
+		return map[string]any{"modules": before["modules"], "profiles": []any{map[string]any{"name": "viewer", "scopes": scopes}}}
+	}
+	for name, tc := range map[string]struct {
+		now  map[string]any
+		want int
+	}{
+		"a new scope":          {answer("a:b:read", "a:c:read"), 0},
+		"an old scope gained":  {answer("a:b:read", "a:b:write", "a:c:read"), 1},
+		"an old scope dropped": {answer("a:c:read"), 1},
+	} {
+		dropNewScopes(before, tc.now)
+		if missing := listMissing("x", before, tc.now); len(missing) != tc.want {
+			t.Errorf("%s: %v", name, missing)
+		}
 	}
 }

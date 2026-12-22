@@ -111,3 +111,8 @@ scopes:
       pt: Tarifas
     marks:
       - step_up
+  - name: kura:license:read
+    description: Read the license of this installation
+    label:
+      en: License
+      pt: Licença
