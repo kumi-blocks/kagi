@@ -31,3 +31,13 @@ func TestKumiCallerIsReadFromTheApplicationAndThePerson(t *testing.T) {
 		t.Fatalf("a customer has the application of a service: %q", got)
 	}
 }
+
+func TestKumiTokenIsOfTheTenantOfItsApplication(t *testing.T) {
+	token := &Token{Organization: kumiTestTenant}
+	if !token.IsOfTenant(&Application{Organization: kumiTestTenant}) {
+		t.Error("the tenant of the token cannot read it")
+	}
+	if token.IsOfTenant(&Application{Organization: "1c6f3a2b-7d2e-4b8f-a011-3a7c9d4e5f60"}) {
+		t.Error("another tenant reads the token")
+	}
+}

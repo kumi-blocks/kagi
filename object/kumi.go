@@ -279,3 +279,8 @@ func (user *User) sealKumiFields() {
 func (user *User) openKumiFields() {
 	user.transformKumiFields(user.openKumiUserValue)
 }
+
+// IsOfTenant answers whether the token belongs to the tenant of the application, the only one it may ask about
+func (token *Token) IsOfTenant(application *Application) bool {
+	return token.Organization != "" && token.Organization == application.Organization
+}

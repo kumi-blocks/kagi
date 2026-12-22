@@ -402,6 +402,11 @@ func (c *ApiController) IntrospectToken() {
 	}
 
 	if token != nil {
+		if !token.IsOfTenant(application) {
+			respondWithInactiveToken()
+			return
+		}
+
 		// The token's user may have been forbidden or deleted after the token was issued
 		isUserActive, err := token.IsUserActive()
 		if err != nil {
