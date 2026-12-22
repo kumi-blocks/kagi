@@ -50,6 +50,10 @@ var (
 	ErrScopeCallerRefused      = errcodes.ScopeCallerRefused
 	ErrNotConfirmable          = errcodes.NotConfirmable
 	ErrOperatorNotReady        = errcodes.OperatorNotReady
+	ErrNoRecoveryContact       = errcodes.NoRecoveryContact
+	ErrRecoveryUnavailable     = errcodes.RecoveryUnavailable
+	ErrRecoveryWaiting         = errcodes.RecoveryWaiting
+	ErrRecoveryExpired         = errcodes.RecoveryExpired
 )
 
 // ProfileInUseError refuses to delete a profile people have; the caller gets how many.

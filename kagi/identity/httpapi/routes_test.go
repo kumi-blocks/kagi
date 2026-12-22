@@ -157,6 +157,9 @@ func buildServer(t *testing.T, signer keys.Signer, logos domain.LogoStore) *serv
 			ClaimIdentityDomain: command.NewClaimIdentityDomain(d), VerifyIdentityDomain: command.NewVerifyIdentityDomain(d),
 			DeleteIdentityDomain: command.NewDeleteIdentityDomain(d), ReleaseTenantDomain: command.NewReleaseTenantDomain(d),
 			InviteFirstAdmin: command.NewInviteFirstAdmin(d), ConfirmInvitation: command.NewConfirmInvitation(d), ConfirmOperator: command.NewConfirmOperator(d),
+			SaveRecoveryContact: command.NewSaveRecoveryContact(d), DeleteRecoveryContact: command.NewDeleteRecoveryContact(d), StartRecovery: command.NewStartRecovery(d),
+			CancelRecovery: command.NewCancelRecovery(d), AcceptRecovery: command.NewAcceptRecovery(d),
+			Recoveries:       query.NewRecoveries(d.Tenants, d.Recoveries, d.Directory, d.Settings.HasRecovery, d.Clock),
 			Operators:        query.NewOperators(d.Directory, d.Operators, d.Catalog, !d.Settings.SecondOperatorOff, d.Clock),
 			ResendInvitation: command.NewResendInvitation(d), CancelInvitation: command.NewCancelInvitation(d),
 			Invitations: query.NewInvitations(d.Tenants, d.Invitations, d.Settings.IsPlatform, d.Clock), UpdateUserBreakGlass: command.NewUpdateUserBreakGlass(d),
@@ -683,12 +686,13 @@ func TestApplyTenantStateAPI(t *testing.T) {
 // the tenant's trail that says an operator acted, which Kiroku keeps with the trail off (ADR 41 section 6).
 func TestEveryPlatformWriteInATenantIsAnOperatorAct(t *testing.T) {
 	bodies := map[string]string{
-		"PUT /v1/tenants/{tenant_id}":                                     `{"status":"active","products":["kiroku"],"version":1}`,
+		"PUT /v1/tenants/{tenant_id}":                                      `{"status":"active","products":["kiroku"],"version":1}`,
 		"POST /v1/tenants/{tenant_id}/invitations":                         `{"username":"bia","email":"bia@acme.test"}`,
 		"POST /v1/tenants/{tenant_id}/invitations/{invitation_id}/confirm": "",
 		"POST /v1/tenants/{tenant_id}/invitations/{invitation_id}/resend":  "",
 		"POST /v1/tenants/{tenant_id}/invitations/{invitation_id}/cancel":  "",
-		"POST /v1/tenants/{tenant_id}/identity-domains/{domain}/release":  "",
+		"POST /v1/tenants/{tenant_id}/identity-domains/{domain}/release":   "",
+		"POST /v1/tenants/{tenant_id}/recovery":                            "",
 	}
 	spec, err := httpapi.ExportSpec(loadCatalog(t))
 	if err != nil {
@@ -714,7 +718,7 @@ func TestEveryPlatformWriteInATenantIsAnOperatorAct(t *testing.T) {
 				}
 				s := newServer(t)
 				s.env.Store.Audit = nil
-				caller, token := operatorSubject, s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:invite", "kagi:domains:release")
+				caller, token := operatorSubject, s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:invite", "kagi:tenants:recover", "kagi:domains:release")
 				if name == "PUT /v1/tenants/{tenant_id}" {
 					caller, token = identitytest.KanriClientID, s.signKanri("kagi:tenants:apply")
 				}

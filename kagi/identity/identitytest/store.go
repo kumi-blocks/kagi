@@ -28,6 +28,9 @@ type Store struct {
 	Credentials map[ids.UUID]domain.InitialCredential
 	Invitations map[ids.UUID]domain.Invitation
 	Operators   map[ids.UUID]domain.OperatorAccess
+	// RecoveryContacts are by tenant.
+	RecoveryContacts map[ids.UUID]domain.RecoveryContact
+	Recoveries       map[ids.UUID]domain.Recovery
 	// Domains are the claimed domains by tenant and name.
 	Domains    map[ids.UUID]map[string]domain.TenantDomain
 	FailWrites error
@@ -44,6 +47,7 @@ var (
 	_ domain.InitialCredentialRepository = (*Store)(nil)
 	_ domain.InvitationRepository        = (*Store)(nil)
 	_ domain.OperatorRepository          = (*Store)(nil)
+	_ domain.RecoveryRepository          = (*Store)(nil)
 	_ domain.DomainRepository            = (*Store)(nil)
 )
 
@@ -51,7 +55,7 @@ func NewStore() *Store {
 	return &Store{
 		Tenants: map[ids.UUID]domain.Tenant{}, Keys: map[string]domain.SigningKeyState{}, Credentials: map[ids.UUID]domain.InitialCredential{},
 		Domains: map[ids.UUID]map[string]domain.TenantDomain{}, locks: map[ids.UUID]*sync.Mutex{}, Invitations: map[ids.UUID]domain.Invitation{},
-		Operators: map[ids.UUID]domain.OperatorAccess{},
+		Operators: map[ids.UUID]domain.OperatorAccess{}, RecoveryContacts: map[ids.UUID]domain.RecoveryContact{}, Recoveries: map[ids.UUID]domain.Recovery{},
 	}
 }
 

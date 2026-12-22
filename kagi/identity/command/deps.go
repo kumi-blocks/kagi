@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/clock"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -34,6 +35,8 @@ type Settings struct {
 	// Services are the services of Kumi of this installation: the address of the public keys of each one, by name (ADR 42
 	// section 3). Without the Kanri there, nobody applies the state of tenants.
 	Services map[string]string
+	// Installation says whether other tenants exist, which the platform helps to recover (ADR 42 section 5).
+	Installation auth.Installation
 	// TemporaryPasswordTTL is how long a temporary password Kagi issues signs in before its first change.
 	TemporaryPasswordTTL time.Duration
 	// SignIn are the times and limits of the console's sign-in (ADR 30).
@@ -65,6 +68,7 @@ type Deps struct {
 	InitialCredentials domain.InitialCredentialRepository
 	Invitations        domain.InvitationRepository
 	Operators          domain.OperatorRepository
+	Recoveries         domain.RecoveryRepository
 	Directory          domain.Directory
 	Discovery          domain.IssuerDiscovery
 	SignIn             domain.SignInAuthority
@@ -120,6 +124,12 @@ func (d Deps) WithTenant(ctx context.Context, tenantID ids.UUID) context.Context
 // IsPlatform says the tenant is the one that operates the installation. It tells tenants apart, never callers: who may
 // call a route is in the scopes (ADR 42).
 func (s Settings) IsPlatform(tenantID ids.UUID) bool { return tenantID == s.PlatformTenantID }
+
+// HasRecovery says the platform can start the recovery of the tenant: a customer of the SaaS. The platform tenant, and a
+// BYOC with it, is recovered by the installation's configuration.
+func (s Settings) HasRecovery(tenantID ids.UUID) bool {
+	return s.Installation == auth.InstallationSaaS && !s.IsPlatform(tenantID)
+}
 
 func (d Deps) isPlatform(tenantID ids.UUID) bool { return d.Settings.IsPlatform(tenantID) }
 

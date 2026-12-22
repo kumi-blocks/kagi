@@ -92,6 +92,19 @@ A regra do acesso de operador fica no cálculo dos escopos de cada pessoa, e nã
 
 `KAGI_SECOND_OPERATOR=off` deixa quem pede confirmar sozinho, para uma instalação de uma pessoa só. O Kagi só aceita `off` com `DEPLOYMENT_ENV` `local` ou `dev`, avisa no log a cada subida, responde `second_operator: off` em `GET /v1/operators` e marca na trilha o que foi confirmado assim (`confirmed_alone`). Quando a instalação volta a `required`, quem foi confirmado sozinho perde o acesso de operador até um segundo operador confirmar.
 
+### O cliente que perdeu os admins
+
+Um cliente volta a entrar pelo **contato de recuperação** que um admin dele registrou antes, em `PUT /v1/recovery/contact`. Sem contato, a plataforma não tem como dar acesso a ninguém, e não há exceção (ADR 42, seção 5).
+
+1. O operador inicia a recuperação em `POST /v1/tenants/{tenant_id}/recovery`. Ele vê se existe contato, e nunca o endereço.
+2. O Kagi avisa todos os admins por email e manda o link ao contato. Se nenhum aviso sai, o link também não sai.
+3. O link só funciona 72 horas depois, uma vez, até `KAGI_INVITATION_TTL`. Nesse tempo qualquer admin cancela em `POST /v1/recovery/cancel`.
+4. Quem aceita vira o admin, com senha nova, e cadastra um segundo fator novo ao entrar. O acesso dos admins anteriores é desligado, com aviso por email, e só o novo admin o religa. O contato usado sai, e o console pede outro.
+
+Trocar ou remover o contato avisa o contato anterior e os admins, e encerra a recuperação em andamento. Suspender ou fechar o tenant também a encerra, e o fechamento apaga o contato. Onde o tenant exige SSO, a pessoa recuperada entra por senha, como acesso de emergência. `needs_setup` em `GET /v1/recovery` diz que o tenant tem um admin só e nenhum contato.
+
+**No BYOC e no tenant da plataforma** essas rotas não valem: quem opera a instalação põe um `KAGI_BOOTSTRAP_ADMIN_USERNAME` novo, com `EMAIL` e `PASSWORD`, e reinicia o Kagi. A pessoa nasce com os dois profiles e cadastra o segundo fator ao entrar.
+
 ### O segredo de um app
 
 | Rota | O que faz |
@@ -112,7 +125,7 @@ O token de uma pessoa diz como (`amr`) e quando (`auth_time`) ela provou o segun
 | `step_up` | `amr` com `mfa` | passa | dispensa a pessoa |
 | `fresh_mfa` | `amr` com `mfa` e `auth_time` dos últimos 10 minutos | recusado | não dispensa |
 
-Quem não prova o segundo fator recebe 401 com `insufficient_user_authentication`. No Kagi, `fresh_mfa` vale para `kagi:idps:write`, `kagi:messaging:write`, `kagi:users:mfa`, `kagi:tenants:invite`, `kagi:operators:confirm` e `kagi:domains:release`. Desligar a MFA do tenant responde 403 `KAGI-0012` quando o segundo fator da pessoa já não conta.
+Quem não prova o segundo fator recebe 401 com `insufficient_user_authentication`. No Kagi, `fresh_mfa` vale para `kagi:idps:write`, `kagi:messaging:write`, `kagi:users:mfa`, `kagi:tenants:invite`, `kagi:tenants:recover`, `kagi:operators:confirm`, `kagi:recovery:write` e `kagi:domains:release`. Desligar a MFA do tenant responde 403 `KAGI-0012` quando o segundo fator da pessoa já não conta.
 
 Quando um serviço pede um segundo fator recente (`insufficient_user_authentication` com `max_age`), o console abre um login novo com `"step_up": true` em `POST /v1/sign-in/password` ou `POST /v1/sign-in/sso/start`. Esse login sempre pede o TOTP do Kagi, ou o cadastra, também com a MFA opcional e pelo SSO do tenant.
 

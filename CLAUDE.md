@@ -54,6 +54,10 @@ ADR 30 phase B; do not bring back pages, static serving or their `/api` routes.
 - The platform invites, resends and cancels only until a person enters the tenant (ADR 42). `finishSignIn` records the
   first entry in `tenants.entered_at`, which nothing clears. A command that depends on it holds `LockTenant` for all its
   effects, the engine's included.
+- A scope only an operator may hold needs a second operator to be in force. `applyAccess` (`command/operators.go`) is the
+  only place that computes the effective scopes of a person, and takes out what nobody confirmed. A new way of granting
+  goes through it.
+- The platform never learns the address of a recovery contact: no answer, audit entry, error or log has it.
 - The engine signs a request in only by its `Authorization` header (`routers/auto_signin_filter.go`), with no session
   kept. A person's password is checked only behind `/v1/sign-in`.
 - `readKumiCaller` is the only place that decides `kumi_caller` (ADR 42). It reads columns of the application and the

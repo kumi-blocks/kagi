@@ -203,7 +203,7 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 	}
 	scopes = scopes.ForInstallation(cfg.Installation)
 	return command.Deps{
-		UoW: store, Tenants: store, Audit: store, Events: store, InitialCredentials: store, Invitations: store, Operators: store, Directory: admin, SignIns: store, Catalog: scopes,
+		UoW: store, Tenants: store, Audit: store, Events: store, InitialCredentials: store, Invitations: store, Operators: store, Recoveries: store, Directory: admin, SignIns: store, Catalog: scopes,
 		Domains: store, DNS: dns.NewResolver(cfg.DNSServer), FederatedIdentities: store, SSO: directory.NewSSO(cfg.readProviderRedirectURI(), cfg.IdPPrivateHosts),
 		Discovery: directory.NewIssuerDiscovery(cfg.IdPPrivateHosts),
 		IDs:       ids.NewGenerator(clock.System()), Clock: clock.System(), Logger: logger,
@@ -217,6 +217,7 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 			ConsoleJWKSURI:       cfg.ConsoleJWKSURI,
 			PlatformAdminSecret:  cfg.PlatformAdminSecret,
 			Services:             cfg.Services,
+			Installation:         cfg.Installation,
 			TemporaryPasswordTTL: cfg.TemporaryPasswordTTL,
 			SignIn:               cfg.SignIn.toLimits(),
 			PasswordReset:        cfg.PasswordReset.toSettings(),
@@ -260,6 +261,11 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		DeleteApp:               command.NewDeleteApp(deps),
 		InviteFirstAdmin:        command.NewInviteFirstAdmin(deps),
 		ConfirmInvitation:       command.NewConfirmInvitation(deps),
+		SaveRecoveryContact:     command.NewSaveRecoveryContact(deps),
+		DeleteRecoveryContact:   command.NewDeleteRecoveryContact(deps),
+		StartRecovery:           command.NewStartRecovery(deps),
+		CancelRecovery:          command.NewCancelRecovery(deps),
+		AcceptRecovery:          command.NewAcceptRecovery(deps),
 		ResendInvitation:        command.NewResendInvitation(deps),
 		CancelInvitation:        command.NewCancelInvitation(deps),
 		AcceptInvitation:        command.NewAcceptInvitation(deps),
@@ -298,6 +304,7 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		Domains:                 query.NewDomains(deps.Domains),
 		FederatedIdentities:     query.NewFederatedIdentities(deps.Directory, deps.FederatedIdentities),
 		Invitations:             query.NewInvitations(deps.Tenants, deps.Invitations, deps.Settings.IsPlatform, deps.Clock),
+		Recoveries:              query.NewRecoveries(deps.Tenants, deps.Recoveries, deps.Directory, deps.Settings.HasRecovery, deps.Clock),
 		Operators:               query.NewOperators(deps.Directory, deps.Operators, deps.Catalog, !deps.Settings.SecondOperatorOff, deps.Clock),
 		Catalog:                 deps.Catalog,
 		IsPlatform:              deps.Settings.IsPlatform,

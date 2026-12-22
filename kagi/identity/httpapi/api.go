@@ -43,6 +43,7 @@ const (
 	tagSignIn    = "Sign-in"
 	tagProfiles  = "Profiles"
 	tagOperators = "Operators"
+	tagRecovery  = "Recovery"
 )
 
 const (
@@ -79,6 +80,11 @@ type UseCases struct {
 	DeleteApp               *command.DeleteApp
 	InviteFirstAdmin        *command.InviteFirstAdmin
 	ConfirmInvitation       *command.ConfirmInvitation
+	SaveRecoveryContact     *command.SaveRecoveryContact
+	DeleteRecoveryContact   *command.DeleteRecoveryContact
+	StartRecovery           *command.StartRecovery
+	CancelRecovery          *command.CancelRecovery
+	AcceptRecovery          *command.AcceptRecovery
 	ResendInvitation        *command.ResendInvitation
 	CancelInvitation        *command.CancelInvitation
 	AcceptInvitation        *command.AcceptInvitation
@@ -118,6 +124,7 @@ type UseCases struct {
 	Queries                 *query.Queries
 	Invitations             *query.Invitations
 	Operators               *query.Operators
+	Recoveries              *query.Recoveries
 	Logos                   *query.Logos
 	Domains                 *query.Domains
 	FederatedIdentities     *query.FederatedIdentities
@@ -151,6 +158,7 @@ func NewConfig(scopes []domain.ScopeEntry) huma.Config {
 		{Name: tagProviders, Description: "Identity providers (OpenID Connect, Google, Microsoft Entra ID) federated into the tenant's login."},
 		{Name: tagTenants, Description: "Platform operations on other tenants."},
 		{Name: tagOperators, Description: "The operators of the installation and the requests that wait for a second operator (platform tenant only)."},
+		{Name: tagRecovery, Description: "How a customer tenant that lost its admins gets back in: the contact an admin registered, and the recovery the platform starts."},
 		{Name: tagCatalog, Description: "The scope catalog and the audit log of the tenant."},
 		{Name: tagMessaging, Description: "The tenant's email and SMS providers. The platform tenant's email provider sends the console's reset links and the invitations when KAGI_PASSWORD_RESET_EMAIL is platform, as in BYOC."},
 		{Name: tagLogin, Description: "Password recovery, password policy and branding of the tenant."},
@@ -204,6 +212,7 @@ func NewAPI(mux humago.Mux, uc UseCases, logger *slog.Logger) huma.API {
 	r.registerTenants()
 	r.registerInvitations()
 	r.registerOperators()
+	r.registerRecovery()
 	r.registerCatalog()
 	r.registerProfiles()
 	r.registerMessaging()

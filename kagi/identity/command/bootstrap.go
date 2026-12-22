@@ -37,10 +37,19 @@ func (uc *BootstrapAdmin) Execute(ctx context.Context, in BootstrapAdminInput) (
 	if slices.ContainsFunc(users, func(u domain.User) bool { return u.Username == in.Username }) {
 		return false, nil
 	}
-	_, err = uc.create.Execute(uc.d.WithTenant(ctx, platform), CreateUserInput{
+	user, err := uc.create.Execute(uc.d.WithTenant(ctx, platform), CreateUserInput{
 		Actor:    domain.BuildSystemActor(domain.SubjectKagi, domain.ChannelWorker),
 		Username: in.Username, DisplayName: in.Username, Email: in.Email, Password: in.Password,
 		Profiles: []string{domain.ProfileTenantAdmin, domain.ProfilePlatformOperator}, Configured: true,
 	})
-	return err == nil, err
+	if err != nil {
+		return false, err
+	}
+	// the way back into a platform tenant whose provider is out: the password still signs in
+	required, err := uc.d.readSSORequired(ctx, platform)
+	if err == nil && required {
+		user.BreakGlass = true
+		err = uc.d.Directory.SaveUserBreakGlass(ctx, user)
+	}
+	return true, err
 }

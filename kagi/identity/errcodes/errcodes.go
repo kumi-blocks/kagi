@@ -46,6 +46,10 @@ var (
 	ScopeCallerRefused      = errs.Define("KAGI-0050", "scope_caller_refused", 403, 7, "The scope is not for this kind of caller")
 	NotConfirmable          = errs.Define("KAGI-0051", "not_confirmable", 409, 9, "Another operator confirms the request before it expires")
 	OperatorNotReady        = errs.Define("KAGI-0052", "operator_not_ready", 409, 9, "The person signs in and registers their own second factor before anyone confirms them")
+	NoRecoveryContact       = errs.Define("KAGI-0053", "no_recovery_contact", 409, 9, "The tenant has no recovery contact: the platform cannot recover its access")
+	RecoveryUnavailable     = errs.Define("KAGI-0054", "recovery_unavailable", 409, 9, "The installation's configuration recovers this tenant, not a recovery contact")
+	RecoveryWaiting         = errs.Define("KAGI-0055", "recovery_waiting", 409, 9, "The recovery link does not work yet: the admins of the organization still have time to cancel it")
+	RecoveryExpired         = errs.Define("KAGI-0056", "recovery_expired", 401, 16, "The recovery expired, was cancelled or was already used")
 	// IdPTokenInvalid stays inside Kagi: the sign-in answers sign_in_failed and audits the reason.
 	IdPTokenInvalid = errs.Define("KAGI-0044", "idp_token_invalid", 502, 14, "The identity provider refused the code or answered an id token that fails its checks")
 )
@@ -59,6 +63,7 @@ func ListCatalog() []errs.Definition {
 		SignInFailed, TemporaryPasswordExpiry, SignInLocked, MfaFailed, FlowExpired, TenantUnavailable, EmailUnavailable, LastTenantAdmin, ProfileInUse, MFAPolicyLocked, IPNotAllowed, AllowlistLocksOut, IssuerDiscoveryFailed,
 		LogoUploadOff, LogoTypeUnsupported, LogoTooLarge, LogoDimensionsInvalid, ResetLinkExpired, DomainTaken, DomainRefused, DomainUnverified,
 		SSOUnavailable, SSOPolicyLocked, LastBreakGlass, TenantEntered, InvitationEmailOff, InvitationExpired, ScopeCallerRefused, NotConfirmable, OperatorNotReady,
+		NoRecoveryContact, RecoveryUnavailable, RecoveryWaiting, RecoveryExpired,
 		errs.NotFound, errs.Conflict, errs.InvalidCursor,
 	}
 }

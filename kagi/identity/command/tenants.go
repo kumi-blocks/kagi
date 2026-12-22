@@ -231,6 +231,15 @@ func (uc *ApplyTenantState) saveState(ctx context.Context, in ApplyTenantStateIn
 		if err = uc.d.recordRevocation(ctx, in.TenantID, "", ""); err != nil {
 			return domain.Tenant{}, err
 		}
+		// no admin signs in to cancel it meanwhile
+		if _, err = uc.d.cancelOpenRecovery(ctx, in.Actor, in.TenantID, "tenant_"+string(next.Status)); err != nil {
+			return domain.Tenant{}, err
+		}
+	}
+	if next.IsClosed() {
+		if err = uc.d.Recoveries.DeleteRecoveryContact(ctx); err != nil {
+			return domain.Tenant{}, err
+		}
 	}
 	// Only the tenant's trail: the Kanri already recorded the operator's act in both (ADR 41 section 7).
 	for _, action := range listStateActions(current, next) {

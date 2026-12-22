@@ -42,6 +42,7 @@ var (
 	_ domain.InitialCredentialRepository = (*Store)(nil)
 	_ domain.InvitationRepository        = (*Store)(nil)
 	_ domain.OperatorRepository          = (*Store)(nil)
+	_ domain.RecoveryRepository          = (*Store)(nil)
 )
 
 func NewStore(db *pgstore.DB) *Store {
