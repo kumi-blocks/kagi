@@ -100,7 +100,8 @@ type appPath struct {
 	AppID string `path:"app_id" pattern:"^(admin|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$" doc:"App id"`
 }
 
-type appBody struct {
+// AppBody is exported for the contract: huma leaves an unexported type out when the answer with the secret embeds it.
+type AppBody struct {
 	AppID     string    `json:"app_id"`
 	Name      string    `json:"name"`
 	ClientID  string    `json:"client_id" doc:"<tid>.<app_id>"`
@@ -112,20 +113,20 @@ type appBody struct {
 }
 
 type appOutput struct {
-	Body appBody
+	Body AppBody
 }
 
 type appWithSecretOutput struct {
 	CacheControl string `header:"Cache-Control"`
 	Body         struct {
-		appBody
+		AppBody
 		ClientSecret string `json:"client_secret" doc:"Answered only once"`
 	}
 }
 
 type appListOutput struct {
 	Body struct {
-		Data []appBody `json:"data"`
+		Data []AppBody `json:"data"`
 		Page page.Info `json:"page"`
 	}
 }
@@ -752,8 +753,8 @@ func toUser(v query.UserView) userBody {
 	}
 }
 
-func (r registrar) toApp(app domain.App) appBody {
-	return appBody{
+func (r registrar) toApp(app domain.App) AppBody {
+	return AppBody{
 		AppID: app.AppID, Name: app.DisplayName, ClientID: app.ClientID(), Scopes: orEmpty(app.Scopes),
 		Audiences: orEmpty(r.uc.Catalog.ListAudiences(app.Scopes)), CreatedAt: toTimestamp(app.CreatedAt),
 		PreviousSecretExpiresAt: toOptionalTimestamp(&app.PreviousSecretExpiresAt),
@@ -762,7 +763,7 @@ func (r registrar) toApp(app domain.App) appBody {
 
 func (r registrar) toAppWithSecret(app domain.App) *appWithSecretOutput {
 	out := &appWithSecretOutput{CacheControl: cacheNoStore}
-	out.Body.appBody, out.Body.ClientSecret = r.toApp(app), app.ClientSecret
+	out.Body.AppBody, out.Body.ClientSecret = r.toApp(app), app.ClientSecret
 	return out
 }
 

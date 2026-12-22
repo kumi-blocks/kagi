@@ -92,11 +92,44 @@ components:
     AppWithSecretOutputBody:
       additionalProperties: false
       properties:
+        app_id:
+          type: string
+        audiences:
+          description: The blocks the scopes target
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        client_id:
+          description: <tid>.<app_id>
+          type: string
         client_secret:
           description: Answered only once
           type: string
+        created_at:
+          format: date-time
+          type: string
+        name:
+          type: string
+        previous_secret_expires_at:
+          description: Until when the secret from before the last rotation still works; absent when only the current one does
+          format: date-time
+          type: string
+        scopes:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
       required:
         - client_secret
+        - app_id
+        - name
+        - client_id
+        - scopes
+        - audiences
+        - created_at
       type: object
     ApplyTenantStateInputBody:
       additionalProperties: false
