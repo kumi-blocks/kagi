@@ -35,7 +35,7 @@ require (
 	github.com/kumi-blocks/libs/kumi-keys/go v0.1.0-snapshot.1
 	github.com/kumi-blocks/libs/kumi-keys/go/awskms v0.1.0-snapshot.1
 	github.com/kumi-blocks/libs/kumi-openapi/go v0.1.0-snapshot.1
-	github.com/kumi-blocks/libs/kumi-runtime/go v0.1.0-snapshot.1
+	github.com/kumi-blocks/libs/kumi-runtime/go v0.1.0-snapshot.1.0.20261222182933-e12d9acc6937
 	github.com/kumi-blocks/libs/kumi-storage/go v0.1.0-snapshot.1
 	github.com/kumi-blocks/libs/kumi-storage/go/azblob v0.1.0-snapshot.1
 	github.com/kumi-blocks/libs/kumi-storage/go/gcs v0.1.0-snapshot.1
@@ -61,10 +61,9 @@ require (
 	github.com/xorm-io/core v0.7.4
 	github.com/xorm-io/xorm v1.1.6
 	go.opentelemetry.io/otel v1.48.0
-	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.48.0
 	go.opentelemetry.io/otel/metric v1.48.0
-	go.opentelemetry.io/otel/sdk v1.48.0
 	go.opentelemetry.io/otel/trace v1.48.0
+	go.opentelemetry.io/proto/otlp v1.11.0
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/crypto v0.61.0
 	golang.org/x/image v0.45.0
@@ -73,6 +72,7 @@ require (
 	golang.org/x/sys v0.51.0
 	golang.org/x/time v0.16.0
 	google.golang.org/api v0.319.0
+	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
 	maunium.net/go/mautrix v0.22.1
 )
@@ -269,10 +269,11 @@ require (
 	go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp v0.24.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp v1.48.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.48.0 // indirect
+	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.48.0 // indirect
 	go.opentelemetry.io/otel/log v1.48.0 // indirect
+	go.opentelemetry.io/otel/sdk v1.48.0 // indirect
 	go.opentelemetry.io/otel/sdk/log v1.48.0 // indirect
 	go.opentelemetry.io/otel/sdk/metric v1.48.0 // indirect
-	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
 	go.opentelemetry.io/proto/slim/otlp v1.11.1 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	golang.org/x/exp v0.0.0-20261113113407-e3970619a1a4 // indirect
@@ -283,7 +284,6 @@ require (
 	google.golang.org/genproto/googleapis/api v0.0.0-20261208174415-ec42e8b014cb // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
 	google.golang.org/grpc v1.86.0 // indirect
-	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/alexcesaro/quotedprintable.v3 v3.0.0-20150716171945-2caba252f4dc // indirect
 	gopkg.in/ini.v1 v1.67.3 // indirect
 	gopkg.in/warnings.v0 v0.1.2 // indirect

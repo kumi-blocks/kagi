@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 
 	"github.com/beego/beego/v2/core/logs"
 	"github.com/beego/beego/v2/server/web"
@@ -29,7 +30,6 @@ import (
 	"github.com/kumi-blocks/kagi/proxy"
 	"github.com/kumi-blocks/kagi/routers"
 	"github.com/kumi-blocks/kagi/tlsserver"
-	"github.com/kumi-blocks/kagi/tracing"
 	"github.com/kumi-blocks/kagi/upgrade"
 	"github.com/kumi-blocks/kagi/util"
 )
@@ -97,21 +97,19 @@ func runServer() {
 	object.InitSecurityPolicyJobs()
 	object.InitPrivilegedAccessJobs()
 	object.InitAccessReviewJobs()
-	tracing.Init()
 
 	if err := object.CloseKumiBuiltIn(); err != nil {
 		panic(fmt.Sprintf("kumi: the built-in organization could not be closed: %v", err))
 	}
 
-	kagiAPI, err := bootstrap.Start(context.Background(), util.Version)
+	service, err := bootstrap.Start(context.Background(), util.Version)
 	if err != nil {
 		panic(fmt.Sprintf("kagi: could not start: %v", err))
 	}
 
 	web.SetStaticPath("/files", "files")
 	// https://studygolang.com/articles/2303
-	web.InsertFilter("*", web.BeforeStatic, routers.TracingFilter)
-	web.InsertFilter("*", web.BeforeStatic, routers.NewKumiSurfaceFilter(kagiAPI))
+	web.InsertFilter("*", web.BeforeStatic, routers.NewKumiSurfaceFilter(service.API))
 	web.InsertFilter("*", web.BeforeStatic, routers.RequestBodyFilter)
 	web.InsertFilter("*", web.BeforeStatic, routers.ContentTypeFilter)
 	web.InsertFilter("*", web.BeforeStatic, routers.UploadedFileFilter)
@@ -124,7 +122,6 @@ func runServer() {
 	web.InsertFilter("*", web.BeforeRouter, routers.RecordMessage)
 	web.InsertFilter("*", web.BeforeRouter, routers.FieldValidationFilter)
 	web.InsertFilter("*", web.AfterExec, routers.AfterRecordMessage, web.WithReturnOnOutput(false))
-	web.InsertFilter("*", web.FinishRouter, routers.TracingEndFilter, web.WithReturnOnOutput(false))
 
 	var logAdapter string
 	logConfigMap := make(map[string]interface{})
@@ -160,7 +157,10 @@ func runServer() {
 	// Start webhook delivery worker
 	object.StartWebhookDeliveryWorker()
 
-	tlsserver.Start(port, routers.RequestPathMiddleware)
+	middleware := func(next http.Handler) http.Handler {
+		return service.InstrumentHTTP(routers.RequestPathMiddleware(next))
+	}
+	tlsserver.Start(port, middleware)
 
-	web.RunWithMiddleWares(fmt.Sprintf(":%v", port), routers.RequestPathMiddleware)
+	web.RunWithMiddleWares(fmt.Sprintf(":%v", port), middleware)
 }

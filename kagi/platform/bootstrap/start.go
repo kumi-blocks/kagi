@@ -52,12 +52,20 @@ const (
 	workerRotation = "rotation"
 )
 
+// Service is what the identity provider's server mounts: Kagi has no HTTP listener of its own besides the admin one, so
+// /v1 and the protocol share one origin.
+type Service struct {
+	// API is the handler of /v1, nil when RUN_MODE runs no API.
+	API http.Handler
+	// InstrumentHTTP goes around the whole server: the span of each request, which continues the caller's trace, and the
+	// HTTP metrics.
+	InstrumentHTTP func(http.Handler) http.Handler
+}
+
 // Start checks the configuration, migrates Kagi's schema and runs Kagi in the background. A missing or invalid
 // setting fails before the identity provider serves anything; Kagi stopping, by a signal or a failure, stops the
-// process. It answers the handler of the /v1 API, which the identity provider's server mounts: Kagi has no HTTP
-// listener of its own besides the admin one, so /v1 and the protocol share one origin. The handler is nil when
-// RUN_MODE runs no API.
-func Start(ctx context.Context, version string) (http.Handler, error) {
+// process.
+func Start(ctx context.Context, version string) (*Service, error) {
 	cfg, err := config.Load[Config]()
 	if err != nil {
 		return nil, err
@@ -130,7 +138,7 @@ func Start(ctx context.Context, version string) (http.Handler, error) {
 		}
 		os.Exit(0)
 	}()
-	return api, nil
+	return &Service{API: api, InstrumentHTTP: a.InstrumentHTTP}, nil
 }
 
 // openLogoStore opens KAGI_BRANDING_BUCKET and checks it before anything starts, so a wrong bucket fails the start

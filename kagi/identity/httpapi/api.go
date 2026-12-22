@@ -14,7 +14,6 @@ import (
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-openapi/go/apierr"
 	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/command"
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
@@ -231,7 +230,7 @@ func buildOperation(o operation) huma.Operation {
 func register[I, O any](r registrar, o operation, fn func(context.Context, *I) (*O, error)) {
 	op := buildOperation(o)
 	huma.Register(r.api, op, func(ctx context.Context, in *I) (*O, error) {
-		ctx, span := identityTracer.Start(ctx, "handler."+o.id, trace.WithSpanKind(trace.SpanKindServer))
+		ctx, span := identityTracer.Start(ctx, "handler."+o.id)
 		defer span.End()
 		out, err := fn(ctx, in)
 		if err != nil {

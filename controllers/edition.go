@@ -70,8 +70,6 @@ func (c *ApiController) getEditionFeatureName(feature string) string {
 		return c.T("edition:Push notification MFA")
 	case edition.FeaturePaidIntegrations:
 		return c.T("edition:Paid integrations")
-	case edition.FeatureTracing:
-		return c.T("edition:OpenTelemetry tracing")
 	case edition.FeatureAbac:
 		return c.T("edition:Attribute-based access control (ABAC)")
 	case edition.FeatureGuomi:

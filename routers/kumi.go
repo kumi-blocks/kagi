@@ -48,7 +48,8 @@ func isKumiProtocolPath(urlPath string) bool {
 }
 
 // NewKumiSurfaceFilter serves Kagi's /v1 with api and answers 404 to every path outside the public surface. It
-// runs before the identity provider's own filters, so none of them sees a request it is not meant to serve.
+// runs before the identity provider's own filters, so none of them sees a request it is not meant to serve. A protocol
+// path becomes the pattern of the request, which names its span as the mux does for /v1.
 func NewKumiSurfaceFilter(api http.Handler) web.FilterFunc {
 	return func(ctx *context.Context) {
 		urlPath := ctx.Request.URL.Path
@@ -58,7 +59,9 @@ func NewKumiSurfaceFilter(api http.Handler) web.FilterFunc {
 		}
 		if namesKumiBuiltIn(ctx.Request) || !isKumiProtocolPath(urlPath) {
 			http.NotFound(ctx.ResponseWriter, ctx.Request)
+			return
 		}
+		ctx.Request.Pattern = ctx.Request.Method + " " + urlPath
 	}
 }
 

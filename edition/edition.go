@@ -47,7 +47,6 @@ const (
 	FeatureKeyRotation      = "Signing key rotation"
 	FeaturePushMfa          = "Push notification MFA"
 	FeaturePaidIntegrations = "Paid integrations"
-	FeatureTracing          = "OpenTelemetry tracing"
 	FeatureAbac             = "Attribute-based access control (ABAC)"
 	FeatureGuomi            = "Chinese SM cryptographic algorithms"
 	FeatureSiemFormats      = "CEF and LEEF audit log formats"

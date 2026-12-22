@@ -75,10 +75,13 @@ type mailpit struct {
 func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	bff := startConsoleBFF(t)
-	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks)})
+	traces := startCollector(t)
+	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks,
+		"OTEL_SDK_DISABLED=false", "OTEL_EXPORTER_OTLP_ENDPOINT="+traces.endpoint)})
 
 	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write kagi:users:read")
 	checkOneAPI(t, f.idp, f.platform)
+	checkTraces(t, f, traces, platformToken)
 	checkOneDatabaseTwoSchemas(t, f)
 	var users struct {
 		Data []struct {

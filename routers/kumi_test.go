@@ -70,6 +70,19 @@ func TestKumiSurfaceLetsOnlyTheProtocolThrough(t *testing.T) {
 	}
 }
 
+func TestKumiSurfaceNamesTheSpanOfAProtocolPath(t *testing.T) {
+	for path, want := range map[string]string{
+		"/api/login/oauth/access_token": "POST /api/login/oauth/access_token",
+		"/api/get-users":                "",
+	} {
+		req := httptest.NewRequest(http.MethodPost, path, nil)
+		runKumiSurfaceFilter(req, nil)
+		if req.Pattern != want {
+			t.Errorf("%s: pattern = %q, want %q", path, req.Pattern, want)
+		}
+	}
+}
+
 func TestKumiSurfaceServesNoLoginPage(t *testing.T) {
 	paths := []string{
 		"/", "/login", "/login/4417fd65-3ac9-40d8-b26a-3f85bd036b39", "/login/oauth/authorize", "/callback", "/captcha",
