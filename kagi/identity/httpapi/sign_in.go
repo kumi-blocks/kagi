@@ -101,6 +101,13 @@ type confirmPasswordResetInput struct {
 	}
 }
 
+type acceptInvitationInput struct {
+	Body struct {
+		InvitationToken string `json:"invitation_token" minLength:"1" maxLength:"100" doc:"The token of the invitation's link"`
+		NewPassword     string `json:"new_password" minLength:"1" maxLength:"200"`
+	}
+}
+
 type signInWithPasswordInput struct {
 	Body struct {
 		Email         string `json:"email" format:"email" maxLength:"100"`
@@ -236,6 +243,20 @@ func (r registrar) registerSignIn() {
 	}, func(ctx context.Context, in *confirmPasswordResetInput) (*noContent, error) {
 		return nil, r.uc.ConfirmPasswordReset.Execute(ctx, command.ConfirmPasswordResetInput{
 			Client: readSignInClient(ctx), Token: in.Body.ResetToken, NewPassword: in.Body.NewPassword,
+		})
+	})
+	register(r, operation{
+		id: "acceptInvitation", method: http.MethodPost, path: signInPrefix + "invitation/accept", summary: "Accept the invitation of a tenant's first admin",
+		description: "Creates the tenant-admin of the link with the password they chose and uses the link up; a password the policy refuses keeps the " +
+			"link. It signs nobody in: the console sends the person to the sign-in, second factor included. " + signInDescription,
+		tag: tagSignIn, surface: surfaceWrite, client: true, status: http.StatusNoContent,
+		errors: []errs.Definition{
+			errcodes.InvitationExpired, errcodes.PasswordPolicyViolation, errcodes.SignInLocked, errcodes.TenantUnavailable, errcodes.EmailUnavailable,
+			errs.Conflict, errs.NotFound,
+		},
+	}, func(ctx context.Context, in *acceptInvitationInput) (*noContent, error) {
+		return nil, r.uc.AcceptInvitation.Execute(ctx, command.AcceptInvitationInput{
+			Client: readSignInClient(ctx), Token: in.Body.InvitationToken, NewPassword: in.Body.NewPassword,
 		})
 	})
 	register(r, operation{

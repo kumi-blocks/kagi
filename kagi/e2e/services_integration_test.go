@@ -20,9 +20,9 @@ func TestServicesAndCallersEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	bff := startConsoleBFF(t)
 	kanri := startConsoleBFF(t)
-	f := startForkWith(t, ctx, forkOptions{env: []string{
-		"KAGI_CONSOLE_JWKS_URI=" + bff.jwks, "KAGI_SERVICES=kanri=" + kanri.jwks, "KUMI_INSTALLATION=saas",
-	}})
+	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("env"),
+		"KAGI_CONSOLE_JWKS_URI="+bff.jwks, "KAGI_SERVICES=kanri="+kanri.jwks, "KUMI_INSTALLATION=saas",
+	)})
 
 	const scope = "kagi:tenants:write"
 	kanriID := f.platform.String() + ".kanri"
@@ -41,7 +41,7 @@ func TestServicesAndCallersEndToEnd(t *testing.T) {
 
 	tenant := ids.NewV7()
 	callAPI(t, f.api, byKeys.AccessToken, http.MethodPut, "/v1/tenants/"+tenant.String(), `{"status":"active","products":["kura"],"version":1}`, http.StatusOK, nil)
-	person := onboardFirstAdmin(t, f, bff, tenant)
+	person := enterFirstAdmin(t, f, bff, tenant)
 	if got := readKumiClaims(t, person.token).Caller; got != "person" {
 		t.Errorf("the admin of a customer calls as %q", got)
 	}
@@ -60,11 +60,21 @@ func TestServicesAndCallersEndToEnd(t *testing.T) {
 	}
 }
 
-// TestAServiceOutOfTheConfigurationStops restarts the fork without the Kanri.
+// TestAServiceOutOfTheConfigurationStops restarts the fork without the Kanri. The same start ends the temporary password
+// the platform had issued to a person before the invitations.
 func TestAServiceOutOfTheConfigurationStops(t *testing.T) {
 	ctx := context.Background()
 	f := startForkWith(t, ctx, forkOptions{})
 	issueKanriToken(t, f)
+	tenant := ids.NewV7()
+	provisionTenant(t, f, tenant)
+	admin := seedAdminApp(t, f, tenant)
+	adminToken := waitForToken(t, f.idp, admin.ClientID, admin.ClientSecret, "kagi:users:write")
+	for _, username := range []string{"by-platform", "by-tenant"} {
+		callAPI(t, f.api, adminToken, http.MethodPost, "/v1/users", `{"username":"`+username+`","email":"`+username+`@acme.test"}`, http.StatusCreated, nil)
+	}
+	execEngineSQL(t, f, `UPDATE kumi_identity.initial_credentials SET issued_by_tenant = $1
+		WHERE user_id::text = (SELECT id FROM "user" WHERE name = 'by-platform')`, f.platform.String())
 	f.restart(t, "KAGI_KANRI_SECRET=")
 	deadline := time.Now().Add(2 * time.Minute)
 	for {
@@ -78,6 +88,12 @@ func TestAServiceOutOfTheConfigurationStops(t *testing.T) {
 		time.Sleep(time.Second)
 	}
 	checkPublished(t, f, revocation.DefaultTopic, revocation.EventType, f.platform)
+	const people = `SELECT string_agg(name, ',' ORDER BY name) FROM "user" WHERE name LIKE 'by-%'`
+	for got := ""; got != "by-tenant"; time.Sleep(time.Second) {
+		if got = queryEngineSQL(t, f, people); time.Now().After(deadline) {
+			t.Fatalf("people after the start = %s", got)
+		}
+	}
 }
 
 // issueServiceToken signs in as a service, with its own keys and no secret.

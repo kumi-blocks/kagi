@@ -1,5 +1,21 @@
 components:
   schemas:
+    AcceptInvitationInputBody:
+      additionalProperties: false
+      properties:
+        invitation_token:
+          description: The token of the invitation's link
+          maxLength: 100
+          minLength: 1
+          type: string
+        new_password:
+          maxLength: 200
+          minLength: 1
+          type: string
+      required:
+        - invitation_token
+        - new_password
+      type: object
     AllowlistEntryBody:
       additionalProperties: false
       properties:
@@ -321,30 +337,6 @@ components:
         - name
         - scopes
       type: object
-    CreateOnboardingPersonInputBody:
-      additionalProperties: false
-      properties:
-        display_name:
-          maxLength: 100
-          type: string
-        email:
-          description: "Required and unique among the people of every tenant: the console signs in by it"
-          format: email
-          maxLength: 100
-          type: string
-        profile:
-          enum:
-            - tenant-admin
-            - auditor
-          type: string
-        username:
-          pattern: ^[a-zA-Z0-9][a-zA-Z0-9._@-]{0,99}$
-          type: string
-      required:
-        - username
-        - email
-        - profile
-      type: object
     CreateProfileInputBody:
       additionalProperties: false
       properties:
@@ -615,6 +607,91 @@ components:
       required:
         - has_more
       type: object
+    InvitationBody:
+      additionalProperties: false
+      properties:
+        accepted_at:
+          format: date-time
+          type: string
+        cancelled_at:
+          format: date-time
+          type: string
+        display_name:
+          description: Left out once a person entered the tenant
+          type: string
+        email:
+          description: Left out once a person entered the tenant
+          type: string
+        expires_at:
+          description: When the current link stops working
+          format: date-time
+          type: string
+        id:
+          description: Also the user id the person gets when they accept
+          format: uuid
+          type: string
+        sent_at:
+          format: date-time
+          type: string
+        sent_by:
+          description: Subject of the operator who sent the current link
+          type: string
+        status:
+          description: "accepted: the person chose a password and may not have entered yet. closed: a person entered the tenant before the link was used"
+          enum:
+            - pending
+            - expired
+            - accepted
+            - cancelled
+            - closed
+          type: string
+        username:
+          type: string
+      required:
+        - id
+        - username
+        - status
+        - sent_by
+        - sent_at
+        - expires_at
+      type: object
+    InvitationListOutputBody:
+      additionalProperties: false
+      properties:
+        data:
+          items:
+            $ref: "#/components/schemas/InvitationBody"
+          type:
+            - array
+            - "null"
+        entered_at:
+          description: When a person first entered the tenant; from then on nobody is invited
+          format: date-time
+          type: string
+        page:
+          $ref: "#/components/schemas/Info"
+      required:
+        - data
+        - page
+      type: object
+    InviteFirstAdminInputBody:
+      additionalProperties: false
+      properties:
+        display_name:
+          maxLength: 100
+          type: string
+        email:
+          description: "Where the link goes. Unique among the people of every tenant: the console signs in by it"
+          format: email
+          maxLength: 100
+          type: string
+        username:
+          pattern: ^[a-zA-Z0-9][a-zA-Z0-9._@-]{0,99}$
+          type: string
+      required:
+        - username
+        - email
+      type: object
     IpAllowlistBody:
       additionalProperties: false
       properties:
@@ -681,77 +758,6 @@ components:
         - module
         - block
         - scopes
-      type: object
-    OnboardingBody:
-      additionalProperties: false
-      properties:
-        activated_at:
-          description: When the person changed the temporary password at the first sign-in or, without that, first entered by SSO
-          format: date-time
-          type: string
-        cancelled_at:
-          format: date-time
-          type: string
-        display_name:
-          description: Left out once activated
-          type: string
-        email:
-          description: Left out once activated
-          type: string
-        expires_at:
-          description: When the current temporary password stops signing in
-          format: date-time
-          type: string
-        issued_at:
-          format: date-time
-          type: string
-        issued_by:
-          description: Subject of the operator who issued the current temporary password
-          type: string
-        profile:
-          description: Left out once activated
-          enum:
-            - tenant-admin
-            - auditor
-          type: string
-        status:
-          description: Reissue and cancel only while pending or expired, and until a person enters the tenant
-          enum:
-            - pending
-            - expired
-            - activated
-            - cancelled
-          type: string
-        temporary_password:
-          description: Only in the answer of the create and of the reissue, once; the first sign-in must change it
-          type: string
-        user_id:
-          format: uuid
-          type: string
-        username:
-          type: string
-      required:
-        - user_id
-        - username
-        - status
-        - issued_by
-        - issued_at
-        - expires_at
-      type: object
-    OnboardingListOutputBody:
-      additionalProperties: false
-      properties:
-        data:
-          items:
-            $ref: "#/components/schemas/OnboardingBody"
-          type:
-            - array
-            - "null"
-        page:
-          $ref: "#/components/schemas/Info"
-      required:
-        - data
-        - page
       type: object
     PasswordPolicyBody:
       additionalProperties: false
@@ -11361,6 +11367,265 @@ paths:
         - KUMI-0014
         - KUMI-0015
       x-kumi-surface: query
+  /v1/sign-in/invitation/accept:
+    post:
+      description: "Creates the tenant-admin of the link with the password they chose and uses the link up; a password the policy refuses keeps the link. It signs nobody in: the console sends the person to the sign-in, second factor included. Only the console's BFF calls it, with its client assertion; the browser's IP is the assertion's client_ip, never X-Forwarded-For."
+      operationId: acceptInvitation
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AcceptInvitationInputBody"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0004:
+                  summary: Password does not meet the login policy
+                  value:
+                    code: KAGI-0004
+                    status: 400
+                    title: Password does not meet the login policy
+                    type: https://kumi.dev/errors/KAGI-0004
+                KUMI-0001:
+                  summary: Validation failed
+                  value:
+                    code: KUMI-0001
+                    status: 400
+                    title: Validation failed
+                    type: https://kumi.dev/errors/KUMI-0001
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0004
+                          - KUMI-0001
+                        type: string
+                    type: object
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0049:
+                  summary: The invitation expired, was cancelled or was already used; ask whoever invited you for a new one
+                  value:
+                    code: KAGI-0049
+                    status: 401
+                    title: The invitation expired, was cancelled or was already used; ask whoever invited you for a new one
+                    type: https://kumi.dev/errors/KAGI-0049
+                KUMI-0002:
+                  summary: Unauthenticated
+                  value:
+                    code: KUMI-0002
+                    status: 401
+                    title: Unauthenticated
+                    type: https://kumi.dev/errors/KUMI-0002
+                KUMI-0013:
+                  summary: Tenant not resolved
+                  value:
+                    code: KUMI-0013
+                    status: 401
+                    title: Tenant not resolved
+                    type: https://kumi.dev/errors/KUMI-0013
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0049
+                          - KUMI-0002
+                          - KUMI-0013
+                        type: string
+                    type: object
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0019:
+                  summary: The organization is not available
+                  value:
+                    code: KAGI-0019
+                    status: 403
+                    title: The organization is not available
+                    type: https://kumi.dev/errors/KAGI-0019
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
+                KUMI-0004:
+                  summary: Insufficient scope
+                  value:
+                    code: KUMI-0004
+                    status: 403
+                    title: Insufficient scope
+                    type: https://kumi.dev/errors/KUMI-0004
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0019
+                          - KUMI-0003
+                          - KUMI-0004
+                        type: string
+                    type: object
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0005:
+                  summary: Resource not found
+                  value:
+                    code: KUMI-0005
+                    status: 404
+                    title: Resource not found
+                    type: https://kumi.dev/errors/KUMI-0005
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0005
+                        type: string
+                    type: object
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0020:
+                  summary: The email is not available
+                  value:
+                    code: KAGI-0020
+                    status: 409
+                    title: The email is not available
+                    type: https://kumi.dev/errors/KAGI-0020
+                KUMI-0006:
+                  summary: Conflict
+                  value:
+                    code: KUMI-0006
+                    status: 409
+                    title: Conflict
+                    type: https://kumi.dev/errors/KUMI-0006
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0020
+                          - KUMI-0006
+                        type: string
+                    type: object
+          description: Conflict
+        "429":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0016:
+                  summary: Too many sign-in attempts; try again later
+                  value:
+                    code: KAGI-0016
+                    status: 429
+                    title: Too many sign-in attempts; try again later
+                    type: https://kumi.dev/errors/KAGI-0016
+                KUMI-0012:
+                  summary: Quota exceeded
+                  value:
+                    code: KUMI-0012
+                    status: 429
+                    title: Quota exceeded
+                    type: https://kumi.dev/errors/KUMI-0012
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0016
+                          - KUMI-0012
+                        type: string
+                    type: object
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0014:
+                  summary: Internal error
+                  value:
+                    code: KUMI-0014
+                    status: 500
+                    title: Internal error
+                    type: https://kumi.dev/errors/KUMI-0014
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0014
+                        type: string
+                    type: object
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0015:
+                  summary: Service unavailable
+                  value:
+                    code: KUMI-0015
+                    status: 503
+                    title: Service unavailable
+                    type: https://kumi.dev/errors/KUMI-0015
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0015
+                        type: string
+                    type: object
+          description: Service Unavailable
+      security:
+        - consoleClientAssertion: []
+      summary: Accept the invitation of a tenant's first admin
+      tags:
+        - Sign-in
+      x-kumi-error-codes:
+        - KAGI-0004
+        - KAGI-0016
+        - KAGI-0019
+        - KAGI-0020
+        - KAGI-0049
+        - KUMI-0001
+        - KUMI-0002
+        - KUMI-0003
+        - KUMI-0004
+        - KUMI-0005
+        - KUMI-0006
+        - KUMI-0012
+        - KUMI-0013
+        - KUMI-0014
+        - KUMI-0015
+      x-kumi-surface: write
   /v1/sign-in/mfa/confirm:
     post:
       description: Enrols the secret Kagi kept once the passcode proves it; answers the recovery codes once and the code. Only the console's BFF calls it, with its client assertion; the browser's IP is the assertion's client_ip, never X-Forwarded-For.
@@ -14167,10 +14432,10 @@ paths:
         - KUMI-0014
         - KUMI-0015
       x-kumi-surface: write
-  /v1/tenants/{tenant_id}/onboarding/people:
+  /v1/tenants/{tenant_id}/invitations:
     get:
-      description: Only the people the platform onboarded, newest first; the rest of the tenant's people are the customer's. Platform tenant only, with a token that proves MFA (amr mfa); the audit goes to the platform tenant and to the customer tenant.
-      operationId: listOnboardings
+      description: Newest first, and never the tenant's people. Platform tenant only, with a token that proves MFA (amr mfa); the audit goes to the platform tenant and to the customer tenant.
+      operationId: listInvitations
       parameters:
         - description: Customer tenant
           in: path
@@ -14199,7 +14464,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OnboardingListOutputBody"
+                $ref: "#/components/schemas/InvitationListOutputBody"
           description: OK
         "400":
           content:
@@ -14383,7 +14648,7 @@ paths:
       security:
         - bearerAuth:
             - kagi:tenants:onboard
-      summary: List the people the platform onboarded into a customer tenant
+      summary: List the invitations of a customer tenant's first admin
       tags:
         - Tenants
       x-kumi-error-codes:
@@ -14400,8 +14665,8 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     post:
-      description: "Creates a tenant-admin or an auditor of the customer tenant with a temporary password, answered only once. It works only until a person enters the tenant, by password or by SSO: after that the answer is KAGI-0047, whatever becomes of that person. Platform tenant only, with a token that proves MFA (amr mfa); the audit goes to the platform tenant and to the customer tenant."
-      operationId: createOnboardingPerson
+      description: "Sends a single-use link to the email, where the person chooses a password and becomes a tenant-admin. The link goes only in the email: no answer, audit entry or log has it. A tenant has one invitation: a new one cancels the former and removes the person who accepted it without entering. It works only until a person enters the tenant, by password or by SSO: after that the answer is KAGI-0047, whatever becomes of that person. Platform tenant only, with a token that proves MFA (amr mfa); the audit goes to the platform tenant and to the customer tenant."
+      operationId: inviteFirstAdmin
       parameters:
         - description: Customer tenant
           in: path
@@ -14415,30 +14680,19 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreateOnboardingPersonInputBody"
+              $ref: "#/components/schemas/InviteFirstAdminInputBody"
         required: true
       responses:
         "201":
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OnboardingBody"
+                $ref: "#/components/schemas/InvitationBody"
           description: Created
-          headers:
-            Cache-Control:
-              schema:
-                type: string
         "400":
           content:
             application/problem+json:
               examples:
-                KAGI-0004:
-                  summary: Password does not meet the login policy
-                  value:
-                    code: KAGI-0004
-                    status: 400
-                    title: Password does not meet the login policy
-                    type: https://kumi.dev/errors/KAGI-0004
                 KUMI-0001:
                   summary: Validation failed
                   value:
@@ -14452,7 +14706,6 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0004
                           - KUMI-0001
                         type: string
                     type: object
@@ -14562,6 +14815,13 @@ paths:
                     status: 409
                     title: "Someone already entered the tenant: from then on its own admin manages its people"
                     type: https://kumi.dev/errors/KAGI-0047
+                KAGI-0048:
+                  summary: The installation has no email provider to send the invitation
+                  value:
+                    code: KAGI-0048
+                    status: 409
+                    title: The installation has no email provider to send the invitation
+                    type: https://kumi.dev/errors/KAGI-0048
                 KUMI-0006:
                   summary: Conflict
                   value:
@@ -14577,6 +14837,7 @@ paths:
                         enum:
                           - KAGI-0020
                           - KAGI-0047
+                          - KAGI-0048
                           - KUMI-0006
                         type: string
                     type: object
@@ -14623,6 +14884,27 @@ paths:
                         type: string
                     type: object
           description: Internal Server Error
+        "502":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0008:
+                  summary: The messaging provider refused the message
+                  value:
+                    code: KAGI-0008
+                    status: 502
+                    title: The messaging provider refused the message
+                    type: https://kumi.dev/errors/KAGI-0008
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0008
+                        type: string
+                    type: object
+          description: Bad Gateway
         "503":
           content:
             application/problem+json:
@@ -14647,14 +14929,15 @@ paths:
       security:
         - bearerAuth:
             - kagi:tenants:onboard
-      summary: Onboard a person into a customer tenant
+      summary: Invite the first admin of a customer tenant
       tags:
         - Tenants
       x-kumi-error-codes:
-        - KAGI-0004
+        - KAGI-0008
         - KAGI-0012
         - KAGI-0020
         - KAGI-0047
+        - KAGI-0048
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -14666,10 +14949,10 @@ paths:
         - KUMI-0014
         - KUMI-0015
       x-kumi-surface: write
-  /v1/tenants/{tenant_id}/onboarding/people/{user_id}/cancel:
+  /v1/tenants/{tenant_id}/invitations/{invitation_id}/cancel:
     post:
-      description: "Only before the person's first sign-in: disables the person and revokes its tokens. It works only until a person enters the tenant, by password or by SSO: after that the answer is KAGI-0047, whatever becomes of that person. Platform tenant only, with a token that proves MFA (amr mfa); the audit goes to the platform tenant and to the customer tenant."
-      operationId: cancelOnboarding
+      description: "The link stops working, and the person who accepted it without entering is removed. It works only until a person enters the tenant, by password or by SSO: after that the answer is KAGI-0047, whatever becomes of that person. Platform tenant only, with a token that proves MFA (amr mfa); the audit goes to the platform tenant and to the customer tenant."
+      operationId: cancelInvitation
       parameters:
         - description: Customer tenant
           in: path
@@ -14679,12 +14962,10 @@ paths:
             description: Customer tenant
             format: uuid
             type: string
-        - description: User id of the onboarded person
-          in: path
-          name: user_id
+        - in: path
+          name: invitation_id
           required: true
           schema:
-            description: User id of the onboarded person
             format: uuid
             type: string
       responses:
@@ -14692,7 +14973,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OnboardingBody"
+                $ref: "#/components/schemas/InvitationBody"
           description: OK
         "400":
           content:
@@ -14807,11 +15088,11 @@ paths:
             application/problem+json:
               examples:
                 KAGI-0013:
-                  summary: The person already signed in for the first time or the onboarding was cancelled
+                  summary: The invitation was already accepted or cancelled
                   value:
                     code: KAGI-0013
                     status: 409
-                    title: The person already signed in for the first time or the onboarding was cancelled
+                    title: The invitation was already accepted or cancelled
                     type: https://kumi.dev/errors/KAGI-0013
                 KAGI-0047:
                   summary: "Someone already entered the tenant: from then on its own admin manages its people"
@@ -14897,7 +15178,7 @@ paths:
       security:
         - bearerAuth:
             - kagi:tenants:onboard
-      summary: Cancel the onboarding of a person
+      summary: Cancel an invitation
       tags:
         - Tenants
       x-kumi-error-codes:
@@ -14914,10 +15195,10 @@ paths:
         - KUMI-0014
         - KUMI-0015
       x-kumi-surface: write
-  /v1/tenants/{tenant_id}/onboarding/people/{user_id}/reissue:
+  /v1/tenants/{tenant_id}/invitations/{invitation_id}/resend:
     post:
-      description: "Only before the person's first sign-in; the previous temporary password stops signing in. It works only until a person enters the tenant, by password or by SSO: after that the answer is KAGI-0047, whatever becomes of that person. Platform tenant only, with a token that proves MFA (amr mfa); the audit goes to the platform tenant and to the customer tenant."
-      operationId: reissueTemporaryPassword
+      description: "Only while nobody accepted it; the previous link stops working and the expiry starts again. The link goes only in the email: no answer, audit entry or log has it. It works only until a person enters the tenant, by password or by SSO: after that the answer is KAGI-0047, whatever becomes of that person. Platform tenant only, with a token that proves MFA (amr mfa); the audit goes to the platform tenant and to the customer tenant."
+      operationId: resendInvitation
       parameters:
         - description: Customer tenant
           in: path
@@ -14927,12 +15208,10 @@ paths:
             description: Customer tenant
             format: uuid
             type: string
-        - description: User id of the onboarded person
-          in: path
-          name: user_id
+        - in: path
+          name: invitation_id
           required: true
           schema:
-            description: User id of the onboarded person
             format: uuid
             type: string
       responses:
@@ -14940,23 +15219,12 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OnboardingBody"
+                $ref: "#/components/schemas/InvitationBody"
           description: OK
-          headers:
-            Cache-Control:
-              schema:
-                type: string
         "400":
           content:
             application/problem+json:
               examples:
-                KAGI-0004:
-                  summary: Password does not meet the login policy
-                  value:
-                    code: KAGI-0004
-                    status: 400
-                    title: Password does not meet the login policy
-                    type: https://kumi.dev/errors/KAGI-0004
                 KUMI-0001:
                   summary: Validation failed
                   value:
@@ -14970,7 +15238,6 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0004
                           - KUMI-0001
                         type: string
                     type: object
@@ -15067,11 +15334,11 @@ paths:
             application/problem+json:
               examples:
                 KAGI-0013:
-                  summary: The person already signed in for the first time or the onboarding was cancelled
+                  summary: The invitation was already accepted or cancelled
                   value:
                     code: KAGI-0013
                     status: 409
-                    title: The person already signed in for the first time or the onboarding was cancelled
+                    title: The invitation was already accepted or cancelled
                     type: https://kumi.dev/errors/KAGI-0013
                 KAGI-0047:
                   summary: "Someone already entered the tenant: from then on its own admin manages its people"
@@ -15080,6 +15347,13 @@ paths:
                     status: 409
                     title: "Someone already entered the tenant: from then on its own admin manages its people"
                     type: https://kumi.dev/errors/KAGI-0047
+                KAGI-0048:
+                  summary: The installation has no email provider to send the invitation
+                  value:
+                    code: KAGI-0048
+                    status: 409
+                    title: The installation has no email provider to send the invitation
+                    type: https://kumi.dev/errors/KAGI-0048
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -15088,6 +15362,7 @@ paths:
                         enum:
                           - KAGI-0013
                           - KAGI-0047
+                          - KAGI-0048
                         type: string
                     type: object
           description: Conflict
@@ -15133,6 +15408,27 @@ paths:
                         type: string
                     type: object
           description: Internal Server Error
+        "502":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0008:
+                  summary: The messaging provider refused the message
+                  value:
+                    code: KAGI-0008
+                    status: 502
+                    title: The messaging provider refused the message
+                    type: https://kumi.dev/errors/KAGI-0008
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0008
+                        type: string
+                    type: object
+          description: Bad Gateway
         "503":
           content:
             application/problem+json:
@@ -15157,14 +15453,15 @@ paths:
       security:
         - bearerAuth:
             - kagi:tenants:onboard
-      summary: Issue a new temporary password to an onboarded person
+      summary: Send a new link of an invitation
       tags:
         - Tenants
       x-kumi-error-codes:
-        - KAGI-0004
+        - KAGI-0008
         - KAGI-0012
         - KAGI-0013
         - KAGI-0047
+        - KAGI-0048
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -17594,7 +17891,7 @@ tags:
     name: Tenants
   - description: The scope catalog and the audit log of the tenant.
     name: Scopes and audit
-  - description: The tenant's email and SMS providers. The platform tenant's email provider sends the console's reset links when KAGI_PASSWORD_RESET_EMAIL is platform, as in BYOC.
+  - description: The tenant's email and SMS providers. The platform tenant's email provider sends the console's reset links and the invitations when KAGI_PASSWORD_RESET_EMAIL is platform, as in BYOC.
     name: Messaging
   - description: Password recovery, password policy and branding of the tenant.
     name: Login settings
@@ -17644,9 +17941,9 @@ x-kumi-errors:
     status: 403
     title: Multi-factor authentication required
   - code: KAGI-0013
-    name: onboarding_closed
+    name: invitation_closed
     status: 409
-    title: The person already signed in for the first time or the onboarding was cancelled
+    title: The invitation was already accepted or cancelled
   - code: KAGI-0014
     name: sign_in_failed
     status: 401
@@ -17747,6 +18044,14 @@ x-kumi-errors:
     name: tenant_entered
     status: 409
     title: "Someone already entered the tenant: from then on its own admin manages its people"
+  - code: KAGI-0048
+    name: invitation_email_off
+    status: 409
+    title: The installation has no email provider to send the invitation
+  - code: KAGI-0049
+    name: invitation_expired
+    status: 401
+    title: The invitation expired, was cancelled or was already used; ask whoever invited you for a new one
   - code: KUMI-0001
     name: validation_failed
     status: 400

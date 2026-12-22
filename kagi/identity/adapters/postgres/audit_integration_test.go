@@ -74,6 +74,8 @@ func startHarness(t *testing.T) harness {
 	store := postgres.NewStore(pgstore.NewDB(pool, pgstore.WithSchema(baseSchema, migrate.Groups[0])))
 	env := identitytest.NewEnv()
 	env.Deps.UoW, env.Deps.Tenants, env.Deps.Audit, env.Deps.Events, env.Deps.InitialCredentials = store, store, store, store, store
+	env.Deps.Invitations = store
+	env.Mailer.Sends = true
 	return harness{env: env, store: store, admin: db.AdminURL}
 }
 
@@ -201,9 +203,9 @@ func (a failingAudit) RecordAudit(ctx context.Context, entry domain.AuditEntry) 
 	return a.AuditRepository.RecordAudit(ctx, entry)
 }
 
-// TestOnboardingWritesBothTrailsInOneTransaction follows ADR 41 section 7, under the row level security of each tenant:
-// one transaction wrote the credential and the two entries, and only the customer's fact says an operator acted.
-func TestOnboardingWritesBothTrailsInOneTransaction(t *testing.T) {
+// TestAnInvitationWritesBothTrailsInOneTransaction follows ADR 41 section 7, under the row level security of each tenant:
+// one transaction wrote the invitation and the two entries, and only the customer's fact says an operator acted.
+func TestAnInvitationWritesBothTrailsInOneTransaction(t *testing.T) {
 	h := startHarness(t)
 	if err := command.NewProvisionTenant(h.env.Deps).Execute(context.Background(), identitytest.TenantID); err != nil {
 		t.Fatal(err)
@@ -211,14 +213,12 @@ func TestOnboardingWritesBothTrailsInOneTransaction(t *testing.T) {
 	operator := domain.Actor{
 		Subject: ids.NewV7().String(), ClientID: "platform.console", TenantID: identitytest.PlatformID, Channel: domain.ChannelAPI, MFA: true,
 	}
-	onboard := func(username string) error {
-		_, err := command.NewCreateOnboardingPerson(h.env.Deps).Execute(identitytest.WithTenant(context.Background(), identitytest.PlatformID),
-			command.CreateOnboardingPersonInput{
-				Actor: operator, TenantID: identitytest.TenantID, Username: username, Email: username + "@acme.test", Profile: domain.ProfileTenantAdmin,
-			})
+	invite := func(username string) error {
+		_, err := command.NewInviteFirstAdmin(h.env.Deps).Execute(identitytest.WithTenant(context.Background(), identitytest.PlatformID),
+			command.InviteFirstAdminInput{Actor: operator, TenantID: identitytest.TenantID, Username: username, Email: username + "@acme.test"})
 		return err
 	}
-	if err := onboard("bia"); err != nil {
+	if err := invite("bia"); err != nil {
 		t.Fatal(err)
 	}
 	own, platform := h.listAuditIDsOf(t, identitytest.TenantID)[0], h.listAuditIDsOf(t, identitytest.PlatformID)[0]
@@ -227,7 +227,7 @@ func TestOnboardingWritesBothTrailsInOneTransaction(t *testing.T) {
 		if found != 2 {
 			t.Fatalf("entry %s: found %d", id, found)
 		}
-		expectFact(t, f, domain.ActionOnboardingCreated, auditfact.ResultSuccess, "", cloudevent.Actor{ID: operator.Subject, Type: cloudevent.ActorUser})
+		expectFact(t, f, domain.ActionInvitationSent, auditfact.ResultSuccess, "", cloudevent.Actor{ID: operator.Subject, Type: cloudevent.ActorUser})
 		if (f.headers[cloudevent.HeaderOperator] == cloudevent.OperatorValue) != byOperator || (f.fact.Operator != nil) != byOperator {
 			t.Errorf("by operator = %v: headers = %v, operator = %+v", byOperator, f.headers, f.fact.Operator)
 		}
@@ -236,16 +236,16 @@ func TestOnboardingWritesBothTrailsInOneTransaction(t *testing.T) {
 		}
 	}
 	if n := h.countTransactions(t, own, platform); n != 1 {
-		t.Fatalf("the two entries and the credential came from %d transactions", n)
+		t.Fatalf("the two entries and the invitation came from %d transactions", n)
 	}
 
 	h.env.Deps.Audit = failingAudit{AuditRepository: h.store, tenantID: identitytest.PlatformID}
-	if err := onboard("caio"); !errors.Is(err, errTrailDown) {
+	if err := invite("caio"); !errors.Is(err, errTrailDown) {
 		t.Fatalf("err = %v", err)
 	}
-	credentials, err := h.store.ListInitialCredentials(identitytest.WithTenant(context.Background(), identitytest.TenantID), identitytest.PlatformID, page.Request{Limit: 10})
-	if err != nil || len(credentials) != 1 {
-		t.Fatalf("credentials = %+v, %v", credentials, err)
+	invitations, err := h.store.ListInvitations(identitytest.WithTenant(context.Background(), identitytest.TenantID), page.Request{Limit: 10})
+	if err != nil || len(invitations) != 1 || invitations[0].Username != "bia" || invitations[0].CancelledAt != nil {
+		t.Fatalf("invitations = %+v, %v", invitations, err)
 	}
 	for _, tenantID := range []ids.UUID{identitytest.TenantID, identitytest.PlatformID} {
 		if a, _, found := h.readAudit(t, h.listAuditIDsOf(t, tenantID)[0]); found != 2 || a.result != string(domain.ResultFailure) {

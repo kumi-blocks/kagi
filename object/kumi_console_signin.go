@@ -56,12 +56,6 @@ func FindKumiConsoleUsers(email string) ([]*User, error) {
 	return users, err
 }
 
-// IsKumiConsoleEmailTaken says a person of any tenant already has the email.
-func IsKumiConsoleEmailTaken(email string) (bool, error) {
-	users, err := FindKumiConsoleUsers(email)
-	return len(users) > 0, err
-}
-
 // CheckKumiConsolePassword checks the password of the one person with the email. It answers the people it found, for
 // the audit of their tenants, and whether the password must change before anything else; a refusal is a SigninError
 // whose reason the client never sees. An unknown, repeated or disabled email spends the time of a password check,

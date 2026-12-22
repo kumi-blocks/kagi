@@ -40,6 +40,8 @@ type Settings struct {
 	SignIn domain.SignInLimits
 	// PasswordReset are the console's reset links (ADR 30 phase B).
 	PasswordReset domain.PasswordResetSettings
+	// Invitation is the invitation of a customer tenant's first admin (ADR 42 section 5).
+	Invitation domain.InvitationSettings
 	// MaxProfiles is how many profiles of its own a tenant may have (ADR 32 point 4).
 	MaxProfiles int
 	// ProviderRedirectURI is where the identity providers send the person back, which the admin registers there.
@@ -59,6 +61,7 @@ type Deps struct {
 	Audit              domain.AuditRepository
 	Events             domain.EventRecorder
 	InitialCredentials domain.InitialCredentialRepository
+	Invitations        domain.InvitationRepository
 	Directory          domain.Directory
 	Discovery          domain.IssuerDiscovery
 	SignIn             domain.SignInAuthority

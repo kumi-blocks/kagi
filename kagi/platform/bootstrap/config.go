@@ -56,6 +56,8 @@ type Config struct {
 	IdPPrivateHosts bool `env:"KAGI_IDP_PRIVATE_HOSTS" envDefault:"false"`
 	// TemporaryPasswordTTL is how long a temporary password Kagi issues signs in before its first change (ADR 29).
 	TemporaryPasswordTTL time.Duration `env:"KAGI_TEMPORARY_PASSWORD_TTL" envDefault:"72h"`
+	// InvitationTTL is how long the link of an invitation to a customer tenant's first admin works (ADR 42 section 5).
+	InvitationTTL time.Duration `env:"KAGI_INVITATION_TTL" envDefault:"72h"`
 	// BrandingBucket holds the tenants' logos; STORAGE_* configure the provider (ADR 33). Empty turns the logo
 	// upload off, and the console shows the tenant's name.
 	BrandingBucket string `env:"KAGI_BRANDING_BUCKET"`
@@ -231,6 +233,7 @@ func (b BootstrapAdmin) isSet() bool { return b.Username != "" || b.Email != "" 
 const (
 	maxLeeway               = 5 * time.Minute
 	maxTemporaryPasswordTTL = 30 * 24 * time.Hour
+	maxInvitationTTL        = 7 * 24 * time.Hour
 )
 
 func (c Config) Validate() error {
@@ -273,6 +276,12 @@ func (c Config) Validate() error {
 	}
 	if err := c.PasswordReset.validate(c.Issuer); err != nil {
 		problems = append(problems, err)
+	}
+	if c.Installation == auth.InstallationSaaS && c.PasswordReset.Email == directory.ResetEmailPlatform {
+		problems = append(problems, errors.New("KAGI_PASSWORD_RESET_EMAIL must be env or off with KUMI_INSTALLATION=saas: the sender of the SaaS comes only from the environment"))
+	}
+	if c.InvitationTTL < time.Hour || c.InvitationTTL > maxInvitationTTL {
+		problems = append(problems, errors.New("KAGI_INVITATION_TTL must be between 1h and 168h"))
 	}
 	if c.TemporaryPasswordTTL < time.Hour || c.TemporaryPasswordTTL > maxTemporaryPasswordTTL {
 		problems = append(problems, errors.New("KAGI_TEMPORARY_PASSWORD_TTL must be between 1h and 720h"))

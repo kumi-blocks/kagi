@@ -50,60 +50,61 @@ const stepUpDescription = "Asks a token with amr mfa from a person, when the ten
 var identityTracer = otel.Tracer("github.com/kumi-blocks/kagi/kagi/identity/httpapi")
 
 type UseCases struct {
-	CreateUser               *command.CreateUser
-	UpdateUserAccess         *command.UpdateUserAccess
-	UnlockUser               *command.UnlockUser
-	DisableUser              *command.DisableUser
-	EnableUser               *command.EnableUser
-	CreateProfile            *command.CreateProfile
-	ReplaceProfile           *command.ReplaceProfile
-	DeleteProfile            *command.DeleteProfile
-	ResetUserMFA             *command.ResetUserMFA
-	CreateApp                *command.CreateApp
-	ReplaceAppScopes         *command.ReplaceAppScopes
-	DeleteApp                *command.DeleteApp
-	CreateOnboardingPerson   *command.CreateOnboardingPerson
-	ReissueTemporaryPassword *command.ReissueTemporaryPassword
-	CancelOnboarding         *command.CancelOnboarding
-	DiscoverSignIn           *command.DiscoverSignIn
-	SignInWithPassword       *command.SignInWithPassword
-	ChangeSignInPassword     *command.ChangeSignInPassword
-	StartMfaSetup            *command.StartMfaSetup
-	ConfirmMfaSetup          *command.ConfirmMfaSetup
-	VerifySignInMfa          *command.VerifySignInMfa
-	StartSsoSignIn           *command.StartSsoSignIn
-	FinishSsoSignIn          *command.FinishSsoSignIn
-	UnlinkFederatedIdentity  *command.UnlinkFederatedIdentity
-	UpdateSignInPolicy       *command.UpdateSignInPolicy
-	UpdateUserBreakGlass     *command.UpdateUserBreakGlass
-	RequestPasswordReset     *command.RequestPasswordReset
-	ConfirmPasswordReset     *command.ConfirmPasswordReset
-	ApplyTenantState         *command.ApplyTenantState
-	CreateIdentityProvider   *command.CreateIdentityProvider
-	ReplaceIdentityProvider  *command.ReplaceIdentityProvider
-	DeleteIdentityProvider   *command.DeleteIdentityProvider
-	SaveMessagingProvider    *command.SaveMessagingProvider
-	DeleteMessagingProvider  *command.DeleteMessagingProvider
-	TestMessagingProvider    *command.TestMessagingProvider
-	UpdatePasswordRecovery   *command.UpdatePasswordRecovery
-	UpdateBranding           *command.UpdateBranding
-	ReplaceLogo              *command.ReplaceLogo
-	DeleteLogo               *command.DeleteLogo
-	UpdatePasswordPolicy     *command.UpdatePasswordPolicy
-	UpdateMFAPolicy          *command.UpdateMFAPolicy
-	ReplaceIPAllowlist       *command.ReplaceIPAllowlist
-	UpdateSystemSettings     *command.UpdateSystemSettings
-	ClaimIdentityDomain      *command.ClaimIdentityDomain
-	VerifyIdentityDomain     *command.VerifyIdentityDomain
-	DeleteIdentityDomain     *command.DeleteIdentityDomain
-	ReleaseTenantDomain      *command.ReleaseTenantDomain
-	SigningKeys              *command.SigningKeys
-	Queries                  *query.Queries
-	Onboardings              *query.Onboardings
-	Logos                    *query.Logos
-	Domains                  *query.Domains
-	FederatedIdentities      *query.FederatedIdentities
-	Catalog                  *domain.Catalog
+	CreateUser              *command.CreateUser
+	UpdateUserAccess        *command.UpdateUserAccess
+	UnlockUser              *command.UnlockUser
+	DisableUser             *command.DisableUser
+	EnableUser              *command.EnableUser
+	CreateProfile           *command.CreateProfile
+	ReplaceProfile          *command.ReplaceProfile
+	DeleteProfile           *command.DeleteProfile
+	ResetUserMFA            *command.ResetUserMFA
+	CreateApp               *command.CreateApp
+	ReplaceAppScopes        *command.ReplaceAppScopes
+	DeleteApp               *command.DeleteApp
+	InviteFirstAdmin        *command.InviteFirstAdmin
+	ResendInvitation        *command.ResendInvitation
+	CancelInvitation        *command.CancelInvitation
+	AcceptInvitation        *command.AcceptInvitation
+	DiscoverSignIn          *command.DiscoverSignIn
+	SignInWithPassword      *command.SignInWithPassword
+	ChangeSignInPassword    *command.ChangeSignInPassword
+	StartMfaSetup           *command.StartMfaSetup
+	ConfirmMfaSetup         *command.ConfirmMfaSetup
+	VerifySignInMfa         *command.VerifySignInMfa
+	StartSsoSignIn          *command.StartSsoSignIn
+	FinishSsoSignIn         *command.FinishSsoSignIn
+	UnlinkFederatedIdentity *command.UnlinkFederatedIdentity
+	UpdateSignInPolicy      *command.UpdateSignInPolicy
+	UpdateUserBreakGlass    *command.UpdateUserBreakGlass
+	RequestPasswordReset    *command.RequestPasswordReset
+	ConfirmPasswordReset    *command.ConfirmPasswordReset
+	ApplyTenantState        *command.ApplyTenantState
+	CreateIdentityProvider  *command.CreateIdentityProvider
+	ReplaceIdentityProvider *command.ReplaceIdentityProvider
+	DeleteIdentityProvider  *command.DeleteIdentityProvider
+	SaveMessagingProvider   *command.SaveMessagingProvider
+	DeleteMessagingProvider *command.DeleteMessagingProvider
+	TestMessagingProvider   *command.TestMessagingProvider
+	UpdatePasswordRecovery  *command.UpdatePasswordRecovery
+	UpdateBranding          *command.UpdateBranding
+	ReplaceLogo             *command.ReplaceLogo
+	DeleteLogo              *command.DeleteLogo
+	UpdatePasswordPolicy    *command.UpdatePasswordPolicy
+	UpdateMFAPolicy         *command.UpdateMFAPolicy
+	ReplaceIPAllowlist      *command.ReplaceIPAllowlist
+	UpdateSystemSettings    *command.UpdateSystemSettings
+	ClaimIdentityDomain     *command.ClaimIdentityDomain
+	VerifyIdentityDomain    *command.VerifyIdentityDomain
+	DeleteIdentityDomain    *command.DeleteIdentityDomain
+	ReleaseTenantDomain     *command.ReleaseTenantDomain
+	SigningKeys             *command.SigningKeys
+	Queries                 *query.Queries
+	Invitations             *query.Invitations
+	Logos                   *query.Logos
+	Domains                 *query.Domains
+	FederatedIdentities     *query.FederatedIdentities
+	Catalog                 *domain.Catalog
 	// PlatformTenantID is the tenant that sees the platform-only scopes and profiles of the catalog.
 	PlatformTenantID ids.UUID
 	// ProviderRedirectURI is where the identity providers send the person back, which the admin registers there.
@@ -133,7 +134,7 @@ func NewConfig() huma.Config {
 		{Name: tagProviders, Description: "Identity providers (OpenID Connect, Google, Microsoft Entra ID) federated into the tenant's login."},
 		{Name: tagTenants, Description: "Platform operations on other tenants."},
 		{Name: tagCatalog, Description: "The scope catalog and the audit log of the tenant."},
-		{Name: tagMessaging, Description: "The tenant's email and SMS providers. The platform tenant's email provider sends the console's reset links when KAGI_PASSWORD_RESET_EMAIL is platform, as in BYOC."},
+		{Name: tagMessaging, Description: "The tenant's email and SMS providers. The platform tenant's email provider sends the console's reset links and the invitations when KAGI_PASSWORD_RESET_EMAIL is platform, as in BYOC."},
 		{Name: tagLogin, Description: "Password recovery, password policy and branding of the tenant."},
 		{Name: tagKeys, Description: "The access token signing keys of the installation (platform tenant only)."},
 		{Name: tagSignIn, Description: "The console's sign-in: only the console's BFF calls it, with its client assertion instead of a token."},
@@ -156,7 +157,7 @@ func NewAPI(mux humago.Mux, uc UseCases, logger *slog.Logger) huma.API {
 	r.registerIdentityProviders()
 	r.registerIdentityDomains()
 	r.registerTenants()
-	r.registerOnboarding()
+	r.registerInvitations()
 	r.registerCatalog()
 	r.registerProfiles()
 	r.registerMessaging()

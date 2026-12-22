@@ -12,7 +12,13 @@ O Kagi é o serviço de identidade da Kumi. Ele emite os tokens que todo serviç
 
 O Kagi não tem frontend nem página de login. Ele não decide plano nem cota: o Kanri manda o estado de cada tenant por `PUT /v1/tenants/{tenant_id}`, e só o app dele passa: uma pessoa ou outro app da plataforma recebe 403, mesmo com `kagi:tenants:write`, e a recusa fica na trilha da plataforma. O campo `products` traz os produtos contratados e as extensões disponíveis, ligadas ou não (só `kiroku` na conta de um cliente BYOC). Ligar ou desligar uma extensão não muda profiles nem escopos. O tenant da plataforma vem da configuração, e essa rota o recusa com 409.
 
-Nenhuma rota cria um app em outro tenant. A plataforma cria o primeiro admin de um cliente pelas rotas de `onboarding` (ADR 29), e é ele quem cria os apps do próprio tenant em `POST /v1/apps`. Essas rotas criam, reemitem e cancelam só até alguém entrar no tenant, por senha ou por SSO. O Kagi grava a primeira entrada uma vez em `tenants.entered_at`, e dali em diante responde 409 (`KAGI-0047`), mesmo que a pessoa seja desativada ou removida (ADR 42). O app `admin` que o Kagi cria em cada tenant tem um segredo gerado que nenhuma rota responde; só o da plataforma vem da configuração.
+Nenhuma rota cria um app em outro tenant. A plataforma convida o primeiro admin de um cliente em `/v1/tenants/{tenant_id}/invitations` (ADR 42), e é ele quem cria os apps do próprio tenant em `POST /v1/apps`.
+
+O convite é um link de uso único que o Kagi manda para o email da pessoa. Ela escolhe a senha na página do console (`/accept-invitation`), e só então passa a existir no tenant, como `tenant-admin`. Nem a resposta da API, nem a trilha, nem o log têm o link: o Kagi guarda só o hash do token. Um tenant tem um convite por vez, e um novo cancela o anterior, junto com a pessoa que o aceitou e ainda não entrou. Sem provedor de email a rota responde 409 (`KAGI-0048`), e um envio recusado desfaz o convite (`KAGI-0008`).
+
+Convidar, reenviar e cancelar funcionam só até alguém entrar no tenant, por senha ou por SSO. O Kagi grava a primeira entrada uma vez em `tenants.entered_at`, e dali em diante responde 409 (`KAGI-0047`), mesmo que a pessoa seja desativada ou removida. Na subida, o Kagi encerra as senhas temporárias que a plataforma emitia antes dos convites: quem nunca entrou é removido, e o mesmo email pode ser convidado de novo.
+
+O app `admin` que o Kagi cria em cada tenant tem um segredo gerado que nenhuma rota responde; só o da plataforma vem da configuração.
 
 ## Origem
 
@@ -127,7 +133,9 @@ O motor lê `conf/app.conf`. A parte da Kumi lê variáveis de ambiente (`kagi/p
 | `KAGI_KEYS_*` | | ativação, rotação e retirada das chaves |
 | `KAGI_CONSOLE_URL`, `KAGI_CONSOLE_REDIRECT_URIS`, `KAGI_CONSOLE_JWKS_URI` | | o console que confia no Kagi. O endereço das chaves é `https`; `http` só para um Service do mesmo cluster (`<serviço>.<namespace>.svc` ou `.svc.cluster.local`), ou quando o `AUTH_ISSUER` também é `http` |
 | `KAGI_SIGN_IN_*` | | validade do fluxo e do código, limites por IP, email e cliente |
-| `KAGI_PASSWORD_RESET_*` | `KAGI_PASSWORD_RESET_EMAIL=off` | envio do email de recuperação (`off`, `env` ou `platform`) |
+| `KAGI_PASSWORD_RESET_*` | `KAGI_PASSWORD_RESET_EMAIL=off` | envio dos emails do console, a recuperação de senha e o convite: `off`, `env` (o servidor SMTP destas variáveis) ou `platform` (o provedor do tenant da plataforma). Com `KUMI_INSTALLATION=saas`, `platform` para a subida |
+| `KAGI_INVITATION_TTL` | `72h` | validade do link do convite, de `1h` a `168h` |
+| `KAGI_TEMPORARY_PASSWORD_TTL` | `72h` | validade da senha temporária que o admin de um tenant dá às pessoas dele |
 | `KAGI_BOOTSTRAP_ADMIN_*` | | a primeira pessoa do tenant da plataforma |
 | `KAGI_BRANDING_BUCKET` | | bucket do logo do tenant (`kumi-storage`) |
 | `KAGI_API_DOCS` | `protected` | página `/v1/docs` |

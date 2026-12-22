@@ -38,14 +38,14 @@ var stepUpBodies = map[string]string{
 	"updateSignInPolicy":      `{"sso":"optional"}`,
 	"updatePasswordPolicy": `{"min_length":14,"require_mixed_case_and_digit":false,"require_special":false,` +
 		`"forbid_repeated_characters":false,"max_age_days":0}`,
-	"replaceIpAllowlist":       `{"entries":[]}`,
-	"updateBranding":           `{"display_name":"Acme"}`,
-	"replaceBrandingLogo":      "image",
-	"deleteBrandingLogo":       "",
-	"createOnboardingPerson":   `{"username":"bia","email":"bia@acme.test","profile":"tenant-admin"}`,
-	"reissueTemporaryPassword": "",
-	"cancelOnboarding":         "",
-	"rotateSigningKey":         "",
+	"replaceIpAllowlist":  `{"entries":[]}`,
+	"updateBranding":      `{"display_name":"Acme"}`,
+	"replaceBrandingLogo": "image",
+	"deleteBrandingLogo":  "",
+	"inviteFirstAdmin":    `{"username":"bia","email":"bia@acme.test"}`,
+	"resendInvitation":    "",
+	"cancelInvitation":    "",
+	"rotateSigningKey":    "",
 }
 
 type markedOperation struct {
@@ -71,7 +71,7 @@ func listStepUpWrites(t *testing.T, catalog *domain.Catalog) []markedOperation {
 	}
 	missing := ids.NewV7().String()
 	fill := strings.NewReplacer("{user_id}", missing, "{app_id}", missing, "{tenant_id}", identitytest.TenantID.String(),
-		"{provider_name}", "corp", "{profile_name}", "ops", "{domain}", "acme.com", "{variant}", "dark")
+		"{provider_name}", "corp", "{profile_name}", "ops", "{domain}", "acme.com", "{variant}", "dark", "{invitation_id}", missing)
 	var operations []markedOperation
 	for path, item := range doc.Paths {
 		for method, op := range item {
@@ -89,7 +89,7 @@ func listStepUpWrites(t *testing.T, catalog *domain.Catalog) []markedOperation {
 
 // TestEveryWriteOfAStepUpScopeChecksTheSecondFactor is Kagi's conformance test of ADR 40: a mark the API ignores does not
 // pass. A person without the second factor is refused, and an app and a person of a tenant that turned it off pass
-// this check, except where the route takes only who proves it: the onboarding (ADR 29) and turning it off (ADR 32).
+// this check, except where the route takes only who proves it: the invitations (ADR 42) and turning it off (ADR 32).
 func TestEveryWriteOfAStepUpScopeChecksTheSecondFactor(t *testing.T) {
 	catalog := identitytest.NewEnv().Deps.Catalog
 	operations := listStepUpWrites(t, catalog)

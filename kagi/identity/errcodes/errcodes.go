@@ -15,7 +15,7 @@ var (
 	ScopePlatformOnly       = errs.Define("KAGI-0010", "scope_platform_only", 403, 7, "Scope or profile only for the platform tenant")
 	ScopeNotHeld            = errs.Define("KAGI-0011", "scope_not_held", 403, 7, "Scope or profile the caller does not hold")
 	MFARequired             = errs.Define("KAGI-0012", "mfa_required", 403, 7, "Multi-factor authentication required")
-	OnboardingClosed        = errs.Define("KAGI-0013", "onboarding_closed", 409, 9, "The person already signed in for the first time or the onboarding was cancelled")
+	InvitationClosed        = errs.Define("KAGI-0013", "invitation_closed", 409, 9, "The invitation was already accepted or cancelled")
 	SignInFailed            = errs.Define("KAGI-0014", "sign_in_failed", 401, 16, "The email or the password is wrong")
 	TemporaryPasswordExpiry = errs.Define("KAGI-0015", "temporary_password_expired", 403, 7, "The temporary password expired; ask whoever registered you for a new one")
 	SignInLocked            = errs.Define("KAGI-0016", "sign_in_locked", 429, 8, "Too many sign-in attempts; try again later")
@@ -41,6 +41,8 @@ var (
 	SSOPolicyLocked         = errs.Define("KAGI-0045", "sso_policy_locked", 409, 9, "SSO can be required only with a provider on the console, a verified domain and an active tenant-admin with the emergency access and the second factor")
 	LastBreakGlass          = errs.Define("KAGI-0046", "last_break_glass", 409, 9, "The person is the last emergency access of a tenant that requires SSO")
 	TenantEntered           = errs.Define("KAGI-0047", "tenant_entered", 409, 9, "Someone already entered the tenant: from then on its own admin manages its people")
+	InvitationEmailOff      = errs.Define("KAGI-0048", "invitation_email_off", 409, 9, "The installation has no email provider to send the invitation")
+	InvitationExpired       = errs.Define("KAGI-0049", "invitation_expired", 401, 16, "The invitation expired, was cancelled or was already used; ask whoever invited you for a new one")
 	// IdPTokenInvalid stays inside Kagi: the sign-in answers sign_in_failed and audits the reason.
 	IdPTokenInvalid = errs.Define("KAGI-0044", "idp_token_invalid", 502, 14, "The identity provider refused the code or answered an id token that fails its checks")
 )
@@ -50,10 +52,10 @@ var (
 func ListCatalog() []errs.Definition {
 	return []errs.Definition{
 		ScopeNotInCatalog, PasswordPolicyViolation, SelfMfaReset, RecoveryWithoutProvider, KeyProviderCannotRotate,
-		MessagingDeliveryFailed, TenantVersionBehind, ScopePlatformOnly, ScopeNotHeld, MFARequired, OnboardingClosed,
+		MessagingDeliveryFailed, TenantVersionBehind, ScopePlatformOnly, ScopeNotHeld, MFARequired, InvitationClosed,
 		SignInFailed, TemporaryPasswordExpiry, SignInLocked, MfaFailed, FlowExpired, TenantUnavailable, EmailUnavailable, LastTenantAdmin, ProfileInUse, MFAPolicyLocked, IPNotAllowed, AllowlistLocksOut, IssuerDiscoveryFailed,
 		LogoUploadOff, LogoTypeUnsupported, LogoTooLarge, LogoDimensionsInvalid, ResetLinkExpired, DomainTaken, DomainRefused, DomainUnverified,
-		SSOUnavailable, SSOPolicyLocked, LastBreakGlass, TenantEntered,
+		SSOUnavailable, SSOPolicyLocked, LastBreakGlass, TenantEntered, InvitationEmailOff, InvitationExpired,
 		errs.NotFound, errs.Conflict, errs.InvalidCursor,
 	}
 }

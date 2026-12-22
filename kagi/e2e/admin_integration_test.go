@@ -5,6 +5,7 @@ package e2e
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
@@ -22,7 +23,7 @@ type appCredentials struct {
 
 // seedAdminApp answers credentials of the app a tenant is provisioned with, which holds the whole tenant-admin profile.
 // Kagi generates its secret and tells nobody, so the test writes one of its own in the engine's database. The path of a
-// real customer is onboardFirstAdmin.
+// real customer is enterFirstAdmin.
 func seedAdminApp(t *testing.T, f startedFork, tenant ids.UUID) appCredentials {
 	t.Helper()
 	app := appCredentials{ClientID: tenant.String() + "." + domain.AdminAppID, ClientSecret: ids.NewV7().String()}
@@ -30,43 +31,82 @@ func seedAdminApp(t *testing.T, f startedFork, tenant ids.UUID) appCredentials {
 	return app
 }
 
-// onboardFirstAdmin gives the tenant its first admin as ADR 29 does: the operator proves the second factor and onboards
-// the person, who changes the temporary password, enrols a second factor and gets a token of its own.
-// From then on the platform onboards nobody else.
-func onboardFirstAdmin(t *testing.T, f startedFork, bff consoleBFF, tenant ids.UUID) personAPI {
+const (
+	firstAdminEmail    = "first.admin@acme.test"
+	firstAdminPassword = "First Admin Passphrase 2026"
+	// inviteeIP keeps the links tried here out of the limit of resetIP.
+	inviteeIP = "198.51.100.61"
+)
+
+type invitation struct {
+	ID     string `json:"id"`
+	Email  string `json:"email"`
+	Status string `json:"status"`
+}
+
+// enterFirstAdmin gives the tenant its first admin as ADR 42 section 5 does: the operator proves the second factor and
+// invites the person, who opens the link of the email, chooses the password, enrols a second factor and gets a token of
+// its own. From then on the platform invites nobody else. The fork needs resetEnv("env").
+func enterFirstAdmin(t *testing.T, f startedFork, bff consoleBFF, tenant ids.UUID) personAPI {
 	t.Helper()
-	const email = "first.admin@acme.test"
 	waitForLog(t, f, backfilledLine)
 	operator := openKagiAPI(t, f, bff, signInWithTOTP(t, f, bff, bootstrapEmail, bootstrapPass))
-	var onboarded struct {
-		UserID            string `json:"user_id"`
-		TemporaryPassword string `json:"temporary_password"`
-	}
-	callKagiAs(t, f, operator, http.MethodPost, "/v1/tenants/"+tenant.String()+"/onboarding/people",
-		`{"username":"first-admin","email":"`+email+`","profile":"tenant-admin"}`, http.StatusCreated, &onboarded)
 	actor := readPersonActor(t, f, operator)
 	if caller := readKumiClaims(t, operator.token).Caller; caller != "operator" {
 		t.Fatalf("a person of the platform calls as %q", caller)
 	}
-	checkAuditFactBy(t, f, tenant, domain.ActionOnboardingCreated, actor, true)
-	checkAuditFactBy(t, f, f.platform, domain.ActionOnboardingCreated, actor, false)
-
-	const password = "First Admin Passphrase 2026"
-	step := bff.startSignIn(t, f, resetIP, email, onboarded.TemporaryPassword, newPKCE()).expect(t, http.StatusOK, "")
-	if step.body["next"] != "password_change" {
-		t.Fatalf("step = %s", step.raw)
+	path := "/v1/tenants/" + tenant.String() + "/invitations"
+	var tokens []string
+	call := func(method, path, body string, want int) invitation {
+		t.Helper()
+		var raw json.RawMessage
+		callKagiAs(t, f, operator, method, path, body, want, &raw)
+		for _, token := range tokens {
+			if strings.Contains(string(raw), token) {
+				t.Fatalf("%s %s answers the link", method, path)
+			}
+		}
+		var answer invitation
+		if err := json.Unmarshal(raw, &answer); err != nil {
+			t.Fatal(err)
+		}
+		return answer
 	}
-	bff.signIn(t, f, "password-change", resetIP, map[string]any{"flow_token": step.body["flow_token"], "new_password": password}).expect(t, http.StatusOK, "")
-	person := openKagiAPI(t, f, bff, signInWithTOTP(t, f, bff, email, password))
-	if got := readPersonActor(t, f, person); got != (cloudevent.Actor{ID: onboarded.UserID, Type: cloudevent.ActorUser}) {
-		t.Fatalf("the first admin acts as %+v, want the person %s", got, onboarded.UserID)
+	readLink := func() string {
+		t.Helper()
+		token := readInvitationToken(t, readMail(t, f.mailpit, firstAdminEmail))
+		tokens = append(tokens, token)
+		return token
+	}
+	accept := func(token, password string, want int, code string) {
+		t.Helper()
+		bff.signIn(t, f, "invitation/accept", inviteeIP, map[string]any{"invitation_token": token, "new_password": password}).expect(t, want, code)
+	}
+	const body = `{"username":"first-admin","display_name":"First Admin","email":"` + firstAdminEmail + `"}`
+
+	former := call(http.MethodPost, path, body, http.StatusCreated)
+	checkAuditFactBy(t, f, tenant, domain.ActionInvitationSent, actor, true)
+	checkAuditFactBy(t, f, f.platform, domain.ActionInvitationSent, actor, false)
+	formerToken := readLink()
+	call(http.MethodPost, path+"/"+former.ID+"/resend", "", http.StatusOK)
+	token := readLink()
+	accept(formerToken, firstAdminPassword, http.StatusUnauthorized, "KAGI-0049")
+	accept(token, "short", http.StatusBadRequest, "KAGI-0004")
+	accept(token, firstAdminPassword, http.StatusNoContent, "")
+	accept(token, firstAdminPassword, http.StatusUnauthorized, "KAGI-0049")
+
+	invited := call(http.MethodPost, path, body, http.StatusCreated)
+	bff.startSignIn(t, f, inviteeIP, firstAdminEmail, firstAdminPassword, newPKCE()).expect(t, http.StatusUnauthorized, "KAGI-0014")
+	accept(readLink(), firstAdminPassword, http.StatusNoContent, "")
+	person := openKagiAPI(t, f, bff, signInWithTOTP(t, f, bff, firstAdminEmail, firstAdminPassword))
+	if got := readPersonActor(t, f, person); got != (cloudevent.Actor{ID: invited.ID, Type: cloudevent.ActorUser}) {
+		t.Fatalf("the first admin acts as %+v, want the person %s", got, invited.ID)
 	}
 
-	people := "/v1/tenants/" + tenant.String() + "/onboarding/people"
 	for path, body := range map[string]string{
-		people: `{"username":"second-admin","email":"second.admin@acme.test","profile":"tenant-admin"}`,
-		people + "/" + onboarded.UserID + "/reissue": "",
-		people + "/" + onboarded.UserID + "/cancel":  "",
+		path:                                `{"username":"second-admin","email":"second.admin@acme.test"}`,
+		path + "/" + invited.ID + "/resend": "",
+		path + "/" + invited.ID + "/cancel": "",
 	} {
 		var refused problemCode
 		callKagiAs(t, f, operator, http.MethodPost, path, body, http.StatusConflict, &refused)
@@ -74,7 +114,32 @@ func onboardFirstAdmin(t *testing.T, f startedFork, bff consoleBFF, tenant ids.U
 			t.Fatalf("%s after the first admin entered = %+v", path, refused)
 		}
 	}
+	var list struct {
+		Data      []invitation `json:"data"`
+		EnteredAt string       `json:"entered_at"`
+	}
+	callKagiAs(t, f, operator, http.MethodGet, path, "", http.StatusOK, &list)
+	if len(list.Data) != 2 || list.Data[0].ID != invited.ID || list.Data[0].Status != "accepted" || list.Data[0].Email != "" ||
+		list.Data[1].Status != "cancelled" || list.EnteredAt == "" {
+		t.Fatalf("invitations = %+v", list)
+	}
+	log := readLog(t, f)
+	for _, token := range tokens {
+		if strings.Contains(log, token) {
+			t.Fatal("the log has the link of an invitation")
+		}
+	}
 	return person
+}
+
+func readInvitationToken(t *testing.T, msg mailMessage) string {
+	t.Helper()
+	const link = consoleURL + "/accept-invitation#token="
+	_, token, ok := strings.Cut(msg.Text, link)
+	if !ok || !strings.Contains(msg.HTML, link) || msg.From.Address != resetFrom {
+		t.Fatalf("no console link in the message: %+v", msg)
+	}
+	return strings.Fields(token)[0]
 }
 
 func openKagiAPI(t *testing.T, f startedFork, bff consoleBFF, session consoleSession) personAPI {

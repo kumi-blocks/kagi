@@ -5,7 +5,6 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -45,24 +44,10 @@ func (d *Directory) HasSignedIn(_ context.Context, tenantID ids.UUID) (bool, err
 	return object.HasUserSignedIn(tenantID.String())
 }
 
-// AddUser answers Conflict for a username the tenant already has, which the identity provider's unique key would
-// otherwise turn into an internal error.
-func (d *Directory) AddUser(_ context.Context, user domain.User) error {
-	existing, err := object.GetUser(user.TenantID.String() + "/" + user.Username)
-	if err != nil {
+// AddUser checks the username first: the identity provider's unique key would otherwise answer an internal error.
+func (d *Directory) AddUser(ctx context.Context, user domain.User) error {
+	if err := d.CheckUserAvailable(ctx, user.TenantID, user.Username, user.Email, user.ID); err != nil {
 		return err
-	}
-	if existing != nil {
-		return errs.Newf(errs.Conflict, "user %s already exists", user.Username)
-	}
-	if user.Email != "" {
-		taken, err := object.IsKumiConsoleEmailTaken(user.Email)
-		if err != nil {
-			return err
-		}
-		if taken {
-			return errs.New(domain.ErrEmailUnavailable, "another person already has the email")
-		}
 	}
 	created := &object.User{
 		Owner:              user.TenantID.String(),
@@ -80,33 +65,40 @@ func (d *Directory) AddUser(_ context.Context, user domain.User) error {
 	if !user.TemporaryPasswordExpiresAt.IsZero() {
 		created.TemporaryPasswordExpiresAt = formatTime(user.TemporaryPasswordExpiresAt)
 	}
-	_, err = object.AddUser(created, lang)
+	_, err := object.AddUser(created, lang)
 	if errors.Is(err, object.ErrSignInEmailTaken) {
 		return errs.New(domain.ErrEmailUnavailable, "another person already has the email")
 	}
 	return err
 }
 
-// SetTemporaryPassword also clears the failed sign-ins, so the new password is not born locked.
-func (d *Directory) SetTemporaryPassword(_ context.Context, user domain.User, password string, expiresAt time.Time) error {
-	stored, err := object.GetUserByUserId(user.TenantID.String(), user.ID.String())
+func (d *Directory) CheckUserAvailable(_ context.Context, tenantID ids.UUID, username, email string, except ids.UUID) error {
+	existing, err := object.GetUser(tenantID.String() + "/" + username)
 	if err != nil {
 		return err
 	}
-	if stored == nil {
-		return errs.Newf(errs.NotFound, "user %s not found", user.ID)
+	if existing != nil && existing.Id != except.String() {
+		return errs.Newf(errs.Conflict, "user %s already exists", username)
 	}
-	org, err := object.GetOrganizationByUser(stored)
+	if email == "" {
+		return nil
+	}
+	holders, err := object.FindKumiConsoleUsers(email)
 	if err != nil {
 		return err
 	}
-	stored.Password, stored.NeedUpdatePassword = password, true
-	stored.UpdateUserPassword(org)
-	stored.TemporaryPasswordExpiresAt = formatTime(expiresAt)
-	stored.SigninWrongTimes, stored.LastSigninWrongTime = 0, ""
-	columns := []string{"password", "password_salt", "password_type", "need_update_password", "temporary_password_expires_at", "signin_wrong_times", "last_signin_wrong_time"}
-	_, err = object.UpdateUser(stored.GetId(), stored, columns, true)
-	return err
+	if slices.ContainsFunc(holders, func(u *object.User) bool { return u.Id != except.String() }) {
+		return errs.New(domain.ErrEmailUnavailable, "another person already has the email")
+	}
+	return nil
+}
+
+func (d *Directory) DeleteUser(_ context.Context, tenantID, userID ids.UUID) error {
+	stored, err := object.GetUserByUserId(tenantID.String(), userID.String())
+	if err != nil || stored == nil {
+		return err
+	}
+	return object.DeleteKumiUser(stored)
 }
 
 func (d *Directory) UpdateUserAccess(_ context.Context, user domain.User) error {

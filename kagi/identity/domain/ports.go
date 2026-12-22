@@ -47,6 +47,19 @@ type InitialCredentialRepository interface {
 	ListInitialCredentials(ctx context.Context, issuedBy ids.UUID, req page.Request) ([]InitialCredential, error)
 }
 
+// InvitationRepository keeps the platform's invitations of the first admins; RLS keeps each tenant's own.
+type InvitationRepository interface {
+	// SaveInvitation inserts the invitation or overwrites its link, its acceptance and its cancellation.
+	SaveInvitation(ctx context.Context, invitation Invitation) error
+	FindInvitation(ctx context.Context, id ids.UUID) (Invitation, error)
+	// FindCurrentInvitation answers the one invitation of the tenant that is not cancelled, or NotFound.
+	FindCurrentInvitation(ctx context.Context) (Invitation, error)
+	// FindInvitationByToken looks in every tenant: who opens the link says no tenant.
+	FindInvitationByToken(ctx context.Context, tokenHash []byte) (Invitation, error)
+	// ListInvitations answers the invitations of the tenant, newest first.
+	ListInvitations(ctx context.Context, req page.Request) ([]Invitation, error)
+}
+
 type EventRecorder interface {
 	RecordRevocation(ctx context.Context, revocation Revocation) error
 	RecordKeyRotation(ctx context.Context, rotation KeyRotation) error
@@ -96,8 +109,11 @@ type Directory interface {
 	HasSignedIn(ctx context.Context, tenantID ids.UUID) (bool, error)
 	// AddUser with TemporaryPasswordExpiresAt makes the first sign-in change the password.
 	AddUser(ctx context.Context, user User) error
-	// SetTemporaryPassword replaces the password with one the first sign-in must change before expiresAt.
-	SetTemporaryPassword(ctx context.Context, user User, password string, expiresAt time.Time) error
+	// CheckUserAvailable refuses a username another person of the tenant has or an email another person of any tenant
+	// has; except is the person whose own do not count.
+	CheckUserAvailable(ctx context.Context, tenantID ids.UUID, username, email string, except ids.UUID) error
+	// DeleteUser removes the person and ends their sessions and tokens; one that does not exist is no error.
+	DeleteUser(ctx context.Context, tenantID, userID ids.UUID) error
 	UpdateUserAccess(ctx context.Context, user User) error
 	UnlockUser(ctx context.Context, user User) error
 	DisableUser(ctx context.Context, user User) error

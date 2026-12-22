@@ -433,8 +433,34 @@ func (c *Directory) EnableUser(_ context.Context, user domain.User) error {
 	return c.updateUser("EnableUser", user, func(u *domain.User) { u.Enabled = true })
 }
 
-func (c *Directory) SetTemporaryPassword(_ context.Context, user domain.User, _ string, expiresAt time.Time) error {
-	return c.updateUser("SetTemporaryPassword", user, func(u *domain.User) { u.TemporaryPasswordExpiresAt, u.FailedSignins = expiresAt, 0 })
+func (c *Directory) CheckUserAvailable(_ context.Context, tenantID ids.UUID, username, email string, except ids.UUID) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.record("CheckUserAvailable"); err != nil {
+		return err
+	}
+	for id, u := range c.Users {
+		switch {
+		case id == except:
+		case u.TenantID == tenantID && u.Username == username:
+			return errs.Newf(errs.Conflict, "user %s exists", username)
+		case email != "" && domain.NormalizeEmail(u.Email) == email:
+			return errs.New(domain.ErrEmailUnavailable, "another person already has the email")
+		}
+	}
+	return nil
+}
+
+func (c *Directory) DeleteUser(_ context.Context, tenantID, userID ids.UUID) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.record("DeleteUser"); err != nil {
+		return err
+	}
+	if c.Users[userID].TenantID == tenantID {
+		delete(c.Users, userID)
+	}
+	return nil
 }
 
 func (c *Directory) ResetUserMFA(_ context.Context, user domain.User) error {

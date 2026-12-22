@@ -40,6 +40,7 @@ var (
 	_ domain.EventRecorder               = (*Store)(nil)
 	_ domain.SigningKeyRepository        = (*Store)(nil)
 	_ domain.InitialCredentialRepository = (*Store)(nil)
+	_ domain.InvitationRepository        = (*Store)(nil)
 )
 
 func NewStore(db *pgstore.DB) *Store {

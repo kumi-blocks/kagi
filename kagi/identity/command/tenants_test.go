@@ -242,11 +242,13 @@ func TestATenantWithoutAProductKeepsItsIdentity(t *testing.T) {
 				t.Fatalf("tenant = %+v", tenant)
 			}
 			checkEnabled(t, env, true)
-			onboarded, err := onboard(env, domain.ProfileTenantAdmin)
+			env.Mailer.Sends = true
+			invitation, token := mustInvite(t, env)
+			err := accept(env, token, biaPassword)
 			if err != nil {
 				t.Fatal(err)
 			}
-			held := env.Directory.Users[onboarded.User.ID].EffectiveScopes
+			held := env.Directory.Users[invitation.ID].EffectiveScopes
 			for _, scope := range []string{"kanri:tenant:read", "kagi:users:write", "kagi:profiles:write", "kagi:audit:read"} {
 				if !slices.Contains(held, scope) {
 					t.Errorf("the admin lacks %s", scope)

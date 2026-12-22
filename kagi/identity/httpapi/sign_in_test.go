@@ -77,7 +77,8 @@ func newSignInServer(t *testing.T, verifier domain.ConsoleClientVerifier, perSec
 			ChangeSignInPassword: command.NewChangeSignInPassword(d), StartMfaSetup: command.NewStartMfaSetup(d),
 			ConfirmMfaSetup: command.NewConfirmMfaSetup(d), VerifySignInMfa: command.NewVerifySignInMfa(d),
 			RequestPasswordReset: command.NewRequestPasswordReset(d), ConfirmPasswordReset: command.NewConfirmPasswordReset(d),
-			Catalog: d.Catalog, PlatformTenantID: d.Settings.PlatformTenantID,
+			AcceptInvitation: command.NewAcceptInvitation(d),
+			Catalog:          d.Catalog, PlatformTenantID: d.Settings.PlatformTenantID,
 		},
 	})
 	if err != nil {
@@ -212,6 +213,31 @@ func TestPasswordResetAPIAcceptsEveryEmailAndSetsThePasswordOnce(t *testing.T) {
 		if entry.Actor.IP != assertionIP {
 			t.Fatalf("audit %s took the IP %q, not the assertion's", entry.Action, entry.Actor.IP)
 		}
+	}
+}
+
+func TestAcceptInvitationAPIUsesTheLinkUp(t *testing.T) {
+	s := newSignInServer(t, consoleVerifier{}, 0)
+	s.env.Mailer.Sends = true
+	operator := domain.Actor{Subject: "op", ClientID: "platform.console", TenantID: identitytest.PlatformID, Channel: domain.ChannelAPI, MFA: true}
+	_, err := command.NewInviteFirstAdmin(s.env.Deps).Execute(identitytest.WithTenant(context.Background(), identitytest.PlatformID),
+		command.InviteFirstAdminInput{Actor: operator, TenantID: identitytest.TenantID, Username: "bia", Email: "bia@acme.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, token, _ := strings.Cut(s.env.Mailer.Sent[0].Text, "#token=")
+	body := func(token, password string) string {
+		return `{"invitation_token":"` + strings.Fields(token)[0] + `","new_password":"` + password + `"}`
+	}
+	const password = "a brand new passphrase"
+	s.call("invitation/accept", body(token, password), "").expect(t, 401, "")
+	s.call("invitation/accept", body("never-issued", password), goodAssertion).expect(t, 401, "KAGI-0049")
+	s.call("invitation/accept", body(token, "short"), goodAssertion).expect(t, 400, "KAGI-0004")
+	s.call("invitation/accept", body(token, password), goodAssertion).expect(t, 204, "")
+	s.call("invitation/accept", body(token, password), goodAssertion).expect(t, 401, "KAGI-0049")
+	last := s.env.Store.Audit[len(s.env.Store.Audit)-1]
+	if last.Action != domain.ActionInvitationAccepted || last.Actor.IP != assertionIP {
+		t.Fatalf("audit = %+v", last)
 	}
 }
 

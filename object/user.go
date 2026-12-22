@@ -1006,6 +1006,15 @@ func deleteUser(user *User) (bool, error) {
 	return affected != 0, nil
 }
 
+// DeleteKumiUser removes the user with its sessions and tokens.
+func DeleteKumiUser(user *User) error {
+	if err := TerminateUserAccess(user); err != nil {
+		return err
+	}
+	_, err := deleteUser(user)
+	return err
+}
+
 // isUserAccessRevoked checks whether an update has just forbidden or soft-deleted the user, the
 // columns are the ones the update actually wrote, a nil value means that all of them were written
 func isUserAccessRevoked(oldUser *User, user *User, columns []string) bool {

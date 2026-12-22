@@ -18,7 +18,7 @@ var (
 	ErrScopePlatformOnly       = errcodes.ScopePlatformOnly
 	ErrScopeNotHeld            = errcodes.ScopeNotHeld
 	ErrMFARequired             = errcodes.MFARequired
-	ErrOnboardingClosed        = errcodes.OnboardingClosed
+	ErrInvitationClosed        = errcodes.InvitationClosed
 	ErrSignInFailed            = errcodes.SignInFailed
 	ErrTemporaryPasswordExpiry = errcodes.TemporaryPasswordExpiry
 	ErrSignInLocked            = errcodes.SignInLocked
@@ -45,6 +45,8 @@ var (
 	ErrSSOPolicyLocked         = errcodes.SSOPolicyLocked
 	ErrLastBreakGlass          = errcodes.LastBreakGlass
 	ErrTenantEntered           = errcodes.TenantEntered
+	ErrInvitationEmailOff      = errcodes.InvitationEmailOff
+	ErrInvitationExpired       = errcodes.InvitationExpired
 )
 
 // ProfileInUseError refuses to delete a profile people have; the caller gets how many.

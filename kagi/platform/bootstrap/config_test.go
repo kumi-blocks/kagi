@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 )
 
 var offReset = PasswordResetConfig{Email: "off", TTL: 30 * time.Minute, EmailRequests: 3, EmailWindow: time.Hour, SMTP: ResetSMTPConfig{Port: 587, TLS: "starttls"}}
@@ -52,7 +54,7 @@ func TestConfigNeedsThePlatformTenantAndTheSchema(t *testing.T) {
 	valid := Config{
 		PlatformTenantID: "01990000-0000-7000-8000-0000000000ff", Schema: "kumi",
 		KafkaBrokers: []string{"localhost:9092"}, PlatformAdminSecret: "s", Issuer: "https://idp.kumi.test", APIDocs: "protected",
-		RetireAfter: 10 * time.Minute, TemporaryPasswordTTL: 72 * time.Hour,
+		RetireAfter: 10 * time.Minute, TemporaryPasswordTTL: 72 * time.Hour, InvitationTTL: 72 * time.Hour,
 		SignIn: SignInConfig{
 			FlowTTL: 5 * time.Minute, CodeTTL: time.Minute, AssertionMaxAge: time.Minute, IPWindow: 5 * time.Minute,
 			EmailWindow: 15 * time.Minute, DiscoverWindow: time.Minute, PurgeEvery: time.Minute, FlowMFAAttempts: 5,
@@ -78,7 +80,16 @@ func TestConfigNeedsThePlatformTenantAndTheSchema(t *testing.T) {
 	if err := withServices.Validate(); err != nil {
 		t.Fatalf("the keys of the Kanri refused: %v", err)
 	}
+	platformSender := offReset
+	platformSender.Email, platformSender.ConsoleURL = "platform", "https://console.kumi.test"
+	byoc := valid
+	byoc.Installation, byoc.PasswordReset = auth.InstallationBYOC, platformSender
+	if err := byoc.Validate(); err != nil {
+		t.Fatalf("the email provider of a BYOC customer refused: %v", err)
+	}
 	for name, change := range map[string]func(*Config){
+		"the sender of the SaaS comes only from the environment": func(c *Config) { c.Installation, c.PasswordReset = auth.InstallationSaaS, platformSender },
+		"KAGI_INVITATION_TTL":                           func(c *Config) { c.InvitationTTL = 8 * 24 * time.Hour },
 		`KAGI_SERVICES has "billing"`:                   func(c *Config) { c.Services = map[string]string{"billing": "https://billing.kumi.test/jwks"} },
 		"the address of kanri in KAGI_SERVICES must be": func(c *Config) { c.Services = map[string]string{"kanri": "http://kanri.kumi.test/jwks"} },
 		"KAGI_KANRI_SECRET":                             func(c *Config) { c.KanriSecret = c.PlatformAdminSecret },

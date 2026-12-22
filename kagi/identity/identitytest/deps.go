@@ -47,7 +47,7 @@ func NewEnv() Env {
 	return Env{
 		Directory: c, Store: s, Clock: clk, SignIn: signIn, SignIns: signIns, Discovery: discovery, DNS: dns, Mailer: mailer, SSO: sso, Links: links,
 		Deps: command.Deps{
-			UoW: s, Tenants: s, Audit: s, Events: s, InitialCredentials: s, Directory: c, Discovery: discovery, Catalog: scopes,
+			UoW: s, Tenants: s, Audit: s, Events: s, InitialCredentials: s, Invitations: s, Directory: c, Discovery: discovery, Catalog: scopes,
 			SignIn: signIn, SignIns: signIns, Domains: s, DNS: dns, Mailer: mailer, SSO: sso, FederatedIdentities: links,
 			IDs: ids.NewGenerator(clk), Clock: clk, Logger: slog.New(slog.DiscardHandler),
 			GenerateSecret: func() (string, error) { return "secret", nil },
@@ -63,6 +63,7 @@ func NewEnv() Env {
 					FlowTTL: 5 * time.Minute, CodeTTL: time.Minute, IPAttempts: 20, IPWindow: 5 * time.Minute, EmailFailures: 5,
 					EmailWindow: 15 * time.Minute, FlowMFAAttempts: 5, DiscoverAttempts: 30, DiscoverWindow: time.Minute,
 				},
+				Invitation: domain.InvitationSettings{TTL: 72 * time.Hour, ConsoleURL: "https://console.kumi.test"},
 				PasswordReset: domain.PasswordResetSettings{
 					TTL: 30 * time.Minute, EmailRequests: 3, EmailWindow: time.Hour, ConsoleURL: "https://console.kumi.test",
 				},

@@ -32,31 +32,34 @@ func (h harness) enter(ctx context.Context, tenantID, userID ids.UUID, at time.T
 	return h.store.RunInTx(ctx, func(ctx context.Context) error { return h.store.RecordEntry(ctx, tenantID, userID, at) })
 }
 
-func (h harness) onboard(username string) (domain.Onboarding, error) {
+func (h harness) invite(username string) (domain.Invitation, error) {
 	operator := domain.Actor{
 		Subject: ids.NewV7().String(), ClientID: "platform.console", TenantID: identitytest.PlatformID, Channel: domain.ChannelAPI, MFA: true,
 	}
-	return command.NewCreateOnboardingPerson(h.env.Deps).Execute(identitytest.WithTenant(context.Background(), identitytest.PlatformID),
-		command.CreateOnboardingPersonInput{
-			Actor: operator, TenantID: identitytest.TenantID, Username: username, Email: username + "@acme.test", Profile: domain.ProfileTenantAdmin,
-		})
+	return command.NewInviteFirstAdmin(h.env.Deps).Execute(identitytest.WithTenant(context.Background(), identitytest.PlatformID),
+		command.InviteFirstAdminInput{Actor: operator, TenantID: identitytest.TenantID, Username: username, Email: username + "@acme.test"})
 }
 
 // TestTheFirstEntryStaysOnTheTenant keeps the first time under the row level security of the tenant, through later
-// entries and through the states the Kanri applies, and closes the onboarding.
+// entries and through the states the Kanri applies, and ends the invitations.
 func TestTheFirstEntryStaysOnTheTenant(t *testing.T) {
 	h := startHarness(t)
 	ctx := identitytest.WithTenant(context.Background(), identitytest.TenantID)
 	if err := command.NewProvisionTenant(h.env.Deps).Execute(context.Background(), identitytest.TenantID); err != nil {
 		t.Fatal(err)
 	}
-	onboarded, err := h.onboard("bia")
+	person := ids.NewV7()
+	first := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	err := h.store.RunInTx(ctx, func(ctx context.Context) error {
+		return h.store.SaveInitialCredential(ctx, domain.InitialCredential{
+			TenantID: identitytest.TenantID, UserID: person, IssuedByTenant: identitytest.TenantID, IssuedBySubject: "admin", IssuedAt: first, ExpiresAt: first,
+		})
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 	for _, at := range []time.Time{first, first.Add(time.Hour)} {
-		if err = h.enter(context.Background(), identitytest.TenantID, onboarded.User.ID, at); err != nil {
+		if err = h.enter(context.Background(), identitytest.TenantID, person, at); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -79,11 +82,11 @@ func TestTheFirstEntryStaysOnTheTenant(t *testing.T) {
 	if err != nil || tenant.EnteredAt == nil || !tenant.EnteredAt.Equal(first) {
 		t.Fatalf("tenant = %+v, %v", tenant, err)
 	}
-	credential, err := h.store.FindInitialCredential(ctx, onboarded.User.ID)
+	credential, err := h.store.FindInitialCredential(ctx, person)
 	if err != nil || credential.EnteredAt == nil || !credential.EnteredAt.Equal(first) {
 		t.Fatalf("credential = %+v, %v", credential, err)
 	}
-	if _, err = h.onboard("caio"); !errs.HasCode(err, domain.ErrTenantEntered) {
+	if _, err = h.invite("caio"); !errs.HasCode(err, domain.ErrTenantEntered) {
 		t.Fatalf("after the entry = %v", err)
 	}
 }
@@ -116,7 +119,7 @@ func TestTheFirstEntryWaitsForWhoeverHoldsTheTenant(t *testing.T) {
 	if err = <-entered; err != nil {
 		t.Fatal(err)
 	}
-	if _, err = h.onboard("bia"); !errs.HasCode(err, domain.ErrTenantEntered) {
+	if _, err = h.invite("bia"); !errs.HasCode(err, domain.ErrTenantEntered) {
 		t.Fatalf("after the entry = %v", err)
 	}
 }

@@ -68,6 +68,13 @@ func (s *SignIn) findPeople(email string) []*SignInPerson {
 	return found
 }
 
+// RemovePerson is what the engine answers after the person is deleted.
+func (s *SignIn) RemovePerson(userID ids.UUID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.People = slices.DeleteFunc(s.People, func(p *SignInPerson) bool { return p.Account.UserID == userID })
+}
+
 func (s *SignIn) findPerson(account domain.SignInAccount) (*SignInPerson, error) {
 	for _, p := range s.People {
 		if p.Account.TenantID == account.TenantID && p.Account.UserID == account.UserID {
@@ -191,6 +198,9 @@ func (s *SignIn) IssueSignInCode(_ context.Context, req domain.SignInCodeRequest
 	defer s.mu.Unlock()
 	if s.FailCode != nil {
 		return domain.SignInCode{}, s.FailCode
+	}
+	if _, err := s.findPerson(req.Account); err != nil {
+		return domain.SignInCode{}, err
 	}
 	s.Codes = append(s.Codes, req)
 	return domain.SignInCode{Code: fmt.Sprintf("code-%d", len(s.Codes)), ClientID: req.Account.TenantID.String() + ".console"}, nil

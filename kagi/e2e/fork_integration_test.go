@@ -69,13 +69,13 @@ type mailpit struct {
 // TestForkIssuesAndAdministersTenantsEndToEnd runs the fork's binary against Postgres and Redpanda. One origin
 // serves /v1 and the protocol, and the identity provider's administration answers 404. The operator comes from the
 // configuration; PUT /v1/tenants/{id}, which only the Kanri's app may call, creates and activates a tenant, the operator
-// onboards its first admin (ADR 29), who creates the tenant's apps through /v1, the token of one passes kumi-auth through
+// invites its first admin (ADR 42), who creates the tenant's apps through /v1, the token of one passes kumi-auth through
 // the access token JWKS, a federated identity provider is configured through /v1, and a suspension through the same PUT
 // stops the issuance.
 func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	bff := startConsoleBFF(t)
-	f := startForkWith(t, ctx, forkOptions{env: []string{"KAGI_CONSOLE_JWKS_URI=" + bff.jwks}})
+	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks)})
 
 	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write kagi:users:read")
 	checkOneAPI(t, f.idp, f.platform)
@@ -94,7 +94,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	callAPI(t, f.api, platformToken, http.MethodPut, "/v1/tenants/"+tenant.String(), `{"status":"active","products":["kura"],"version":1}`, http.StatusForbidden, nil)
 	provisionTenant(t, f, tenant)
 
-	person := onboardFirstAdmin(t, f, bff, tenant)
+	person := enterFirstAdmin(t, f, bff, tenant)
 	adminApp := createAdminApp(t, f, person)
 	checkAppCreatedFact(t, f, tenant, adminApp.ID, readPersonActor(t, f, person))
 	adminToken := issueToken(t, f.idp, adminApp.ClientID, adminApp.ClientSecret, "kagi:apps:write kagi:idps:write kagi:idps:read")

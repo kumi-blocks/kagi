@@ -154,8 +154,8 @@ func buildServer(t *testing.T, signer keys.Signer, logos domain.LogoStore) *serv
 			UpdatePasswordPolicy: command.NewUpdatePasswordPolicy(d), SigningKeys: signingKeys,
 			ClaimIdentityDomain: command.NewClaimIdentityDomain(d), VerifyIdentityDomain: command.NewVerifyIdentityDomain(d),
 			DeleteIdentityDomain: command.NewDeleteIdentityDomain(d), ReleaseTenantDomain: command.NewReleaseTenantDomain(d),
-			CreateOnboardingPerson: command.NewCreateOnboardingPerson(d), ReissueTemporaryPassword: command.NewReissueTemporaryPassword(d),
-			CancelOnboarding: command.NewCancelOnboarding(d), UpdateUserBreakGlass: command.NewUpdateUserBreakGlass(d),
+			InviteFirstAdmin: command.NewInviteFirstAdmin(d), ResendInvitation: command.NewResendInvitation(d), CancelInvitation: command.NewCancelInvitation(d),
+			Invitations: query.NewInvitations(d.Tenants, d.Invitations, d.Settings.PlatformTenantID, d.Clock), UpdateUserBreakGlass: command.NewUpdateUserBreakGlass(d),
 			UnlinkFederatedIdentity: command.NewUnlinkFederatedIdentity(d), UpdateSignInPolicy: command.NewUpdateSignInPolicy(d),
 			Domains: query.NewDomains(d.Domains),
 			Queries: query.New(d.Directory, d.Audit, d.Settings.Lockout, d.Clock), Catalog: d.Catalog,
@@ -533,14 +533,61 @@ func TestNoRouteCreatesAnAppInAnotherTenant(t *testing.T) {
 	}
 }
 
-// TestTheOnboardedAdminCreatesTheAppsOfItsTenant is the path to a customer's credential: the platform onboards the
-// person and the person, not the platform, gets the secret (ADR 29).
-func TestTheOnboardedAdminCreatesTheAppsOfItsTenant(t *testing.T) {
+// TestInvitationsAPINeverAnswersTheLink reads the raw answers of every invitation route while the link works.
+func TestInvitationsAPINeverAnswersTheLink(t *testing.T) {
 	s := newServer(t)
 	operator := s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:onboard")
-	onboarded := s.call("POST", "/v1/tenants/"+identitytest.TenantID.String()+"/onboarding/people",
-		`{"username":"bia","email":"bia@acme.test","profile":"tenant-admin"}`, operator).expect(t, 201, "")
-	person := s.signMFA(identitytest.TenantID, onboarded.body["user_id"].(string), "kagi:profiles:read", "kagi:apps:write")
+	path := "/v1/tenants/" + identitytest.TenantID.String() + "/invitations"
+	body := `{"username":"bia","display_name":"Bia","email":"bia@acme.test"}`
+	s.call("POST", path, body, operator).expect(t, 409, "KAGI-0048")
+	s.env.Mailer.Sends = true
+	sent := s.call("POST", path, body, operator).expect(t, 201, "")
+	id, _ := sent.body["id"].(string)
+	answers := []response{
+		sent,
+		s.call("POST", path+"/"+id+"/resend", "", operator).expect(t, 200, ""),
+		s.call("GET", path, "", operator).expect(t, 200, ""),
+		s.call("POST", path+"/"+id+"/cancel", "", operator).expect(t, 200, ""),
+	}
+	if len(s.env.Mailer.Sent) != 2 {
+		t.Fatalf("sent = %+v", s.env.Mailer.Sent)
+	}
+	for _, message := range s.env.Mailer.Sent {
+		_, token, _ := strings.Cut(message.Text, "#token=")
+		token = strings.Fields(token)[0]
+		for _, answer := range answers {
+			raw, err := json.Marshal(answer.body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(raw), token) || strings.Contains(string(raw), "token") || strings.Contains(string(raw), "password") {
+				t.Errorf("answer = %s", raw)
+			}
+		}
+	}
+	if sent.body["status"] != "pending" || sent.body["email"] != "bia@acme.test" || answers[3].body["status"] != "cancelled" {
+		t.Fatalf("sent = %v, cancelled = %v", sent.body, answers[3].body)
+	}
+	s.call("POST", path+"/"+id+"/resend", "", operator).expect(t, 409, "KAGI-0013")
+	s.call("GET", path, "", s.sign(identitytest.PlatformID, operatorSubject, "kagi:tenants:onboard")).expect(t, 403, "KAGI-0012")
+	s.call("GET", path, "", s.signMFA(identitytest.TenantID, adminSubject, "kagi:tenants:onboard")).expect(t, 403, "KUMI-0004")
+}
+
+// TestTheInvitedAdminCreatesTheAppsOfItsTenant is the path to a customer's credential: the platform invites the person
+// and the person, not the platform, gets the secret (ADR 42 section 5).
+func TestTheInvitedAdminCreatesTheAppsOfItsTenant(t *testing.T) {
+	s := newServer(t)
+	s.env.Mailer.Sends = true
+	operator := s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:onboard")
+	invited := s.call("POST", "/v1/tenants/"+identitytest.TenantID.String()+"/invitations", `{"username":"bia","email":"bia@acme.test"}`, operator).expect(t, 201, "")
+	_, token, _ := strings.Cut(s.env.Mailer.Sent[0].Text, "#token=")
+	err := command.NewAcceptInvitation(s.env.Deps).Execute(context.Background(), command.AcceptInvitationInput{
+		Token: strings.Fields(token)[0], NewPassword: "a long passphrase of bia",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	person := s.signMFA(identitytest.TenantID, invited.body["id"].(string), "kagi:profiles:read", "kagi:apps:write")
 
 	profile := s.call("GET", "/v1/profiles/tenant-admin", "", person).expect(t, 200, "")
 	body, err := json.Marshal(map[string]any{"name": "Acme admin", "scopes": profile.body["scopes"]})
@@ -602,11 +649,11 @@ func TestApplyTenantStateAPI(t *testing.T) {
 // the tenant's trail that says an operator acted, which Kiroku keeps with the trail off (ADR 41 section 6).
 func TestEveryPlatformWriteInATenantIsAnOperatorAct(t *testing.T) {
 	bodies := map[string]string{
-		"PUT /v1/tenants/{tenant_id}":                                      `{"status":"active","products":["kiroku"],"version":1}`,
-		"POST /v1/tenants/{tenant_id}/onboarding/people":                   `{"username":"bia","email":"bia@acme.test","profile":"tenant-admin"}`,
-		"POST /v1/tenants/{tenant_id}/onboarding/people/{user_id}/reissue": "",
-		"POST /v1/tenants/{tenant_id}/onboarding/people/{user_id}/cancel":  "",
-		"POST /v1/tenants/{tenant_id}/identity-domains/{domain}/release":   "",
+		"PUT /v1/tenants/{tenant_id}":                                     `{"status":"active","products":["kiroku"],"version":1}`,
+		"POST /v1/tenants/{tenant_id}/invitations":                        `{"username":"bia","email":"bia@acme.test"}`,
+		"POST /v1/tenants/{tenant_id}/invitations/{invitation_id}/resend": "",
+		"POST /v1/tenants/{tenant_id}/invitations/{invitation_id}/cancel": "",
+		"POST /v1/tenants/{tenant_id}/identity-domains/{domain}/release":  "",
 	}
 	spec, err := httpapi.ExportSpec()
 	if err != nil {
@@ -618,7 +665,7 @@ func TestEveryPlatformWriteInATenantIsAnOperatorAct(t *testing.T) {
 	if err = yaml.Unmarshal(spec, &doc); err != nil {
 		t.Fatal(err)
 	}
-	fill := strings.NewReplacer("{tenant_id}", identitytest.TenantID.String(), "{user_id}", ids.NewV7().String(), "{domain}", "acme.com")
+	fill := strings.NewReplacer("{tenant_id}", identitytest.TenantID.String(), "{invitation_id}", ids.NewV7().String(), "{domain}", "acme.com")
 	for path, item := range doc.Paths {
 		for method := range item {
 			if !strings.HasPrefix(path, "/v1/tenants/{tenant_id}") || method == "get" {

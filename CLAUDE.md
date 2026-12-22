@@ -47,10 +47,11 @@ ADR 30 phase B; do not bring back pages, static serving or their `/api` routes.
 - Kura is the product; Nagare and Kiroku are extensions the client turns on and off (ADR 41). The state's `products` field has both, on or off.
 - `audit_log` stays: with Kiroku off it is the only record of access changes (ADR 41). A platform caller that acts in
   another tenant goes through `finishInBothTrails`, and the fact in that tenant says it was an operator.
-- No route creates an app in another tenant or answers its secret. The platform onboards the first admin (ADR 29), who
-  creates the tenant's apps. An e2e that needs a customer's credential uses `onboardFirstAdmin`, or `seedAdminApp` when
-  the onboarding is not under test.
-- The platform onboards, reissues and cancels only until a person enters the tenant (ADR 42). `finishSignIn` records the
+- No route creates an app in another tenant or answers its secret. The platform invites the first admin (ADR 42), who
+  creates the tenant's apps. An e2e that needs a customer's credential uses `enterFirstAdmin`, or `seedAdminApp` when
+  the invitation is not under test.
+- The link of an invitation goes only in the email. No answer, audit entry or log has it, nor a password of a customer.
+- The platform invites, resends and cancels only until a person enters the tenant (ADR 42). `finishSignIn` records the
   first entry in `tenants.entered_at`, which nothing clears. A command that depends on it holds `LockTenant` for all its
   effects, the engine's included.
 - Only a person of the platform with the second factor releases a tenant's domain; an app is refused.

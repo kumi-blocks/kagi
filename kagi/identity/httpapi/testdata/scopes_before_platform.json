@@ -544,7 +544,7 @@
         },
         {
           "baseline": false,
-          "description": "Onboard the first people of a customer tenant and follow their first sign-in (platform operators only)",
+          "description": "Invite the first admin of a customer tenant and follow the invitation (platform operators only)",
           "money": false,
           "name": "kagi:tenants:onboard",
           "platform_only": true,

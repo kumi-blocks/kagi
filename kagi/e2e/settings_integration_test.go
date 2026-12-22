@@ -48,17 +48,15 @@ func startMailpit(t *testing.T, ctx context.Context) mailpit {
 }
 
 // checkLoginSettings configures the tenant's login settings through /v1 and checks them where the engine keeps them:
-// the email provider delivers to Mailpit, the recovery needs the installation's provider whatever the tenant's own,
+// the email provider delivers to Mailpit, the recovery takes the installation's provider before the tenant has its own,
 // the policy refuses a short password and the branding reaches the tenant's console application.
 func checkLoginSettings(t *testing.T, f startedFork, tenant ids.UUID, token string) {
 	t.Helper()
-	callAPI(t, f.api, token, http.MethodPut, "/v1/password-recovery", `{"enabled":true}`, http.StatusConflict, nil)
+	callAPI(t, f.api, token, http.MethodPut, "/v1/password-recovery", `{"enabled":true}`, http.StatusOK, nil)
 	email := `{"host":"` + f.mailpit.host + `","port":` + strconv.Itoa(f.mailpit.smtpPort) + `,"from_address":"no-reply@acme.test","from_name":"Acme","tls":"starttls"}`
 	callAPI(t, f.api, token, http.MethodPut, "/v1/messaging/email", email, http.StatusOK, nil)
 	callAPI(t, f.api, token, http.MethodPost, "/v1/messaging/email/test", `{"to":"ops@acme.test"}`, http.StatusNoContent, nil)
 	waitForMail(t, f.mailpit, "ops@acme.test")
-
-	callAPI(t, f.api, token, http.MethodPut, "/v1/password-recovery", `{"enabled":true}`, http.StatusConflict, nil)
 
 	policy := `{"min_length":16,"require_mixed_case_and_digit":true,"require_special":false,"forbid_repeated_characters":false,"max_age_days":90}`
 	callAPI(t, f.api, token, http.MethodPut, "/v1/password-policy", policy, http.StatusOK, nil)

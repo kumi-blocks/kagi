@@ -45,7 +45,7 @@ func (uc *CreateUser) Execute(ctx context.Context, in CreateUserInput) (user dom
 		if user.TemporaryPasswordExpiresAt.IsZero() {
 			return nil
 		}
-		return uc.d.saveInitialCredential(ctx, user, user.TenantID, in.Actor)
+		return uc.d.saveInitialCredential(ctx, user, in.Actor)
 	})
 }
 
@@ -62,7 +62,7 @@ func (uc *CreateUser) createUser(ctx context.Context, in CreateUserInput) (domai
 			return domain.User{}, err
 		}
 	} else if in.Password != "" {
-		if err = uc.checkPassword(ctx, tenantID, in); err != nil {
+		if err = uc.d.checkNewPassword(ctx, tenantID, in.Username, in.Password); err != nil {
 			return domain.User{}, err
 		}
 	}
@@ -101,11 +101,11 @@ func (uc *CreateUser) drawUnusablePassword(ctx context.Context, tenantID ids.UUI
 	return generateFlowToken()
 }
 
-func (uc *CreateUser) checkPassword(ctx context.Context, tenantID ids.UUID, in CreateUserInput) error {
-	if n := uc.d.Settings.MinPasswordLength; utf8.RuneCountInString(in.Password) < n {
+func (d Deps) checkNewPassword(ctx context.Context, tenantID ids.UUID, username, password string) error {
+	if n := d.Settings.MinPasswordLength; utf8.RuneCountInString(password) < n {
 		return errs.Newf(domain.ErrPasswordPolicyViolation, "the password must have at least %d characters", n)
 	}
-	violation, err := uc.d.Directory.CheckPassword(ctx, tenantID, in.Username, in.Password)
+	violation, err := d.Directory.CheckPassword(ctx, tenantID, username, password)
 	if err != nil {
 		return err
 	}
@@ -113,6 +113,13 @@ func (uc *CreateUser) checkPassword(ctx context.Context, tenantID ids.UUID, in C
 		return errs.New(domain.ErrPasswordPolicyViolation, violation)
 	}
 	return nil
+}
+
+func (d Deps) saveInitialCredential(ctx context.Context, user domain.User, actor domain.Actor) error {
+	return d.InitialCredentials.SaveInitialCredential(ctx, domain.InitialCredential{
+		TenantID: user.TenantID, UserID: user.ID, IssuedByTenant: user.TenantID, IssuedBySubject: actor.Subject,
+		IssuedAt: d.Clock.Now(), ExpiresAt: user.TemporaryPasswordExpiresAt,
+	})
 }
 
 // addUser adds the user with validated access; without a password it issues a temporary one and answers it.
