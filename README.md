@@ -16,7 +16,7 @@ Nenhuma rota cria um app em outro tenant. A plataforma cria o primeiro admin de 
 
 ## Origem
 
-O Kagi é um fork do [Casdoor](https://github.com/casdoor/casdoor) v4.29.0, sob a licença Apache 2.0 (`LICENSE`). O código do Casdoor é do Kagi: onde a Kumi precisa de outro comportamento, ele muda no lugar (ADR 31). A superfície pública é a `/v1` e o protocolo OAuth e OIDC. O resto do Casdoor responde 404 (`routers/kumi.go`). As decisões do fork estão nos ADRs [06](https://github.com/kumi-blocks/architecture/blob/develop/adr/06-kagi-e-o-fork.md), [14](https://github.com/kumi-blocks/architecture/blob/develop/adr/14-kagi-v1-completa-e-binario-enxuto.md) e [31](https://github.com/kumi-blocks/architecture/blob/develop/adr/31-kagi-construido-sobre-o-casdoor.md).
+O Kagi é um fork do [Casdoor](https://github.com/casdoor/casdoor) v4.29.0, sob a licença Apache 2.0 (`LICENSE`). O código do Casdoor é do Kagi: onde a Kumi precisa de outro comportamento, ele muda no lugar (ADR 31). A superfície pública é a `/v1` e o protocolo OAuth e OIDC. O resto do Casdoor responde 404 (`routers/kumi.go`). O motor só lê a credencial de quem chama no cabeçalho `Authorization`, e ela vale só para aquela requisição: a senha de uma pessoa só entra pelas rotas `/v1/sign-in`, com os limites delas. As decisões do fork estão nos ADRs [06](https://github.com/kumi-blocks/architecture/blob/develop/adr/06-kagi-e-o-fork.md), [14](https://github.com/kumi-blocks/architecture/blob/develop/adr/14-kagi-v1-completa-e-binario-enxuto.md) e [31](https://github.com/kumi-blocks/architecture/blob/develop/adr/31-kagi-construido-sobre-o-casdoor.md).
 
 ## Onde fica cada coisa
 

@@ -150,46 +150,6 @@ func CheckPasswordComplexity(user *User, password string, lang string) string {
 	return CheckPasswordComplexityByOrg(organization, password, lang, user.Name)
 }
 
-func CheckUserPassword(organization string, username string, password string, lang string, options ...bool) (*User, error) {
-	enableCaptcha := false
-	if len(options) > 0 {
-		enableCaptcha = options[0]
-	}
-	user, err := GetUserByFields(organization, username)
-	if err != nil {
-		return nil, err
-	}
-
-	if user == nil || user.IsDeleted {
-		return nil, answerUnknownSigninUser(organization, password, lang)
-	}
-
-	if user.IsForbidden {
-		return nil, newSigninError(SigninReasonAccountDisabled, GetUserForbiddenMessage(user, lang))
-	}
-
-	// Prevent direct login for guest users without upgrading
-	if user.Tag == "guest-user" {
-		return nil, newSigninError(SigninReasonAccountDisabled, i18n.Translate(lang, "check:Guest users must upgrade their account by setting a username and password before they can sign in directly"))
-	}
-
-	if user.Ldap != "" {
-		return nil, errors.New(i18n.Translate(lang, "check:password or code is incorrect"))
-	}
-
-	err = CheckPassword(user, password, lang, enableCaptcha)
-	if err != nil {
-		return nil, err
-	}
-
-	err = checkPasswordExpired(user, lang)
-	if err != nil {
-		return nil, err
-	}
-
-	return user, nil
-}
-
 func CheckApiPermission(userId string, organization string, path string, method string) (bool, error) {
 	if organization == "" {
 		return false, nil
@@ -326,28 +286,6 @@ func IsUserOfApplication(user *User, application *Application) (bool, error) {
 		return false, err
 	}
 	return organization != nil && organization.DefaultApplication == application.Name && application.Organization == "built-in", nil
-}
-
-func CheckPasswordOnlySignin(user *User, clientIp string, lang string) error {
-	organization, err := GetOrganizationByUser(user)
-	if err != nil {
-		return err
-	}
-	if organization != nil && organization.DisableSignin {
-		return fmt.Errorf(i18n.Translate(lang, "auth:The organization: %s has disabled users to signin"), organization.Name)
-	}
-
-	if clientIp != "" {
-		err = CheckEntryIp(clientIp, user, nil, organization, lang)
-		if err != nil {
-			return err
-		}
-	}
-
-	if user.NeedUpdatePassword || IsNeedPromptMfa(organization, user) {
-		return fmt.Errorf("the user: %s must update the password or set up MFA on the login page first", user.GetId())
-	}
-	return nil
 }
 
 func CheckUsernameWithEmail(username string, lang string) string {

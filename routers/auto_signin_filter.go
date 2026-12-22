@@ -23,28 +23,17 @@ import (
 	"github.com/kumi-blocks/kagi/util"
 )
 
+// AutoSigninFilter signs in the subject of the request's Authorization header, for that request only. Kagi's surface
+// has no login page (ADR 30), so no other credential signs anyone in: neither one in the URL or in a form, nor the
+// cookie of a session.
 func AutoSigninFilter(ctx *context.Context) {
+	startRequestSession(ctx)
+
 	urlPath := ctx.Request.URL.Path
 	if strings.HasPrefix(urlPath, "/api/login/oauth/access_token") {
 		return
 	}
-	//if getSessionUser(ctx) != "" {
-	//	return
-	//}
-
-	// GET parameter like "/page?access_token=123" or
-	// HTTP Bearer token like "Authorization: Bearer 123"
-	accessToken := ctx.Input.Query("accessToken")
-	if accessToken == "" {
-		accessToken = ctx.Input.Query("access_token")
-	}
-	if accessToken == "" {
-		accessToken = parseBearerToken(ctx)
-		if accessToken != "" {
-			skipSessionPersistence(ctx)
-		}
-	}
-
+	accessToken := parseBearerToken(ctx)
 	if accessToken != "" {
 		token, err := object.GetTokenByAccessToken(accessToken)
 		if err != nil {
@@ -109,69 +98,17 @@ func AutoSigninFilter(ctx *context.Context) {
 		} else {
 			userId = util.GetId(token.Organization, token.User)
 		}
-		setSessionSigninToken(ctx, userId, token)
 		setSessionUser(ctx, userId)
 		setSessionOidc(ctx, token.Scope, application.ClientId)
 		return
 	}
 
-	err := clearSessionOfRevokedToken(ctx)
-	if err != nil {
-		responseError(ctx, err.Error())
-		return
-	}
-
-	// "/page?clientId=123&clientSecret=456"
-	userId, err := getUsernameByClientIdSecret(ctx)
+	userId, err := getUsernameByBasicAuth(ctx)
 	if err != nil {
 		responseError(ctx, err.Error())
 		return
 	}
 	if userId != "" {
-		skipSessionPersistence(ctx)
-		setSessionUser(ctx, userId)
-		return
-	}
-
-	// "/page?accessKey=123&accessSecret=456"
-	userId, err = getUsernameByAccessKey(ctx)
-	if err != nil {
-		responseError(ctx, err.Error())
-		return
-	}
-	if userId != "" {
-		skipSessionPersistence(ctx)
-		setSessionUser(ctx, userId)
-		return
-	}
-
-	// "/page?username=built-in/admin&password=123"
-	userId = ctx.Input.Query("username")
-	password := ctx.Input.Query("password")
-	if userId != "" && password != "" && ctx.Input.Query("grant_type") == "" {
-		err = checkUserPasswordWithoutMfa(userId, password, util.GetClientIpFromRequest(ctx.Request), getAcceptLanguage(ctx))
-		if err != nil {
-			responseError(ctx, err.Error())
-			return
-		}
-
 		setSessionUser(ctx, userId)
 	}
-}
-
-func checkUserPasswordWithoutMfa(userId string, password string, clientIp string, lang string) error {
-	owner, name, err := util.GetOwnerAndNameFromIdWithError(userId)
-	if err != nil {
-		return err
-	}
-
-	user, err := object.CheckUserPassword(owner, name, password, lang)
-	if err != nil {
-		return err
-	}
-
-	if user.IsMfaEnabled() {
-		return fmt.Errorf("the user: %s has MFA enabled and cannot sign in with a password in the URL", userId)
-	}
-	return object.CheckPasswordOnlySignin(user, clientIp, lang)
 }

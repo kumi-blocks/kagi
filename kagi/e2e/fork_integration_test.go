@@ -363,6 +363,16 @@ func checkOneAPI(t *testing.T, idp string, platform ids.UUID) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("discovery = %d", resp.StatusCode)
 	}
+
+	credentials := url.Values{"username": {platform.String() + "/" + bootstrapAdmin}, "password": {bootstrapPass}}
+	resp, err = http.Get(idp + "/api/userinfo?" + credentials.Encode())
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized || len(resp.Cookies()) != 0 {
+		t.Fatalf("userinfo with a password in the URL = %d, cookies %v", resp.StatusCode, resp.Cookies())
+	}
 }
 
 func writeConf(t *testing.T, dir string, port int) {

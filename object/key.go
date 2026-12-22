@@ -41,36 +41,3 @@ type Key struct {
 func (key *Key) GetId() string {
 	return fmt.Sprintf("%s/%s", key.Owner, key.Name)
 }
-
-func (key *Key) IsUserActive() (bool, error) {
-	if key.User == "" {
-		return true, nil
-	}
-
-	user, err := getUser(key.Organization, key.User)
-	if err != nil {
-		return false, err
-	}
-	if user == nil {
-		return false, nil
-	}
-
-	return !user.IsForbidden && !user.IsDeleted, nil
-}
-
-func GetKeyByAccessKey(accessKey string) (*Key, error) {
-	if accessKey == "" {
-		return nil, nil
-	}
-
-	key := Key{AccessKey: accessKey}
-	existed, err := ormer.Engine.Get(&key)
-	if err != nil {
-		return nil, err
-	}
-
-	if existed {
-		return &key, nil
-	}
-	return nil, nil
-}

@@ -138,7 +138,7 @@ func checkIsOrgOwnerObject(urlPath string) bool {
 func getUsername(ctx *context.Context) (username string) {
 	username, ok := ctx.Input.Session("username").(string)
 	if !ok || username == "" {
-		username, _ = getUsernameByClientIdSecret(ctx)
+		username, _ = getUsernameByBasicAuth(ctx)
 	}
 
 	session := ctx.Input.Session("SessionData")
@@ -528,7 +528,6 @@ func getImpersonateUser(ctx *context.Context, subOwner, subName, username string
 
 func ApiFilter(ctx *context.Context) {
 	urlPath := getUrlPath(ctx)
-	// before the subject is read: it may sign out a session left by another application's token
 	if !checkClientSession(ctx, urlPath) {
 		return
 	}
@@ -663,8 +662,8 @@ var crossOrgClientApis = []string{
 	"/api/login/oauth",
 }
 
-// checkClientSession keys on the "aud" that AutoSigninFilter stores in the session, so the
-// session cookie returned with a token-authenticated response is limited the same as the token
+// checkClientSession keeps a request within the limits of the application of its access token, whose client id
+// AutoSigninFilter left in "aud"
 func checkClientSession(ctx *context.Context, urlPath string) bool {
 	aud, ok := ctx.Input.Session("aud").(string)
 	if !ok || aud == "" {
@@ -676,22 +675,8 @@ func checkClientSession(ctx *context.Context, urlPath string) bool {
 		responseError(ctx, err.Error())
 		return false
 	}
-	// the application is gone: the session can no longer be limited by it
-	if application != nil && isClientSessionApiAllowed(application, getSessionUser(ctx), urlPath) {
-		return true
-	}
-
-	// a request that carries the access token itself is the client using it: keep it within the token's limits
-	if credentialUser, _ := ctx.Input.GetData(requestCredentialUserKey).(string); credentialUser != "" {
+	if application == nil || !isClientSessionApiAllowed(application, getSessionUser(ctx), urlPath) {
 		denyRequest(ctx)
-		return false
-	}
-
-	// otherwise it is the browser, sending only the cookie that the token-authenticated response left behind:
-	// sign that session out and go on as anonymous, so the login page and the rest of Casdoor keep working there
-	err = clearSessionOfToken(ctx)
-	if err != nil {
-		responseError(ctx, err.Error())
 		return false
 	}
 	return true

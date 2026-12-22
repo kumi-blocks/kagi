@@ -28,7 +28,7 @@ func getUser(ctx *context.Context) string {
 		return username
 	}
 
-	username, err := getUsernameByClientIdSecret(ctx)
+	username, err := getUsernameByBasicAuth(ctx)
 	if err != nil {
 		return ""
 	}

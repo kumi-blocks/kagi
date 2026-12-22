@@ -49,6 +49,8 @@ ADR 30 phase B; do not bring back pages, static serving or their `/api` routes.
 - No route creates an app in another tenant or answers its secret. The platform onboards the first admin (ADR 29), who
   creates the tenant's apps. An e2e that needs a customer's credential uses `onboardFirstAdmin`, or `seedAdminApp` when
   the onboarding is not under test.
+- The engine signs a request in only by its `Authorization` header (`routers/auto_signin_filter.go`), with no session
+  kept. A person's password is checked only behind `/v1/sign-in`.
 - Only the Kanri's app (`<platform>.kanri`, created with `KAGI_KANRI_SECRET`) applies the state of a tenant; the scope is
   not enough. That state is audited only in the tenant, because the Kanri already wrote the operator's act in both trails.
 - Do not hand edit `kagi/api/openapi/kagi.v1.yaml` or `kagi/identity/adapters/catalog/products/*.yaml`: both are generated.

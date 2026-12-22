@@ -21,13 +21,11 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/beego/beego/v2/server/web/context"
 	"github.com/kumi-blocks/kagi/conf"
 	"github.com/kumi-blocks/kagi/i18n"
 	"github.com/kumi-blocks/kagi/object"
-	"github.com/kumi-blocks/kagi/util"
 )
 
 type Response struct {
@@ -80,96 +78,19 @@ func denyRequest(ctx *context.Context) {
 	responseError(ctx, T(ctx, "auth:Unauthorized operation"))
 }
 
-func getUsernameByClientIdSecret(ctx *context.Context) (string, error) {
-	clientId, clientSecret, fromBasicAuth := ctx.Request.BasicAuth()
-	if !fromBasicAuth {
-		clientId = ctx.Input.Query("clientId")
-		clientSecret = ctx.Input.Query("clientSecret")
-	}
-
-	if clientId == "" || clientSecret == "" {
+// getUsernameByBasicAuth answers the application of the client id and secret of HTTP Basic, or nobody: the header may
+// be of a reverse proxy in front of Kagi, whose username is no client id.
+func getUsernameByBasicAuth(ctx *context.Context) (string, error) {
+	clientId, clientSecret, ok := ctx.Request.BasicAuth()
+	if !ok || clientId == "" || clientSecret == "" {
 		return "", nil
 	}
 
 	application, err := object.GetApplicationByClientId(clientId)
-	if err != nil {
+	if err != nil || application == nil || application.ClientSecret != clientSecret {
 		return "", err
 	}
-	if application == nil {
-		if fromBasicAuth {
-			// The Basic Auth credentials may come from a reverse proxy protecting Casdoor with
-			// HTTP Basic Auth. In that case, the username is not an OAuth client ID, so we
-			// silently ignore it instead of returning an error that would break the whole system.
-			return "", nil
-		}
-		return "", fmt.Errorf("Application not found for client ID: %s", clientId)
-	}
-
-	if application.ClientSecret != clientSecret {
-		if fromBasicAuth {
-			// Same as above: the secret mismatch may be due to proxy-level Basic Auth credentials.
-			return "", nil
-		}
-		return "", fmt.Errorf("Incorrect client secret for application: %s", application.Name)
-	}
-
 	return object.GetAppUserId(application), nil
-}
-
-func getUsernameByAccessKey(ctx *context.Context) (string, error) {
-	accessKey := ctx.Input.Query("accessKey")
-	accessSecret := ctx.Input.Query("accessSecret")
-	return getUsernameByKeyPair(accessKey, accessSecret)
-}
-
-// getUsernameByKeyPair authenticates an access key of the "Keys" page, which belongs to a user or an application
-func getUsernameByKeyPair(accessKey string, accessSecret string) (string, error) {
-	if accessKey == "" || accessSecret == "" {
-		return "", nil
-	}
-
-	key, err := object.GetKeyByAccessKey(accessKey)
-	if err != nil {
-		return "", err
-	}
-	if key == nil {
-		return "", fmt.Errorf("Access key not found: %s", accessKey)
-	}
-
-	if key.AccessSecret != accessSecret {
-		return "", fmt.Errorf("Incorrect access secret for key: %s", key.Name)
-	}
-
-	if key.State != "Active" {
-		return "", fmt.Errorf("Access key is not active: %s", key.Name)
-	}
-
-	if key.ExpireTime != "" {
-		expireTime, err := time.Parse(time.RFC3339, key.ExpireTime)
-		if err != nil {
-			return "", fmt.Errorf("Invalid expire time format for key: %s", key.Name)
-		}
-		if time.Now().After(expireTime) {
-			return "", fmt.Errorf("Access key has expired, expireTime = %s", key.ExpireTime)
-		}
-	}
-
-	if key.User != "" {
-		isUserActive, err := key.IsUserActive()
-		if err != nil {
-			return "", err
-		}
-		if !isUserActive {
-			return "", fmt.Errorf("The user of access key: %s is forbidden or deleted", key.Name)
-		}
-		return util.GetId(key.Organization, key.User), nil
-	}
-
-	if key.Application != "" {
-		return fmt.Sprintf("app/%s", key.Application), nil
-	}
-
-	return "", nil
 }
 
 func getSessionUser(ctx *context.Context) string {
@@ -191,50 +112,6 @@ func setSessionUser(ctx *context.Context, user string) {
 
 	// https://github.com/beego/beego/issues/3445#issuecomment-455411915
 	ctx.Input.CruSession.SessionRelease(stdcontext.Background(), ctx.ResponseWriter)
-}
-
-func setSessionSigninToken(ctx *context.Context, userId string, token *object.Token) {
-	tokenId, _ := ctx.Input.CruSession.Get(stdcontext.Background(), object.SessionSigninTokenId).(string)
-	if tokenId == "" && getSessionUser(ctx) == userId {
-		return
-	}
-
-	err := ctx.Input.CruSession.Set(stdcontext.Background(), object.SessionSigninTokenId, token.GetId())
-	if err != nil {
-		panic(err)
-	}
-}
-
-func clearSessionOfRevokedToken(ctx *context.Context) error {
-	tokenId, _ := ctx.Input.CruSession.Get(stdcontext.Background(), object.SessionSigninTokenId).(string)
-	if tokenId == "" {
-		return nil
-	}
-
-	token, err := object.GetToken(tokenId)
-	if err != nil {
-		return err
-	}
-	if token != nil && token.ExpiresIn > 0 {
-		isExpired, _ := util.IsTokenExpired(token.CreatedTime, token.ExpiresIn)
-		if !isExpired {
-			return nil
-		}
-	}
-
-	return clearSessionOfToken(ctx)
-}
-
-// clearSessionOfToken signs out the session that AutoSigninFilter created from an access token
-func clearSessionOfToken(ctx *context.Context) error {
-	for _, key := range []string{"username", "SessionData", "accessToken", "scope", "aud", object.SessionSigninTokenId} {
-		err := ctx.Input.CruSession.Delete(stdcontext.Background(), key)
-		if err != nil {
-			return err
-		}
-	}
-	ctx.Input.CruSession.SessionRelease(stdcontext.Background(), ctx.ResponseWriter)
-	return nil
 }
 
 func setSessionOidc(ctx *context.Context, scope string, aud string) {

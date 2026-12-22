@@ -15,7 +15,6 @@
 package object
 
 import (
-	"cmp"
 	"sync"
 	"time"
 
@@ -31,24 +30,8 @@ const SigninReasonTemporaryPasswordExpired = "temporary-password-expired"
 
 var kumiDecoyHashes sync.Map
 
-// answerUnknownSigninUser hides from the client whether the user exists (ADR 28): the answer is the one of a wrong
-// password and the time is the one of a failed password check. The reason stays user-not-found for the sign-in
-// record, and ReadPublicSigninReason hides it from the client.
-func answerUnknownSigninUser(organization string, password string, lang string) error {
-	spendPasswordCheck(organization, password)
-	return newSigninError(SigninReasonUserNotFound, i18n.Translate(lang, "check:password or code is incorrect"))
-}
-
-// spendPasswordCheck compares the password with a decoy hash of the organization's password type, twice, as a
-// wrong password of a user is compared with the organization's salt and the user's.
-func spendPasswordCheck(organization string, password string) {
-	passwordType, salt := "plain", ""
-	if org, err := getOrganization("admin", organization); err == nil && org != nil {
-		passwordType, salt = cmp.Or(org.PasswordType, passwordType), org.PasswordSalt
-	}
-	spendPasswordCheckOfType(passwordType, salt, password)
-}
-
+// spendPasswordCheckOfType compares the password with a decoy hash, twice, as a wrong password of a user is compared
+// with the organization's salt and the user's, so an unknown user takes the time of a known one (ADR 28).
 func spendPasswordCheckOfType(passwordType string, salt string, password string) {
 	manager := cred.GetCredManager(passwordType)
 	if manager == nil {

@@ -236,11 +236,13 @@ func (s *lazySessionStore) SessionReleaseIfPresent(ctx stdcontext.Context, w htt
 	}
 }
 
-// skipSessionPersistence keeps the session of a request that authenticates itself (API calls with an
-// Authorization header, client ID/secret or access key) in memory only, as the caller won't send the cookie back
-func skipSessionPersistence(ctx *context.Context) {
+// startRequestSession gives the request an empty session in memory only: it reads nothing of the session of the
+// request's cookie and leaves nothing for another request
+func startRequestSession(ctx *context.Context) {
 	if store, ok := ctx.Input.CruSession.(*lazySessionStore); ok {
 		store.lock.Lock()
+		store.changes = map[interface{}]interface{}{}
+		store.flushed = true
 		store.ephemeral = true
 		store.pendingCookie = ""
 		store.lock.Unlock()
