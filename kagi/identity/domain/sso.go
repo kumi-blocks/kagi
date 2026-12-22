@@ -80,6 +80,8 @@ type FederatedIdentityRepository interface {
 	// SaveFederatedIdentitySeen keeps the last email and when the link last signed in.
 	SaveFederatedIdentitySeen(ctx context.Context, identity FederatedIdentity) error
 	ListFederatedIdentities(ctx context.Context, userID ids.UUID) ([]FederatedIdentity, error)
+	// ListFederatedUsers answers which of the people have a link.
+	ListFederatedUsers(ctx context.Context, userIDs []ids.UUID) ([]ids.UUID, error)
 	DeleteFederatedIdentity(ctx context.Context, userID ids.UUID, providerName string) error
 	// DeleteProviderFederatedIdentities removes the links of a provider and answers how many.
 	DeleteProviderFederatedIdentities(ctx context.Context, providerName string) (int, error)

@@ -159,7 +159,7 @@ func buildServer(t *testing.T, signer keys.Signer, logos domain.LogoStore) *serv
 			Invitations: query.NewInvitations(d.Tenants, d.Invitations, d.Settings.IsPlatform, d.Clock), UpdateUserBreakGlass: command.NewUpdateUserBreakGlass(d),
 			UnlinkFederatedIdentity: command.NewUnlinkFederatedIdentity(d), UpdateSignInPolicy: command.NewUpdateSignInPolicy(d),
 			Domains: query.NewDomains(d.Domains),
-			Queries: query.New(d.Directory, d.Audit, d.Settings.Lockout, d.Clock), Catalog: d.Catalog,
+			Queries: query.New(d.Directory, d.FederatedIdentities, d.Audit, d.Settings.Lockout, d.Clock), Catalog: d.Catalog,
 			IsPlatform: d.Settings.IsPlatform, ProviderRedirectURI: providerRedirectURI,
 		},
 	})

@@ -19,21 +19,24 @@ import (
 
 var identityTracer = otel.Tracer("github.com/kumi-blocks/kagi/kagi/identity/query")
 
-// UserView is a user with its lock computed from the tenant's lockout policy.
+// UserView is a user with its lock computed from the tenant's lockout policy, and whether it signs in through a
+// provider.
 type UserView struct {
 	domain.User
-	Locked bool
+	Locked    bool
+	Federated bool
 }
 
 type Queries struct {
 	directory domain.Directory
+	links     domain.FederatedIdentityRepository
 	audit     domain.AuditRepository
 	lockout   domain.Lockout
 	clock     clock.Clock
 }
 
-func New(directory domain.Directory, audit domain.AuditRepository, lockout domain.Lockout, c clock.Clock) *Queries {
-	return &Queries{directory: directory, audit: audit, lockout: lockout, clock: c}
+func New(directory domain.Directory, links domain.FederatedIdentityRepository, audit domain.AuditRepository, lockout domain.Lockout, c clock.Clock) *Queries {
+	return &Queries{directory: directory, links: links, audit: audit, lockout: lockout, clock: c}
 }
 
 func (q *Queries) GetUser(ctx context.Context, userID ids.UUID) (view UserView, err error) {
@@ -48,11 +51,31 @@ func (q *Queries) GetUser(ctx context.Context, userID ids.UUID) (view UserView, 
 	if err != nil {
 		return UserView{}, err
 	}
-	return q.ToUserView(user), nil
+	return q.BuildUserView(ctx, user)
 }
 
-func (q *Queries) ToUserView(user domain.User) UserView {
+func (q *Queries) BuildUserView(ctx context.Context, user domain.User) (UserView, error) {
+	views := []UserView{q.ToNewUserView(user)}
+	err := q.fillFederated(ctx, views)
+	return views[0], err
+}
+
+// ToNewUserView is the view of a person who has no link yet.
+func (q *Queries) ToNewUserView(user domain.User) UserView {
 	return UserView{User: user, Locked: user.IsLocked(q.lockout, q.clock.Now())}
+}
+
+// fillFederated reads the links of all the people at once.
+func (q *Queries) fillFederated(ctx context.Context, views []UserView) error {
+	userIDs := make([]ids.UUID, 0, len(views))
+	for _, v := range views {
+		userIDs = append(userIDs, v.ID)
+	}
+	linked, err := q.links.ListFederatedUsers(ctx, userIDs)
+	for i := range views {
+		views[i].Federated = slices.Contains(linked, views[i].ID)
+	}
+	return err
 }
 
 // ListUsers pages the tenant's users by id; the identity provider has no cursor, so Kagi pages its list.
@@ -70,9 +93,10 @@ func (q *Queries) ListUsers(ctx context.Context, req page.Request) (result page.
 	}
 	views := make([]UserView, 0, len(users))
 	for _, u := range users {
-		views = append(views, q.ToUserView(u))
+		views = append(views, q.ToNewUserView(u))
 	}
-	return buildPage(views, req, func(v UserView) string { return v.ID.String() }), nil
+	result = buildPage(views, req, func(v UserView) string { return v.ID.String() })
+	return result, q.fillFederated(ctx, result.Items)
 }
 
 func (q *Queries) GetApp(ctx context.Context, appID string) (app domain.App, err error) {

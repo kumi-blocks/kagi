@@ -282,7 +282,7 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		DeleteIdentityDomain:    command.NewDeleteIdentityDomain(deps),
 		ReleaseTenantDomain:     command.NewReleaseTenantDomain(deps),
 		SigningKeys:             keys,
-		Queries:                 query.New(deps.Directory, deps.Audit, deps.Settings.Lockout, deps.Clock),
+		Queries:                 query.New(deps.Directory, deps.FederatedIdentities, deps.Audit, deps.Settings.Lockout, deps.Clock),
 		Logos:                   query.NewLogos(deps.Directory, deps.Logos),
 		Domains:                 query.NewDomains(deps.Domains),
 		FederatedIdentities:     query.NewFederatedIdentities(deps.Directory, deps.FederatedIdentities),

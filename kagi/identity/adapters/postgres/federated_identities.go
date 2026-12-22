@@ -67,6 +67,20 @@ func (s *Store) ListFederatedIdentities(ctx context.Context, userID ids.UUID) ([
 	return result, err
 }
 
+// ListFederatedUsers relies on RLS for the tenant.
+func (s *Store) ListFederatedUsers(ctx context.Context, userIDs []ids.UUID) ([]ids.UUID, error) {
+	var result []ids.UUID
+	err := s.runOperation(ctx, "list_federated_users", func(ctx context.Context, tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, "SELECT DISTINCT user_id FROM federated_identities WHERE user_id = ANY($1)", userIDs)
+		if err != nil {
+			return err
+		}
+		result, err = pgx.CollectRows(rows, pgx.RowTo[ids.UUID])
+		return err
+	})
+	return result, err
+}
+
 // DeleteFederatedIdentity relies on RLS for the tenant.
 func (s *Store) DeleteFederatedIdentity(ctx context.Context, userID ids.UUID, providerName string) error {
 	return s.runOperation(ctx, "delete_federated_identity", func(ctx context.Context, tx pgx.Tx) error {

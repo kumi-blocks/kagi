@@ -127,7 +127,6 @@ type User struct {
 	Password           string
 	Enabled            bool
 	MFAEnrolled        bool
-	Federated          bool
 	Profiles           []string
 	Scopes             []string
 	EffectiveScopes    []string

@@ -284,6 +284,18 @@ func TestConsoleSSOSignInEndToEnd(t *testing.T) {
 		if len(links.Items) != 1 || links.Items[0].EmailAtLink != anaEmail || links.Items[0].LastEmail != "ana.renamed@"+ssoDomain {
 			t.Fatalf("links = %+v", links.Items)
 		}
+		var people struct {
+			Data []struct {
+				UserID    string `json:"user_id"`
+				Federated bool   `json:"federated"`
+			} `json:"data"`
+		}
+		callKagiAs(t, f, root.personAPI, http.MethodGet, "/v1/users", "", http.StatusOK, &people)
+		for _, person := range people.Data {
+			if person.Federated != (person.UserID == ana.UserID) {
+				t.Errorf("%s: federated = %v", person.UserID, person.Federated)
+			}
+		}
 	})
 
 	t.Run("with the second factor off the provider is enough", func(t *testing.T) {

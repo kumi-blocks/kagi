@@ -59,6 +59,8 @@ func (s *SSO) FinishSSO(_ context.Context, exchange domain.SSOExchange) (domain.
 type FederatedIdentities struct {
 	mu    sync.Mutex
 	Links []domain.FederatedIdentity
+	// Reads counts the calls of ListFederatedUsers.
+	Reads int
 }
 
 var _ domain.FederatedIdentityRepository = (*FederatedIdentities)(nil)
@@ -119,6 +121,23 @@ func (r *FederatedIdentities) ListFederatedIdentities(ctx context.Context, userI
 	for _, l := range r.Links {
 		if l.TenantID == t.ID && l.UserID == userID {
 			list = append(list, l)
+		}
+	}
+	return list, nil
+}
+
+func (r *FederatedIdentities) ListFederatedUsers(ctx context.Context, userIDs []ids.UUID) ([]ids.UUID, error) {
+	t, err := tenancy.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.Reads++
+	var list []ids.UUID
+	for _, l := range r.Links {
+		if l.TenantID == t.ID && slices.Contains(userIDs, l.UserID) && !slices.Contains(list, l.UserID) {
+			list = append(list, l.UserID)
 		}
 	}
 	return list, nil

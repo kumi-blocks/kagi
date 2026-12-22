@@ -341,7 +341,7 @@ func (r registrar) registerUsers() {
 		if err != nil {
 			return nil, err
 		}
-		out := &createdUserOutput{CacheControl: cacheNoStore, Body: toUser(r.uc.Queries.ToUserView(user))}
+		out := &createdUserOutput{CacheControl: cacheNoStore, Body: toUser(r.uc.Queries.ToNewUserView(user))}
 		if !user.TemporaryPasswordExpiresAt.IsZero() {
 			out.Body.TemporaryPassword = user.Password
 		}
@@ -385,7 +385,11 @@ func (r registrar) registerUsers() {
 		if err != nil {
 			return nil, err
 		}
-		return &userOutput{Body: toUser(r.uc.Queries.ToUserView(user))}, nil
+		view, err := r.uc.Queries.BuildUserView(ctx, user)
+		if err != nil {
+			return nil, err
+		}
+		return &userOutput{Body: toUser(view)}, nil
 	})
 	r.registerUserAction("unlockUser", "/v1/users/{user_id}/unlock", "Unlock a user", "kagi:users:status", func() userAction { return r.uc.UnlockUser.Execute })
 	r.registerUserAction("disableUser", "/v1/users/{user_id}/disable", "Disable a user", "kagi:users:status", func() userAction { return r.uc.DisableUser.Execute }, errcodes.LastTenantAdmin, errcodes.LastBreakGlass)
@@ -437,7 +441,11 @@ func (r registrar) registerFederatedIdentities() {
 		if err != nil {
 			return nil, err
 		}
-		return &userOutput{Body: toUser(r.uc.Queries.ToUserView(user))}, nil
+		view, err := r.uc.Queries.BuildUserView(ctx, user)
+		if err != nil {
+			return nil, err
+		}
+		return &userOutput{Body: toUser(view)}, nil
 	})
 	register(r, operation{
 		id: "listFederatedIdentities", method: http.MethodGet, path: "/v1/users/{user_id}/federated-identities",
@@ -480,7 +488,11 @@ func (r registrar) registerUserAction(id, path, summary, scope string, action fu
 		if err != nil {
 			return nil, err
 		}
-		return &userOutput{Body: toUser(r.uc.Queries.ToUserView(user))}, nil
+		view, err := r.uc.Queries.BuildUserView(ctx, user)
+		if err != nil {
+			return nil, err
+		}
+		return &userOutput{Body: toUser(view)}, nil
 	})
 }
 

@@ -15,7 +15,7 @@ import (
 )
 
 func newQueries(env identitytest.Env) *query.Queries {
-	return query.New(env.Directory, env.Store, env.Deps.Settings.Lockout, env.Clock)
+	return query.New(env.Directory, env.Links, env.Store, env.Deps.Settings.Lockout, env.Clock)
 }
 
 func tenantCtx() context.Context {
@@ -39,6 +39,31 @@ func readAll[T any](t *testing.T, list func(context.Context, page.Request) (page
 			t.Fatal(err)
 		}
 		req.Limit = limit
+	}
+}
+
+func TestAPersonWithALinkSignsInThroughAProvider(t *testing.T) {
+	env := identitytest.NewEnv()
+	linked, elsewhere := ids.NewV7(), ids.NewV7()
+	for _, id := range []ids.UUID{linked, ids.NewV7(), elsewhere, ids.NewV7()} {
+		env.Directory.Users[id] = domain.User{ID: id, TenantID: identitytest.TenantID}
+	}
+	env.Links.Links = []domain.FederatedIdentity{
+		{TenantID: identitytest.TenantID, UserID: linked, ProviderName: "corp"}, {TenantID: identitytest.PlatformID, UserID: elsewhere, ProviderName: "corp"},
+	}
+	q := newQueries(env)
+
+	pages := readAll(t, q.ListUsers, 10)
+	for _, u := range pages[0] {
+		if u.Federated != (u.ID == linked) {
+			t.Errorf("%s: federated = %v", u.ID, u.Federated)
+		}
+	}
+	if len(pages[0]) != 4 || env.Links.Reads != 1 {
+		t.Fatalf("%d people in %d reads of the links", len(pages[0]), env.Links.Reads)
+	}
+	if one, err := q.GetUser(tenantCtx(), linked); err != nil || !one.Federated {
+		t.Fatalf("user = %+v, %v", one, err)
 	}
 }
 

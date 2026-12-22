@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -168,7 +167,7 @@ func parseUser(tenantID ids.UUID, u *object.User) (domain.User, bool) {
 	if err != nil || u.Owner != tenantID.String() {
 		return domain.User{}, false
 	}
-	user := domain.User{
+	return domain.User{
 		ID:                         id,
 		TenantID:                   tenantID,
 		Username:                   u.Name,
@@ -185,12 +184,5 @@ func parseUser(tenantID ids.UUID, u *object.User) (domain.User, bool) {
 		TemporaryPasswordExpiresAt: parseTime(u.TemporaryPasswordExpiresAt),
 		ActivatedAt:                parseTime(u.ActivatedAt),
 		BreakGlass:                 u.BreakGlass,
-	}
-	for key := range u.Properties {
-		if strings.HasPrefix(key, "oauth_") {
-			user.Federated = true
-			break
-		}
-	}
-	return user, true
+	}, true
 }
