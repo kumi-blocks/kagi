@@ -1,0 +1,41 @@
+# Domain rules of Kagi
+
+What the service does and must keep doing. The ADRs of `kumi-blocks/architecture` say why. Update this file in the
+same commit that changes the behavior.
+
+- Kagi issues tokens and owns identity. Plans, quotas and the tenant lifecycle belong to Kanri, which pushes state with
+  `PUT /v1/tenants/{tenant_id}`.
+- Platform-only profiles and scopes never go to a client tenant (ADR 26).
+- Kura is the product; Nagare and Kiroku are extensions the client turns on and off (ADR 41). The state's `products` field has both, on or off.
+- `audit_log` stays: with Kiroku off it is the only record of access changes (ADR 41). A platform caller that acts in
+  another tenant goes through `finishInBothTrails`, and the fact in that tenant says it was an operator.
+- Provisioning creates only the console of a tenant, never a general admin app (ADR 42).
+- No route creates an app in another tenant or answers its secret. The platform invites the first admin (ADR 42), who
+  creates the tenant's apps. An e2e that needs a customer's credential uses `enterFirstAdmin`, or `seedAdminApp` when
+  the invitation is not under test.
+- The link of an invitation goes only in the email. No answer, audit entry or log has it, nor a password of a customer.
+- The platform invites, resends and cancels only until a person enters the tenant (ADR 42). `finishSignIn` records the
+  first entry in `tenants.entered_at`, which nothing clears. A command that depends on it holds `LockTenant` for all its
+  effects, the engine's included.
+- A scope only an operator may hold needs a second operator to be in force. `applyAccess` (`command/operators.go`) is the
+  only place that computes the effective scopes of a person, and takes out what nobody confirmed. A new way of granting
+  goes through it.
+- The platform never learns the address of a recovery contact: no answer, audit entry, error or log has it.
+- The engine signs a request in only by its `Authorization` header (`routers/auto_signin_filter.go`), with no session
+  kept. A person's password is checked only behind `/v1/sign-in`.
+- `readKumiCaller` is the only place that decides `kumi_caller` (ADR 42). It reads columns of the application and the
+  organization of the person, never an attribute or a property a tenant can set.
+- The apps of the services of Kumi (`domain.ListServices`) follow `KAGI_SERVICES` through
+  `ReconcileServices`, their only writer, and prove themselves only with their own key. Their scopes are the ones that
+  name the service in `callers`.
+- The declaration of the scope decides who calls a route (ADR 42): `callers`, `tenant` and the marks in
+  `adapters/catalog/scopes.yaml`, enforced by `kumi-auth` before the command. A command never asks who the caller is;
+  `TestOnlyKumiAuthTellsCallersApart` fails on it. A route without a scope declares why, with `open` in its operation or
+  in `kumi/routes.go`.
+- `Catalog.IsHeldBy` says what a kind of caller may hold. The grants, the effective scopes and the token
+  (`kumi.UseScopeRule`) all ask it. A command that changes how a person signs in calls `checkOutranks`, and one that
+  changes how the tenant signs in calls `checkSignInChange`.
+- A scope that changes its name goes in `replacedScopes`, and `MigrateGrants` rewrites the stored grants at the start.
+  There are no aliases.
+- The state of a tenant, which only the Kanri applies (`kagi:tenants:apply`), is audited
+  only in the tenant, because the Kanri already wrote the operator's act in both trails.
