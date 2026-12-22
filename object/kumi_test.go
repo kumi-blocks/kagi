@@ -117,6 +117,7 @@ func TestKumiSignedAccessTokenVerifiesWithThePublishedKey(t *testing.T) {
 		"tokenType":      "access-token",
 		"iat":            jwt.NewNumericDate(time.Now()),
 		"tid":            kumiTestTenant,
+		kumi.CallerClaim: "app",
 		"azp":            kumiTestTenant + ".payments",
 		"scope":          "",
 		"exp":            jwt.NewNumericDate(time.Now().Add(time.Hour)),
