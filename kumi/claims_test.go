@@ -12,6 +12,7 @@ func buildAccessClaims(scope string, granted any) map[string]any {
 	claims := map[string]any{
 		"tokenType": "access-token",
 		"tid":       testTenant,
+		CallerClaim: "app",
 		"azp":       testTenant + ".console",
 		"scope":     scope,
 		"aud":       []string{"casdoor-client"},

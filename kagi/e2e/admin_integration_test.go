@@ -45,6 +45,9 @@ func onboardFirstAdmin(t *testing.T, f startedFork, bff consoleBFF, tenant ids.U
 	callKagiAs(t, f, operator, http.MethodPost, "/v1/tenants/"+tenant.String()+"/onboarding/people",
 		`{"username":"first-admin","email":"`+email+`","profile":"tenant-admin"}`, http.StatusCreated, &onboarded)
 	actor := readPersonActor(t, f, operator)
+	if caller := readKumiClaims(t, operator.token).Caller; caller != "operator" {
+		t.Fatalf("a person of the platform calls as %q", caller)
+	}
 	checkAuditFactBy(t, f, tenant, domain.ActionOnboardingCreated, actor, true)
 	checkAuditFactBy(t, f, f.platform, domain.ActionOnboardingCreated, actor, false)
 

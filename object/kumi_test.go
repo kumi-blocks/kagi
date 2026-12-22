@@ -156,7 +156,7 @@ func TestKumiSignedResignKeepsTheRuleAndTheCurrentKid(t *testing.T) {
 	cert := buildKumiCert(t, listKumiKids(t, k)[0], "")
 	key, _ := getJwtSigningKey(jwt.SigningMethodES256, cert)
 	tokenString, err := signJwtToken(jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
-		"tokenType": "access-token", "iat": time.Now().Unix(), "tid": kumiTestTenant, "azp": "app", "scope": "kura:read", kumi.ScopesClaim: "kura:read kura:write",
+		"tokenType": "access-token", "iat": time.Now().Unix(), "tid": kumiTestTenant, "kumi_caller": "app", "azp": "app", "scope": "kura:read", kumi.ScopesClaim: "kura:read kura:write",
 	}), key)
 	if err != nil {
 		t.Fatal(err)
@@ -296,7 +296,7 @@ func TestKumiTokenResponseAnswersTheGrantedScope(t *testing.T) {
 	cert := buildKumiCert(t, listKumiKids(t, k)[0], "")
 	key, _ := getJwtSigningKey(jwt.SigningMethodES256, cert)
 	accessToken, err := signJwtToken(jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
-		"tokenType": "access-token", "iat": time.Now().Unix(), "tid": kumiTestTenant, "azp": "app", "scope": "openid kura:read kura:write", kumi.ScopesClaim: "kura:read",
+		"tokenType": "access-token", "iat": time.Now().Unix(), "tid": kumiTestTenant, "kumi_caller": "app", "azp": "app", "scope": "openid kura:read kura:write", kumi.ScopesClaim: "kura:read",
 	}), key)
 	if err != nil {
 		t.Fatal(err)
@@ -316,7 +316,7 @@ func TestKumiAccessTokenIsTypedAndTheIdTokenSignsWithItsOwnKey(t *testing.T) {
 	key, _ := getJwtSigningKey(jwt.SigningMethodES256, cert)
 
 	accessToken, err := signJwtToken(jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
-		"tokenType": "access-token", "iat": time.Now().Unix(), "tid": kumiTestTenant, "azp": "app", kumi.ScopesClaim: "kura:read",
+		"tokenType": "access-token", "iat": time.Now().Unix(), "tid": kumiTestTenant, "kumi_caller": "app", "azp": "app", kumi.ScopesClaim: "kura:read",
 	}), key)
 	if err != nil {
 		t.Fatal(err)
@@ -384,8 +384,18 @@ func TestTokenCarriesTheTenantAndTheScopesOfTheColumns(t *testing.T) {
 	attributes := []*JwtItem{
 		{Name: kumi.TenantClaim, Category: "Static Value", Value: other, Type: "String"},
 		{Name: kumi.ScopesClaim, Category: "Static Value", Value: "kura:transactions:write", Type: "String"},
+		{Name: kumi.CallerClaim, Category: "Static Value", Value: "operator", Type: "String"},
 	}
-	claims := getClaimsCustom(Claims{User: person, Tid: application.Organization, GrantedScopes: readGrantedScopes(application, person)}, []string{"Properties." + kumi.ScopesClaim}, attributes)
+	person.Properties[kumi.CallerClaim] = "operator"
+	caller, err := readKumiCaller(application, person)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims := getClaimsCustom(Claims{User: person, Tid: application.Organization, GrantedScopes: readGrantedScopes(application, person), Caller: caller},
+		[]string{"Properties." + kumi.ScopesClaim, "Properties." + kumi.CallerClaim}, attributes)
+	if claims[kumi.CallerClaim] != "person" {
+		t.Fatalf("a property or an attribute replaced the caller: %v", claims[kumi.CallerClaim])
+	}
 	if claims[kumi.TenantClaim] != kumiTestTenant || claims[kumi.ScopesClaim] != "kagi:users:read kanri:tenant:read" {
 		t.Fatalf("a property or an attribute replaced the columns: tid = %v, scopes = %v", claims[kumi.TenantClaim], claims[kumi.ScopesClaim])
 	}
@@ -446,7 +456,7 @@ func TestKumiAccessTokenPassesTheProductVerifierAndTheOtherTokensDoNot(t *testin
 	}
 
 	accessToken := sign(jwt.MapClaims{
-		"tokenType": "access-token", "iss": issuer, "sub": "payments", "azp": kumiTestTenant + ".payments", "tid": kumiTestTenant,
+		"tokenType": "access-token", "iss": issuer, "sub": "payments", "azp": kumiTestTenant + ".payments", "tid": kumiTestTenant, "kumi_caller": "app",
 		"scope": "", kumi.ScopesClaim: "kura:read kura:write", "iat": now.Unix(), "exp": now.Add(time.Hour).Unix(),
 	})
 	claims, err := verifier.Verify(context.Background(), accessToken)

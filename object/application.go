@@ -192,6 +192,10 @@ type Application struct {
 	RegistrationAccessToken string `xorm:"varchar(100)" json:"registrationAccessToken"`
 	TokenEndpointAuthMethod string `xorm:"varchar(100)" json:"tokenEndpointAuthMethod"`
 
+	// KumiService is the service of Kumi this application signs in, empty for every other one. Only the reconciliation
+	// of Kagi's services writes it (ADR 42).
+	KumiService string `xorm:"varchar(32)" json:"-"`
+
 	// LogoObject and LogoDarkObject are the tenant's logos in Kagi's branding bucket (ADR 33); only
 	// UpdateApplicationBrandImage writes them.
 	LogoObject     *BrandImage `xorm:"json" json:"-"`

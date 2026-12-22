@@ -68,6 +68,8 @@ type Claims struct {
 	// from the columns of the application and of the person (ADR 31 decision 2.3)
 	Tid           string `json:"-"`
 	GrantedScopes string `json:"-"`
+	// Caller is the kind of caller the token is issued to (ADR 42)
+	Caller string `json:"-"`
 
 	SigninMethod string `json:"signinMethod,omitempty"`
 	OidcIdTokenClaims
@@ -545,8 +547,9 @@ func getClaimsCustom(claims Claims, tokenField []string, tokenAttributes []*JwtI
 		res[name] = value
 	}
 
-	// after the attributes, so none of them replaces the tenant or the granted scopes
+	// after the attributes, so none of them replaces the tenant, the caller or the granted scopes
 	res[kumi.TenantClaim] = claims.Tid
+	res[kumi.CallerClaim] = claims.Caller
 	res[kumi.ScopesClaim] = claims.GrantedScopes
 
 	return res
@@ -753,6 +756,10 @@ func generateJwtTokenWithOptions(application *Application, user *User, provider 
 	claims.KumiMfa = kumiMfa
 	claims.Tid = application.Organization
 	claims.GrantedScopes = readGrantedScopes(application, user)
+	claims.Caller, err = readKumiCaller(application, user)
+	if err != nil {
+		return "", "", "", "", err
+	}
 
 	if application.IsShared {
 		claims.Audience = []string{application.ClientId + "-org-" + user.Owner}

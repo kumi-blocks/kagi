@@ -35,6 +35,7 @@ type kumiClaims struct {
 	AMR      []string `json:"amr"`
 	AuthTime int64    `json:"auth_time"`
 	KumiMFA  string   `json:"kumi_mfa"`
+	Caller   string   `json:"kumi_caller"`
 }
 
 func readKumiClaims(t *testing.T, raw string) kumiClaims {

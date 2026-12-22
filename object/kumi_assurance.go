@@ -59,6 +59,14 @@ func readKumiSubject(application *Application, user *User) string {
 	return user.Id
 }
 
+// readKumiCaller answers the kumi_caller of the tokens of user, the only place that decides who calls (ADR 42)
+func readKumiCaller(application *Application, user *User) (string, error) {
+	if user.Type == "application" {
+		return kumi.BuildAppCaller(application.KumiService, application.Organization)
+	}
+	return kumi.BuildPersonCaller(user.Owner, application.Organization), nil
+}
+
 // readKumiTokenAuthentication answers the amr and the auth_time of an access token the fork issued, for its refresh: a
 // refresh authenticates nobody, so it keeps how and when the person did (ADR 40)
 func readKumiTokenAuthentication(accessToken string) ([]string, int64) {

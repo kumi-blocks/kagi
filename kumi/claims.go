@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 )
 
 const (
@@ -53,6 +55,9 @@ func ApplyTokenRule(claims map[string]any) error {
 		return nil
 	}
 	delete(claims, ScopesClaim)
+	if _, err := auth.ParseCaller(readString(claims[CallerClaim])); err != nil {
+		return fmt.Errorf("kumi: the access token does not say who calls: %w", err)
+	}
 
 	scopes := dropUnprovenMoneyScopes(claims, intersectScopes(splitScopes(readString(claims["scope"])), splitScopes(readString(granted))))
 	audiences, err := buildAudiences(scopes)
