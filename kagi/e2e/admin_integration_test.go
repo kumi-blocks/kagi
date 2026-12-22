@@ -51,6 +51,7 @@ type invitation struct {
 func enterOperator(t *testing.T, f startedFork, bff consoleBFF) personAPI {
 	t.Helper()
 	waitForLog(t, f, backfilledLine)
+	waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:users:read")
 	return openKagiAPI(t, f, bff, signInWithTOTP(t, f, bff, bootstrapEmail, bootstrapPass))
 }
 
