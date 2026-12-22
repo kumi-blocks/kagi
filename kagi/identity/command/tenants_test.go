@@ -284,7 +284,7 @@ func TestPlatformAdminAppTakesTheSecretFromTheSettings(t *testing.T) {
 	}
 	for _, app := range []domain.App{platformAdmin, tenantAdmin} {
 		kanri := slices.DeleteFunc(slices.Clone(app.Scopes), func(scope string) bool { return !strings.HasPrefix(scope, "kanri:") })
-		if !slices.Equal(kanri, []string{"kanri:tenant:read", "kanri:tenant_licenses:read"}) {
+		if !slices.Equal(kanri, []string{"kanri:tenant_licenses:read"}) {
 			t.Errorf("%s has %v of the Kanri", app.ClientID(), kanri)
 		}
 	}
