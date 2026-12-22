@@ -212,15 +212,19 @@ func TestAScopeGoesOnlyToWhoItTakes(t *testing.T) {
 	own := func(name string, callers ...auth.Caller) ScopeEntry {
 		return ScopeEntry{Name: name, Callers: callers, Tenant: auth.ReachOwn}
 	}
-	c, err := NewCatalog(
-		[]Module{{Name: "a", Block: "a", Scopes: []ScopeEntry{
-			own("a:both:read", auth.CallerPerson, auth.CallerApp), own("a:people:write", auth.CallerPerson),
-			{Name: "a:keys:read", Callers: []auth.Caller{auth.CallerOperator}, Tenant: auth.ReachInstallation},
-			{Name: "a:tenants:apply", Callers: []auth.Caller{"service:kanri"}, Tenant: auth.ReachCustomers},
-			{Name: "a:old:read"}, {Name: "a:old:write", PlatformOnly: true},
-		}}},
-		[]Profile{{Name: ProfileTenantAdmin, Rule: &ProfileRule{ExcludeMarks: []string{MarkPlatformOnly}}}, {Name: "ops", Rule: &ProfileRule{Marks: []string{MarkPlatformOnly}}}},
-	)
+	scopes := []ScopeEntry{
+		own("a:both:read", auth.CallerPerson, auth.CallerApp),
+		own("a:people:write", auth.CallerPerson),
+		{Name: "a:keys:read", Callers: []auth.Caller{auth.CallerOperator}, Tenant: auth.ReachInstallation},
+		{Name: "a:tenants:apply", Callers: []auth.Caller{"service:kanri"}, Tenant: auth.ReachCustomers},
+		{Name: "a:old:read"},
+		{Name: "a:old:write", PlatformOnly: true},
+	}
+	profiles := []Profile{
+		{Name: ProfileTenantAdmin, Rule: &ProfileRule{ExcludeMarks: []string{MarkPlatformOnly}}},
+		{Name: "ops", Rule: &ProfileRule{Marks: []string{MarkPlatformOnly}}},
+	}
+	c, err := NewCatalog([]Module{{Name: "a", Block: "a", Scopes: scopes}}, profiles)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +246,9 @@ func TestAScopeGoesOnlyToWhoItTakes(t *testing.T) {
 	if ops, _ := c.FindProfile("ops"); !slices.Equal(ops.Scopes, []string{"a:keys:read", "a:old:write"}) {
 		t.Fatalf("a profile has a scope no person holds: %v", ops.Scopes)
 	}
-	if _, err = NewCatalog([]Module{{Name: "a", Block: "a", Scopes: []ScopeEntry{{Name: "a:x:write", PlatformOnly: true, Callers: []auth.Caller{auth.CallerPerson}, Tenant: auth.ReachOwn}}}}, nil); err == nil {
+	wrong := own("a:x:write", auth.CallerPerson)
+	wrong.PlatformOnly = true
+	if _, err = NewCatalog([]Module{{Name: "a", Block: "a", Scopes: []ScopeEntry{wrong}}}, nil); err == nil {
 		t.Fatal("platform_only on a scope of every person was accepted")
 	}
 }
