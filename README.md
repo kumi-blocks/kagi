@@ -99,17 +99,22 @@ Quando um serviço pede um segundo fator recente (`insufficient_user_authenticat
 
 O relay do outbox e a rotação das chaves rodam no mesmo processo, conforme `KAGI_WORKERS`.
 
+O Kagi também lê as revogações que publica (`kumi-auth/guard`), e o `/readyz` só responde 200 depois da primeira leitura. Os três tópicos precisam existir antes dele: quem os cria é a instalação, e não o Kagi. Um tópico vazio basta, então a primeira subida não espera nenhum login nem token. Depois de pronto, o Kagi segue atendendo sem o Kafka.
+
 ## Rodar
 
 O Kagi precisa de Postgres com o banco `kagi`, o role `kagi_engine` e o schema `casdoor` criados antes da primeira subida. O passo a passo está em [kagi/migrations/README.md](kagi/migrations/README.md).
 
 1. Ajuste `dataSourceName` em `conf/app.conf`, ou passe-o como variável de ambiente. Toda chave de `conf/app.conf` aceita uma variável de ambiente com o mesmo nome.
 2. Defina as variáveis obrigatórias da seção de configuração.
-3. Suba o processo com a tag `kumi`:
+3. Crie os tópicos da seção [Eventos](#eventos).
+4. Suba o processo com a tag `kumi`:
 
 ```sh
 go run -tags kumi .
 ```
+
+Em um banco vazio, o Kagi cria a chave de assinatura antes de abrir a porta HTTP.
 
 Sem a tag `kumi` o build falha de propósito (`kumi_build_tag.go`). Os alvos herdados `make run`, `make backend` e `make ut` não passam a tag.
 
@@ -148,6 +153,9 @@ O motor lê `conf/app.conf`. A parte da Kumi lê variáveis de ambiente (`kagi/p
 | `TENANCY_TENANT_ID` | | o tenant da plataforma |
 | `AUTH_ISSUER` | obrigatória | emissor dos tokens que chamam a `/v1` |
 | `AUTH_AUDIENCE`, `AUTH_LEEWAY` | `kagi`, `30s` | audiência e folga na verificação desses tokens |
+| `AUTH_DPOP_ORIGINS`, `AUTH_DPOP_WINDOW` | —, `60s` | origens em que a `/v1` é chamada, separadas por vírgula: a pública e a interna que o Mado usa. Sem ela, vale o `Host` da requisição |
+| `AUTH_TRUSTED_PROXIES` | — | CIDRs ou endereços dos proxies na frente do Kagi. O IP de quem chama a `/v1` só sai do `X-Forwarded-For` atrás deles; o do login no console vem na asserção do Mado |
+| `AUTH_REVOCATION_BROKERS`, `AUTH_REVOCATION_TOPIC`, `AUTH_REVOCATION_LOOKBACK` | `KAFKA_BROKERS`, `kagi.access.v1`, `20m` | tópico das revogações e janela relida na subida |
 | `KAFKA_BROKERS` | obrigatória | brokers dos tópicos (o Kagi publica pelo outbox) |
 | `KAGI_PLATFORM_ADMIN_SECRET` | obrigatória | segredo do app de administração da plataforma |
 | `KAGI_SERVICES` | | os serviços da Kumi que chamam o Kagi com a própria chave (`private_key_jwt`), como `nome=endereço do JWKS`, separados por vírgula: `kanri=https://kanri.example.com/.well-known/jwks.json`. O endereço segue a regra do `KAGI_CONSOLE_JWKS_URI`. Um nome que o Kagi não conhece para a subida |

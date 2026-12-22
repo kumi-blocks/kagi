@@ -9,7 +9,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/go-jose/go-jose/v4"
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-events/go/cloudevent"
@@ -50,9 +52,32 @@ type invitation struct {
 // theirs for Kagi.
 func enterOperator(t *testing.T, f startedFork, bff consoleBFF) personAPI {
 	t.Helper()
+	checkFirstJWKS(t, f)
 	waitForLog(t, f, backfilledLine)
-	waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:users:read")
+	waitForLog(t, f, bootstrapAdminLine)
 	return openKagiAPI(t, f, bff, signInWithTOTP(t, f, bff, bootstrapEmail, bootstrapPass))
+}
+
+// checkFirstJWKS reads the keys as soon as the server listens: a sign-in may come right then, so the signing key is
+// already there.
+func checkFirstJWKS(t *testing.T, f startedFork) {
+	t.Helper()
+	for deadline := time.Now().Add(3 * time.Minute); ; time.Sleep(200 * time.Millisecond) {
+		resp, err := http.Get(f.idp + "/.well-known/access-token-jwks")
+		if err != nil {
+			if time.Now().After(deadline) {
+				t.Fatalf("the fork never listened: %v", err)
+			}
+			continue
+		}
+		var set jose.JSONWebKeySet
+		err = json.NewDecoder(resp.Body).Decode(&set)
+		_ = resp.Body.Close()
+		if err != nil || len(set.Keys) == 0 {
+			t.Fatalf("the first JWKS has no key: %d %v", resp.StatusCode, err)
+		}
+		return
+	}
 }
 
 // enteredAdmin is a tenant-admin in the console, with the second factor just proved.

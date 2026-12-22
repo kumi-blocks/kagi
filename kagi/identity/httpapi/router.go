@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"strings"
 
@@ -63,7 +62,7 @@ func (m authMux) HandleFunc(pattern string, handler func(http.ResponseWriter, *h
 		m.Handle(pattern, m.authenticateClient(http.HandlerFunc(handler)))
 		return
 	}
-	m.Handle(pattern, m.authenticate(withPeer(http.HandlerFunc(handler))))
+	m.Handle(pattern, m.authenticate(http.HandlerFunc(handler)))
 }
 
 // NewRouter builds the route policy from the generated document, serves /v1 and the docs page, and answers 404
@@ -167,18 +166,7 @@ func listOtherRoutes(docsMode string) map[string]auth.OpenRoute {
 	return routes
 }
 
-type peerKey struct{}
-
-func withPeer(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
-			r = r.WithContext(context.WithValue(r.Context(), peerKey{}, host))
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
-// readActor is the caller of the audit entry: the token's subject, client, tenant and name, and the peer address.
+// readActor is the caller of the audit entry: the token's subject, client, tenant and name, and the address kumi-auth read.
 func readActor(ctx context.Context) domain.Actor {
 	actor := domain.Actor{Channel: domain.ChannelAPI}
 	if claims, ok := auth.FromContext(ctx); ok {
@@ -186,6 +174,6 @@ func readActor(ctx context.Context) domain.Actor {
 		actor.Caller, actor.MFA = claims.Caller, claims.HasMFA()
 	}
 	actor.Label = auth.ReadActorLabel(ctx)
-	actor.IP, _ = ctx.Value(peerKey{}).(string)
+	actor.IP = auth.ReadClientIP(ctx)
 	return actor
 }

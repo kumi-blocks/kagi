@@ -59,6 +59,16 @@ func (uc *RotateSigningKey) Execute(ctx context.Context) (err error) {
 	})
 }
 
+// EnsureCert creates the signing cert of an empty database, before anything that signs is served. With one in place it
+// asks nothing of the key port, so a restart does not depend on it.
+func (uc *RotateSigningKey) EnsureCert(ctx context.Context) error {
+	_, err := uc.d.Directory.FindSigningCert(ctx, uc.settings.CertName)
+	if errs.HasCode(err, errs.NotFound) {
+		return uc.Execute(ctx)
+	}
+	return err
+}
+
 func (uc *RotateSigningKey) reconcile(ctx context.Context) error {
 	versions, err := uc.signer.ListVersions(ctx, uc.settings.Ring)
 	if err != nil {

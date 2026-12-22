@@ -98,6 +98,11 @@ type Config struct {
 	Issuer   string        `env:"AUTH_ISSUER"`
 	Audience string        `env:"AUTH_AUDIENCE" envDefault:"kagi"`
 	Leeway   time.Duration `env:"AUTH_LEEWAY" envDefault:"30s"`
+	// DPoPOrigins are where /v1 is called: the public origin and the internal one Mado uses (ADR 16 D3).
+	DPoPOrigins []string      `env:"AUTH_DPOP_ORIGINS"`
+	DPoPWindow  time.Duration `env:"AUTH_DPOP_WINDOW" envDefault:"60s"`
+	// TrustedProxies are the CIDRs or addresses past which X-Forwarded-For names the caller of /v1.
+	TrustedProxies []string `env:"AUTH_TRUSTED_PROXIES"`
 
 	// APIDocs serves the /v1 docs page and document: public, protected (any token of a usable tenant) or off.
 	APIDocs string `env:"KAGI_API_DOCS" envDefault:"protected"`
@@ -402,11 +407,11 @@ func (c Config) resolveMigrationURL() string {
 	return c.Database.URL
 }
 
-func (c Config) readRevocationBrokers() []string {
-	if len(c.Revocation.Brokers) > 0 {
-		return c.Revocation.Brokers
+func (c Config) readAuthConfig() auth.Config {
+	return auth.Config{
+		Issuer: c.Issuer, Audience: c.Audience, Leeway: c.Leeway,
+		DPoPOrigins: c.DPoPOrigins, DPoPWindow: c.DPoPWindow, TrustedProxies: c.TrustedProxies,
 	}
-	return c.KafkaBrokers
 }
 
 func (c Config) readRotationSettings(ring, idTokenRing string) command.RotationSettings {

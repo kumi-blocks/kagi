@@ -112,6 +112,20 @@ func (e rotationEnv) expectSwapAfterDelay(t *testing.T, current, next string) {
 	}
 }
 
+func TestTheFirstStartCreatesTheCertAndARestartDoesNotAskTheKeyPort(t *testing.T) {
+	e := newRotationEnv(t, 0)
+	if err := e.rotate.EnsureCert(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if cert := e.Directory.Certs[certName]; cert.KeyReference != e.listKIDs(t)[0] {
+		t.Fatalf("cert = %+v", cert)
+	}
+	e.fake.SetUnavailable(true)
+	if err := e.rotate.EnsureCert(context.Background()); err != nil {
+		t.Fatalf("a restart asked the key port: %v", err)
+	}
+}
+
 func TestRotationAsksForANewVersionOnTheInterval(t *testing.T) {
 	e := newRotationEnv(t, time.Hour)
 	e.run(t)

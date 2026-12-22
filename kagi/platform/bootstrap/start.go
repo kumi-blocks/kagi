@@ -16,8 +16,7 @@ import (
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/accessaudit"
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
-	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
-	"github.com/kumi-blocks/libs/kumi-auth/go/rotation"
+	"github.com/kumi-blocks/libs/kumi-auth/go/guard"
 	"github.com/kumi-blocks/libs/kumi-core/go/clock"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-events/go/relay"
@@ -97,6 +96,14 @@ func Start(ctx context.Context, version string) (*Service, error) {
 		pool.Close()
 		return nil, err
 	}
+	rotate, err := newRotateSigningKey(cfg, deps, db)
+	if err == nil {
+		err = rotate.EnsureCert(ctx)
+	}
+	if err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("signing key: %w", err)
+	}
 	kumi.UseScopeRule(newScopeRule(deps))
 	deps.SignIn = directory.NewSignIn(cfg.readIssuerHost())
 	deps.Mailer = directory.NewMailer(cfg.PasswordReset.Email, cfg.PasswordReset.toEmailSettings(), platform, a.Logger())
@@ -121,7 +128,7 @@ func Start(ctx context.Context, version string) (*Service, error) {
 	}
 	closeWorkers := func() {}
 	if a.RunMode().RunsWorker() {
-		if closeWorkers, err = addWorkers(a, cfg, deps, db, platform); err != nil {
+		if closeWorkers, err = addWorkers(a, cfg, deps, db, platform, rotate); err != nil {
 			pool.Close()
 			return nil, err
 		}
@@ -305,23 +312,12 @@ func addAPI(a *app.App, cfg Config, deps command.Deps, db *postgres.DB) (http.Ha
 		a.Logger().Info("no Kanri: nobody applies the state of tenants", "variables", "KAGI_SERVICES, KAGI_KANRI_SECRET")
 	}
 	keySet := newProcessKeySet(object.GetKumiAccessTokenJsonWebKeySet, clock.System())
-	brokers := cfg.readRevocationBrokers()
-	registry := revocation.NewRegistry(cfg.Revocation.Lookback)
-	revocations, err := revocation.NewWatcher(revocation.WatcherConfig{
-		Brokers: brokers, Topic: cfg.Revocation.Topic, Lookback: cfg.Revocation.Lookback, Logger: a.Logger(),
-	}, registry)
+	access, err := guard.New(guard.Config{Auth: cfg.readAuthConfig(), Revocation: cfg.Revocation, Brokers: cfg.KafkaBrokers}, a.Logger(), guard.WithKeySet(keySet))
 	if err != nil {
 		return nil, err
 	}
-	rotations, err := rotation.NewWatcher(rotation.WatcherConfig{Brokers: brokers, Logger: a.Logger()}, keySet)
-	if err != nil {
-		return nil, err
-	}
-	a.AddAPI(revocations, rotations)
-	verifier, err := auth.NewVerifier(keySet, cfg.Issuer, cfg.Audience, cfg.Leeway, auth.WithRevocations(registry))
-	if err != nil {
-		return nil, err
-	}
+	a.AddAPI(access)
+	a.AddReadinessCheck(access.Name(), access.Ready)
 	signer, settings, err := readKeyPort(cfg)
 	if err != nil {
 		return nil, err
@@ -337,7 +333,7 @@ func addAPI(a *app.App, cfg Config, deps command.Deps, db *postgres.DB) (http.Ha
 	}
 	return httpapi.NewRouter(httpapi.RouterConfig{
 		Installation: cfg.Installation,
-		Verifier:     verifier, Resolver: NewTenantResolver(deps), Logger: a.Logger(), DocsMode: cfg.APIDocs,
+		Verifier:     access.Verifier(), Resolver: NewTenantResolver(deps), Logger: a.Logger(), DocsMode: cfg.APIDocs,
 		UseCases: NewUseCases(deps, keys), AccessRecorder: recorder, ConsoleClients: consoleClients, SignInRate: cfg.SignIn.ClientRate,
 	})
 }
@@ -356,7 +352,7 @@ func addAccessAudit(a *app.App, cfg Config) (*accessaudit.Recorder, error) {
 	return accessaudit.NewRecorder(accessaudit.RecorderConfig{Product: serviceName, Source: source, Logger: a.Logger()})
 }
 
-func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, platform ids.UUID) (func(), error) {
+func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, platform ids.UUID, rotate *command.RotateSigningKey) (func(), error) {
 	for _, w := range cfg.Workers {
 		if !slices.Contains([]string{workerRelay, workerRotation}, w) {
 			return nil, fmt.Errorf("KAGI_WORKERS: unknown worker %q", w)
@@ -430,10 +426,7 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 		closeRelay = producer.Close
 	}
 	if slices.Contains(cfg.Workers, workerRotation) {
-		if err := addRotation(a, cfg, deps, db); err != nil {
-			closeRelay()
-			return nil, err
-		}
+		a.AddWorker(app.NewPollingLoop("signing-key-rotation", cfg.RotationEvery, a.Logger(), rotate.Execute))
 	}
 	return closeRelay, nil
 }
@@ -453,16 +446,14 @@ func backfillSignInEmails(ctx context.Context, logger *slog.Logger) error {
 	return nil
 }
 
-// addRotation rotates the access token ring of the key port the identity provider already opened, so Kagi
+// newRotateSigningKey moves the access token ring of the key port the identity provider already opened, so Kagi
 // and the identity provider share one port and one configuration.
-func addRotation(a *app.App, cfg Config, deps command.Deps, db *postgres.DB) error {
+func newRotateSigningKey(cfg Config, deps command.Deps, db *postgres.DB) (*command.RotateSigningKey, error) {
 	signer, settings, err := readKeyPort(cfg)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	rotate := command.NewRotateSigningKey(deps, signer, identitypostgres.NewStore(db), settings)
-	a.AddWorker(app.NewPollingLoop("signing-key-rotation", cfg.RotationEvery, a.Logger(), rotate.Execute))
-	return nil
+	return command.NewRotateSigningKey(deps, signer, identitypostgres.NewStore(db), settings), nil
 }
 
 func readKeyPort(cfg Config) (keys.Signer, command.RotationSettings, error) {
