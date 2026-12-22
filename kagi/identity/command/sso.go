@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 
@@ -247,7 +248,7 @@ func (uc *FinishSsoSignIn) findPerson(ctx context.Context, flow domain.SignInFlo
 		EmailAtLink: email, LastEmail: email, LinkedAt: now, LastSeenAt: now,
 	}
 	c := change{
-		actor:  domain.Actor{Subject: account.UserID.String(), ClientID: domain.ConsoleClientID, Channel: domain.ChannelAPI, IP: client.IP},
+		actor:  domain.Actor{Subject: account.UserID.String(), ClientID: domain.ConsoleClientID, Caller: auth.CallerPerson, Channel: domain.ChannelAPI, IP: client.IP},
 		action: domain.ActionUserSSOLinked, targetType: domain.TargetUser, targetID: account.UserID.String(),
 		details: map[string]any{"provider": provider.Name, "issuer": claims.Issuer},
 	}
@@ -279,7 +280,7 @@ func (uc *FinishSsoSignIn) signInLinked(ctx context.Context, link domain.Federat
 	}
 	seen.LastEmail = email
 	c := change{
-		actor:  domain.Actor{Subject: account.UserID.String(), ClientID: domain.ConsoleClientID, Channel: domain.ChannelAPI, IP: client.IP},
+		actor:  domain.Actor{Subject: account.UserID.String(), ClientID: domain.ConsoleClientID, Caller: auth.CallerPerson, Channel: domain.ChannelAPI, IP: client.IP},
 		action: domain.ActionUserSSOEmail, targetType: domain.TargetUser, targetID: account.UserID.String(),
 		details: map[string]any{"provider": link.ProviderName},
 	}

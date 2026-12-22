@@ -227,8 +227,8 @@ func (r registrar) registerMessaging() {
 	})
 	register(r, operation{
 		id: "saveEmailProvider", method: http.MethodPut, path: "/v1/messaging/email", summary: "Create or replace the email provider",
-		description: "An SMTP server. The host must resolve to a public address unless the installation allows private ones.",
-		tag:         tagMessaging, scope: "kagi:messaging:write", surface: surfaceWrite,
+		description: "An SMTP server. The host must resolve to a public address unless the installation allows private ones. " + signInChangeDescription,
+		tag:         tagMessaging, scope: "kagi:messaging:write", surface: surfaceWrite, errors: []errs.Definition{errcodes.ScopeNotHeld},
 	}, func(ctx context.Context, in *saveEmailProviderInput) (*emailProviderOutput, error) {
 		b := in.Body
 		provider, err := r.uc.SaveMessagingProvider.Execute(ctx, command.SaveMessagingProviderInput{
@@ -253,8 +253,8 @@ func (r registrar) registerMessaging() {
 	})
 	register(r, operation{
 		id: "saveSmsProvider", method: http.MethodPut, path: "/v1/messaging/sms", summary: "Create or replace the SMS provider",
-		description: "An HTTP gateway. The endpoint must resolve to a public address unless the installation allows private ones.",
-		tag:         tagMessaging, scope: "kagi:messaging:write", surface: surfaceWrite,
+		description: "An HTTP gateway. The endpoint must resolve to a public address unless the installation allows private ones. " + signInChangeDescription,
+		tag:         tagMessaging, scope: "kagi:messaging:write", surface: surfaceWrite, errors: []errs.Definition{errcodes.ScopeNotHeld},
 	}, func(ctx context.Context, in *saveSMSProviderInput) (*smsProviderOutput, error) {
 		b := in.Body
 		if b.AuthHeaderValue != "" && b.AuthHeaderName == "" {
@@ -288,15 +288,15 @@ func (r registrar) registerMessagingChannel(channel domain.MessagingChannel) {
 	path := "/v1/messaging/" + string(channel)
 	register(r, operation{
 		id: "delete" + name + "Provider", method: http.MethodDelete, path: path, summary: "Remove the " + title + " provider",
-		tag: tagMessaging, scope: "kagi:messaging:write", surface: surfaceWrite, status: http.StatusNoContent,
-		errors: []errs.Definition{errs.NotFound},
+		description: signInChangeDescription, tag: tagMessaging, scope: "kagi:messaging:write", surface: surfaceWrite, status: http.StatusNoContent,
+		errors: []errs.Definition{errs.NotFound, errcodes.ScopeNotHeld},
 	}, func(ctx context.Context, _ *struct{}) (*noContent, error) {
 		return nil, r.uc.DeleteMessagingProvider.Execute(ctx, command.MessagingChannelInput{Actor: readActor(ctx), Channel: channel})
 	})
 	register(r, operation{
 		id: "test" + name + "Provider", method: http.MethodPost, path: path + "/test", summary: "Send a test message through the " + title + " provider",
-		tag: tagMessaging, scope: "kagi:messaging:write", surface: surfaceWrite, status: http.StatusNoContent,
-		errors: []errs.Definition{errs.NotFound, errcodes.MessagingDeliveryFailed},
+		description: signInChangeDescription, tag: tagMessaging, scope: "kagi:messaging:write", surface: surfaceWrite, status: http.StatusNoContent,
+		errors: []errs.Definition{errs.NotFound, errcodes.ScopeNotHeld, errcodes.MessagingDeliveryFailed},
 	}, func(ctx context.Context, in *testMessageInput) (*noContent, error) {
 		return nil, r.uc.TestMessagingProvider.Execute(ctx, command.TestMessagingProviderInput{Actor: readActor(ctx), Channel: channel, To: in.Body.To})
 	})
@@ -315,9 +315,9 @@ func (r registrar) registerLoginSettings() {
 	})
 	register(r, operation{
 		id: "updatePasswordRecovery", method: http.MethodPut, path: "/v1/password-recovery", summary: "Turn the password recovery on or off",
-		description: "Turning it on needs the installation's email provider (KAGI_PASSWORD_RESET_EMAIL); a tenant's own provider does not send reset links. " + stepUpDescription,
+		description: "Turning it on needs the installation's email provider (KAGI_PASSWORD_RESET_EMAIL); a tenant's own provider does not send reset links.",
 		tag:         tagLogin, scope: "kagi:policies:write", surface: surfaceWrite,
-		errors: []errs.Definition{errcodes.RecoveryWithoutProvider, errcodes.MFARequired},
+		errors: []errs.Definition{errcodes.RecoveryWithoutProvider},
 	}, func(ctx context.Context, in *updatePasswordRecoveryInput) (*passwordRecoveryOutput, error) {
 		recovery, err := r.uc.UpdatePasswordRecovery.Execute(ctx, command.UpdatePasswordRecoveryInput{
 			Actor: readActor(ctx), Recovery: domain.PasswordRecovery{Enabled: in.Body.Enabled},
@@ -330,7 +330,7 @@ func (r registrar) registerLoginSettings() {
 	register(r, operation{
 		id: "getSystemSettings", method: http.MethodGet, path: "/v1/system-settings", summary: "Get the system settings of the tenant",
 		description: "Any token of a usable tenant may read it: every screen of the console shows dates in the tenant's zone.",
-		tag:         tagLogin, surface: surfaceQuery,
+		tag:         tagLogin, surface: surfaceQuery, open: "Every screen of the console shows dates in the zone of the tenant.",
 	}, func(ctx context.Context, _ *struct{}) (*systemSettingsOutput, error) {
 		settings, err := r.uc.Queries.GetSystemSettings(ctx)
 		if err != nil {
@@ -340,8 +340,7 @@ func (r registrar) registerLoginSettings() {
 	})
 	register(r, operation{
 		id: "updateSystemSettings", method: http.MethodPut, path: "/v1/system-settings", summary: "Replace the system settings of the tenant",
-		description: stepUpDescription, tag: tagLogin, scope: "kagi:policies:write", surface: surfaceWrite,
-		errors: []errs.Definition{errcodes.MFARequired},
+		tag: tagLogin, scope: "kagi:policies:write", surface: surfaceWrite,
 	}, func(ctx context.Context, in *updateSystemSettingsInput) (*systemSettingsOutput, error) {
 		settings, err := r.uc.UpdateSystemSettings.Execute(ctx, command.UpdateSystemSettingsInput{
 			Actor: readActor(ctx), Settings: domain.SystemSettings{TimeZone: in.Body.TimeZone},
@@ -365,9 +364,8 @@ func (r registrar) registerLoginSettings() {
 		id: "replaceIpAllowlist", method: http.MethodPut, path: "/v1/ip-allowlist", summary: "Replace the IP allowlist of the tenant",
 		description: "Kagi applies the console key at the console sign-in (the browser's IP of the BFF's assertion) and at the " +
 			"refresh, and the api key at client_credentials, refusing with ip_not_allowed; the console's BFF applies the console " +
-			"key to every call of the session. An app cannot save an api key that leaves its own IP out. Asks a token with amr " +
-			"mfa from a person when the tenant requires the second factor.",
-		tag: tagLogin, scope: "kagi:allowlist:write", surface: surfaceWrite, errors: []errs.Definition{errcodes.MFARequired, errcodes.AllowlistLocksOut},
+			"key to every call of the session. An app cannot save an api key that leaves its own IP out.",
+		tag: tagLogin, scope: "kagi:allowlist:write", surface: surfaceWrite, errors: []errs.Definition{errcodes.AllowlistLocksOut},
 	}, func(ctx context.Context, in *replaceIPAllowlistInput) (*ipAllowlistOutput, error) {
 		entries := make(domain.IPAllowlist, 0, len(in.Body.Entries))
 		for _, e := range in.Body.Entries {
@@ -391,12 +389,12 @@ func (r registrar) registerLoginSettings() {
 	})
 	register(r, operation{
 		id: "updateMfaPolicy", method: http.MethodPut, path: "/v1/mfa-policy", summary: "Turn the second factor of the tenant on or off",
-		description: "Required by default. Turning it off needs a person's token with amr mfa and is refused in the platform tenant; " +
+		description: "Required by default. Turning it off needs a token with amr mfa and is refused in the platform tenant; " +
 			"off, the console sign-in ends at the password (next done) unless it sends step_up, the step_up scopes ask nothing, the " +
 			"fresh_mfa ones still ask, and the people's tokens carry " +
 			"kumi_mfa optional, which lets the products take their money calls without amr mfa, still bound to DPoP. Turning it on " +
-			"asks the second factor of everyone again from their next sign-in.",
-		tag: tagLogin, scope: "kagi:policies:write", surface: surfaceWrite, errors: []errs.Definition{errcodes.MFARequired, errcodes.MFAPolicyLocked},
+			"asks the second factor of everyone again from their next sign-in. " + signInChangeDescription,
+		tag: tagLogin, scope: "kagi:policies:write", surface: surfaceWrite, errors: []errs.Definition{errcodes.MFARequired, errcodes.ScopeNotHeld, errcodes.MFAPolicyLocked},
 	}, func(ctx context.Context, in *updateMFAPolicyInput) (*mfaPolicyOutput, error) {
 		policy, err := r.uc.UpdateMFAPolicy.Execute(ctx, command.UpdateMFAPolicyInput{Actor: readActor(ctx), Policy: domain.MFAPolicy(in.Body.MFA)})
 		if err != nil {
@@ -420,9 +418,9 @@ func (r registrar) registerLoginSettings() {
 			"and the second factor (sso_policy_locked otherwise), and makes the password of every person without the mark unusable " +
 			"at once, each one in the audit: discover then answers password false, the password sign-in and the recovery serve " +
 			"only the emergency access, which always asks the second factor. Back to optional, those people need a new password, " +
-			"by recovery or a temporary one. Deleting the console's last provider turns it back to optional. Asks a token with amr " +
-			"mfa from a person when the tenant requires the second factor.",
-		tag: tagLogin, scope: "kagi:policies:write", surface: surfaceWrite, errors: []errs.Definition{errcodes.MFARequired, errcodes.SSOPolicyLocked},
+			"by recovery or a temporary one. Deleting the console's last provider turns it back to optional. " +
+			signInChangeDescription,
+		tag: tagLogin, scope: "kagi:policies:write", surface: surfaceWrite, errors: []errs.Definition{errcodes.ScopeNotHeld, errcodes.SSOPolicyLocked},
 	}, func(ctx context.Context, in *updateSignInPolicyInput) (*signInPolicyOutput, error) {
 		_, err := r.uc.UpdateSignInPolicy.Execute(ctx, command.UpdateSignInPolicyInput{Actor: readActor(ctx), SSO: domain.SSOPolicy(in.Body.SSO)})
 		if err != nil {
@@ -446,8 +444,8 @@ func (r registrar) registerLoginSettings() {
 	})
 	register(r, operation{
 		id: "updatePasswordPolicy", method: http.MethodPut, path: "/v1/password-policy", summary: "Replace the password policy",
-		description: "The same rule applies to the API and to the login pages; it is checked when a password is set. " + stepUpDescription,
-		tag:         tagLogin, scope: "kagi:policies:write", surface: surfaceWrite, errors: []errs.Definition{errcodes.MFARequired},
+		description: "The same rule applies to the API and to the login pages; it is checked when a password is set.",
+		tag:         tagLogin, scope: "kagi:policies:write", surface: surfaceWrite,
 	}, func(ctx context.Context, in *updatePasswordPolicyInput) (*passwordPolicyOutput, error) {
 		b := in.Body
 		policy, err := r.uc.UpdatePasswordPolicy.Execute(ctx, command.UpdatePasswordPolicyInput{Actor: readActor(ctx), Policy: domain.PasswordPolicy{
@@ -463,7 +461,7 @@ func (r registrar) registerLoginSettings() {
 		id: "getBranding", method: http.MethodGet, path: "/v1/branding", summary: "Get the brand of the tenant",
 		description: "The console shows the tenant's name and logo once the person signed in; the console's sign-in page stays " +
 			"Kumi's, as it knows the tenant only after the email (ADR 32). Any token of a usable tenant may read it.",
-		tag: tagLogin, surface: surfaceQuery,
+		tag: tagLogin, surface: surfaceQuery, open: "The console shows the brand to every person of the tenant.",
 	}, func(ctx context.Context, _ *struct{}) (*brandingOutput, error) {
 		branding, err := r.uc.Queries.GetBranding(ctx)
 		if err != nil {
@@ -473,8 +471,8 @@ func (r registrar) registerLoginSettings() {
 	})
 	register(r, operation{
 		id: "updateBranding", method: http.MethodPut, path: "/v1/branding", summary: "Replace the brand of the tenant",
-		description: "Empty fields fall back to the defaults; the logos stay as they are. " + stepUpDescription,
-		tag:         tagLogin, scope: "kagi:branding:write", surface: surfaceWrite, errors: []errs.Definition{errcodes.MFARequired},
+		description: "Empty fields fall back to the defaults; the logos stay as they are.",
+		tag:         tagLogin, scope: "kagi:branding:write", surface: surfaceWrite,
 	}, func(ctx context.Context, in *updateBrandingInput) (*brandingOutput, error) {
 		b := in.Body
 		branding, err := r.uc.UpdateBranding.Execute(ctx, command.UpdateBrandingInput{Actor: readActor(ctx), Branding: domain.Branding{
@@ -490,7 +488,7 @@ func (r registrar) registerLoginSettings() {
 func (r registrar) registerKeys() {
 	register(r, operation{
 		id: "listSigningKeys", method: http.MethodGet, path: "/v1/keys", summary: "List the access token signing keys",
-		description: "Platform tenant only.", tag: tagKeys, scope: "kagi:keys:read", surface: surfaceQuery,
+		tag: tagKeys, scope: "kagi:keys:read", surface: surfaceQuery,
 	}, func(ctx context.Context, _ *struct{}) (*signingKeyListOutput, error) {
 		list, err := r.uc.SigningKeys.List(ctx)
 		if err != nil {
@@ -502,10 +500,10 @@ func (r registrar) registerKeys() {
 	})
 	register(r, operation{
 		id: "rotateSigningKey", method: http.MethodPost, path: "/v1/keys/rotate", summary: "Rotate the signing key now",
-		description: "Platform tenant only. The new version is published at once and signs after the activation delay; " +
-			"a key provider that does not rotate answers 409. " + stepUpDescription,
+		description: "The new version is published at once and signs after the activation delay; " +
+			"a key provider that does not rotate answers 409.",
 		tag: tagKeys, scope: "kagi:keys:write", surface: surfaceWrite, status: http.StatusAccepted,
-		errors: []errs.Definition{errcodes.KeyProviderCannotRotate, errcodes.MFARequired},
+		errors: []errs.Definition{errcodes.KeyProviderCannotRotate},
 	}, func(ctx context.Context, _ *struct{}) (*rotationOutput, error) {
 		kid, err := r.uc.SigningKeys.Rotate(ctx, command.RotateSigningKeyInput{Actor: readActor(ctx)})
 		if err != nil {

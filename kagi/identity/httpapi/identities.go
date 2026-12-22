@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-core/go/page"
@@ -260,6 +261,9 @@ type scopeBody struct {
 	StepUp       bool           `json:"step_up" doc:"A person's call needs a token that proves the second factor (amr mfa) when the tenant requires it; an app's passes"`
 	FreshMFA     bool           `json:"fresh_mfa" doc:"A person's call needs a recent second factor (amr mfa and auth_time), whatever the tenant's policy; an app's is refused"`
 	Separated    bool           `json:"separated" doc:"Out of every system profile; granted scope by scope"`
+	Callers      []string       `json:"callers" doc:"The kinds of caller that may hold it (ADR 42): person, app, operator or service:<name>; empty while the product's contract does not declare them"`
+	Tenant       string         `json:"tenant,omitempty" enum:"own,customers,installation" doc:"Whose data it acts on"`
+	Grants       string         `json:"grants,omitempty" enum:"credential,invitation" doc:"What it gives to somebody else: a way to sign in, or an invitation sent only to the invited person"`
 	Baseline     bool           `json:"baseline" doc:"Held by every person of the tenant whatever their profiles; no profile or person write grants or revokes it"`
 }
 
@@ -325,9 +329,9 @@ func (r registrar) registerUsers() {
 		id: "createUser", method: http.MethodPost, path: "/v1/users", summary: "Create a console user", tag: tagUsers,
 		description: "Without a password Kagi issues a temporary one, answered only once: the user's first sign-in must change it " +
 			"before temporary_password_expires_at, after which it no longer signs in. With initial_credential sso the person has " +
-			"no usable password and the answer no credential: the first sign-in through the tenant's provider links them. " + stepUpDescription,
+			"no usable password and the answer no credential: the first sign-in through the tenant's provider links them.",
 		scope: "kagi:users:write", surface: surfaceWrite, status: http.StatusCreated,
-		errors: []errs.Definition{errcodes.PasswordPolicyViolation, errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld, errcodes.EmailUnavailable, errcodes.MFARequired, errs.Conflict},
+		errors: []errs.Definition{errcodes.PasswordPolicyViolation, errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeCallerRefused, errcodes.ScopeNotHeld, errcodes.EmailUnavailable, errs.Conflict},
 	}, func(ctx context.Context, in *createUserInput) (*createdUserOutput, error) {
 		b := in.Body
 		user, err := r.uc.CreateUser.Execute(ctx, command.CreateUserInput{
@@ -371,9 +375,9 @@ func (r registrar) registerUsers() {
 	})
 	register(r, operation{
 		id: "updateUserAccess", method: http.MethodPut, path: "/v1/users/{user_id}/access", summary: "Replace the profiles and scopes of a user",
-		description: "Taking the tenant-admin from the last enabled person who has it answers 409. " + stepUpDescription,
+		description: "Taking the tenant-admin from the last enabled person who has it answers 409.",
 		tag:         tagUsers, scope: "kagi:users:write", surface: surfaceWrite,
-		errors: []errs.Definition{errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld, errcodes.LastTenantAdmin, errcodes.MFARequired, errs.NotFound},
+		errors: []errs.Definition{errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeCallerRefused, errcodes.ScopeNotHeld, errcodes.LastTenantAdmin, errs.NotFound},
 	}, func(ctx context.Context, in *updateUserAccessInput) (*userOutput, error) {
 		user, err := r.uc.UpdateUserAccess.Execute(ctx, command.UpdateUserAccessInput{
 			Actor: readActor(ctx), UserID: parseID(in.UserID), Profiles: orEmpty(in.Body.Profiles), Scopes: orEmpty(in.Body.Scopes),
@@ -385,8 +389,8 @@ func (r registrar) registerUsers() {
 	})
 	r.registerUserAction("unlockUser", "/v1/users/{user_id}/unlock", "Unlock a user", "kagi:users:status", func() userAction { return r.uc.UnlockUser.Execute })
 	r.registerUserAction("disableUser", "/v1/users/{user_id}/disable", "Disable a user", "kagi:users:status", func() userAction { return r.uc.DisableUser.Execute }, errcodes.LastTenantAdmin, errcodes.LastBreakGlass)
-	r.registerUserAction("enableUser", "/v1/users/{user_id}/enable", "Enable a disabled user", "kagi:users:status", func() userAction { return r.uc.EnableUser.Execute })
-	r.registerUserAction("resetUserMfa", "/v1/users/{user_id}/mfa/reset", "Reset the MFA of a user", "kagi:users:mfa", func() userAction { return r.uc.ResetUserMFA.Execute }, errcodes.SelfMfaReset, errcodes.MFARequired)
+	r.registerUserAction("enableUser", "/v1/users/{user_id}/enable", "Enable a disabled user", "kagi:users:status", func() userAction { return r.uc.EnableUser.Execute }, errcodes.ScopeNotHeld)
+	r.registerUserAction("resetUserMfa", "/v1/users/{user_id}/mfa/reset", "Reset the MFA of a user", "kagi:users:mfa", func() userAction { return r.uc.ResetUserMFA.Execute }, errcodes.SelfMfaReset, errcodes.ScopeNotHeld)
 }
 
 type userAction func(ctx context.Context, in command.UserActionInput) (domain.User, error)
@@ -423,9 +427,9 @@ func (r registrar) registerFederatedIdentities() {
 	register(r, operation{
 		id: "updateUserBreakGlass", method: http.MethodPut, path: "/v1/users/{user_id}/break-glass", summary: "Mark or unmark the emergency access of a user",
 		description: "In a tenant that requires SSO only the people with the mark sign in by password, always with the second factor. " +
-			"Unmarking the last active tenant-admin with the mark and the second factor of such a tenant is last_break_glass.",
+			"Unmarking the last active tenant-admin with the mark and the second factor of such a tenant is last_break_glass. " + outranksDescription,
 		tag: tagUsers, scope: "kagi:users:write", surface: surfaceWrite,
-		errors: []errs.Definition{errs.NotFound, errcodes.MFARequired, errcodes.LastBreakGlass},
+		errors: []errs.Definition{errs.NotFound, errcodes.ScopeNotHeld, errcodes.LastBreakGlass},
 	}, func(ctx context.Context, in *updateBreakGlassInput) (*userOutput, error) {
 		user, err := r.uc.UpdateUserBreakGlass.Execute(ctx, command.UpdateUserBreakGlassInput{
 			Actor: readActor(ctx), UserID: parseID(in.UserID), BreakGlass: in.Body.BreakGlass,
@@ -457,9 +461,9 @@ func (r registrar) registerFederatedIdentities() {
 	register(r, operation{
 		id: "unlinkFederatedIdentity", method: http.MethodDelete, path: "/v1/users/{user_id}/federated-identities/{provider_name}",
 		summary:     "Unlink a user from the provider's account",
-		description: "The next sign-in through the provider links again by the rules of the first: a verified email in a verified domain.",
+		description: "The next sign-in through the provider links again by the rules of the first: a verified email in a verified domain. " + outranksDescription,
 		tag:         tagUsers, scope: "kagi:users:write", surface: surfaceWrite, status: http.StatusNoContent,
-		errors: []errs.Definition{errs.NotFound, errcodes.MFARequired},
+		errors: []errs.Definition{errs.NotFound, errcodes.ScopeNotHeld},
 	}, func(ctx context.Context, in *federatedIdentityPath) (*noContent, error) {
 		return nil, r.uc.UnlinkFederatedIdentity.Execute(ctx, command.UnlinkFederatedIdentityInput{
 			Actor: readActor(ctx), UserID: parseID(in.UserID), ProviderName: in.ProviderName,
@@ -483,9 +487,8 @@ func (r registrar) registerUserAction(id, path, summary, scope string, action fu
 func (r registrar) registerApps() {
 	register(r, operation{
 		id: "createApp", method: http.MethodPost, path: "/v1/apps", summary: "Create an M2M app", tag: tagApps,
-		description: stepUpDescription,
-		scope:       "kagi:apps:write", surface: surfaceWrite, status: http.StatusCreated,
-		errors: []errs.Definition{errcodes.MFARequired, errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld},
+		scope: "kagi:apps:write", surface: surfaceWrite, status: http.StatusCreated,
+		errors: []errs.Definition{errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeCallerRefused, errcodes.ScopeNotHeld},
 	}, func(ctx context.Context, in *createAppInput) (*appWithSecretOutput, error) {
 		app, err := r.uc.CreateApp.Execute(ctx, command.CreateAppInput{Actor: readActor(ctx), Name: in.Body.Name, Scopes: orEmpty(in.Body.Scopes)})
 		if err != nil {
@@ -521,9 +524,8 @@ func (r registrar) registerApps() {
 	})
 	register(r, operation{
 		id: "replaceAppScopes", method: http.MethodPut, path: "/v1/apps/{app_id}/scopes", summary: "Replace the scopes of an app", tag: tagApps,
-		description: stepUpDescription,
-		scope:       "kagi:apps:write", surface: surfaceWrite,
-		errors: []errs.Definition{errcodes.MFARequired, errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld, errs.NotFound},
+		scope: "kagi:apps:write", surface: surfaceWrite,
+		errors: []errs.Definition{errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeCallerRefused, errcodes.ScopeNotHeld, errs.NotFound},
 	}, func(ctx context.Context, in *replaceAppScopesInput) (*appOutput, error) {
 		app, err := r.uc.ReplaceAppScopes.Execute(ctx, command.ReplaceAppScopesInput{Actor: readActor(ctx), AppID: in.AppID, Scopes: orEmpty(in.Body.Scopes)})
 		if err != nil {
@@ -533,8 +535,7 @@ func (r registrar) registerApps() {
 	})
 	register(r, operation{
 		id: "deleteApp", method: http.MethodDelete, path: "/v1/apps/{app_id}", summary: "Delete an app", tag: tagApps,
-		description: stepUpDescription,
-		scope:       "kagi:apps:write", surface: surfaceWrite, status: http.StatusNoContent, errors: []errs.Definition{errcodes.MFARequired, errs.NotFound},
+		scope: "kagi:apps:write", surface: surfaceWrite, status: http.StatusNoContent, errors: []errs.Definition{errs.NotFound},
 	}, func(ctx context.Context, in *appPath) (*noContent, error) {
 		return nil, r.uc.DeleteApp.Execute(ctx, command.DeleteAppInput{Actor: readActor(ctx), AppID: in.AppID})
 	})
@@ -558,9 +559,9 @@ func (r registrar) registerIdentityProviders() {
 	})
 	register(r, operation{
 		id: "createIdentityProvider", method: http.MethodPost, path: "/v1/identity-providers", summary: "Federate an identity provider",
-		description: "An oidc provider is saved only when its issuer answers its discovery document (KAGI-0026 otherwise). " + stepUpDescription,
+		description: "An oidc provider is saved only when its issuer answers its discovery document (KAGI-0026 otherwise). " + signInChangeDescription,
 		tag:         tagProviders, scope: "kagi:idps:write", surface: surfaceWrite, status: http.StatusCreated,
-		errors: []errs.Definition{errs.Conflict, domain.ErrIssuerDiscovery, errcodes.MFARequired},
+		errors: []errs.Definition{errs.Conflict, errcodes.ScopeNotHeld, domain.ErrIssuerDiscovery},
 	}, func(ctx context.Context, in *createProviderInput) (*providerOutput, error) {
 		provider, err := r.uc.CreateIdentityProvider.Execute(ctx, command.IdentityProviderInput{Actor: readActor(ctx), Provider: in.Body.toDomain()})
 		if err != nil {
@@ -596,8 +597,8 @@ func (r registrar) registerIdentityProviders() {
 	})
 	register(r, operation{
 		id: "replaceIdentityProvider", method: http.MethodPut, path: "/v1/identity-providers/{provider_name}", summary: "Replace an identity provider",
-		description: stepUpDescription, tag: tagProviders, scope: "kagi:idps:write", surface: surfaceWrite,
-		errors: []errs.Definition{errs.NotFound, domain.ErrIssuerDiscovery, errcodes.MFARequired},
+		description: signInChangeDescription, tag: tagProviders, scope: "kagi:idps:write", surface: surfaceWrite,
+		errors: []errs.Definition{errs.NotFound, errcodes.ScopeNotHeld, domain.ErrIssuerDiscovery},
 	}, func(ctx context.Context, in *replaceProviderInput) (*providerOutput, error) {
 		if in.Body.Name != in.ProviderName {
 			return nil, invalidField("body.name", "must match the path")
@@ -610,8 +611,8 @@ func (r registrar) registerIdentityProviders() {
 	})
 	register(r, operation{
 		id: "deleteIdentityProvider", method: http.MethodDelete, path: "/v1/identity-providers/{provider_name}", summary: "Remove an identity provider",
-		description: stepUpDescription, tag: tagProviders, scope: "kagi:idps:write", surface: surfaceWrite, status: http.StatusNoContent,
-		errors: []errs.Definition{errs.NotFound, errcodes.MFARequired},
+		description: signInChangeDescription, tag: tagProviders, scope: "kagi:idps:write", surface: surfaceWrite, status: http.StatusNoContent,
+		errors: []errs.Definition{errs.NotFound, errcodes.ScopeNotHeld},
 	}, func(ctx context.Context, in *providerPath) (*noContent, error) {
 		return nil, r.uc.DeleteIdentityProvider.Execute(ctx, command.DeleteIdentityProviderInput{Actor: readActor(ctx), Name: in.ProviderName})
 	})
@@ -621,11 +622,11 @@ func (r registrar) registerTenants() {
 	const path = "/v1/tenants/{tenant_id}"
 	register(r, operation{
 		id: "applyTenantState", method: http.MethodPut, path: path, summary: "Apply the state of a tenant from the Kanri",
-		description: "Platform tenant only, for the Kanri (ADR 21): creates the organization, the console and the admin app when " +
+		description: "For the Kanri (ADR 21): creates the organization, the console and the admin app when " +
 			"missing, enables them when the status is active and disables them otherwise, revoking every token of the tenant " +
 			"when it leaves active, and keeps the products and extensions. The version already applied changes nothing; an older one answers " +
 			"409 with applied_version.",
-		tag: tagTenants, scope: "kagi:tenants:write", surface: surfaceWrite, errors: []errs.Definition{errcodes.TenantVersionBehind, errs.Conflict},
+		tag: tagTenants, scope: "kagi:tenants:apply", surface: surfaceWrite, errors: []errs.Definition{errcodes.TenantVersionBehind, errs.Conflict},
 	}, func(ctx context.Context, in *applyTenantStateInput) (*tenantStateOutput, error) {
 		tenant, err := r.uc.ApplyTenantState.Execute(ctx, command.ApplyTenantStateInput{
 			Actor: readActor(ctx), TenantID: parseID(in.TenantID), Status: domain.Status(in.Body.Status),
@@ -668,13 +669,13 @@ func (r registrar) registerCatalog() {
 	register(r, operation{
 		id: "getScopeCatalog", method: http.MethodGet, path: "/v1/scopes", summary: "Get the scope catalog and the profiles",
 		description: "Any token of a usable tenant may read it. A customer tenant does not see the platform-only scopes and profiles.",
-		tag:         tagCatalog, surface: surfaceQuery,
+		tag:         tagCatalog, surface: surfaceQuery, open: "The console builds the forms of every tenant from the catalog, which has no data of the tenant.",
 	}, func(ctx context.Context, _ *struct{}) (*scopeCatalogOutput, error) {
 		tenant, err := tenancy.Require(ctx)
 		if err != nil {
 			return nil, err
 		}
-		return r.toScopeCatalog(tenant.ID == r.uc.PlatformTenantID), nil
+		return r.toScopeCatalog(r.uc.IsPlatform(tenant.ID)), nil
 	})
 	register(r, operation{
 		id: "listAudit", method: http.MethodGet, path: "/v1/audit", summary: "List the audit log, newest first", tag: tagCatalog,
@@ -741,6 +742,7 @@ func (r registrar) toScopeCatalog(platform bool) *scopeCatalogOutput {
 			return scopeBody{
 				Name: s.Name, Description: s.Description, Label: scopeLabelBody{En: s.Label.En, Pt: s.Label.Pt},
 				PlatformOnly: s.PlatformOnly, Money: s.Money, StepUp: s.StepUp, FreshMFA: s.FreshMFA, Separated: s.Separated, Baseline: s.Baseline,
+				Callers: mapList(s.Callers, func(c auth.Caller) string { return string(c) }), Tenant: string(s.Tenant), Grants: string(s.Grants),
 			}
 		})
 		return moduleBody{Module: m.Name, Block: m.Block, Scopes: scopes}

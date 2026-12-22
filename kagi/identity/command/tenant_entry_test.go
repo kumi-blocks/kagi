@@ -130,8 +130,8 @@ func TestTheListForgetsThePersonOnceSomeoneEntered(t *testing.T) {
 	env := newInvitedEnv(t)
 	list := func() (query.TenantInvitations, query.InvitationView) {
 		t.Helper()
-		invitations := query.NewInvitations(env.Deps.Tenants, env.Deps.Invitations, identitytest.PlatformID, env.Clock)
-		result, err := invitations.ListInvitations(platformCtx(), query.ListInvitationsInput{Actor: operator, TenantID: identitytest.TenantID, Page: page.Request{Limit: 10}})
+		invitations := query.NewInvitations(env.Deps.Tenants, env.Deps.Invitations, env.Deps.Settings.IsPlatform, env.Clock)
+		result, err := invitations.ListInvitations(platformCtx(), query.ListInvitationsInput{TenantID: identitytest.TenantID, Page: page.Request{Limit: 10}})
 		if err != nil || len(result.Items) != 1 {
 			t.Fatalf("invitations = %+v, %v", result.Items, err)
 		}

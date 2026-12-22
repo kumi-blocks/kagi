@@ -10,6 +10,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-openapi/go/apierr"
@@ -43,8 +44,19 @@ const (
 	tagProfiles  = "Profiles"
 )
 
-// stepUpDescription documents the routes of the step_up scopes, whose commands check the second factor (ADR 40).
-const stepUpDescription = "Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes."
+const (
+	// outranksDescription and signInChangeDescription document the rules 9 and 10 of ADR 42.
+	outranksDescription     = "It takes a caller who holds every scope the person holds."
+	signInChangeDescription = "Only a person who holds every scope of the tenant-admin changes how the tenant signs in."
+)
+
+const (
+	openKey   = "x-kumi-open"
+	scopesKey = "x-kumi-scopes"
+	module    = "kagi"
+	// consoleReason is why the operations of the sign-in have no scope.
+	consoleReason = "The sign-in of the console: nobody has a token yet, and the assertion of the console proves its client."
+)
 
 var identityTracer = otel.Tracer("github.com/kumi-blocks/kagi/kagi/identity/httpapi")
 
@@ -104,15 +116,15 @@ type UseCases struct {
 	Domains                 *query.Domains
 	FederatedIdentities     *query.FederatedIdentities
 	Catalog                 *domain.Catalog
-	// PlatformTenantID is the tenant that sees the platform-only scopes and profiles of the catalog.
-	PlatformTenantID ids.UUID
+	// IsPlatform says the tenant sees the platform-only scopes and profiles of the catalog.
+	IsPlatform func(ids.UUID) bool
 	// ProviderRedirectURI is where the identity providers send the person back, which the admin registers there.
 	ProviderRedirectURI string
 }
 
 // NewConfig is the huma configuration of Kagi: OpenAPI 3.1, no docs, spec or schema routes of huma (apidocs serves
-// them, embedded), no $schema link in bodies, and the bearer scheme kumi-auth reads.
-func NewConfig() huma.Config {
+// them, embedded), no $schema link in bodies, the bearer scheme kumi-auth reads and the scopes of Kagi (ADR 42).
+func NewConfig(scopes []domain.ScopeEntry) huma.Config {
 	config := huma.DefaultConfig("Kumi Kagi API", "1.0.0")
 	config.Info.Description = "Identities of a Kumi tenant: console users, M2M apps, federated identity providers, login settings and signing keys."
 	config.Info.License = &huma.License{Name: "Proprietary", Identifier: "LicenseRef-Proprietary"}
@@ -138,6 +150,7 @@ func NewConfig() huma.Config {
 		{Name: tagKeys, Description: "The access token signing keys of the installation (platform tenant only)."},
 		{Name: tagSignIn, Description: "The console's sign-in: only the console's BFF calls it, with its client assertion instead of a token."},
 	}
+	config.Extensions = map[string]any{scopesKey: buildScopeBlock(scopes)}
 	config.DocsPath = ""
 	config.OpenAPIPath = ""
 	config.SchemasPath = ""
@@ -145,10 +158,36 @@ func NewConfig() huma.Config {
 	return config
 }
 
-// NewAPI registers every operation on mux. Each operation names its one scope in Security (or none, when any token
-// of a usable tenant may call it), its CQRS surface and the catalog errors it can return.
+type scopeBlock struct {
+	Module string          `json:"module"`
+	Scopes []declaredScope `json:"scopes"`
+}
+
+type declaredScope struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	Label       scopeLabelBody `json:"label"`
+	Callers     []auth.Caller  `json:"callers"`
+	Tenant      auth.Reach     `json:"tenant"`
+	Grants      auth.Grant     `json:"grants,omitempty"`
+	Marks       []string       `json:"marks,omitempty"`
+}
+
+// buildScopeBlock is the x-kumi-scopes block, which holds the scopes of every installation: the ones on customers stay
+// in the contract of a byoc, whose router leaves their routes out.
+func buildScopeBlock(scopes []domain.ScopeEntry) scopeBlock {
+	return scopeBlock{Module: module, Scopes: mapList(scopes, func(s domain.ScopeEntry) declaredScope {
+		return declaredScope{
+			Name: s.Name, Description: s.Description, Label: scopeLabelBody{En: s.Label.En, Pt: s.Label.Pt},
+			Callers: s.Callers, Tenant: s.Tenant, Grants: s.Grants, Marks: s.ListContractMarks(),
+		}
+	})}
+}
+
+// NewAPI registers every operation on mux. Each operation names its one scope in Security, or says in x-kumi-open why it
+// has none, with its CQRS surface and the catalog errors it can return.
 func NewAPI(mux humago.Mux, uc UseCases, logger *slog.Logger) huma.API {
-	api := humago.New(mux, NewConfig())
+	api := humago.New(mux, NewConfig(uc.Catalog.ListModuleScopes(module)))
 	apierr.Install(api, errcodes.ListCatalog())
 	r := registrar{api: api, uc: uc, logger: logger}
 	r.registerUsers()
@@ -170,8 +209,8 @@ func NewAPI(mux humago.Mux, uc UseCases, logger *slog.Logger) huma.API {
 }
 
 // ExportSpec is the OpenAPI document Kagi serves, in YAML: the routes are registered on a mux that is thrown away.
-func ExportSpec() ([]byte, error) {
-	return NewAPI(http.NewServeMux(), UseCases{}, slog.New(slog.DiscardHandler)).OpenAPI().YAML()
+func ExportSpec(scopes *domain.Catalog) ([]byte, error) {
+	return NewAPI(http.NewServeMux(), UseCases{Catalog: scopes}, slog.New(slog.DiscardHandler)).OpenAPI().YAML()
 }
 
 type registrar struct {
@@ -182,6 +221,8 @@ type registrar struct {
 
 type operation struct {
 	id, method, path, summary, description, tag, scope, surface string
+	// open is why any token of a usable tenant calls the operation, which has no scope.
+	open string
 	// client authenticates the operation with the console's assertion instead of a bearer token.
 	client bool
 	status int
@@ -197,8 +238,13 @@ func buildOperation(o operation) huma.Operation {
 		scopes = []string{o.scope}
 	}
 	security := []map[string][]string{{SecurityScheme: scopes}}
+	extensions := map[string]any{surfaceKey: o.surface}
+	if o.open != "" {
+		extensions[openKey] = auth.OpenRoute{Class: auth.OpenToken, Reason: o.open}
+	}
 	if o.client {
 		security = []map[string][]string{{ClientScheme: {}}}
+		extensions[openKey] = auth.OpenRoute{Class: auth.OpenConsole, Reason: consoleReason}
 	}
 	op := huma.Operation{
 		OperationID:   o.id,
@@ -209,7 +255,7 @@ func buildOperation(o operation) huma.Operation {
 		Tags:          []string{o.tag},
 		DefaultStatus: o.status,
 		Security:      security,
-		Extensions:    map[string]any{surfaceKey: o.surface},
+		Extensions:    extensions,
 	}
 	if len(o.requestMedia) > 0 {
 		op.RequestBody = &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{}}

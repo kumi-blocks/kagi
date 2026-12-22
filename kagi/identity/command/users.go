@@ -54,9 +54,6 @@ func (uc *CreateUser) createUser(ctx context.Context, in CreateUserInput) (domai
 	if err != nil {
 		return domain.User{}, err
 	}
-	if err = uc.d.checkStepUp(ctx, tenantID, in.Actor); err != nil {
-		return domain.User{}, err
-	}
 	if in.InitialCredential == InitialCredentialSSO {
 		if in.Password, err = uc.drawUnusablePassword(ctx, tenantID, in); err != nil {
 			return domain.User{}, err
@@ -74,7 +71,8 @@ func (uc *CreateUser) createUser(ctx context.Context, in CreateUserInput) (domai
 	if err != nil {
 		return domain.User{}, err
 	}
-	if err = uc.d.checkGrant(ctx, tenantID, in.Actor, set.ExpandScopes(profiles, scopes)); err != nil {
+	granted := set.ExpandScopes(profiles, scopes)
+	if err = uc.d.checkGrant(ctx, tenantID, in.Actor, domain.BuildPersonHolder(uc.d.isPlatform(tenantID)), granted, granted); err != nil {
 		return domain.User{}, err
 	}
 	id, err := uc.d.IDs.NewV7()
@@ -178,9 +176,6 @@ func (uc *UpdateUserAccess) updateAccess(ctx context.Context, in UpdateUserAcces
 	if err != nil {
 		return domain.User{}, err
 	}
-	if err = uc.d.checkStepUp(ctx, tenantID, in.Actor); err != nil {
-		return domain.User{}, err
-	}
 	user, err := uc.d.Directory.FindUser(ctx, tenantID, in.UserID)
 	if err != nil {
 		return domain.User{}, err
@@ -193,8 +188,9 @@ func (uc *UpdateUserAccess) updateAccess(ctx context.Context, in UpdateUserAcces
 	if err != nil {
 		return domain.User{}, err
 	}
-	added := listAdded(set.ExpandScopes(profiles, scopes), set.ExpandScopes(user.Profiles, user.Scopes))
-	if err = uc.d.checkGrant(ctx, user.TenantID, in.Actor, added); err != nil {
+	granted := set.ExpandScopes(profiles, scopes)
+	added := listAdded(granted, set.ExpandScopes(user.Profiles, user.Scopes))
+	if err = uc.d.checkGrant(ctx, user.TenantID, in.Actor, domain.BuildPersonHolder(uc.d.isPlatform(user.TenantID)), granted, added); err != nil {
 		return domain.User{}, err
 	}
 	if !slices.Contains(profiles, domain.ProfileTenantAdmin) {
@@ -263,13 +259,16 @@ type EnableUser struct{ d Deps }
 
 func NewEnableUser(d Deps) *EnableUser { return &EnableUser{d: d} }
 
-// Execute lets a disabled user sign in again; the tokens revoked at the disable stay revoked.
+// Execute lets a disabled user sign in again, for who holds their scopes; the tokens revoked at the disable stay revoked.
 func (uc *EnableUser) Execute(ctx context.Context, in UserActionInput) (user domain.User, err error) {
 	ctx, span := startSpan(ctx, "enable_user")
 	defer func() { endSpan(span, err) }()
 
 	c := change{actor: in.Actor, action: domain.ActionUserEnabled, targetType: domain.TargetUser, targetID: in.UserID.String()}
 	user, err = findUser(ctx, uc.d, in.UserID)
+	if err == nil {
+		err = uc.d.checkOutranks(ctx, in.Actor, user)
+	}
 	if err == nil {
 		err = uc.d.Directory.EnableUser(ctx, user)
 		user.Enabled = true
@@ -281,8 +280,8 @@ type ResetUserMFA struct{ d Deps }
 
 func NewResetUserMFA(d Deps) *ResetUserMFA { return &ResetUserMFA{d: d} }
 
-// Execute clears the user's second factor so the next sign-in enrols a new one, and revokes its tokens. An admin
-// cannot reset its own MFA: that would let a stolen session replace the factor that protects it.
+// Execute clears the user's second factor so the next sign-in enrols a new one, and revokes its tokens, for who holds
+// the user's scopes. An admin cannot reset its own MFA: that would let a stolen session replace the factor that protects it.
 func (uc *ResetUserMFA) Execute(ctx context.Context, in UserActionInput) (user domain.User, err error) {
 	ctx, span := startSpan(ctx, "reset_user_mfa")
 	defer func() { endSpan(span, err) }()
@@ -293,10 +292,10 @@ func (uc *ResetUserMFA) Execute(ctx context.Context, in UserActionInput) (user d
 		err = errs.New(domain.ErrSelfMfaReset, "an admin cannot reset its own MFA")
 	}
 	if err == nil {
-		err = uc.d.checkStepUp(ctx, tenantID, in.Actor)
+		user, err = uc.d.Directory.FindUser(ctx, tenantID, in.UserID)
 	}
 	if err == nil {
-		user, err = uc.d.Directory.FindUser(ctx, tenantID, in.UserID)
+		err = uc.d.checkOutranks(ctx, in.Actor, user)
 	}
 	if err == nil {
 		err = uc.d.Directory.ResetUserMFA(ctx, user)

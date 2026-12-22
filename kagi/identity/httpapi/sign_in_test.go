@@ -70,7 +70,8 @@ func newSignInServer(t *testing.T, verifier domain.ConsoleClientVerifier, perSec
 		t.Fatal(err)
 	}
 	router, err := httpapi.NewRouter(httpapi.RouterConfig{
-		Verifier: verifierOfTokens, Resolver: knownTenants{}, Logger: slog.New(slog.DiscardHandler), DocsMode: httpapi.DocsProtected,
+		Installation: auth.InstallationSaaS,
+		Verifier:     verifierOfTokens, Resolver: knownTenants{}, Logger: slog.New(slog.DiscardHandler), DocsMode: httpapi.DocsProtected,
 		ConsoleClients: verifier, SignInRate: perSecond,
 		UseCases: httpapi.UseCases{
 			DiscoverSignIn: command.NewDiscoverSignIn(d), SignInWithPassword: command.NewSignInWithPassword(d),
@@ -78,7 +79,7 @@ func newSignInServer(t *testing.T, verifier domain.ConsoleClientVerifier, perSec
 			ConfirmMfaSetup: command.NewConfirmMfaSetup(d), VerifySignInMfa: command.NewVerifySignInMfa(d),
 			RequestPasswordReset: command.NewRequestPasswordReset(d), ConfirmPasswordReset: command.NewConfirmPasswordReset(d),
 			AcceptInvitation: command.NewAcceptInvitation(d),
-			Catalog:          d.Catalog, PlatformTenantID: d.Settings.PlatformTenantID,
+			Catalog:          d.Catalog, IsPlatform: d.Settings.IsPlatform,
 		},
 	})
 	if err != nil {
@@ -219,7 +220,7 @@ func TestPasswordResetAPIAcceptsEveryEmailAndSetsThePasswordOnce(t *testing.T) {
 func TestAcceptInvitationAPIUsesTheLinkUp(t *testing.T) {
 	s := newSignInServer(t, consoleVerifier{}, 0)
 	s.env.Mailer.Sends = true
-	operator := domain.Actor{Subject: "op", ClientID: "platform.console", TenantID: identitytest.PlatformID, Channel: domain.ChannelAPI, MFA: true}
+	operator := domain.Actor{Subject: "op", ClientID: "platform.console", TenantID: identitytest.PlatformID, Caller: auth.CallerOperator, Channel: domain.ChannelAPI, MFA: true}
 	_, err := command.NewInviteFirstAdmin(s.env.Deps).Execute(identitytest.WithTenant(context.Background(), identitytest.PlatformID),
 		command.InviteFirstAdminInput{Actor: operator, TenantID: identitytest.TenantID, Username: "bia", Email: "bia@acme.test"})
 	if err != nil {

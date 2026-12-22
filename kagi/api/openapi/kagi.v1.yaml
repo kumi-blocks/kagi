@@ -1185,11 +1185,24 @@ components:
         baseline:
           description: Held by every person of the tenant whatever their profiles; no profile or person write grants or revokes it
           type: boolean
+        callers:
+          description: "The kinds of caller that may hold it (ADR 42): person, app, operator or service:<name>; empty while the product's contract does not declare them"
+          items:
+            type: string
+          type:
+            - array
+            - "null"
         description:
           type: string
         fresh_mfa:
           description: A person's call needs a recent second factor (amr mfa and auth_time), whatever the tenant's policy; an app's is refused
           type: boolean
+        grants:
+          description: "What it gives to somebody else: a way to sign in, or an invitation sent only to the invited person"
+          enum:
+            - credential
+            - invitation
+          type: string
         label:
           $ref: "#/components/schemas/ScopeLabelBody"
           description: The page of the console the scope serves, in English and Portuguese, as the product's contract names it (Kagi's own catalog for kagi scopes)
@@ -1207,6 +1220,13 @@ components:
         step_up:
           description: A person's call needs a token that proves the second factor (amr mfa) when the tenant requires it; an app's passes
           type: boolean
+        tenant:
+          description: Whose data it acts on
+          enum:
+            - own
+            - customers
+            - installation
+          type: string
       required:
         - name
         - description
@@ -1216,6 +1236,7 @@ components:
         - step_up
         - fresh_mfa
         - separated
+        - callers
         - baseline
       type: object
     ScopeCatalogOutputBody:
@@ -1969,7 +1990,6 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     post:
-      description: Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
       operationId: createApp
       requestBody:
         content:
@@ -2064,13 +2084,13 @@ paths:
                     status: 403
                     title: Scope or profile the caller does not hold
                     type: https://kumi.dev/errors/KAGI-0011
-                KAGI-0012:
-                  summary: Multi-factor authentication required
+                KAGI-0050:
+                  summary: The scope is not for this kind of caller
                   value:
-                    code: KAGI-0012
+                    code: KAGI-0050
                     status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
+                    title: The scope is not for this kind of caller
+                    type: https://kumi.dev/errors/KAGI-0050
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -2093,7 +2113,7 @@ paths:
                         enum:
                           - KAGI-0010
                           - KAGI-0011
-                          - KAGI-0012
+                          - KAGI-0050
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -2172,7 +2192,7 @@ paths:
         - KAGI-0003
         - KAGI-0010
         - KAGI-0011
-        - KAGI-0012
+        - KAGI-0050
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -2184,7 +2204,6 @@ paths:
       x-kumi-surface: write
   /v1/apps/{app_id}:
     delete:
-      description: Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
       operationId: deleteApp
       parameters:
         - description: App id
@@ -2252,13 +2271,6 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
-                  value:
-                    code: KAGI-0012
-                    status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -2279,7 +2291,6 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -2376,7 +2387,6 @@ paths:
       tags:
         - Apps
       x-kumi-error-codes:
-        - KAGI-0012
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -2587,7 +2597,6 @@ paths:
       x-kumi-surface: query
   /v1/apps/{app_id}/scopes:
     put:
-      description: Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
       operationId: replaceAppScopes
       parameters:
         - description: App id
@@ -2687,13 +2696,13 @@ paths:
                     status: 403
                     title: Scope or profile the caller does not hold
                     type: https://kumi.dev/errors/KAGI-0011
-                KAGI-0012:
-                  summary: Multi-factor authentication required
+                KAGI-0050:
+                  summary: The scope is not for this kind of caller
                   value:
-                    code: KAGI-0012
+                    code: KAGI-0050
                     status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
+                    title: The scope is not for this kind of caller
+                    type: https://kumi.dev/errors/KAGI-0050
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -2716,7 +2725,7 @@ paths:
                         enum:
                           - KAGI-0010
                           - KAGI-0011
-                          - KAGI-0012
+                          - KAGI-0050
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -2816,7 +2825,7 @@ paths:
         - KAGI-0003
         - KAGI-0010
         - KAGI-0011
-        - KAGI-0012
+        - KAGI-0050
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -3187,9 +3196,12 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+      x-kumi-open:
+        class: token
+        reason: The console shows the brand to every person of the tenant.
       x-kumi-surface: query
     put:
-      description: Empty fields fall back to the defaults; the logos stay as they are. Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
+      description: Empty fields fall back to the defaults; the logos stay as they are.
       operationId: updateBranding
       requestBody:
         content:
@@ -3258,13 +3270,6 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
-                  value:
-                    code: KAGI-0012
-                    status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -3285,7 +3290,6 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -3361,7 +3365,6 @@ paths:
       tags:
         - Login settings
       x-kumi-error-codes:
-        - KAGI-0012
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -3373,7 +3376,7 @@ paths:
       x-kumi-surface: write
   /v1/branding/logo/{variant}:
     delete:
-      description: The console shows the name in its place. Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
+      description: The console shows the name in its place.
       operationId: deleteBrandingLogo
       parameters:
         - in: path
@@ -3441,13 +3444,6 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
-                  value:
-                    code: KAGI-0012
-                    status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -3468,7 +3464,6 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -3586,7 +3581,6 @@ paths:
       tags:
         - Login settings
       x-kumi-error-codes:
-        - KAGI-0012
         - KAGI-0027
         - KUMI-0001
         - KUMI-0002
@@ -3823,9 +3817,12 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+      x-kumi-open:
+        class: token
+        reason: The console shows the brand to every person of the tenant.
       x-kumi-surface: query
     put:
-      description: "The body is the image itself: PNG, JPEG or WebP, told by its content and not by Content-Type; SVG is refused. At most 512 KiB, from 32x32 to 1024x1024 pixels and 1 million pixels. Kagi decodes it and stores it again as PNG, without metadata, in KAGI_BRANDING_BUCKET; the logo it replaces is removed. Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes."
+      description: "The body is the image itself: PNG, JPEG or WebP, told by its content and not by Content-Type; SVG is refused. At most 512 KiB, from 32x32 to 1024x1024 pixels and 1 million pixels. Kagi decodes it and stores it again as PNG, without metadata, in KAGI_BRANDING_BUCKET; the logo it replaces is removed."
       operationId: replaceBrandingLogo
       parameters:
         - description: light for a light background, dark for a dark one
@@ -3925,13 +3922,6 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
-                  value:
-                    code: KAGI-0012
-                    status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -3952,7 +3942,6 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -4112,7 +4101,6 @@ paths:
       tags:
         - Login settings
       x-kumi-error-codes:
-        - KAGI-0012
         - KAGI-0027
         - KAGI-0028
         - KAGI-0029
@@ -4297,7 +4285,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     post:
-      description: "The domain is pending until POST /v1/identity-domains/{domain}/verify finds its TXT record. Only the exact domain: each subdomain is claimed apart. Public email domains and public suffixes are refused (KAGI-0041). Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes."
+      description: "The domain is pending until POST /v1/identity-domains/{domain}/verify finds its TXT record. Only the exact domain: each subdomain is claimed apart. Public email domains and public suffixes are refused (KAGI-0041). Only a person who holds every scope of the tenant-admin changes how the tenant signs in."
       operationId: claimIdentityDomain
       requestBody:
         content:
@@ -4374,13 +4362,13 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
                   value:
-                    code: KAGI-0012
+                    code: KAGI-0011
                     status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -4401,7 +4389,7 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
+                          - KAGI-0011
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -4498,7 +4486,7 @@ paths:
       tags:
         - Identity providers
       x-kumi-error-codes:
-        - KAGI-0012
+        - KAGI-0011
         - KAGI-0041
         - KUMI-0001
         - KUMI-0002
@@ -4512,7 +4500,7 @@ paths:
       x-kumi-surface: write
   /v1/identity-domains/{domain}:
     delete:
-      description: A verified domain is free for another tenant to verify. Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
+      description: A verified domain is free for another tenant to verify. Only a person who holds every scope of the tenant-admin changes how the tenant signs in.
       operationId: deleteIdentityDomain
       parameters:
         - description: The domain, as example.com
@@ -4581,13 +4569,13 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
                   value:
-                    code: KAGI-0012
+                    code: KAGI-0011
                     status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -4608,7 +4596,7 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
+                          - KAGI-0011
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -4705,7 +4693,7 @@ paths:
       tags:
         - Identity providers
       x-kumi-error-codes:
-        - KAGI-0012
+        - KAGI-0011
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -4718,7 +4706,7 @@ paths:
       x-kumi-surface: write
   /v1/identity-domains/{domain}/verify:
     post:
-      description: Kagi reads the TXT record now. A record without the claim's value answers KAGI-0042; a domain another tenant verified first answers KAGI-0040. Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
+      description: Kagi reads the TXT record now. A record without the claim's value answers KAGI-0042; a domain another tenant verified first answers KAGI-0040. Only a person who holds every scope of the tenant-admin changes how the tenant signs in.
       operationId: verifyIdentityDomain
       parameters:
         - description: The domain, as example.com
@@ -4791,13 +4779,13 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
                   value:
-                    code: KAGI-0012
+                    code: KAGI-0011
                     status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -4818,7 +4806,7 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
+                          - KAGI-0011
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -4944,7 +4932,7 @@ paths:
       tags:
         - Identity providers
       x-kumi-error-codes:
-        - KAGI-0012
+        - KAGI-0011
         - KAGI-0040
         - KAGI-0042
         - KUMI-0001
@@ -5319,7 +5307,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     post:
-      description: An oidc provider is saved only when its issuer answers its discovery document (KAGI-0026 otherwise). Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
+      description: An oidc provider is saved only when its issuer answers its discovery document (KAGI-0026 otherwise). Only a person who holds every scope of the tenant-admin changes how the tenant signs in.
       operationId: createIdentityProvider
       requestBody:
         content:
@@ -5396,13 +5384,13 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
                   value:
-                    code: KAGI-0012
+                    code: KAGI-0011
                     status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -5423,7 +5411,7 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
+                          - KAGI-0011
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -5520,7 +5508,7 @@ paths:
       tags:
         - Identity providers
       x-kumi-error-codes:
-        - KAGI-0012
+        - KAGI-0011
         - KAGI-0026
         - KUMI-0001
         - KUMI-0002
@@ -5534,7 +5522,7 @@ paths:
       x-kumi-surface: write
   /v1/identity-providers/{provider_name}:
     delete:
-      description: Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
+      description: Only a person who holds every scope of the tenant-admin changes how the tenant signs in.
       operationId: deleteIdentityProvider
       parameters:
         - description: Provider name
@@ -5602,13 +5590,13 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
                   value:
-                    code: KAGI-0012
+                    code: KAGI-0011
                     status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -5629,7 +5617,7 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
+                          - KAGI-0011
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -5726,7 +5714,7 @@ paths:
       tags:
         - Identity providers
       x-kumi-error-codes:
-        - KAGI-0012
+        - KAGI-0011
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -5936,7 +5924,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     put:
-      description: Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
+      description: Only a person who holds every scope of the tenant-admin changes how the tenant signs in.
       operationId: replaceIdentityProvider
       parameters:
         - description: Provider name
@@ -6022,13 +6010,13 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
                   value:
-                    code: KAGI-0012
+                    code: KAGI-0011
                     status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -6049,7 +6037,7 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
+                          - KAGI-0011
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -6146,7 +6134,7 @@ paths:
       tags:
         - Identity providers
       x-kumi-error-codes:
-        - KAGI-0012
+        - KAGI-0011
         - KAGI-0026
         - KUMI-0001
         - KUMI-0002
@@ -6327,7 +6315,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     put:
-      description: Kagi applies the console key at the console sign-in (the browser's IP of the BFF's assertion) and at the refresh, and the api key at client_credentials, refusing with ip_not_allowed; the console's BFF applies the console key to every call of the session. An app cannot save an api key that leaves its own IP out. Asks a token with amr mfa from a person when the tenant requires the second factor.
+      description: Kagi applies the console key at the console sign-in (the browser's IP of the BFF's assertion) and at the refresh, and the api key at client_credentials, refusing with ip_not_allowed; the console's BFF applies the console key to every call of the session. An app cannot save an api key that leaves its own IP out.
       operationId: replaceIpAllowlist
       requestBody:
         content:
@@ -6396,13 +6384,6 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
-                  value:
-                    code: KAGI-0012
-                    status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -6423,7 +6404,6 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -6520,7 +6500,6 @@ paths:
       tags:
         - Login settings
       x-kumi-error-codes:
-        - KAGI-0012
         - KAGI-0025
         - KUMI-0001
         - KUMI-0002
@@ -6533,7 +6512,6 @@ paths:
       x-kumi-surface: write
   /v1/keys:
     get:
-      description: Platform tenant only.
       operationId: listSigningKeys
       responses:
         "200":
@@ -6702,7 +6680,7 @@ paths:
       x-kumi-surface: query
   /v1/keys/rotate:
     post:
-      description: Platform tenant only. The new version is published at once and signs after the activation delay; a key provider that does not rotate answers 409. Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
+      description: The new version is published at once and signs after the activation delay; a key provider that does not rotate answers 409.
       operationId: rotateSigningKey
       responses:
         "202":
@@ -6765,13 +6743,6 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
-                  value:
-                    code: KAGI-0012
-                    status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -6792,7 +6763,6 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -6890,7 +6860,6 @@ paths:
         - Signing keys
       x-kumi-error-codes:
         - KAGI-0007
-        - KAGI-0012
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -6902,6 +6871,7 @@ paths:
       x-kumi-surface: write
   /v1/messaging/email:
     delete:
+      description: Only a person who holds every scope of the tenant-admin changes how the tenant signs in.
       operationId: deleteEmailProvider
       responses:
         "204":
@@ -6960,6 +6930,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
+                  value:
+                    code: KAGI-0011
+                    status: 403
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -6980,6 +6957,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KAGI-0011
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -7076,6 +7054,7 @@ paths:
       tags:
         - Messaging
       x-kumi-error-codes:
+        - KAGI-0011
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -7276,7 +7255,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     put:
-      description: An SMTP server. The host must resolve to a public address unless the installation allows private ones.
+      description: An SMTP server. The host must resolve to a public address unless the installation allows private ones. Only a person who holds every scope of the tenant-admin changes how the tenant signs in.
       operationId: saveEmailProvider
       requestBody:
         content:
@@ -7345,6 +7324,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
+                  value:
+                    code: KAGI-0011
+                    status: 403
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -7365,6 +7351,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KAGI-0011
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -7440,6 +7427,7 @@ paths:
       tags:
         - Messaging
       x-kumi-error-codes:
+        - KAGI-0011
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -7451,6 +7439,7 @@ paths:
       x-kumi-surface: write
   /v1/messaging/email/test:
     post:
+      description: Only a person who holds every scope of the tenant-admin changes how the tenant signs in.
       operationId: testEmailProvider
       requestBody:
         content:
@@ -7515,6 +7504,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
+                  value:
+                    code: KAGI-0011
+                    status: 403
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -7535,6 +7531,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KAGI-0011
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -7653,6 +7650,7 @@ paths:
         - Messaging
       x-kumi-error-codes:
         - KAGI-0008
+        - KAGI-0011
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -7665,6 +7663,7 @@ paths:
       x-kumi-surface: write
   /v1/messaging/sms:
     delete:
+      description: Only a person who holds every scope of the tenant-admin changes how the tenant signs in.
       operationId: deleteSmsProvider
       responses:
         "204":
@@ -7723,6 +7722,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
+                  value:
+                    code: KAGI-0011
+                    status: 403
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -7743,6 +7749,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KAGI-0011
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -7839,6 +7846,7 @@ paths:
       tags:
         - Messaging
       x-kumi-error-codes:
+        - KAGI-0011
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -8039,7 +8047,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     put:
-      description: An HTTP gateway. The endpoint must resolve to a public address unless the installation allows private ones.
+      description: An HTTP gateway. The endpoint must resolve to a public address unless the installation allows private ones. Only a person who holds every scope of the tenant-admin changes how the tenant signs in.
       operationId: saveSmsProvider
       requestBody:
         content:
@@ -8108,6 +8116,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
+                  value:
+                    code: KAGI-0011
+                    status: 403
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -8128,6 +8143,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KAGI-0011
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -8203,6 +8219,7 @@ paths:
       tags:
         - Messaging
       x-kumi-error-codes:
+        - KAGI-0011
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -8214,6 +8231,7 @@ paths:
       x-kumi-surface: write
   /v1/messaging/sms/test:
     post:
+      description: Only a person who holds every scope of the tenant-admin changes how the tenant signs in.
       operationId: testSmsProvider
       requestBody:
         content:
@@ -8278,6 +8296,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
+                  value:
+                    code: KAGI-0011
+                    status: 403
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -8298,6 +8323,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KAGI-0011
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -8416,6 +8442,7 @@ paths:
         - Messaging
       x-kumi-error-codes:
         - KAGI-0008
+        - KAGI-0011
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -8595,7 +8622,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     put:
-      description: Required by default. Turning it off needs a person's token with amr mfa and is refused in the platform tenant; off, the console sign-in ends at the password (next done) unless it sends step_up, the step_up scopes ask nothing, the fresh_mfa ones still ask, and the people's tokens carry kumi_mfa optional, which lets the products take their money calls without amr mfa, still bound to DPoP. Turning it on asks the second factor of everyone again from their next sign-in.
+      description: Required by default. Turning it off needs a token with amr mfa and is refused in the platform tenant; off, the console sign-in ends at the password (next done) unless it sends step_up, the step_up scopes ask nothing, the fresh_mfa ones still ask, and the people's tokens carry kumi_mfa optional, which lets the products take their money calls without amr mfa, still bound to DPoP. Turning it on asks the second factor of everyone again from their next sign-in. Only a person who holds every scope of the tenant-admin changes how the tenant signs in.
       operationId: updateMfaPolicy
       requestBody:
         content:
@@ -8664,6 +8691,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
+                  value:
+                    code: KAGI-0011
+                    status: 403
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KAGI-0012:
                   summary: Multi-factor authentication required
                   value:
@@ -8691,6 +8725,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KAGI-0011
                           - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
@@ -8788,6 +8823,7 @@ paths:
       tags:
         - Login settings
       x-kumi-error-codes:
+        - KAGI-0011
         - KAGI-0012
         - KAGI-0023
         - KUMI-0001
@@ -8968,7 +9004,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     put:
-      description: The same rule applies to the API and to the login pages; it is checked when a password is set. Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
+      description: The same rule applies to the API and to the login pages; it is checked when a password is set.
       operationId: updatePasswordPolicy
       requestBody:
         content:
@@ -9037,13 +9073,6 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
-                  value:
-                    code: KAGI-0012
-                    status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -9064,7 +9093,6 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -9140,7 +9168,6 @@ paths:
       tags:
         - Login settings
       x-kumi-error-codes:
-        - KAGI-0012
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -9319,7 +9346,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     put:
-      description: Turning it on needs the installation's email provider (KAGI_PASSWORD_RESET_EMAIL); a tenant's own provider does not send reset links. Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
+      description: Turning it on needs the installation's email provider (KAGI_PASSWORD_RESET_EMAIL); a tenant's own provider does not send reset links.
       operationId: updatePasswordRecovery
       requestBody:
         content:
@@ -9388,13 +9415,6 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
-                  value:
-                    code: KAGI-0012
-                    status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -9415,7 +9435,6 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -9513,7 +9532,6 @@ paths:
         - Login settings
       x-kumi-error-codes:
         - KAGI-0006
-        - KAGI-0012
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -9784,13 +9802,13 @@ paths:
                     status: 403
                     title: Scope or profile the caller does not hold
                     type: https://kumi.dev/errors/KAGI-0011
-                KAGI-0012:
-                  summary: Multi-factor authentication required
+                KAGI-0050:
+                  summary: The scope is not for this kind of caller
                   value:
-                    code: KAGI-0012
+                    code: KAGI-0050
                     status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
+                    title: The scope is not for this kind of caller
+                    type: https://kumi.dev/errors/KAGI-0050
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -9813,7 +9831,7 @@ paths:
                         enum:
                           - KAGI-0010
                           - KAGI-0011
-                          - KAGI-0012
+                          - KAGI-0050
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -9913,7 +9931,7 @@ paths:
         - KAGI-0003
         - KAGI-0010
         - KAGI-0011
-        - KAGI-0012
+        - KAGI-0050
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -9992,13 +10010,6 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
-                  value:
-                    code: KAGI-0012
-                    status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -10019,7 +10030,6 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -10151,7 +10161,6 @@ paths:
       tags:
         - Profiles
       x-kumi-error-codes:
-        - KAGI-0012
         - KAGI-0022
         - KUMI-0001
         - KUMI-0002
@@ -10459,13 +10468,13 @@ paths:
                     status: 403
                     title: Scope or profile the caller does not hold
                     type: https://kumi.dev/errors/KAGI-0011
-                KAGI-0012:
-                  summary: Multi-factor authentication required
+                KAGI-0050:
+                  summary: The scope is not for this kind of caller
                   value:
-                    code: KAGI-0012
+                    code: KAGI-0050
                     status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
+                    title: The scope is not for this kind of caller
+                    type: https://kumi.dev/errors/KAGI-0050
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -10488,7 +10497,7 @@ paths:
                         enum:
                           - KAGI-0010
                           - KAGI-0011
-                          - KAGI-0012
+                          - KAGI-0050
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -10609,7 +10618,7 @@ paths:
         - KAGI-0003
         - KAGI-0010
         - KAGI-0011
-        - KAGI-0012
+        - KAGI-0050
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -10788,6 +10797,9 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+      x-kumi-open:
+        class: token
+        reason: The console builds the forms of every tenant from the catalog, which has no data of the tenant.
       x-kumi-surface: query
   /v1/sign-in-policy:
     get:
@@ -10958,7 +10970,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     put:
-      description: "required needs a provider on the console, a verified domain and an active tenant-admin with the emergency mark and the second factor (sso_policy_locked otherwise), and makes the password of every person without the mark unusable at once, each one in the audit: discover then answers password false, the password sign-in and the recovery serve only the emergency access, which always asks the second factor. Back to optional, those people need a new password, by recovery or a temporary one. Deleting the console's last provider turns it back to optional. Asks a token with amr mfa from a person when the tenant requires the second factor."
+      description: "required needs a provider on the console, a verified domain and an active tenant-admin with the emergency mark and the second factor (sso_policy_locked otherwise), and makes the password of every person without the mark unusable at once, each one in the audit: discover then answers password false, the password sign-in and the recovery serve only the emergency access, which always asks the second factor. Back to optional, those people need a new password, by recovery or a temporary one. Deleting the console's last provider turns it back to optional. Only a person who holds every scope of the tenant-admin changes how the tenant signs in."
       operationId: updateSignInPolicy
       requestBody:
         content:
@@ -11027,13 +11039,13 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
                   value:
-                    code: KAGI-0012
+                    code: KAGI-0011
                     status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -11054,7 +11066,7 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
+                          - KAGI-0011
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -11151,7 +11163,7 @@ paths:
       tags:
         - Login settings
       x-kumi-error-codes:
-        - KAGI-0012
+        - KAGI-0011
         - KAGI-0045
         - KUMI-0001
         - KUMI-0002
@@ -11366,6 +11378,9 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+      x-kumi-open:
+        class: console
+        reason: "The sign-in of the console: nobody has a token yet, and the assertion of the console proves its client."
       x-kumi-surface: query
   /v1/sign-in/invitation/accept:
     post:
@@ -11625,6 +11640,9 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+      x-kumi-open:
+        class: console
+        reason: "The sign-in of the console: nobody has a token yet, and the assertion of the console proves its client."
       x-kumi-surface: write
   /v1/sign-in/mfa/confirm:
     post:
@@ -11852,6 +11870,9 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+      x-kumi-open:
+        class: console
+        reason: "The sign-in of the console: nobody has a token yet, and the assertion of the console proves its client."
       x-kumi-surface: write
   /v1/sign-in/mfa/setup:
     post:
@@ -12061,6 +12082,9 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+      x-kumi-open:
+        class: console
+        reason: "The sign-in of the console: nobody has a token yet, and the assertion of the console proves its client."
       x-kumi-surface: write
   /v1/sign-in/mfa/verify:
     post:
@@ -12288,6 +12312,9 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+      x-kumi-open:
+        class: console
+        reason: "The sign-in of the console: nobody has a token yet, and the assertion of the console proves its client."
       x-kumi-surface: write
   /v1/sign-in/password:
     post:
@@ -12533,6 +12560,9 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+      x-kumi-open:
+        class: console
+        reason: "The sign-in of the console: nobody has a token yet, and the assertion of the console proves its client."
       x-kumi-surface: write
   /v1/sign-in/password-change:
     post:
@@ -12751,6 +12781,9 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+      x-kumi-open:
+        class: console
+        reason: "The sign-in of the console: nobody has a token yet, and the assertion of the console proves its client."
       x-kumi-surface: write
   /v1/sign-in/password-reset:
     post:
@@ -12952,6 +12985,9 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+      x-kumi-open:
+        class: console
+        reason: "The sign-in of the console: nobody has a token yet, and the assertion of the console proves its client."
       x-kumi-surface: write
   /v1/sign-in/password-reset/confirm:
     post:
@@ -13171,6 +13207,9 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+      x-kumi-open:
+        class: console
+        reason: "The sign-in of the console: nobody has a token yet, and the assertion of the console proves its client."
       x-kumi-surface: write
   /v1/sign-in/sso/finish:
     post:
@@ -13416,6 +13455,9 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+      x-kumi-open:
+        class: console
+        reason: "The sign-in of the console: nobody has a token yet, and the assertion of the console proves its client."
       x-kumi-surface: write
   /v1/sign-in/sso/start:
     post:
@@ -13647,6 +13689,9 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+      x-kumi-open:
+        class: console
+        reason: "The sign-in of the console: nobody has a token yet, and the assertion of the console proves its client."
       x-kumi-surface: write
   /v1/system-settings:
     get:
@@ -13815,9 +13860,11 @@ paths:
         - KUMI-0013
         - KUMI-0014
         - KUMI-0015
+      x-kumi-open:
+        class: token
+        reason: Every screen of the console shows dates in the zone of the tenant.
       x-kumi-surface: query
     put:
-      description: Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
       operationId: updateSystemSettings
       requestBody:
         content:
@@ -13886,13 +13933,6 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
-                  value:
-                    code: KAGI-0012
-                    status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -13913,7 +13953,6 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -13989,7 +14028,6 @@ paths:
       tags:
         - Login settings
       x-kumi-error-codes:
-        - KAGI-0012
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -14001,7 +14039,7 @@ paths:
       x-kumi-surface: write
   /v1/tenants/{tenant_id}:
     put:
-      description: "Platform tenant only, for the Kanri (ADR 21): creates the organization, the console and the admin app when missing, enables them when the status is active and disables them otherwise, revoking every token of the tenant when it leaves active, and keeps the products and extensions. The version already applied changes nothing; an older one answers 409 with applied_version."
+      description: "For the Kanri (ADR 21): creates the organization, the console and the admin app when missing, enables them when the status is active and disables them otherwise, revoking every token of the tenant when it leaves active, and keeps the products and extensions. The version already applied changes nothing; an older one answers 409 with applied_version."
       operationId: applyTenantState
       parameters:
         - description: Tenant id, the tid of its tokens
@@ -14204,7 +14242,7 @@ paths:
           description: Service Unavailable
       security:
         - bearerAuth:
-            - kagi:tenants:write
+            - kagi:tenants:apply
       summary: Apply the state of a tenant from the Kanri
       tags:
         - Tenants
@@ -14222,7 +14260,7 @@ paths:
       x-kumi-surface: write
   /v1/tenants/{tenant_id}/identity-domains/{domain}/release:
     post:
-      description: "For a dispute the support settles: the tenant loses its claim, and both audit logs record it. Only a person of the platform tenant, with a token that proves MFA (amr mfa); an app is refused."
+      description: "For a dispute the support settles: the tenant loses its claim, and both audit logs record it."
       operationId: releaseTenantDomain
       parameters:
         - description: Tenant that loses the domain
@@ -14297,13 +14335,6 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
-                  value:
-                    code: KAGI-0012
-                    status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -14324,7 +14355,6 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -14416,12 +14446,11 @@ paths:
           description: Service Unavailable
       security:
         - bearerAuth:
-            - kagi:tenants:write
+            - kagi:domains:release
       summary: Release the email domain of a tenant
       tags:
         - Tenants
       x-kumi-error-codes:
-        - KAGI-0012
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -14434,7 +14463,7 @@ paths:
       x-kumi-surface: write
   /v1/tenants/{tenant_id}/invitations:
     get:
-      description: Newest first, and never the tenant's people. Platform tenant only, with a token that proves MFA (amr mfa); the audit goes to the platform tenant and to the customer tenant.
+      description: Newest first, and never the tenant's people. The audit goes to the platform tenant and to the customer tenant.
       operationId: listInvitations
       parameters:
         - description: Customer tenant
@@ -14528,13 +14557,6 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
-                  value:
-                    code: KAGI-0012
-                    status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -14555,7 +14577,6 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -14647,12 +14668,11 @@ paths:
           description: Service Unavailable
       security:
         - bearerAuth:
-            - kagi:tenants:onboard
+            - kagi:tenants:invite
       summary: List the invitations of a customer tenant's first admin
       tags:
         - Tenants
       x-kumi-error-codes:
-        - KAGI-0012
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -14665,7 +14685,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     post:
-      description: "Sends a single-use link to the email, where the person chooses a password and becomes a tenant-admin. The link goes only in the email: no answer, audit entry or log has it. A tenant has one invitation: a new one cancels the former and removes the person who accepted it without entering. It works only until a person enters the tenant, by password or by SSO: after that the answer is KAGI-0047, whatever becomes of that person. Platform tenant only, with a token that proves MFA (amr mfa); the audit goes to the platform tenant and to the customer tenant."
+      description: "Sends a single-use link to the email, where the person chooses a password and becomes a tenant-admin. The link goes only in the email: no answer, audit entry or log has it. A tenant has one invitation: a new one cancels the former and removes the person who accepted it without entering. It works only until a person enters the tenant, by password or by SSO: after that the answer is KAGI-0047, whatever becomes of that person. The audit goes to the platform tenant and to the customer tenant."
       operationId: inviteFirstAdmin
       parameters:
         - description: Customer tenant
@@ -14743,13 +14763,6 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
-                  value:
-                    code: KAGI-0012
-                    status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -14770,7 +14783,6 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -14928,13 +14940,12 @@ paths:
           description: Service Unavailable
       security:
         - bearerAuth:
-            - kagi:tenants:onboard
+            - kagi:tenants:invite
       summary: Invite the first admin of a customer tenant
       tags:
         - Tenants
       x-kumi-error-codes:
         - KAGI-0008
-        - KAGI-0012
         - KAGI-0020
         - KAGI-0047
         - KAGI-0048
@@ -14951,7 +14962,7 @@ paths:
       x-kumi-surface: write
   /v1/tenants/{tenant_id}/invitations/{invitation_id}/cancel:
     post:
-      description: "The link stops working, and the person who accepted it without entering is removed. It works only until a person enters the tenant, by password or by SSO: after that the answer is KAGI-0047, whatever becomes of that person. Platform tenant only, with a token that proves MFA (amr mfa); the audit goes to the platform tenant and to the customer tenant."
+      description: "The link stops working, and the person who accepted it without entering is removed. It works only until a person enters the tenant, by password or by SSO: after that the answer is KAGI-0047, whatever becomes of that person. The audit goes to the platform tenant and to the customer tenant."
       operationId: cancelInvitation
       parameters:
         - description: Customer tenant
@@ -15029,13 +15040,6 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
-                  value:
-                    code: KAGI-0012
-                    status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -15056,7 +15060,6 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -15177,12 +15180,11 @@ paths:
           description: Service Unavailable
       security:
         - bearerAuth:
-            - kagi:tenants:onboard
+            - kagi:tenants:invite
       summary: Cancel an invitation
       tags:
         - Tenants
       x-kumi-error-codes:
-        - KAGI-0012
         - KAGI-0013
         - KAGI-0047
         - KUMI-0001
@@ -15197,7 +15199,7 @@ paths:
       x-kumi-surface: write
   /v1/tenants/{tenant_id}/invitations/{invitation_id}/resend:
     post:
-      description: "Only while nobody accepted it; the previous link stops working and the expiry starts again. The link goes only in the email: no answer, audit entry or log has it. It works only until a person enters the tenant, by password or by SSO: after that the answer is KAGI-0047, whatever becomes of that person. Platform tenant only, with a token that proves MFA (amr mfa); the audit goes to the platform tenant and to the customer tenant."
+      description: "Only while nobody accepted it; the previous link stops working and the expiry starts again. The link goes only in the email: no answer, audit entry or log has it. It works only until a person enters the tenant, by password or by SSO: after that the answer is KAGI-0047, whatever becomes of that person. The audit goes to the platform tenant and to the customer tenant."
       operationId: resendInvitation
       parameters:
         - description: Customer tenant
@@ -15275,13 +15277,6 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
-                  value:
-                    code: KAGI-0012
-                    status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -15302,7 +15297,6 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -15452,13 +15446,12 @@ paths:
           description: Service Unavailable
       security:
         - bearerAuth:
-            - kagi:tenants:onboard
+            - kagi:tenants:invite
       summary: Send a new link of an invitation
       tags:
         - Tenants
       x-kumi-error-codes:
         - KAGI-0008
-        - KAGI-0012
         - KAGI-0013
         - KAGI-0047
         - KAGI-0048
@@ -15665,7 +15658,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     post:
-      description: "Without a password Kagi issues a temporary one, answered only once: the user's first sign-in must change it before temporary_password_expires_at, after which it no longer signs in. With initial_credential sso the person has no usable password and the answer no credential: the first sign-in through the tenant's provider links them. Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes."
+      description: "Without a password Kagi issues a temporary one, answered only once: the user's first sign-in must change it before temporary_password_expires_at, after which it no longer signs in. With initial_credential sso the person has no usable password and the answer no credential: the first sign-in through the tenant's provider links them."
       operationId: createUser
       requestBody:
         content:
@@ -15768,13 +15761,13 @@ paths:
                     status: 403
                     title: Scope or profile the caller does not hold
                     type: https://kumi.dev/errors/KAGI-0011
-                KAGI-0012:
-                  summary: Multi-factor authentication required
+                KAGI-0050:
+                  summary: The scope is not for this kind of caller
                   value:
-                    code: KAGI-0012
+                    code: KAGI-0050
                     status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
+                    title: The scope is not for this kind of caller
+                    type: https://kumi.dev/errors/KAGI-0050
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -15797,7 +15790,7 @@ paths:
                         enum:
                           - KAGI-0010
                           - KAGI-0011
-                          - KAGI-0012
+                          - KAGI-0050
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -15906,8 +15899,8 @@ paths:
         - KAGI-0004
         - KAGI-0010
         - KAGI-0011
-        - KAGI-0012
         - KAGI-0020
+        - KAGI-0050
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -16119,7 +16112,7 @@ paths:
       x-kumi-surface: query
   /v1/users/{user_id}/access:
     put:
-      description: Taking the tenant-admin from the last enabled person who has it answers 409. Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
+      description: Taking the tenant-admin from the last enabled person who has it answers 409.
       operationId: updateUserAccess
       parameters:
         - description: User id
@@ -16219,13 +16212,13 @@ paths:
                     status: 403
                     title: Scope or profile the caller does not hold
                     type: https://kumi.dev/errors/KAGI-0011
-                KAGI-0012:
-                  summary: Multi-factor authentication required
+                KAGI-0050:
+                  summary: The scope is not for this kind of caller
                   value:
-                    code: KAGI-0012
+                    code: KAGI-0050
                     status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
+                    title: The scope is not for this kind of caller
+                    type: https://kumi.dev/errors/KAGI-0050
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -16248,7 +16241,7 @@ paths:
                         enum:
                           - KAGI-0010
                           - KAGI-0011
-                          - KAGI-0012
+                          - KAGI-0050
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -16369,8 +16362,8 @@ paths:
         - KAGI-0003
         - KAGI-0010
         - KAGI-0011
-        - KAGI-0012
         - KAGI-0021
+        - KAGI-0050
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -16383,7 +16376,7 @@ paths:
       x-kumi-surface: write
   /v1/users/{user_id}/break-glass:
     put:
-      description: In a tenant that requires SSO only the people with the mark sign in by password, always with the second factor. Unmarking the last active tenant-admin with the mark and the second factor of such a tenant is last_break_glass.
+      description: In a tenant that requires SSO only the people with the mark sign in by password, always with the second factor. Unmarking the last active tenant-admin with the mark and the second factor of such a tenant is last_break_glass. It takes a caller who holds every scope the person holds.
       operationId: updateUserBreakGlass
       parameters:
         - description: User id
@@ -16461,13 +16454,13 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
                   value:
-                    code: KAGI-0012
+                    code: KAGI-0011
                     status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -16488,7 +16481,7 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
+                          - KAGI-0011
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -16606,7 +16599,7 @@ paths:
       tags:
         - Users
       x-kumi-error-codes:
-        - KAGI-0012
+        - KAGI-0011
         - KAGI-0046
         - KUMI-0001
         - KUMI-0002
@@ -16921,6 +16914,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
+                  value:
+                    code: KAGI-0011
+                    status: 403
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -16941,6 +16941,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KAGI-0011
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -17037,6 +17038,7 @@ paths:
       tags:
         - Users
       x-kumi-error-codes:
+        - KAGI-0011
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -17248,7 +17250,7 @@ paths:
       x-kumi-surface: query
   /v1/users/{user_id}/federated-identities/{provider_name}:
     delete:
-      description: "The next sign-in through the provider links again by the rules of the first: a verified email in a verified domain."
+      description: "The next sign-in through the provider links again by the rules of the first: a verified email in a verified domain. It takes a caller who holds every scope the person holds."
       operationId: unlinkFederatedIdentity
       parameters:
         - description: User id
@@ -17324,13 +17326,13 @@ paths:
           content:
             application/problem+json:
               examples:
-                KAGI-0012:
-                  summary: Multi-factor authentication required
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
                   value:
-                    code: KAGI-0012
+                    code: KAGI-0011
                     status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -17351,7 +17353,7 @@ paths:
                   - properties:
                       code:
                         enum:
-                          - KAGI-0012
+                          - KAGI-0011
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -17448,7 +17450,7 @@ paths:
       tags:
         - Users
       x-kumi-error-codes:
-        - KAGI-0012
+        - KAGI-0011
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -17539,13 +17541,13 @@ paths:
                     status: 403
                     title: Cannot reset the caller's own MFA
                     type: https://kumi.dev/errors/KAGI-0005
-                KAGI-0012:
-                  summary: Multi-factor authentication required
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
                   value:
-                    code: KAGI-0012
+                    code: KAGI-0011
                     status: 403
-                    title: Multi-factor authentication required
-                    type: https://kumi.dev/errors/KAGI-0012
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -17567,7 +17569,7 @@ paths:
                       code:
                         enum:
                           - KAGI-0005
-                          - KAGI-0012
+                          - KAGI-0011
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -17665,7 +17667,7 @@ paths:
         - Users
       x-kumi-error-codes:
         - KAGI-0005
-        - KAGI-0012
+        - KAGI-0011
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -18052,6 +18054,10 @@ x-kumi-errors:
     name: invitation_expired
     status: 401
     title: The invitation expired, was cancelled or was already used; ask whoever invited you for a new one
+  - code: KAGI-0050
+    name: scope_caller_refused
+    status: 403
+    title: The scope is not for this kind of caller
   - code: KUMI-0001
     name: validation_failed
     status: 400
@@ -18096,3 +18102,236 @@ x-kumi-errors:
     name: unavailable
     status: 503
     title: Service unavailable
+x-kumi-scopes:
+  module: kagi
+  scopes:
+    - name: kagi:users:read
+      description: Read the people of the tenant
+      label:
+        en: People
+        pt: Pessoas
+      callers:
+        - person
+        - app
+      tenant: own
+    - name: kagi:users:write
+      description: Create people and change their profiles and scopes
+      label:
+        en: People
+        pt: Pessoas
+      callers:
+        - person
+        - app
+      tenant: own
+      grants: credential
+      marks:
+        - step_up
+    - name: kagi:users:status
+      description: Disable, enable and unlock people
+      label:
+        en: People
+        pt: Pessoas
+      callers:
+        - person
+        - app
+      tenant: own
+    - name: kagi:users:mfa
+      description: Reset the second factor of other people
+      label:
+        en: People
+        pt: Pessoas
+      callers:
+        - person
+      tenant: own
+      grants: credential
+      marks:
+        - fresh_mfa
+    - name: kagi:profiles:read
+      description: Read the profiles of the tenant
+      label:
+        en: Profiles
+        pt: Perfis
+      callers:
+        - person
+        - app
+      tenant: own
+    - name: kagi:profiles:write
+      description: Create, change and delete the profiles of the tenant
+      label:
+        en: Profiles
+        pt: Perfis
+      callers:
+        - person
+        - app
+      tenant: own
+      grants: credential
+      marks:
+        - step_up
+    - name: kagi:apps:read
+      description: Read apps
+      label:
+        en: Apps
+        pt: Apps
+      callers:
+        - person
+        - app
+      tenant: own
+    - name: kagi:apps:write
+      description: Create and delete apps and change their scopes
+      label:
+        en: Apps
+        pt: Apps
+      callers:
+        - person
+        - app
+      tenant: own
+      grants: credential
+      marks:
+        - step_up
+    - name: kagi:idps:read
+      description: Read the identity providers of the tenant
+      label:
+        en: Single sign-on
+        pt: Login único
+      callers:
+        - person
+        - app
+      tenant: own
+    - name: kagi:idps:write
+      description: Add, change and remove the identity providers of the tenant
+      label:
+        en: Single sign-on
+        pt: Login único
+      callers:
+        - person
+      tenant: own
+      grants: credential
+      marks:
+        - fresh_mfa
+    - name: kagi:policies:read
+      description: "Read the sign-in policy: password, recovery, second factor and system settings"
+      label:
+        en: Security
+        pt: Segurança
+      callers:
+        - person
+        - app
+      tenant: own
+    - name: kagi:policies:write
+      description: "Change the sign-in policy: password, recovery, second factor and system settings"
+      label:
+        en: Security
+        pt: Segurança
+      callers:
+        - person
+        - app
+      tenant: own
+      marks:
+        - step_up
+    - name: kagi:allowlist:read
+      description: Read the IP allowlist of the tenant
+      label:
+        en: IP allowlist
+        pt: IPs permitidos
+      callers:
+        - person
+        - app
+      tenant: own
+    - name: kagi:allowlist:write
+      description: Change the IP allowlist of the tenant
+      label:
+        en: IP allowlist
+        pt: IPs permitidos
+      callers:
+        - person
+        - app
+      tenant: own
+      marks:
+        - step_up
+    - name: kagi:messaging:read
+      description: Read the email and SMS providers of the tenant
+      label:
+        en: Email and SMS
+        pt: E-mail e SMS
+      callers:
+        - person
+        - app
+      tenant: own
+    - name: kagi:messaging:write
+      description: Set, test and remove the email and SMS providers of the tenant
+      label:
+        en: Email and SMS
+        pt: E-mail e SMS
+      callers:
+        - person
+      tenant: own
+      grants: credential
+      marks:
+        - fresh_mfa
+    - name: kagi:branding:write
+      description: Change the branding of the tenant
+      label:
+        en: Brand
+        pt: Marca
+      callers:
+        - person
+        - app
+      tenant: own
+      marks:
+        - step_up
+    - name: kagi:audit:read
+      description: Read the audit log of the tenant
+      label:
+        en: Audit trail
+        pt: Trilha de auditoria
+      callers:
+        - person
+        - app
+      tenant: own
+    - name: kagi:tenants:apply
+      description: Apply the state of a tenant from the Kanri
+      label:
+        en: Tenants
+        pt: Tenants
+      callers:
+        - service:kanri
+      tenant: customers
+    - name: kagi:tenants:invite
+      description: Invite the first admin of a customer tenant and follow the invitation
+      label:
+        en: Tenants
+        pt: Tenants
+      callers:
+        - operator
+      tenant: customers
+      grants: invitation
+      marks:
+        - fresh_mfa
+    - name: kagi:domains:release
+      description: Release an email domain a customer tenant verified, in a dispute
+      label:
+        en: Tenants
+        pt: Tenants
+      callers:
+        - operator
+      tenant: customers
+      marks:
+        - fresh_mfa
+    - name: kagi:keys:read
+      description: List the access token signing keys
+      label:
+        en: Signing keys
+        pt: Chaves de assinatura
+      callers:
+        - operator
+      tenant: installation
+    - name: kagi:keys:write
+      description: Rotate the access token signing key
+      label:
+        en: Signing keys
+        pt: Chaves de assinatura
+      callers:
+        - operator
+      tenant: installation
+      marks:
+        - step_up

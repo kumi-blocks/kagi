@@ -28,7 +28,7 @@ func (uc *ReplaceLogo) Execute(ctx context.Context, in ReplaceLogoInput) (brandi
 	c := change{actor: in.Actor, action: domain.ActionBrandingUpdated, targetType: domain.TargetLoginSettings, targetID: "branding"}
 	tenantID, err := readTenantID(ctx)
 	if err == nil {
-		err = uc.d.checkLogoWrite(ctx, tenantID, in.Actor)
+		err = uc.d.checkLogoStore()
 	}
 	var logo domain.SanitizedLogo
 	if err == nil {
@@ -87,7 +87,7 @@ func (uc *DeleteLogo) Execute(ctx context.Context, in DeleteLogoInput) (err erro
 	c := change{actor: in.Actor, action: domain.ActionBrandingUpdated, targetType: domain.TargetLoginSettings, targetID: "branding"}
 	tenantID, err := readTenantID(ctx)
 	if err == nil {
-		err = uc.d.checkLogoWrite(ctx, tenantID, in.Actor)
+		err = uc.d.checkLogoStore()
 	}
 	var branding domain.Branding
 	if err == nil {
@@ -108,13 +108,12 @@ func (uc *DeleteLogo) Execute(ctx context.Context, in DeleteLogoInput) (err erro
 	return nil
 }
 
-// checkLogoWrite refuses a logo change without a branding bucket, and a person's change without the second factor
-// when the tenant asks for it, as every kagi:branding:write does.
-func (d Deps) checkLogoWrite(ctx context.Context, tenantID ids.UUID, actor domain.Actor) error {
+// checkLogoStore refuses a logo change without a branding bucket.
+func (d Deps) checkLogoStore() error {
 	if d.Logos == nil {
 		return errs.New(domain.ErrLogoUploadOff, "the installation has no KAGI_BRANDING_BUCKET")
 	}
-	return d.checkStepUp(ctx, tenantID, actor)
+	return nil
 }
 
 // deleteLogoFile is best effort: the brand no longer points at the file, so a failure only leaves it behind.

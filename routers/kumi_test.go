@@ -19,9 +19,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
+	"github.com/beego/beego/v2/server/web"
 	"github.com/beego/beego/v2/server/web/context"
+	"github.com/kumi-blocks/kagi/kumi"
 	"github.com/kumi-blocks/kagi/object"
 )
 
@@ -155,5 +158,27 @@ func TestKumiDiscoveryAdvertisesOnlyTheServedEndpoints(t *testing.T) {
 	}
 	if fields["request_parameter_supported"] != false || fields["request_uri_parameter_supported"] != false {
 		t.Errorf("request objects advertised: %v, %v", fields["request_parameter_supported"], fields["request_uri_parameter_supported"])
+	}
+}
+
+// TestKumiDeclaresEveryRouteOfTheIdentityProvider compares the open routes of ADR 42 with the ones the engine registers.
+func TestKumiDeclaresEveryRouteOfTheIdentityProvider(t *testing.T) {
+	InitAPI()
+	registered := map[string]bool{}
+	for _, route := range web.BeeApp.Handlers.GetAllControllerInfo() {
+		for method := range route.GetMethod() {
+			registered[strings.TrimSpace(strings.TrimPrefix(method, "*")+" "+route.GetPattern())] = true
+		}
+	}
+	declared := kumi.ListOpenRoutes()
+	for pattern := range registered {
+		if _, ok := declared[pattern]; !ok {
+			t.Errorf("%s says nothing about who may call it", pattern)
+		}
+	}
+	for pattern := range declared {
+		if !registered[pattern] {
+			t.Errorf("%s is declared and not served", pattern)
+		}
 	}
 }

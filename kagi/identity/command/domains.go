@@ -109,8 +109,8 @@ type ReleaseTenantDomain struct{ d Deps }
 
 func NewReleaseTenantDomain(d Deps) *ReleaseTenantDomain { return &ReleaseTenantDomain{d: d} }
 
-// Execute lets the platform's support take a domain from a tenant in a dispute (ADR 34 point 6). The caller is a
-// person of the platform tenant whose token proves the second factor; both tenants' audit logs record it.
+// Execute lets the platform's support, an operator, take a domain from a tenant in a dispute (ADR 34 point 6). Both
+// tenants' audit logs record it.
 func (uc *ReleaseTenantDomain) Execute(ctx context.Context, in ReleaseTenantDomainInput) (err error) {
 	ctx, span := startSpan(ctx, "release_tenant_domain")
 	defer func() { endSpan(span, err) }()
@@ -119,18 +119,12 @@ func (uc *ReleaseTenantDomain) Execute(ctx context.Context, in ReleaseTenantDoma
 	if err != nil {
 		return err
 	}
-	if caller != uc.d.Settings.PlatformTenantID {
-		return errs.New(errs.InsufficientScope, "only the platform tenant releases the domains of other tenants")
-	}
 	c := change{actor: in.Actor, action: domain.ActionDomainReleased, targetType: domain.TargetDomain, targetID: in.Domain}
 	name, err := domain.NormalizeDomain(in.Domain)
-	if err == nil {
-		c.targetID = name
-		err = checkReleaser(in.Actor)
-	}
 	if err != nil {
 		return uc.d.finish(ctx, c, err, nil)
 	}
+	c.targetID = name
 	target := uc.d.WithTenant(ctx, in.TenantID)
 	claimed, err := uc.d.Domains.FindTenantDomain(target, name)
 	own, platform := c, c
@@ -139,17 +133,6 @@ func (uc *ReleaseTenantDomain) Execute(ctx context.Context, in ReleaseTenantDoma
 	return uc.d.finishInBothTrails(target, own, platform, err, func(ctx context.Context) error {
 		return uc.d.Domains.DeleteTenantDomain(ctx, claimed.Domain)
 	})
-}
-
-// checkReleaser refuses an app, which proves no second factor and has no person behind it.
-func checkReleaser(actor domain.Actor) error {
-	if actor.Subject == actor.ClientID {
-		return errs.New(errs.InsufficientScope, "only a person of the platform tenant releases the domains of other tenants")
-	}
-	if !actor.MFA {
-		return errs.New(domain.ErrMFARequired, "the release needs a token with amr mfa")
-	}
-	return nil
 }
 
 type RecheckIdentityDomains struct{ d Deps }
@@ -223,13 +206,13 @@ func isDomainCheckDue(claimed domain.TenantDomain, now time.Time, after time.Dur
 	return claimed.LastCheckedAt == nil || !now.Before(claimed.LastCheckedAt.Add(after))
 }
 
-// prepareDomainChange answers the tenant and the normalized domain of a change the second factor protects.
+// prepareDomainChange answers the tenant and the normalized domain to a caller who may change how the tenant signs in.
 func prepareDomainChange(ctx context.Context, d Deps, in IdentityDomainInput) (ids.UUID, string, error) {
 	tenantID, err := readTenantID(ctx)
 	if err != nil {
 		return ids.Nil, "", err
 	}
-	if err = d.checkStepUp(ctx, tenantID, in.Actor); err != nil {
+	if err = d.checkSignInChange(ctx, tenantID, in.Actor); err != nil {
 		return ids.Nil, "", err
 	}
 	name, err := domain.NormalizeDomain(in.Domain)

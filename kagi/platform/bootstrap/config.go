@@ -26,8 +26,8 @@ import (
 // Config is Kagi's part of the fork's configuration. Everything without a default is required: the fork does not
 // start without it.
 type Config struct {
-	// Installation says what Kagi serves: the SaaS Kumi operates or the installation of one customer (ADR 42). Empty is
-	// still accepted, with a warning.
+	// Installation says what Kagi serves: the SaaS Kumi operates or the installation of one customer, which has none of
+	// the routes on customers (ADR 42).
 	Installation auth.Installation `env:"KUMI_INSTALLATION"`
 
 	KafkaBrokers []string `env:"KAFKA_BROKERS"`
@@ -240,6 +240,9 @@ func (c Config) Validate() error {
 	var problems []error
 	if c.Database.URL == "" {
 		problems = append(problems, errors.New("DATABASE_URL is required"))
+	}
+	if c.Installation == "" {
+		problems = append(problems, errors.New("KUMI_INSTALLATION is required: saas or byoc"))
 	}
 	if _, err := c.readPlatformTenant(); err != nil {
 		problems = append(problems, err)

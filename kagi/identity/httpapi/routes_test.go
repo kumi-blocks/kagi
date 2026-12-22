@@ -140,7 +140,8 @@ func buildServer(t *testing.T, signer keys.Signer, logos domain.LogoStore) *serv
 	signingKeys := command.NewSigningKeys(d, signer, env.Store, command.RotationSettings{Ring: keyRing, CertName: "cert-kumi", ActivationDelay: time.Minute})
 	accesses := &accessLog{}
 	router, err := httpapi.NewRouter(httpapi.RouterConfig{
-		Verifier: verifier, Resolver: knownTenants{}, Logger: slog.New(slog.DiscardHandler), DocsMode: httpapi.DocsProtected, AccessRecorder: accesses,
+		Installation: auth.InstallationSaaS,
+		Verifier:     verifier, Resolver: knownTenants{}, Logger: slog.New(slog.DiscardHandler), DocsMode: httpapi.DocsProtected, AccessRecorder: accesses,
 		UseCases: httpapi.UseCases{
 			CreateUser: command.NewCreateUser(d), UpdateUserAccess: command.NewUpdateUserAccess(d), UnlockUser: command.NewUnlockUser(d),
 			DisableUser: command.NewDisableUser(d), EnableUser: command.NewEnableUser(d), CreateProfile: command.NewCreateProfile(d), ReplaceProfile: command.NewReplaceProfile(d), DeleteProfile: command.NewDeleteProfile(d), UpdateMFAPolicy: command.NewUpdateMFAPolicy(d), ReplaceIPAllowlist: command.NewReplaceIPAllowlist(d), UpdateSystemSettings: command.NewUpdateSystemSettings(d), ResetUserMFA: command.NewResetUserMFA(d), CreateApp: command.NewCreateApp(d),
@@ -155,11 +156,11 @@ func buildServer(t *testing.T, signer keys.Signer, logos domain.LogoStore) *serv
 			ClaimIdentityDomain: command.NewClaimIdentityDomain(d), VerifyIdentityDomain: command.NewVerifyIdentityDomain(d),
 			DeleteIdentityDomain: command.NewDeleteIdentityDomain(d), ReleaseTenantDomain: command.NewReleaseTenantDomain(d),
 			InviteFirstAdmin: command.NewInviteFirstAdmin(d), ResendInvitation: command.NewResendInvitation(d), CancelInvitation: command.NewCancelInvitation(d),
-			Invitations: query.NewInvitations(d.Tenants, d.Invitations, d.Settings.PlatformTenantID, d.Clock), UpdateUserBreakGlass: command.NewUpdateUserBreakGlass(d),
+			Invitations: query.NewInvitations(d.Tenants, d.Invitations, d.Settings.IsPlatform, d.Clock), UpdateUserBreakGlass: command.NewUpdateUserBreakGlass(d),
 			UnlinkFederatedIdentity: command.NewUnlinkFederatedIdentity(d), UpdateSignInPolicy: command.NewUpdateSignInPolicy(d),
 			Domains: query.NewDomains(d.Domains),
 			Queries: query.New(d.Directory, d.Audit, d.Settings.Lockout, d.Clock), Catalog: d.Catalog,
-			PlatformTenantID: d.Settings.PlatformTenantID, ProviderRedirectURI: providerRedirectURI,
+			IsPlatform: d.Settings.IsPlatform, ProviderRedirectURI: providerRedirectURI,
 		},
 	})
 	if err != nil {
@@ -200,15 +201,23 @@ func (s *server) sign(tenantID ids.UUID, subject string, scopes ...string) strin
 	return s.signWith(tenantID, subject, nil, scopes...)
 }
 
-// signMFA signs a token that proves the second factor (amr mfa).
+// signMFA signs a token that proves a recent second factor (amr mfa and auth_time).
 func (s *server) signMFA(tenantID ids.UUID, subject string, scopes ...string) string {
-	return s.signWith(tenantID, subject, map[string]any{"amr": []string{"pwd", "mfa"}}, scopes...)
+	return s.signWith(tenantID, subject, map[string]any{"amr": []string{"pwd", "mfa"}, "auth_time": time.Now().Unix()}, scopes...)
 }
 
 // signApp signs a client credentials token: the subject of an app is its client id.
 func (s *server) signApp(tenantID ids.UUID, appID string, scopes ...string) string {
+	return s.signClient(tenantID, appID, auth.CallerApp, scopes...)
+}
+
+func (s *server) signKanri(scopes ...string) string {
+	return s.signClient(identitytest.PlatformID, domain.ServiceKanri, "service:kanri", scopes...)
+}
+
+func (s *server) signClient(tenantID ids.UUID, appID string, caller auth.Caller, scopes ...string) string {
 	clientID := tenantID.String() + "." + appID
-	return s.signWith(tenantID, clientID, map[string]any{"client_id": clientID}, scopes...)
+	return s.signWith(tenantID, clientID, map[string]any{"client_id": clientID, auth.CallerClaim: caller}, scopes...)
 }
 
 func (s *server) signWith(tenantID ids.UUID, subject string, extra map[string]any, scopes ...string) string {
@@ -217,8 +226,13 @@ func (s *server) signWith(tenantID ids.UUID, subject string, extra map[string]an
 		s.t.Fatal(err)
 	}
 	now := time.Now()
+	caller := auth.CallerPerson
+	if tenantID == identitytest.PlatformID {
+		caller = auth.CallerOperator
+	}
 	claims := map[string]any{
-		"iss": issuer, "aud": audience, "sub": subject, "client_id": tenantID.String() + ".console", "tid": tenantID.String(),
+		auth.CallerClaim: caller,
+		"iss":            issuer, "aud": audience, "sub": subject, "client_id": tenantID.String() + ".console", "tid": tenantID.String(),
 		"iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(), "scope": strings.Join(scopes, " "),
 	}
 	maps.Copy(claims, extra)
@@ -267,8 +281,8 @@ func (r response) expect(t *testing.T, status int, code string) response {
 
 var allScopes = []string{
 	"kagi:users:read", "kagi:users:write", "kagi:users:status", "kagi:users:mfa", "kagi:apps:read", "kagi:apps:write", "kagi:idps:read", "kagi:idps:write",
-	"kagi:audit:read", "kagi:tenants:write", "kagi:messaging:read", "kagi:messaging:write", "kagi:policies:read", "kagi:policies:write",
-	"kagi:branding:read", "kagi:branding:write", "kagi:keys:read", "kagi:keys:write",
+	"kagi:audit:read", "kagi:messaging:read", "kagi:messaging:write", "kagi:policies:read", "kagi:policies:write",
+	"kagi:branding:write", "kagi:keys:read", "kagi:keys:write",
 }
 
 func TestUsersAPI(t *testing.T) {
@@ -301,7 +315,7 @@ func TestUsersAPI(t *testing.T) {
 		t.Fatalf("access = %v", got)
 	}
 	s.call("POST", "/v1/users/"+userID+"/unlock", "", token).expect(t, 200, "")
-	selfToken := s.sign(identitytest.TenantID, userID, allScopes...)
+	selfToken := s.signMFA(identitytest.TenantID, userID, allScopes...)
 	s.call("POST", "/v1/users/"+userID+"/mfa/reset", "", selfToken).expect(t, 403, "KAGI-0005")
 	s.call("POST", "/v1/users/"+userID+"/mfa/reset", "", token).expect(t, 200, "")
 	s.call("POST", "/v1/users/"+userID+"/disable", "", s.sign(identitytest.TenantID, adminSubject, "kagi:users:write")).expect(t, 403, "KUMI-0004")
@@ -513,9 +527,9 @@ func TestNoRouteCreatesAnAppInAnotherTenant(t *testing.T) {
 	path := "/v1/tenants/" + identitytest.TenantID.String() + "/admin-apps"
 	apps := len(s.env.Directory.Apps)
 	for name, token := range map[string]string{
-		"an operator":              s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:write", "kagi:tenants:onboard", "kagi:apps:write"),
-		"the platform's admin app": s.signApp(identitytest.PlatformID, domain.AdminAppID, "kagi:tenants:write", "kagi:apps:write"),
-		"the Kanri's app":          s.signApp(identitytest.PlatformID, domain.ServiceKanri, "kagi:tenants:write"),
+		"an operator":              s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:apply", "kagi:tenants:invite", "kagi:apps:write"),
+		"the platform's admin app": s.signApp(identitytest.PlatformID, domain.AdminAppID, "kagi:tenants:apply", "kagi:apps:write"),
+		"the Kanri's app":          s.signKanri("kagi:tenants:apply"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			s.call("POST", path, `{"name":"Acme admin"}`, token).expect(t, 404, "KUMI-0005")
@@ -524,7 +538,7 @@ func TestNoRouteCreatesAnAppInAnotherTenant(t *testing.T) {
 	if len(s.env.Directory.Apps) != apps {
 		t.Fatalf("apps = %+v", s.env.Directory.Apps)
 	}
-	spec, err := httpapi.ExportSpec()
+	spec, err := httpapi.ExportSpec(loadCatalog(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -536,7 +550,7 @@ func TestNoRouteCreatesAnAppInAnotherTenant(t *testing.T) {
 // TestInvitationsAPINeverAnswersTheLink reads the raw answers of every invitation route while the link works.
 func TestInvitationsAPINeverAnswersTheLink(t *testing.T) {
 	s := newServer(t)
-	operator := s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:onboard")
+	operator := s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:invite")
 	path := "/v1/tenants/" + identitytest.TenantID.String() + "/invitations"
 	body := `{"username":"bia","display_name":"Bia","email":"bia@acme.test"}`
 	s.call("POST", path, body, operator).expect(t, 409, "KAGI-0048")
@@ -569,8 +583,8 @@ func TestInvitationsAPINeverAnswersTheLink(t *testing.T) {
 		t.Fatalf("sent = %v, cancelled = %v", sent.body, answers[3].body)
 	}
 	s.call("POST", path+"/"+id+"/resend", "", operator).expect(t, 409, "KAGI-0013")
-	s.call("GET", path, "", s.sign(identitytest.PlatformID, operatorSubject, "kagi:tenants:onboard")).expect(t, 403, "KAGI-0012")
-	s.call("GET", path, "", s.signMFA(identitytest.TenantID, adminSubject, "kagi:tenants:onboard")).expect(t, 403, "KUMI-0004")
+	s.call("GET", path, "", s.sign(identitytest.PlatformID, operatorSubject, "kagi:tenants:invite")).expect(t, 401, "KUMI-0002")
+	s.call("GET", path, "", s.signMFA(identitytest.TenantID, adminSubject, "kagi:tenants:invite")).expect(t, 403, "KUMI-0004")
 }
 
 // TestTheInvitedAdminCreatesTheAppsOfItsTenant is the path to a customer's credential: the platform invites the person
@@ -578,7 +592,7 @@ func TestInvitationsAPINeverAnswersTheLink(t *testing.T) {
 func TestTheInvitedAdminCreatesTheAppsOfItsTenant(t *testing.T) {
 	s := newServer(t)
 	s.env.Mailer.Sends = true
-	operator := s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:onboard")
+	operator := s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:invite")
 	invited := s.call("POST", "/v1/tenants/"+identitytest.TenantID.String()+"/invitations", `{"username":"bia","email":"bia@acme.test"}`, operator).expect(t, 201, "")
 	_, token, _ := strings.Cut(s.env.Mailer.Sent[0].Text, "#token=")
 	err := command.NewAcceptInvitation(s.env.Deps).Execute(context.Background(), command.AcceptInvitationInput{
@@ -590,13 +604,18 @@ func TestTheInvitedAdminCreatesTheAppsOfItsTenant(t *testing.T) {
 	person := s.signMFA(identitytest.TenantID, invited.body["id"].(string), "kagi:profiles:read", "kagi:apps:write")
 
 	profile := s.call("GET", "/v1/profiles/tenant-admin", "", person).expect(t, 200, "")
-	body, err := json.Marshal(map[string]any{"name": "Acme admin", "scopes": profile.body["scopes"]})
-	if err != nil {
-		t.Fatal(err)
+	createApp := func(scopes []string) response {
+		body, err := json.Marshal(map[string]any{"name": "Acme admin", "scopes": scopes})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.call("POST", "/v1/apps", string(body), person)
 	}
-	created := s.call("POST", "/v1/apps", string(body), person).expect(t, 201, "")
+	createApp(toStrings(profile.body["scopes"])).expect(t, 403, "KAGI-0050")
+	scopes := s.env.Deps.Catalog.KeepHeldBy(toStrings(profile.body["scopes"]), domain.BuildAppHolder(false))
+	created := createApp(scopes).expect(t, 201, "")
 	if created.body["client_secret"] == "" || created.header.Get("Cache-Control") != "no-store" ||
-		!slices.Equal(toStrings(created.body["scopes"]), toStrings(profile.body["scopes"])) {
+		!slices.Equal(toStrings(created.body["scopes"]), scopes) {
 		t.Fatalf("created = %v", created.body)
 	}
 }
@@ -606,14 +625,14 @@ func TestApplyTenantStateAPI(t *testing.T) {
 	tenantID := ids.NewV7()
 	tenant := tenantID.String()
 	path := "/v1/tenants/" + tenant
-	kanri := s.signApp(identitytest.PlatformID, domain.ServiceKanri, "kagi:tenants:write")
+	kanri := s.signKanri("kagi:tenants:apply")
 
 	for name, token := range map[string]string{
-		"a customer":                         s.sign(identitytest.TenantID, "x", "kagi:tenants:write"),
-		"a customer's app of the same name":  s.signApp(identitytest.TenantID, domain.ServiceKanri, "kagi:tenants:write"),
-		"the Kanri's app without the scope":  s.signApp(identitytest.PlatformID, domain.ServiceKanri, "kagi:users:write"),
-		"the platform's admin app":           s.signApp(identitytest.PlatformID, domain.AdminAppID, "kagi:tenants:write"),
-		"an operator with the second factor": s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:write"),
+		"a customer":                         s.sign(identitytest.TenantID, "x", "kagi:tenants:apply"),
+		"a customer's app of the same name":  s.signApp(identitytest.TenantID, domain.ServiceKanri, "kagi:tenants:apply"),
+		"the Kanri's app without the scope":  s.signKanri("kagi:users:write"),
+		"the platform's admin app":           s.signApp(identitytest.PlatformID, domain.AdminAppID, "kagi:tenants:apply"),
+		"an operator with the second factor": s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:apply"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			s.call("PUT", path, `{"status":"active","products":[],"version":1}`, token).expect(t, 403, "KUMI-0004")
@@ -655,7 +674,7 @@ func TestEveryPlatformWriteInATenantIsAnOperatorAct(t *testing.T) {
 		"POST /v1/tenants/{tenant_id}/invitations/{invitation_id}/cancel": "",
 		"POST /v1/tenants/{tenant_id}/identity-domains/{domain}/release":  "",
 	}
-	spec, err := httpapi.ExportSpec()
+	spec, err := httpapi.ExportSpec(loadCatalog(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -679,9 +698,9 @@ func TestEveryPlatformWriteInATenantIsAnOperatorAct(t *testing.T) {
 				}
 				s := newServer(t)
 				s.env.Store.Audit = nil
-				caller, token := operatorSubject, s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:write", "kagi:tenants:onboard")
+				caller, token := operatorSubject, s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:invite", "kagi:domains:release")
 				if name == "PUT /v1/tenants/{tenant_id}" {
-					caller, token = identitytest.KanriClientID, s.signApp(identitytest.PlatformID, domain.ServiceKanri, "kagi:tenants:write")
+					caller, token = identitytest.KanriClientID, s.signKanri("kagi:tenants:apply")
 				}
 				answer := s.call(strings.ToUpper(method), fill.Replace(path), body, token)
 				found := 0
@@ -753,7 +772,7 @@ func TestProfilesAPI(t *testing.T) {
 		t.Fatalf("profiles = %v", names)
 	}
 
-	s.call("POST", "/v1/profiles", `{"name":"ops","scopes":["kura:ledgers:read"]}`, s.sign(identitytest.TenantID, adminSubject, "kagi:profiles:write")).expect(t, 403, "KAGI-0012")
+	s.call("POST", "/v1/profiles", `{"name":"ops","scopes":["kura:ledgers:read"]}`, s.sign(identitytest.TenantID, adminSubject, "kagi:profiles:write")).expect(t, 401, "KUMI-0002")
 	s.call("POST", "/v1/profiles", `{"name":"viewer","scopes":["kura:ledgers:read"]}`, token).expect(t, 409, "KUMI-0006")
 	s.call("POST", "/v1/profiles", `{"name":"ops","scopes":["kanri:tenants:read"]}`, token).expect(t, 403, "KAGI-0010")
 	created := s.call("POST", "/v1/profiles", `{"name":"ops","description":"Operations","scopes":["kura:ledgers:read"]}`, token).expect(t, 201, "")
@@ -785,7 +804,7 @@ func TestMFAPolicyAPI(t *testing.T) {
 	if got := s.call("GET", "/v1/mfa-policy", "", read).expect(t, 200, ""); got.body["mfa"] != "required" {
 		t.Fatalf("default = %v", got.body)
 	}
-	s.call("PUT", "/v1/mfa-policy", `{"mfa":"optional"}`, s.sign(identitytest.TenantID, adminSubject, "kagi:policies:write")).expect(t, 403, "KAGI-0012")
+	s.call("PUT", "/v1/mfa-policy", `{"mfa":"optional"}`, s.sign(identitytest.TenantID, adminSubject, "kagi:policies:write")).expect(t, 401, "KUMI-0002")
 	s.call("PUT", "/v1/mfa-policy", `{"mfa":"off"}`, s.signMFA(identitytest.TenantID, adminSubject, "kagi:policies:write")).expect(t, 400, "KUMI-0001")
 	s.call("PUT", "/v1/mfa-policy", `{"mfa":"optional"}`, s.signMFA(identitytest.TenantID, adminSubject, "kagi:policies:write")).expect(t, 200, "")
 	if got := s.call("GET", "/v1/mfa-policy", "", read).expect(t, 200, ""); got.body["mfa"] != "optional" {
@@ -817,7 +836,7 @@ func TestIdentityDomainsAPI(t *testing.T) {
 	write := s.signMFA(identitytest.TenantID, adminSubject, "kagi:idps:write")
 
 	s.call("POST", "/v1/identity-domains", `{"domain":"acme.com"}`, read).expect(t, 403, "KUMI-0004")
-	s.call("POST", "/v1/identity-domains", `{"domain":"acme.com"}`, s.sign(identitytest.TenantID, adminSubject, "kagi:idps:write")).expect(t, 403, "KAGI-0012")
+	s.call("POST", "/v1/identity-domains", `{"domain":"acme.com"}`, s.sign(identitytest.TenantID, adminSubject, "kagi:idps:write")).expect(t, 401, "KUMI-0002")
 	s.call("POST", "/v1/identity-domains", `{"domain":"gmail.com"}`, write).expect(t, 400, "KAGI-0041")
 	s.call("POST", "/v1/identity-domains", `{"domain":"not a domain"}`, write).expect(t, 400, "KUMI-0001")
 	claimed := s.call("POST", "/v1/identity-domains", `{"domain":"Acme.com"}`, write).expect(t, 201, "")
@@ -842,8 +861,8 @@ func TestIdentityDomainsAPI(t *testing.T) {
 	}
 
 	release := "/v1/tenants/" + identitytest.TenantID.String() + "/identity-domains/acme.com/release"
-	s.call("POST", release, "", s.signMFA(identitytest.TenantID, adminSubject, "kagi:tenants:write")).expect(t, 403, "")
-	s.call("POST", release, "", s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:write")).expect(t, 204, "")
+	s.call("POST", release, "", s.signMFA(identitytest.TenantID, adminSubject, "kagi:domains:release")).expect(t, 403, "KUMI-0004")
+	s.call("POST", release, "", s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:domains:release")).expect(t, 204, "")
 	s.call("DELETE", "/v1/identity-domains/acme.com", "", write).expect(t, 404, "KUMI-0005")
 	s.call("POST", "/v1/identity-domains", `{"domain":"acme.com"}`, write).expect(t, 201, "")
 	s.call("DELETE", "/v1/identity-domains/acme.com", "", write).expect(t, 204, "")

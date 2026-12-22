@@ -83,9 +83,6 @@ func Start(ctx context.Context, version string) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	if cfg.Installation == "" {
-		a.Logger().Warn("the kind of installation is not set", "variable", "KUMI_INSTALLATION", "values", "saas, byoc")
-	}
 	if err = migrateSchema(ctx, cfg, a.Logger()); err != nil {
 		return nil, err
 	}
@@ -96,12 +93,13 @@ func Start(ctx context.Context, version string) (*Service, error) {
 	a.AddReadinessCheck("postgres", postgres.NewReadinessCheck(pool))
 	db := postgres.NewDB(pool, postgres.WithSchema(cfg.Schema, SchemaSuffix))
 	deps, err := NewDeps(cfg, platform, identitypostgres.NewStore(db), directory.NewDirectory(cfg.SigningCert), a.Logger())
-	deps.SignIn = directory.NewSignIn(cfg.readIssuerHost())
-	deps.Mailer = directory.NewMailer(cfg.PasswordReset.Email, cfg.PasswordReset.toEmailSettings(), platform, a.Logger())
 	if err != nil {
 		pool.Close()
 		return nil, err
 	}
+	kumi.UseScopeRule(newScopeRule(deps))
+	deps.SignIn = directory.NewSignIn(cfg.readIssuerHost())
+	deps.Mailer = directory.NewMailer(cfg.PasswordReset.Email, cfg.PasswordReset.toEmailSettings(), platform, a.Logger())
 	if deps.Logos, err = openLogoStore(ctx, cfg, a.Logger()); err != nil {
 		pool.Close()
 		return nil, err
@@ -197,6 +195,7 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 	if err = auth.CheckServices(cfg.Installation, slices.Sorted(maps.Keys(services)), scopes.ListRules()); err != nil {
 		return command.Deps{}, err
 	}
+	scopes = scopes.ForInstallation(cfg.Installation)
 	return command.Deps{
 		UoW: store, Tenants: store, Audit: store, Events: store, InitialCredentials: store, Invitations: store, Directory: admin, SignIns: store, Catalog: scopes,
 		Domains: store, DNS: dns.NewResolver(cfg.DNSServer), FederatedIdentities: store, SSO: directory.NewSSO(cfg.readProviderRedirectURI(), cfg.IdPPrivateHosts),
@@ -221,6 +220,14 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 			TenantPurgeAfter:     cfg.TenantPurgeAfter,
 		},
 	}, nil
+}
+
+// newScopeRule tells the signing of each token whether its caller may still have the scope (ADR 42 rule 7).
+func newScopeRule(deps command.Deps) kumi.ScopeRule {
+	return func(scope string, caller auth.Caller, tenantID string) bool {
+		id, err := ids.Parse(tenantID)
+		return err == nil && deps.Catalog.IsHeldBy(scope, domain.Holder{Caller: caller, Platform: deps.Settings.IsPlatform(id)})
+	}
 }
 
 // NewUseCases is what /v1 calls; keys is nil where the key port is not open, as in the tests of the other routes.
@@ -279,23 +286,23 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		Logos:                   query.NewLogos(deps.Directory, deps.Logos),
 		Domains:                 query.NewDomains(deps.Domains),
 		FederatedIdentities:     query.NewFederatedIdentities(deps.Directory, deps.FederatedIdentities),
-		Invitations:             query.NewInvitations(deps.Tenants, deps.Invitations, deps.Settings.PlatformTenantID, deps.Clock),
+		Invitations:             query.NewInvitations(deps.Tenants, deps.Invitations, deps.Settings.IsPlatform, deps.Clock),
 		Catalog:                 deps.Catalog,
-		PlatformTenantID:        deps.Settings.PlatformTenantID,
+		IsPlatform:              deps.Settings.IsPlatform,
 		ProviderRedirectURI:     deps.Settings.ProviderRedirectURI,
 	}
 }
 
 // NewTenantResolver is the request tenant resolver of the API.
 func NewTenantResolver(deps command.Deps) tenancy.Resolver {
-	return registryResolver{platform: deps.Settings.PlatformTenantID, tenants: deps.Tenants}
+	return registryResolver{settings: deps.Settings, tenants: deps.Tenants}
 }
 
 // addAPI verifies Kagi's own tokens with kumi-auth, reading the access token keys from the identity provider in
 // the same process, and follows the revocations and the key rotations like every other product.
 func addAPI(a *app.App, cfg Config, deps command.Deps, db *postgres.DB) (http.Handler, error) {
 	if _, ok := deps.Settings.Services[domain.ServiceKanri]; !ok {
-		a.Logger().Info("no Kanri: PUT /v1/tenants/{tenant_id} refuses every caller", "variables", "KAGI_SERVICES, KAGI_KANRI_SECRET")
+		a.Logger().Info("no Kanri: nobody applies the state of tenants", "variables", "KAGI_SERVICES, KAGI_KANRI_SECRET")
 	}
 	keySet := newProcessKeySet(object.GetKumiAccessTokenJsonWebKeySet, clock.System())
 	brokers := cfg.readRevocationBrokers()
@@ -329,7 +336,8 @@ func addAPI(a *app.App, cfg Config, deps command.Deps, db *postgres.DB) (http.Ha
 		consoleClients = directory.NewConsoleClients(cfg.ConsoleJWKSURI, cfg.Issuer, cfg.SignIn.AssertionMaxAge)
 	}
 	return httpapi.NewRouter(httpapi.RouterConfig{
-		Verifier: verifier, Resolver: NewTenantResolver(deps), Logger: a.Logger(), DocsMode: cfg.APIDocs,
+		Installation: cfg.Installation,
+		Verifier:     verifier, Resolver: NewTenantResolver(deps), Logger: a.Logger(), DocsMode: cfg.APIDocs,
 		UseCases: NewUseCases(deps, keys), AccessRecorder: recorder, ConsoleClients: consoleClients, SignInRate: cfg.SignIn.ClientRate,
 	})
 }
@@ -365,6 +373,12 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 		}
 		a.Logger().InfoContext(ctx, "access columns backfilled", "users", users, "applications", apps)
 		if err := command.NewProvisionTenant(deps).Execute(ctx, platform); err != nil {
+			return err
+		}
+		// before the reconciliation, which computes what each person holds from the stored grants
+		grants, err := command.NewMigrateGrants(deps).Execute(ctx)
+		a.Logger().InfoContext(ctx, "stored grants follow the catalog", "grants_updated", grants)
+		if err != nil {
 			return err
 		}
 		services, err := command.NewReconcileServices(deps).Execute(ctx)

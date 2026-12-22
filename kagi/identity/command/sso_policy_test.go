@@ -20,7 +20,7 @@ func newPolicyEnv(t *testing.T, ana identitytest.SignInPerson) signInEnv {
 	env := newSSOEnv(t, ana)
 	env.Directory.Users[adminID] = domain.User{
 		ID: adminID, TenantID: identitytest.TenantID, Username: "admin", Enabled: true, MFAEnrolled: true, BreakGlass: true,
-		Profiles: []string{domain.ProfileTenantAdmin},
+		Profiles: []string{domain.ProfileTenantAdmin}, EffectiveScopes: env.Deps.Catalog.ComputeEffectiveScopes([]string{domain.ProfileTenantAdmin}, nil, false),
 	}
 	env.Directory.Users[mariaID] = domain.User{ID: mariaID, TenantID: identitytest.TenantID, Username: "maria", Enabled: true}
 	return env
@@ -36,10 +36,6 @@ func (e signInEnv) requireSSO(t *testing.T) {
 
 func TestUpdateSignInPolicyRequiresSSOAndClearsThePasswordsWithoutTheMark(t *testing.T) {
 	env := newPolicyEnv(t, identitytest.SignInPerson{})
-	uc := command.NewUpdateSignInPolicy(env.Deps)
-
-	_, err := uc.Execute(tenantCtx(), command.UpdateSignInPolicyInput{Actor: withoutMFA(admin), SSO: domain.SSOPolicyRequired})
-	expectCode(t, err, domain.ErrMFARequired)
 	env.requireSSO(t)
 
 	if env.Directory.SSOPolicies[identitytest.TenantID] != domain.SSOPolicyRequired || !slices.Equal(env.Directory.ClearedPasswords, []ids.UUID{mariaID}) {

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
+
 	"github.com/kumi-blocks/kagi/kagi/identity/command"
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 	"github.com/kumi-blocks/kagi/kagi/identity/identitytest"
@@ -61,7 +63,7 @@ func TestReconcileServicesFollowsTheConfiguration(t *testing.T) {
 		if updated != step.changed || ok != (step.secret != "") || app.ClientSecret != step.secret || app.Enabled != step.enabled {
 			t.Fatalf("%s: updated = %d, app = %+v", step.name, updated, app)
 		}
-		if ok && (app.Kind != domain.AppKindService || app.ClientID() != identitytest.KanriClientID || !slices.Equal(app.Scopes, []string{"kagi:tenants:write"})) {
+		if ok && (app.Kind != domain.AppKindService || app.ClientID() != identitytest.KanriClientID || !slices.Equal(app.Scopes, []string{"kagi:tenants:apply"})) {
 			t.Fatalf("%s: app = %+v", step.name, app)
 		}
 		if step.enabled && (app.ClientJWKSURI != step.trust.JWKSURI || app.TakesSecret != (step.trust.Secret != "")) {
@@ -104,7 +106,7 @@ func TestReconcileServicesAnswersTheFailure(t *testing.T) {
 func TestNoAppRouteReachesTheAppOfAService(t *testing.T) {
 	env := newEnv()
 	reconcileServices(t, env, &domain.ServiceTrust{Secret: "s1"})
-	operator := domain.Actor{Subject: operatorID.String(), ClientID: "console", TenantID: identitytest.PlatformID, Channel: domain.ChannelAPI, MFA: true}
+	operator := domain.Actor{Subject: operatorID.String(), ClientID: "console", TenantID: identitytest.PlatformID, Caller: auth.CallerOperator, Channel: domain.ChannelAPI, MFA: true}
 	_, err := command.NewReplaceAppScopes(env.Deps).Execute(platformCtx(), command.ReplaceAppScopesInput{Actor: operator, AppID: domain.ServiceKanri})
 	if err == nil {
 		t.Error("the scopes of the Kanri's app changed")

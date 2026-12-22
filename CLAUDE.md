@@ -5,7 +5,7 @@
 - One test: `go test -tags kumi ./kagi/identity/command -run TestName`.
 - `make lint`: runs `go mod vendor`, then `golangci-lint` (gofumpt only). `make lint-install` pins the CI version.
 - `make test-integration` and `make e2e`: Testcontainers (Postgres, Kafka). They need Docker.
-- After a `/v1` route change: `go test ./kagi/identity/httpapi -run TestCommittedSpec -update` regenerates `kagi/api/openapi/kagi.v1.yaml`.
+- After a `/v1` route or scope change: `go test -tags kumi ./kagi/identity/httpapi -run TestCommitted -update` regenerates `kagi/api/openapi/kagi.v1.yaml` and the access matrix, `kagi.v1.access.csv`.
 - After Kura, Nagare, Kanri or Kiroku changes its `x-kumi-scopes`: `make contracts`, then `make contracts-check`. Both read the contracts from `PRODUCTS_DIR` (default `..`).
 
 # Code style
@@ -54,13 +54,21 @@ ADR 30 phase B; do not bring back pages, static serving or their `/api` routes.
 - The platform invites, resends and cancels only until a person enters the tenant (ADR 42). `finishSignIn` records the
   first entry in `tenants.entered_at`, which nothing clears. A command that depends on it holds `LockTenant` for all its
   effects, the engine's included.
-- Only a person of the platform with the second factor releases a tenant's domain; an app is refused.
 - The engine signs a request in only by its `Authorization` header (`routers/auto_signin_filter.go`), with no session
   kept. A person's password is checked only behind `/v1/sign-in`.
 - `readKumiCaller` is the only place that decides `kumi_caller` (ADR 42). It reads columns of the application and the
   organization of the person, never an attribute or a property a tenant can set.
 - The apps of the services of Kumi (`domain.ListServices`) follow `KAGI_SERVICES` and `KAGI_KANRI_SECRET` through
   `ReconcileServices`, their only writer. Their scopes are the ones that name the service in `callers`.
-- Only the Kanri's app (`<platform>.kanri`) applies the state of a tenant; the scope is not enough. That state is audited
+- The declaration of the scope decides who calls a route (ADR 42): `callers`, `tenant` and the marks in
+  `adapters/catalog/scopes.yaml`, enforced by `kumi-auth` before the command. A command never asks who the caller is;
+  `TestOnlyKumiAuthTellsCallersApart` fails on it. A route without a scope declares why, with `open` in its operation or
+  in `kumi/routes.go`.
+- `Catalog.IsHeldBy` says what a kind of caller may hold. The grants, the effective scopes and the token
+  (`kumi.UseScopeRule`) all ask it. A command that changes how a person signs in calls `checkOutranks`, and one that
+  changes how the tenant signs in calls `checkSignInChange`.
+- A scope that changes its name goes in `replacedScopes`, and `MigrateGrants` rewrites the stored grants at the start.
+  There are no aliases.
+- The state of a tenant, which only the Kanri applies (`kagi:tenants:apply`), is audited
   only in the tenant, because the Kanri already wrote the operator's act in both trails.
-- Do not hand edit `kagi/api/openapi/kagi.v1.yaml` or `kagi/identity/adapters/catalog/products/*.yaml`: both are generated.
+- Do not hand edit `kagi/api/openapi/kagi.v1.*` or `kagi/identity/adapters/catalog/products/*.yaml`: both are generated.

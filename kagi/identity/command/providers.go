@@ -33,7 +33,7 @@ func (uc *CreateIdentityProvider) createProvider(ctx context.Context, in Identit
 	if err != nil {
 		return domain.IdentityProvider{}, err
 	}
-	if err = uc.d.checkStepUp(ctx, tenantID, in.Actor); err != nil {
+	if err = uc.d.checkSignInChange(ctx, tenantID, in.Actor); err != nil {
 		return domain.IdentityProvider{}, err
 	}
 	provider, err := discoverEndpoints(ctx, uc.d, in.Provider, true)
@@ -131,13 +131,13 @@ func discoverEndpoints(ctx context.Context, d Deps, provider domain.IdentityProv
 	return provider, nil
 }
 
-// findProviderForChange answers the provider of a change the second factor protects.
+// findProviderForChange answers the provider to a caller who may change how the tenant signs in.
 func findProviderForChange(ctx context.Context, d Deps, actor domain.Actor, name string) (domain.IdentityProvider, error) {
 	tenantID, err := readTenantID(ctx)
 	if err != nil {
 		return domain.IdentityProvider{}, err
 	}
-	if err = d.checkStepUp(ctx, tenantID, actor); err != nil {
+	if err = d.checkSignInChange(ctx, tenantID, actor); err != nil {
 		return domain.IdentityProvider{}, err
 	}
 	return d.Directory.FindIdentityProvider(ctx, tenantID, name)

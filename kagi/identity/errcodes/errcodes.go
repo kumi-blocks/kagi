@@ -43,6 +43,7 @@ var (
 	TenantEntered           = errs.Define("KAGI-0047", "tenant_entered", 409, 9, "Someone already entered the tenant: from then on its own admin manages its people")
 	InvitationEmailOff      = errs.Define("KAGI-0048", "invitation_email_off", 409, 9, "The installation has no email provider to send the invitation")
 	InvitationExpired       = errs.Define("KAGI-0049", "invitation_expired", 401, 16, "The invitation expired, was cancelled or was already used; ask whoever invited you for a new one")
+	ScopeCallerRefused      = errs.Define("KAGI-0050", "scope_caller_refused", 403, 7, "The scope is not for this kind of caller")
 	// IdPTokenInvalid stays inside Kagi: the sign-in answers sign_in_failed and audits the reason.
 	IdPTokenInvalid = errs.Define("KAGI-0044", "idp_token_invalid", 502, 14, "The identity provider refused the code or answered an id token that fails its checks")
 )
@@ -55,7 +56,7 @@ func ListCatalog() []errs.Definition {
 		MessagingDeliveryFailed, TenantVersionBehind, ScopePlatformOnly, ScopeNotHeld, MFARequired, InvitationClosed,
 		SignInFailed, TemporaryPasswordExpiry, SignInLocked, MfaFailed, FlowExpired, TenantUnavailable, EmailUnavailable, LastTenantAdmin, ProfileInUse, MFAPolicyLocked, IPNotAllowed, AllowlistLocksOut, IssuerDiscoveryFailed,
 		LogoUploadOff, LogoTypeUnsupported, LogoTooLarge, LogoDimensionsInvalid, ResetLinkExpired, DomainTaken, DomainRefused, DomainUnverified,
-		SSOUnavailable, SSOPolicyLocked, LastBreakGlass, TenantEntered, InvitationEmailOff, InvitationExpired,
+		SSOUnavailable, SSOPolicyLocked, LastBreakGlass, TenantEntered, InvitationEmailOff, InvitationExpired, ScopeCallerRefused,
 		errs.NotFound, errs.Conflict, errs.InvalidCursor,
 	}
 }

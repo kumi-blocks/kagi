@@ -332,7 +332,8 @@
           "name": "kagi:users:mfa",
           "platform_only": false,
           "separated": false,
-          "step_up": true
+          "step_up": false,
+          "fresh_mfa": true
         },
         {
           "baseline": false,
@@ -386,7 +387,8 @@
           "name": "kagi:idps:write",
           "platform_only": false,
           "separated": false,
-          "step_up": true
+          "step_up": false,
+          "fresh_mfa": true
         },
         {
           "baseline": false,
@@ -440,16 +442,8 @@
           "name": "kagi:messaging:write",
           "platform_only": false,
           "separated": false,
-          "step_up": false
-        },
-        {
-          "baseline": false,
-          "description": "Read the branding of the tenant",
-          "money": false,
-          "name": "kagi:branding:read",
-          "platform_only": false,
-          "separated": false,
-          "step_up": false
+          "step_up": false,
+          "fresh_mfa": true
         },
         {
           "baseline": false,
@@ -496,7 +490,6 @@
         "kagi:apps:read",
         "kagi:apps:write",
         "kagi:audit:read",
-        "kagi:branding:read",
         "kagi:branding:write",
         "kagi:idps:read",
         "kagi:idps:write",
@@ -561,7 +554,6 @@
         "kagi:allowlist:read",
         "kagi:apps:read",
         "kagi:audit:read",
-        "kagi:branding:read",
         "kagi:idps:read",
         "kagi:messaging:read",
         "kagi:policies:read",

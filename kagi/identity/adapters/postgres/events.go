@@ -117,13 +117,13 @@ func buildOperator(e domain.AuditEntry) *auditfact.Operator {
 	return &auditfact.Operator{ID: buildEventActor(e.Actor).ID, Role: auditfact.RoleKumiOperator, MFA: e.Actor.MFA}
 }
 
-// buildEventActor follows auth.BuildEventActor: events and workers act as the system subject, a token without a
-// subject of its own (client credentials) as the app, any other token as the user.
+// buildEventActor follows auth.BuildEventActor: events and workers act as the system subject, a person as the user, and
+// an app or a service as the app.
 func buildEventActor(a domain.Actor) cloudevent.Actor {
 	switch {
 	case a.Channel == domain.ChannelEvent || a.Channel == domain.ChannelWorker:
 		return cloudevent.Actor{ID: cmp.Or(a.Subject, domain.SubjectKagi), Type: cloudevent.ActorSystem}
-	case a.Subject != "" && a.Subject != a.ClientID:
+	case a.Caller.IsPerson():
 		return cloudevent.Actor{ID: a.Subject, Type: cloudevent.ActorUser}
 	case a.ClientID != "":
 		return cloudevent.Actor{ID: a.ClientID, Type: cloudevent.ActorApp}

@@ -3,6 +3,7 @@ package domain
 import (
 	"time"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 )
 
@@ -108,8 +109,10 @@ type Actor struct {
 	ClientID string
 	// TenantID is the tenant of the caller's token; a worker or an event has none.
 	TenantID ids.UUID
-	Channel  Channel
-	IP       string
+	// Caller is the kind of caller the token says (ADR 42); a worker or an event has none.
+	Caller  auth.Caller
+	Channel Channel
+	IP      string
 	// Label is the display name of the caller, from its token's name claim (ADR 27). It is personal data: it goes
 	// only in the audit fact, which Kiroku keeps erasable, never in Kagi's audit_log.
 	Label string

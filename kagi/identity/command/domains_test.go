@@ -96,36 +96,17 @@ func TestAClaimRefusesPublicDomainsSuffixesAndRepeats(t *testing.T) {
 	}
 }
 
-func TestADomainChangeNeedsTheSecondFactor(t *testing.T) {
-	env := newEnv()
-	in := command.IdentityDomainInput{Actor: withoutMFA(admin), Domain: "acme.com"}
-	if _, err := command.NewClaimIdentityDomain(env.Deps).Execute(tenantCtx(), in); !errs.HasCode(err, domain.ErrMFARequired) {
-		t.Fatalf("claim without mfa = %v", err)
-	}
-	claimDomain(t, env, tenantCtx(), "acme.com")
-	if _, err := command.NewVerifyIdentityDomain(env.Deps).Execute(tenantCtx(), in); !errs.HasCode(err, domain.ErrMFARequired) {
-		t.Fatalf("verify without mfa = %v", err)
-	}
-	if err := command.NewDeleteIdentityDomain(env.Deps).Execute(tenantCtx(), in); !errs.HasCode(err, domain.ErrMFARequired) {
-		t.Fatalf("delete without mfa = %v", err)
-	}
-	env.Directory.MFAPolicies[identitytest.TenantID] = domain.MFAPolicyOptional
-	if err := command.NewDeleteIdentityDomain(env.Deps).Execute(tenantCtx(), in); err != nil {
-		t.Fatalf("delete with mfa optional = %v", err)
-	}
-	checkLastAudit(t, env, identitytest.TenantID, domain.ActionDomainDeleted, domain.ResultSuccess, "")
-	if _, err := env.Store.FindTenantDomain(tenantCtx(), "acme.com"); !errs.HasCode(err, errs.NotFound) {
-		t.Fatalf("after the delete = %v", err)
-	}
-}
-
 // TestTheFirstTenantToVerifyADomainKeepsIt: two tenants claim it; the second verification answers domain_taken,
 // audited, until the first lets it go.
 func TestTheFirstTenantToVerifyADomainKeepsIt(t *testing.T) {
 	env := newEnv()
 	other := identitytest.WithTenant(context.Background(), otherTenantID)
-	env.Directory.MFAPolicies[otherTenantID] = domain.MFAPolicyOptional
-	first, second := claimDomain(t, env, tenantCtx(), "acme.com"), claimDomain(t, env, other, "acme.com")
+	otherAdmin := seedAdmin(env, otherTenantID)
+	first := claimDomain(t, env, tenantCtx(), "acme.com")
+	second, err := command.NewClaimIdentityDomain(env.Deps).Execute(other, command.IdentityDomainInput{Actor: otherAdmin, Domain: "acme.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if first.Token == second.Token {
 		t.Fatal("two claims share a token")
 	}
@@ -134,7 +115,7 @@ func TestTheFirstTenantToVerifyADomainKeepsIt(t *testing.T) {
 	if _, err := verify.Execute(tenantCtx(), command.IdentityDomainInput{Actor: admin, Domain: "acme.com"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := verify.Execute(other, command.IdentityDomainInput{Actor: admin, Domain: "acme.com"}); !errs.HasCode(err, domain.ErrDomainTaken) {
+	if _, err := verify.Execute(other, command.IdentityDomainInput{Actor: otherAdmin, Domain: "acme.com"}); !errs.HasCode(err, domain.ErrDomainTaken) {
 		t.Fatalf("second verification = %v", err)
 	}
 	checkLastAudit(t, env, otherTenantID, domain.ActionDomainVerified, domain.ResultFailure, string(domain.ErrDomainTaken.Code))
@@ -142,7 +123,7 @@ func TestTheFirstTenantToVerifyADomainKeepsIt(t *testing.T) {
 	if err := command.NewDeleteIdentityDomain(env.Deps).Execute(tenantCtx(), command.IdentityDomainInput{Actor: admin, Domain: "acme.com"}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := verify.Execute(other, command.IdentityDomainInput{Actor: admin, Domain: "acme.com"}); err != nil || got.Status != domain.DomainVerified {
+	if got, err := verify.Execute(other, command.IdentityDomainInput{Actor: otherAdmin, Domain: "acme.com"}); err != nil || got.Status != domain.DomainVerified {
 		t.Fatalf("after the first let it go = %+v, %v", got, err)
 	}
 }
@@ -152,27 +133,6 @@ func TestThePlatformReleasesATenantsDomain(t *testing.T) {
 	claimDomain(t, env, tenantCtx(), "acme.com")
 	release := command.NewReleaseTenantDomain(env.Deps)
 	in := command.ReleaseTenantDomainInput{Actor: operator, TenantID: identitytest.TenantID, Domain: "acme.com"}
-	if err := release.Execute(tenantCtx(), in); !errs.HasCode(err, errs.InsufficientScope) {
-		t.Fatalf("from the tenant = %v", err)
-	}
-	if err := release.Execute(platformCtx(), command.ReleaseTenantDomainInput{Actor: withoutMFA(operator), TenantID: identitytest.TenantID, Domain: "acme.com"}); !errs.HasCode(err, domain.ErrMFARequired) {
-		t.Fatalf("without mfa = %v", err)
-	}
-	checkLastAudit(t, env, identitytest.PlatformID, domain.ActionDomainReleased, domain.ResultFailure, string(domain.ErrMFARequired.Code))
-	platformAdmin := kanri
-	platformAdmin.Subject = identitytest.PlatformID.String() + "." + domain.AdminAppID
-	platformAdmin.ClientID = platformAdmin.Subject
-	for name, app := range map[string]domain.Actor{"the Kanri's app": kanri, "the platform's admin app": platformAdmin} {
-		if err := release.Execute(platformCtx(), command.ReleaseTenantDomainInput{Actor: app, TenantID: identitytest.TenantID, Domain: "acme.com"}); !errs.HasCode(err, errs.InsufficientScope) {
-			t.Fatalf("%s = %v", name, err)
-		}
-		if last := checkLastAudit(t, env, identitytest.PlatformID, domain.ActionDomainReleased, domain.ResultFailure, string(errs.InsufficientScope.Code)); last.Actor != app {
-			t.Fatalf("%s: audit = %+v", name, last)
-		}
-	}
-	if _, err := env.Store.FindTenantDomain(tenantCtx(), "acme.com"); err != nil {
-		t.Fatalf("after the refusals = %v", err)
-	}
 	audits := len(env.Store.Audit)
 	if err := release.Execute(platformCtx(), in); err != nil {
 		t.Fatal(err)

@@ -40,7 +40,7 @@ func TestM2MAppRoundTripsThroughTheApplication(t *testing.T) {
 
 func TestServiceAppRoundTripsThroughTheApplication(t *testing.T) {
 	const jwks = "https://kanri.kumi.test/.well-known/jwks.json"
-	app := domain.BuildServiceApp(tenantID, domain.Service{Name: "kanri", DisplayName: "Kanri"}, domain.ServiceTrust{JWKSURI: jwks, Secret: "s"}, []string{"kagi:tenants:write"})
+	app := domain.BuildServiceApp(tenantID, domain.Service{Name: "kanri", DisplayName: "Kanri"}, domain.ServiceTrust{JWKSURI: jwks, Secret: "s"}, []string{"kagi:tenants:apply"})
 	m2m := domain.BuildM2MApp(tenantID, "kanri", "Kanri", "s", app.Scopes)
 	o := &object.Application{Owner: adminOwner, Name: app.Name(), ClientId: app.ClientID(), Organization: tenantID.String()}
 	applyApp(o, m2m)

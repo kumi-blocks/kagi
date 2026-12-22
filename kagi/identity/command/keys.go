@@ -10,8 +10,8 @@ import (
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 )
 
-// SigningKeys lists and asks for the rotation of the access token ring, which belongs to the installation: only
-// the platform tenant reaches it (ADR 14 §5).
+// SigningKeys lists and asks for the rotation of the access token ring, which belongs to the installation: its scopes
+// take only an operator (ADR 14 §5).
 type SigningKeys struct {
 	d        Deps
 	signer   keys.Signer
@@ -23,24 +23,10 @@ func NewSigningKeys(d Deps, signer keys.Signer, keyRepo domain.SigningKeyReposit
 	return &SigningKeys{d: d, signer: signer, keyRepo: keyRepo, settings: settings}
 }
 
-func (uc *SigningKeys) requirePlatform(ctx context.Context) error {
-	caller, err := readTenantID(ctx)
-	if err != nil {
-		return err
-	}
-	if caller != uc.d.Settings.PlatformTenantID {
-		return errs.New(errs.InsufficientScope, "only the platform tenant manages the signing keys")
-	}
-	return nil
-}
-
 func (uc *SigningKeys) List(ctx context.Context) (list []domain.SigningKey, err error) {
 	ctx, span := startSpan(ctx, "list_signing_keys")
 	defer func() { endSpan(span, err) }()
 
-	if err = uc.requirePlatform(ctx); err != nil {
-		return nil, err
-	}
 	versions, err := uc.signer.ListVersions(ctx, uc.settings.Ring)
 	if err != nil {
 		return nil, err
@@ -90,13 +76,7 @@ func (uc *SigningKeys) Rotate(ctx context.Context, in RotateSigningKeyInput) (ki
 	ctx, span := startSpan(ctx, "request_key_rotation")
 	defer func() { endSpan(span, err) }()
 
-	if err = uc.requirePlatform(ctx); err != nil {
-		return "", err
-	}
 	c := change{actor: in.Actor, action: domain.ActionKeyRotationAsked, targetType: domain.TargetSigningKey}
-	if err = uc.d.checkStepUp(ctx, uc.d.Settings.PlatformTenantID, in.Actor); err != nil {
-		return "", uc.d.finish(ctx, c, err, nil)
-	}
 	created, err := uc.signer.Rotate(ctx, uc.settings.Ring)
 	if errors.Is(err, keys.ErrRejected) {
 		err = errs.Wrap(domain.ErrKeyProviderCannotRotate, err, "the key provider does not rotate: add the next key version")

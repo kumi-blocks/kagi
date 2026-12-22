@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 
@@ -16,8 +17,8 @@ import (
 
 var (
 	adminID  = ids.UUID{0x01, 0x99, 0, 0, 0, 0, 0x70, 0, 0x80, 0, 0, 0, 0, 0, 0xad, 0x01}
-	admin    = domain.Actor{Subject: adminID.String(), ClientID: "tid.console", TenantID: identitytest.TenantID, Channel: domain.ChannelAPI, IP: "10.0.0.1", MFA: true}
-	operator = domain.Actor{Subject: operatorID.String(), ClientID: "platform.console", TenantID: identitytest.PlatformID, Channel: domain.ChannelAPI, IP: "10.0.0.3", MFA: true}
+	admin    = domain.Actor{Subject: adminID.String(), ClientID: "tid.console", TenantID: identitytest.TenantID, Caller: auth.CallerPerson, Channel: domain.ChannelAPI, IP: "10.0.0.1", MFA: true}
+	operator = domain.Actor{Subject: operatorID.String(), ClientID: "platform.console", TenantID: identitytest.PlatformID, Caller: auth.CallerOperator, Channel: domain.ChannelAPI, IP: "10.0.0.3", MFA: true}
 
 	operatorID = ids.UUID{0x01, 0x99, 0, 0, 0, 0, 0x70, 0, 0x80, 0, 0, 0, 0, 0, 0xad, 0x02}
 )
@@ -61,8 +62,8 @@ func TestCreateUserStoresEffectiveScopesAndAudits(t *testing.T) {
 	if !slices.Contains(stored.EffectiveScopes, "kagi:users:mfa") || !slices.Contains(stored.EffectiveScopes, "kura:ledgers:read") {
 		t.Fatalf("effective scopes = %v", stored.EffectiveScopes)
 	}
-	if slices.Contains(stored.EffectiveScopes, "kagi:tenants:write") {
-		t.Fatal("tenant-admin must not grant kagi:tenants:write")
+	if slices.Contains(stored.EffectiveScopes, "kagi:tenants:invite") {
+		t.Fatal("tenant-admin must not grant kagi:tenants:invite")
 	}
 	if user.Password != "" {
 		t.Fatal("the answer must not carry the password")

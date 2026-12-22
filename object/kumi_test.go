@@ -16,6 +16,7 @@ package object
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -32,6 +33,11 @@ const (
 	kumiTestIdTokenRing = "kumi-token-signing-id-token"
 	kumiTestTenant      = "0b5e2f1a-6c1d-4a7e-9f00-2f6b8c3d4e5f"
 )
+
+func TestMain(m *testing.M) {
+	kumi.UseScopeRule(func(string, auth.Caller, string) bool { return true })
+	os.Exit(m.Run())
+}
 
 func useKumiFakePort(t *testing.T) (*keys.Keys, *keystest.Fake) {
 	t.Helper()

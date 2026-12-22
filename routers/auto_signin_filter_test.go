@@ -64,7 +64,7 @@ func TestNoCredentialOfTheURLOrOfAFormSignsIn(t *testing.T) {
 		"an access key":              {"accessKey": {"key"}, "accessSecret": {"secret"}},
 	}
 	for name, values := range credentials {
-		for _, path := range kumiProtocolPaths {
+		for path := range kumiProtocolPaths {
 			inURL := httptest.NewRequest(http.MethodGet, path+"?"+values.Encode(), nil)
 			ctx, recorder := runAutoSigninFilter(inURL, nil)
 			expectAnonymous(t, name+" in the URL of "+path, ctx, recorder)
@@ -78,7 +78,7 @@ func TestNoCredentialOfTheURLOrOfAFormSignsIn(t *testing.T) {
 }
 
 func TestTheCookieOfASessionSignsNobodyIn(t *testing.T) {
-	for _, path := range kumiProtocolPaths {
+	for path := range kumiProtocolPaths {
 		stored := storedSession{values: map[interface{}]interface{}{"username": "acme/ana", "aud": "acme.console", "impersonateUser": "acme/bia"}}
 		ctx, recorder := runAutoSigninFilter(httptest.NewRequest(http.MethodGet, path, nil), stored)
 		expectAnonymous(t, "the cookie on "+path, ctx, recorder)

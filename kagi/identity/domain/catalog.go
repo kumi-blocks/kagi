@@ -46,7 +46,8 @@ type ScopeEntry struct {
 	Name        string
 	Description string
 	Label       ScopeLabel
-	// PlatformOnly scopes are granted only in the platform tenant (ADR 26 part B).
+	// PlatformOnly scopes are held only in the platform tenant. Callers decides it; a contract without them says it with
+	// the platform_only mark.
 	PlatformOnly bool
 	// Money scopes move money: the products ask DPoP and amr mfa, the console the second factor.
 	Money bool
@@ -69,13 +70,18 @@ type ScopeEntry struct {
 
 // ToRule answers the access rule of the scope, as kumi-auth checks and enforces it.
 func (s ScopeEntry) ToRule() auth.Scope {
-	rule := auth.Scope{Name: auth.Permission(s.Name), Callers: s.Callers, Tenant: s.Tenant, Grants: s.Grants}
+	return auth.Scope{Name: auth.Permission(s.Name), Callers: s.Callers, Tenant: s.Tenant, Grants: s.Grants, Marks: s.ListContractMarks()}
+}
+
+// ListContractMarks answers the marks a contract declares, without the platform_only that callers already say.
+func (s ScopeEntry) ListContractMarks() []string {
+	var marks []string
 	for _, mark := range []string{MarkMoney, MarkStepUp, MarkFreshMFA, MarkPlatformOnly, MarkSeparated} {
-		if s.HasMark(mark) {
-			rule.Marks = append(rule.Marks, mark)
+		if s.HasMark(mark) && (mark != MarkPlatformOnly || !s.declaresAccess()) {
+			marks = append(marks, mark)
 		}
 	}
-	return rule
+	return marks
 }
 
 func (s ScopeEntry) declaresAccess() bool {
@@ -88,7 +94,11 @@ func (s ScopeEntry) ResolveAccess() (ScopeEntry, error) {
 	if !s.declaresAccess() {
 		return s, nil
 	}
-	if err := s.ToRule().Validate(); err != nil {
+	rule := s.ToRule()
+	if s.PlatformOnly {
+		rule.Marks = append(rule.Marks, MarkPlatformOnly)
+	}
+	if err := rule.Validate(); err != nil {
 		return ScopeEntry{}, err
 	}
 	for _, caller := range s.Callers {
@@ -122,6 +132,24 @@ func (s ScopeEntry) HasMark(mark string) bool {
 func (s ScopeEntry) ReadAction() string {
 	return s.Name[strings.LastIndex(s.Name, ":")+1:]
 }
+
+// Holder is who has scopes: the kind of caller its tokens say, and whether it is of the platform tenant, which still
+// decides the scopes of a contract without callers.
+type Holder struct {
+	Caller   auth.Caller
+	Platform bool
+}
+
+// BuildPersonHolder is a person of a tenant, who in the platform tenant is an operator.
+func BuildPersonHolder(platform bool) Holder {
+	if platform {
+		return Holder{Caller: auth.CallerOperator, Platform: true}
+	}
+	return Holder{Caller: auth.CallerPerson}
+}
+
+// BuildAppHolder is an app a tenant created, which is never an operator.
+func BuildAppHolder(platform bool) Holder { return Holder{Caller: auth.CallerApp, Platform: platform} }
 
 type Module struct {
 	Name   string
@@ -167,6 +195,8 @@ type Catalog struct {
 	blocks   map[string]string
 	entries  map[string]ScopeEntry
 	baseline []string
+	// installation leaves out, in byoc, the scopes on customers, whose routes do not exist there.
+	installation auth.Installation
 }
 
 func NewCatalog(modules []Module, profiles []Profile) (*Catalog, error) {
@@ -208,6 +238,9 @@ func NewCatalog(modules []Module, profiles []Profile) (*Catalog, error) {
 		if len(p.Scopes) == 0 {
 			return nil, fmt.Errorf("catalog: profile %s has no scope", p.Name)
 		}
+		if i := slices.IndexFunc(p.Scopes, func(s string) bool { return !c.IsHeldBy(s, BuildPersonHolder(true)) }); i >= 0 {
+			return nil, fmt.Errorf("catalog: profile %s has the scope %s, which no person holds", p.Name, p.Scopes[i])
+		}
 		p.PlatformOnly = slices.ContainsFunc(p.Scopes, c.isPlatformOnly)
 		c.profiles = append(c.profiles, p)
 	}
@@ -221,11 +254,27 @@ func NewCatalog(modules []Module, profiles []Profile) (*Catalog, error) {
 	return c, nil
 }
 
+// ForInstallation answers the catalog of an installation: in byoc nobody sees or holds a scope on customers.
+func (c *Catalog) ForInstallation(installation auth.Installation) *Catalog {
+	next := *c
+	next.installation = installation
+	next.profiles = slices.Clone(c.profiles)
+	for i := range next.profiles {
+		next.profiles[i].Scopes = slices.DeleteFunc(slices.Clone(next.profiles[i].Scopes), func(s string) bool { return !next.isServed(next.entries[s]) })
+	}
+	return &next
+}
+
+func (c *Catalog) isServed(s ScopeEntry) bool {
+	return !s.declaresAccess() || s.ToRule().IsServed(c.installation)
+}
+
+// expandRule gives a profile only what a person may hold, as only people have profiles.
 func (c *Catalog) expandRule(rule ProfileRule) []string {
 	var scopes []string
 	for _, m := range c.modules {
 		for _, s := range m.Scopes {
-			if !s.Baseline && rule.matches(m.Name, s) {
+			if !s.Baseline && rule.matches(m.Name, s) && c.IsHeldBy(s.Name, BuildPersonHolder(true)) {
 				scopes = append(scopes, s.Name)
 			}
 		}
@@ -233,11 +282,13 @@ func (c *Catalog) expandRule(rule ProfileRule) []string {
 	return scopes
 }
 
-// ListModules answers the modules and, outside the platform tenant, only the scopes a customer tenant may hold.
+// ListModules answers the modules with the scopes a person or an app of the tenant may hold.
 func (c *Catalog) ListModules(platform bool) []Module {
 	modules := make([]Module, 0, len(c.modules))
 	for _, m := range c.modules {
-		m.Scopes = slices.DeleteFunc(slices.Clone(m.Scopes), func(s ScopeEntry) bool { return s.PlatformOnly && !platform })
+		m.Scopes = slices.DeleteFunc(slices.Clone(m.Scopes), func(s ScopeEntry) bool {
+			return !c.IsHeldBy(s.Name, BuildPersonHolder(platform)) && !c.IsHeldBy(s.Name, BuildAppHolder(platform))
+		})
 		if len(m.Scopes) > 0 {
 			modules = append(modules, m)
 		}
@@ -267,6 +318,15 @@ func (c *Catalog) IsSystemProfile(name string) bool {
 func (c *Catalog) FindScope(name string) (ScopeEntry, bool) {
 	s, ok := c.entries[name]
 	return s, ok
+}
+
+// ListModuleScopes answers every scope of the module, in the order it declares them.
+func (c *Catalog) ListModuleScopes(module string) []ScopeEntry {
+	i := slices.IndexFunc(c.modules, func(m Module) bool { return m.Name == module })
+	if i < 0 {
+		return nil
+	}
+	return slices.Clone(c.modules[i].Scopes)
 }
 
 // ListRules answers the access rules of the scopes that declare one.
@@ -332,10 +392,10 @@ func (c *Catalog) ExpandScopes(profiles, scopes []string) []string {
 	return NormalizeScopes(all)
 }
 
-// ComputeEffectiveScopes is what a user holds: the expanded scopes, without the platform-only ones outside the
-// platform tenant, plus the baseline every person holds.
+// ComputeEffectiveScopes is what a user holds: the expanded scopes a person of the tenant may hold, plus the baseline
+// every person holds.
 func (c *Catalog) ComputeEffectiveScopes(profiles, scopes []string, platform bool) []string {
-	return c.addBaseline(c.DropPlatformOnly(c.ExpandScopes(profiles, scopes), platform))
+	return c.addBaseline(c.KeepHeldBy(c.ExpandScopes(profiles, scopes), BuildPersonHolder(platform)))
 }
 
 // ListBaseline answers the scopes every person of a tenant holds.
@@ -355,21 +415,60 @@ func (c *Catalog) CheckNotBaseline(scopes []string) error {
 	return nil
 }
 
-// DropPlatformOnly answers the scopes without the platform-only ones outside the platform tenant.
-func (c *Catalog) DropPlatformOnly(scopes []string, platform bool) []string {
-	if platform {
-		return scopes
+// IsHeldBy says whether the holder may have the scope (ADR 42 rule 7): its kind is in the callers of the scope and the
+// installation serves it. Nobody holds a scope out of the catalog.
+func (c *Catalog) IsHeldBy(scope string, holder Holder) bool {
+	s, ok := c.entries[scope]
+	switch {
+	case !ok || !c.isServed(s):
+		return false
+	case s.declaresAccess():
+		return s.ToRule().Takes(holder.Caller)
 	}
-	return slices.DeleteFunc(slices.Clone(scopes), c.isPlatformOnly)
+	return !s.PlatformOnly || holder.Platform
 }
 
-// CheckGrantable refuses a platform-only scope outside the platform tenant.
-func (c *Catalog) CheckGrantable(scopes []string, platform bool) error {
-	if platform {
-		return nil
+// KeepHeldBy answers the scopes without the ones the holder may not have.
+func (c *Catalog) KeepHeldBy(scopes []string, holder Holder) []string {
+	return slices.DeleteFunc(slices.Clone(scopes), func(s string) bool { return !c.IsHeldBy(s, holder) })
+}
+
+// replacedScopes are the names that left the catalog, with the ones that took their place (ADR 42 section 5).
+var replacedScopes = map[string][]string{
+	"kagi:tenants:write":   {"kagi:tenants:apply", "kagi:domains:release"},
+	"kagi:tenants:onboard": {"kagi:tenants:invite"},
+	"kagi:branding:read":   {},
+}
+
+// MigrateGrants answers the stored scopes of the holder under their current names and without the ones it may not have.
+// A name the catalog never had stays, as it gives nothing.
+func (c *Catalog) MigrateGrants(scopes []string, holder Holder) []string {
+	next := make([]string, 0, len(scopes))
+	for _, s := range scopes {
+		if replacements, replaced := replacedScopes[s]; replaced {
+			next = append(next, replacements...)
+		} else {
+			next = append(next, s)
+		}
 	}
-	if i := slices.IndexFunc(scopes, c.isPlatformOnly); i >= 0 {
-		return errs.Newf(ErrScopePlatformOnly, "scope %s is granted only in the platform tenant", scopes[i])
+	return NormalizeScopes(slices.DeleteFunc(next, func(s string) bool {
+		_, known := c.entries[s]
+		return known && !c.IsHeldBy(s, holder)
+	}))
+}
+
+// CheckGrantable refuses a scope of the catalog the holder may not have: one of the platform outside its tenant, or one
+// that does not take the kind of caller.
+func (c *Catalog) CheckGrantable(scopes []string, holder Holder) error {
+	for _, s := range scopes {
+		_, known := c.entries[s]
+		switch {
+		case !known || c.IsHeldBy(s, holder):
+		case !holder.Platform && c.isPlatformOnly(s):
+			return errs.Newf(ErrScopePlatformOnly, "scope %s is granted only in the platform tenant", s)
+		default:
+			return errs.Newf(ErrScopeCallerRefused, "scope %s does not take the caller %s in this installation", s, holder.Caller)
+		}
 	}
 	return nil
 }

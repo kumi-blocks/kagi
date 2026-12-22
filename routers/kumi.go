@@ -21,16 +21,14 @@ import (
 
 	"github.com/beego/beego/v2/server/web"
 	"github.com/beego/beego/v2/server/web/context"
+
+	"github.com/kumi-blocks/kagi/kumi"
 )
 
 // Kagi exposes one API (ADR 06): its own /v1 and the OAuth and OIDC protocol. The console signs people in through
 // /v1 (ADR 30), so the engine serves no login page; everything else of the identity provider, its administration
 // included, answers 404 to everyone, with or without a session.
-var kumiProtocolPaths = []string{
-	"/api/login/oauth/access_token", "/api/login/oauth/refresh_token", "/api/login/oauth/introspect", "/api/login/oauth/revoke",
-	"/api/userinfo", "/api/user",
-	"/.well-known/openid-configuration", "/.well-known/oauth-authorization-server", "/.well-known/jwks", "/.well-known/access-token-jwks",
-}
+var kumiProtocolPaths = readKumiProtocolPaths()
 
 const (
 	kumiAPIPrefix       = "/v1/"
@@ -38,14 +36,15 @@ const (
 	builtInApplication  = "app-built-in"
 )
 
-func isKumiProtocolPath(urlPath string) bool {
-	for _, path := range kumiProtocolPaths {
-		if urlPath == path {
-			return true
-		}
+func readKumiProtocolPaths() map[string]bool {
+	paths := map[string]bool{}
+	for pattern := range kumi.ListOpenRoutes() {
+		paths[pattern[strings.Index(pattern, "/"):]] = true
 	}
-	return false
+	return paths
 }
+
+func isKumiProtocolPath(urlPath string) bool { return kumiProtocolPaths[urlPath] }
 
 // NewKumiSurfaceFilter serves Kagi's /v1 with api and answers 404 to every path outside the public surface. It
 // runs before the identity provider's own filters, so none of them sees a request it is not meant to serve. A protocol

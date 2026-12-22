@@ -100,7 +100,7 @@ func checkLogoAudit(t *testing.T, env identitytest.Env, variant domain.LogoVaria
 	}
 }
 
-func TestALogoChangeNeedsTheBucketAndTheSecondFactor(t *testing.T) {
+func TestALogoChangeNeedsTheBucket(t *testing.T) {
 	off := newEnv()
 	in := command.ReplaceLogoInput{Actor: admin, Variant: domain.LogoDark, Image: buildLogoPNG(t, 10)}
 	if _, err := command.NewReplaceLogo(off.Deps).Execute(tenantCtx(), in); !errs.HasCode(err, domain.ErrLogoUploadOff) {
@@ -114,13 +114,8 @@ func TestALogoChangeNeedsTheBucketAndTheSecondFactor(t *testing.T) {
 	}
 
 	env, fake := newLogoEnv(t)
-	in.Actor = withoutMFA(admin)
-	if _, err := command.NewReplaceLogo(env.Deps).Execute(tenantCtx(), in); !errs.HasCode(err, domain.ErrMFARequired) {
-		t.Fatalf("without the second factor = %v", err)
-	}
-	in.Actor = domain.Actor{Subject: "tid.erp", ClientID: "tid.erp", Channel: domain.ChannelAPI}
 	if _, err := command.NewReplaceLogo(env.Deps).Execute(tenantCtx(), in); err != nil {
-		t.Fatalf("an app has no second factor to prove: %v", err)
+		t.Fatal(err)
 	}
 	in.Image = []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`)
 	if _, err := command.NewReplaceLogo(env.Deps).Execute(tenantCtx(), in); !errs.HasCode(err, domain.ErrLogoTypeUnsupported) {
@@ -148,16 +143,13 @@ func TestALogoTheBrandCannotPointAtLeavesNoFile(t *testing.T) {
 	}
 }
 
-func TestTheBrandKeepsItsLogosAndNeedsTheSecondFactor(t *testing.T) {
+func TestTheBrandKeepsItsLogos(t *testing.T) {
 	env, _ := newLogoEnv(t)
 	logo, err := command.NewReplaceLogo(env.Deps).Execute(tenantCtx(), command.ReplaceLogoInput{Actor: admin, Variant: domain.LogoDark, Image: buildLogoPNG(t, 10)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	update := command.NewUpdateBranding(env.Deps)
-	if _, err = update.Execute(tenantCtx(), command.UpdateBrandingInput{Actor: withoutMFA(admin), Branding: domain.Branding{DisplayName: "Acme"}}); !errs.HasCode(err, domain.ErrMFARequired) {
-		t.Fatalf("without the second factor = %v", err)
-	}
 	saved, err := update.Execute(tenantCtx(), command.UpdateBrandingInput{Actor: admin, Branding: domain.Branding{DisplayName: "Acme"}})
 	if err != nil || saved.DisplayName != "Acme" || saved.LogoDark == nil || saved.LogoDark.Key != logo.LogoDark.Key {
 		t.Fatalf("saved = %+v, %v", saved, err)

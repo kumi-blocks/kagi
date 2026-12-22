@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/kumi-blocks/kagi/kagi/identity/adapters/catalog"
 	"github.com/kumi-blocks/kagi/kagi/identity/httpapi"
 )
 
@@ -17,7 +18,11 @@ func main() {
 }
 
 func run(w io.Writer) error {
-	spec, err := httpapi.ExportSpec()
+	scopes, err := catalog.Load()
+	if err != nil {
+		return err
+	}
+	spec, err := httpapi.ExportSpec(scopes)
 	if err != nil {
 		return err
 	}

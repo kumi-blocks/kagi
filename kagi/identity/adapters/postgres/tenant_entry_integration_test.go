@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	pgstore "github.com/kumi-blocks/libs/kumi-store/go/postgres"
@@ -34,7 +35,7 @@ func (h harness) enter(ctx context.Context, tenantID, userID ids.UUID, at time.T
 
 func (h harness) invite(username string) (domain.Invitation, error) {
 	operator := domain.Actor{
-		Subject: ids.NewV7().String(), ClientID: "platform.console", TenantID: identitytest.PlatformID, Channel: domain.ChannelAPI, MFA: true,
+		Subject: ids.NewV7().String(), ClientID: "platform.console", TenantID: identitytest.PlatformID, Caller: auth.CallerOperator, Channel: domain.ChannelAPI, MFA: true,
 	}
 	return command.NewInviteFirstAdmin(h.env.Deps).Execute(identitytest.WithTenant(context.Background(), identitytest.PlatformID),
 		command.InviteFirstAdminInput{Actor: operator, TenantID: identitytest.TenantID, Username: username, Email: username + "@acme.test"})

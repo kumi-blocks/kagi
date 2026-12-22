@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
@@ -86,7 +87,7 @@ func (d Deps) auditSignIn(ctx context.Context, account domain.SignInAccount, cli
 
 func (d Deps) auditSignInWith(ctx context.Context, account domain.SignInAccount, client domain.SignInClient, action string, cause error, details map[string]any) {
 	c := change{
-		actor:  domain.Actor{Subject: account.UserID.String(), ClientID: domain.ConsoleClientID, Channel: domain.ChannelAPI, IP: client.IP},
+		actor:  domain.Actor{Subject: account.UserID.String(), ClientID: domain.ConsoleClientID, Caller: auth.CallerPerson, Channel: domain.ChannelAPI, IP: client.IP},
 		action: action, targetType: domain.TargetUser, targetID: account.UserID.String(), details: details,
 	}
 	scope := d.WithTenant(ctx, account.TenantID)

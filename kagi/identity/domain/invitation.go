@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 )
 
@@ -79,16 +78,4 @@ func BuildInvitationEmail(to, link string, ttl time.Duration) EmailMessage {
 		`<p>If the button does not work, copy this address into your browser:<br>%s</p>`+
 		`<p>If you were not expecting it, ignore this message: nothing is created until the link is used.</p>`, hours, escaped, escaped)
 	return EmailMessage{To: to, Subject: "Your invitation to the Kumi console", Text: text, HTML: body}
-}
-
-// CheckPlatformOperator lets only a person or app of the platform tenant whose token proves MFA act on another tenant's
-// invitations.
-func CheckPlatformOperator(caller, platform ids.UUID, actor Actor) error {
-	if caller != platform {
-		return errs.New(errs.InsufficientScope, "only the platform tenant invites the first admin of other tenants")
-	}
-	if !actor.MFA {
-		return errs.New(ErrMFARequired, "the invitations need a token with amr mfa")
-	}
-	return nil
 }

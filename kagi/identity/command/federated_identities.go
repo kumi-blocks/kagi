@@ -21,7 +21,7 @@ func NewUnlinkFederatedIdentity(d Deps) *UnlinkFederatedIdentity {
 }
 
 // Execute removes the person's link to the provider's account, for an account that changed or was wrong: the next
-// sign-in links again by the rules of the first (ADR 34 point 2). It needs the second factor.
+// sign-in links again by the rules of the first (ADR 34 point 2). It takes who holds the person's scopes.
 func (uc *UnlinkFederatedIdentity) Execute(ctx context.Context, in UnlinkFederatedIdentityInput) (err error) {
 	ctx, span := startSpan(ctx, "unlink_federated_identity")
 	defer func() { endSpan(span, err) }()
@@ -30,12 +30,9 @@ func (uc *UnlinkFederatedIdentity) Execute(ctx context.Context, in UnlinkFederat
 		actor: in.Actor, action: domain.ActionUserSSOUnlinked, targetType: domain.TargetUser, targetID: in.UserID.String(),
 		details: map[string]any{"provider": in.ProviderName},
 	}
-	tenantID, err := readTenantID(ctx)
+	user, err := findUser(ctx, uc.d, in.UserID)
 	if err == nil {
-		err = uc.d.checkStepUp(ctx, tenantID, in.Actor)
-	}
-	if err == nil {
-		_, err = findUser(ctx, uc.d, in.UserID)
+		err = uc.d.checkOutranks(ctx, in.Actor, user)
 	}
 	return uc.d.finish(ctx, c, err, func(ctx context.Context) error {
 		return uc.d.FederatedIdentities.DeleteFederatedIdentity(ctx, in.UserID, in.ProviderName)

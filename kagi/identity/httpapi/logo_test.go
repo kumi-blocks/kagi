@@ -95,7 +95,7 @@ func TestBrandingLogoAPI(t *testing.T) {
 	if rec = s.send("PUT", "/v1/branding/logo/dark", "image/png", jpg.Bytes(), s.sign(identitytest.TenantID, adminSubject, "kagi:branding:write")); rec.Code != 403 {
 		t.Fatalf("without the second factor = %d %s", rec.Code, rec.Body)
 	}
-	if rec = s.send("PUT", "/v1/branding/logo/dark", "image/png", jpg.Bytes(), s.signMFA(identitytest.TenantID, adminSubject, "kagi:branding:read")); rec.Code != 403 {
+	if rec = s.send("PUT", "/v1/branding/logo/dark", "image/png", jpg.Bytes(), s.signMFA(identitytest.TenantID, adminSubject, "kagi:users:read")); rec.Code != 403 {
 		t.Fatalf("without the scope = %d %s", rec.Code, rec.Body)
 	}
 	s.call("GET", "/v1/branding/logo/light", "", s.sign(identitytest.PlatformID, operatorSubject)).expect(t, 404, "KUMI-0005")

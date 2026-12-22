@@ -7,9 +7,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-openapi/go/apierr"
 	"go.yaml.in/yaml/v3"
 
+	"github.com/kumi-blocks/kagi/kagi/identity/adapters/catalog"
+	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 	"github.com/kumi-blocks/kagi/kagi/identity/errcodes"
 	"github.com/kumi-blocks/kagi/kagi/identity/httpapi"
 )
@@ -30,7 +33,12 @@ func TestMain(m *testing.M) {
 }
 
 func checkDeclaredCodes() int {
-	spec, err := httpapi.ExportSpec()
+	scopes, err := catalog.Load()
+	if err != nil {
+		os.Stderr.WriteString(err.Error() + "\n")
+		return 1
+	}
+	spec, err := httpapi.ExportSpec(scopes)
 	if err != nil {
 		os.Stderr.WriteString(err.Error() + "\n")
 		return 1
@@ -43,8 +51,17 @@ func checkDeclaredCodes() int {
 	return 0
 }
 
+func loadCatalog(t *testing.T) *domain.Catalog {
+	t.Helper()
+	scopes, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return scopes
+}
+
 func TestCommittedSpecIsWhatTheCodeServes(t *testing.T) {
-	spec, err := httpapi.ExportSpec()
+	spec, err := httpapi.ExportSpec(loadCatalog(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +80,7 @@ func TestCommittedSpecIsWhatTheCodeServes(t *testing.T) {
 }
 
 func TestEveryCatalogCodeIsDocumented(t *testing.T) {
-	spec, err := httpapi.ExportSpec()
+	spec, err := httpapi.ExportSpec(loadCatalog(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +94,7 @@ func TestEveryCatalogCodeIsDocumented(t *testing.T) {
 }
 
 func TestEveryOperationNamesAtMostOneScope(t *testing.T) {
-	spec, err := httpapi.ExportSpec()
+	spec, err := httpapi.ExportSpec(loadCatalog(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +113,7 @@ func TestEveryOperationNamesAtMostOneScope(t *testing.T) {
 			}
 		}
 	}
-	if _, err = httpapi.NewRoutePolicy(); err != nil {
+	if _, err = httpapi.NewRoutePolicy(loadCatalog(t), auth.InstallationSaaS); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -104,7 +121,7 @@ func TestEveryOperationNamesAtMostOneScope(t *testing.T) {
 // TestEveryRouteOfThePolicyNamesItsOperation keeps the route of the access records: the Kiroku names the action of an
 // access after the operationId (ADR 23, ADR 25).
 func TestEveryRouteOfThePolicyNamesItsOperation(t *testing.T) {
-	policy, err := httpapi.NewRoutePolicy()
+	policy, err := httpapi.NewRoutePolicy(loadCatalog(t), auth.InstallationSaaS)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,9 +130,7 @@ func TestEveryRouteOfThePolicyNamesItsOperation(t *testing.T) {
 		switch {
 		case !ok:
 			t.Errorf("%s: unknown to the policy", pattern)
-		case pattern == "/v1/" && route.OperationID != "":
-			t.Errorf("the catch-all names an operation: %+v", route)
-		case pattern != "/v1/" && route.OperationID == "":
+		case route.OperationID == "":
 			t.Errorf("%s has no operationId", pattern)
 		}
 	}

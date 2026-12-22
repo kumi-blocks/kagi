@@ -31,7 +31,7 @@ func TestLoadEmbeddedCatalog(t *testing.T) {
 		t.Fatal("tenant-admin profile missing")
 	}
 	for _, s := range admin.Scopes {
-		if s == "kagi:tenants:write" {
+		if s == "kagi:tenants:invite" {
 			t.Fatal("tenant-admin must not manage other tenants")
 		}
 	}
@@ -160,12 +160,12 @@ func TestMarksOfTheCatalog(t *testing.T) {
 			t.Errorf("%s is not money", name)
 		}
 	}
-	for _, name := range []string{"kura:limits:write", "kura:fees:write", "kiroku:exports:write", "kiroku:settings:write", "kagi:profiles:write", "kagi:policies:write", "kagi:allowlist:write", "kagi:users:mfa", "kagi:tenants:onboard"} {
+	for _, name := range []string{"kura:limits:write", "kura:fees:write", "kiroku:exports:write", "kiroku:settings:write", "kagi:profiles:write", "kagi:policies:write", "kagi:allowlist:write", "kagi:users:write", "kagi:apps:write", "kagi:keys:write"} {
 		if s, _ := c.FindScope(name); !s.StepUp {
 			t.Errorf("%s has no step-up", name)
 		}
 	}
-	for _, name := range []string{"kanri:tenants:write", "kanri:tenants:lifecycle", "kanri:plans:write", "kanri:licenses:issue", "kanri:extensions:write"} {
+	for _, name := range []string{"kanri:tenants:write", "kanri:tenants:lifecycle", "kanri:plans:write", "kanri:licenses:issue", "kanri:extensions:write", "kagi:users:mfa", "kagi:idps:write", "kagi:messaging:write", "kagi:tenants:invite", "kagi:domains:release"} {
 		if s, _ := c.FindScope(name); !s.FreshMFA || s.StepUp {
 			t.Errorf("%s = %+v, want fresh_mfa alone", name, s)
 		}
@@ -448,7 +448,52 @@ func TestTheKanriHoldsOnlyTheStateOfTenants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := c.ListServiceScopes(domain.ServiceKanri); !slices.Equal(got, []string{"kagi:tenants:write"}) {
+	if got := c.ListServiceScopes(domain.ServiceKanri); !slices.Equal(got, []string{"kagi:tenants:apply"}) {
 		t.Fatalf("the Kanri holds %v", got)
+	}
+}
+
+func TestEveryScopeOfKagiSaysWhoTakesIt(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range c.ListModuleScopes("kagi") {
+		if err := s.ToRule().Validate(); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func TestABYOCHasNoScopeOnCustomers(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	onCustomers := []string{"kagi:domains:release", "kagi:tenants:invite"}
+	operator := domain.BuildPersonHolder(true)
+	if err = c.ForInstallation(auth.InstallationSaaS).CheckGrantable(onCustomers, operator); err != nil {
+		t.Fatalf("saas = %v", err)
+	}
+	byoc := c.ForInstallation(auth.InstallationBYOC)
+	profile, _ := byoc.FindProfile(domain.ProfilePlatformOperator)
+	for _, scope := range onCustomers {
+		if err = byoc.CheckGrantable([]string{scope}, operator); !errs.HasCode(err, domain.ErrScopeCallerRefused) {
+			t.Errorf("granting %s = %v", scope, err)
+		}
+		if slices.Contains(profile.Scopes, scope) || slices.Contains(byoc.ComputeEffectiveScopes(nil, []string{scope}, true), scope) {
+			t.Errorf("an operator holds %s", scope)
+		}
+		for _, module := range byoc.ListModules(true) {
+			if slices.ContainsFunc(module.Scopes, func(s domain.ScopeEntry) bool { return s.Name == scope }) {
+				t.Errorf("the catalog lists %s", scope)
+			}
+		}
+	}
+	if !slices.Contains(profile.Scopes, "kagi:keys:write") {
+		t.Fatalf("platform-operator = %v", profile.Scopes)
+	}
+	if saas, _ := c.FindProfile(domain.ProfilePlatformOperator); !slices.Contains(saas.Scopes, "kagi:tenants:invite") {
+		t.Fatal("the catalog of the binary changed")
 	}
 }

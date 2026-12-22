@@ -26,15 +26,12 @@ func (uc *CreateApp) Execute(ctx context.Context, in CreateAppInput) (app domain
 
 	c := change{actor: in.Actor, action: domain.ActionAppCreated, targetType: domain.TargetApp}
 	tenantID, err := readTenantID(ctx)
-	if err == nil {
-		err = uc.d.checkStepUp(ctx, tenantID, in.Actor)
-	}
 	scopes := domain.NormalizeScopes(in.Scopes)
 	if err == nil {
 		err = uc.d.Catalog.ValidateScopes(scopes)
 	}
 	if err == nil {
-		err = uc.d.checkGrant(ctx, tenantID, in.Actor, scopes)
+		err = uc.d.checkGrant(ctx, tenantID, in.Actor, domain.BuildAppHolder(uc.d.isPlatform(tenantID)), scopes, scopes)
 	}
 	if err == nil {
 		app, err = addM2MApp(ctx, uc.d, tenantID, in.Name, scopes)
@@ -60,9 +57,6 @@ func (uc *ReplaceAppScopes) Execute(ctx context.Context, in ReplaceAppScopesInpu
 
 	c := change{actor: in.Actor, action: domain.ActionAppScopesUpdated, targetType: domain.TargetApp, targetID: in.AppID}
 	tenantID, err := readTenantID(ctx)
-	if err == nil {
-		err = uc.d.checkStepUp(ctx, tenantID, in.Actor)
-	}
 	scopes := domain.NormalizeScopes(in.Scopes)
 	if err == nil {
 		err = uc.d.Catalog.ValidateScopes(scopes)
@@ -71,7 +65,7 @@ func (uc *ReplaceAppScopes) Execute(ctx context.Context, in ReplaceAppScopesInpu
 		app, err = findM2MApp(ctx, uc.d, in.AppID)
 	}
 	if err == nil {
-		err = uc.d.checkGrant(ctx, tenantID, in.Actor, listAdded(scopes, app.Scopes))
+		err = uc.d.checkGrant(ctx, tenantID, in.Actor, domain.BuildAppHolder(uc.d.isPlatform(tenantID)), scopes, listAdded(scopes, app.Scopes))
 	}
 	if err == nil {
 		app.Scopes = scopes
@@ -95,9 +89,6 @@ func (uc *DeleteApp) Execute(ctx context.Context, in DeleteAppInput) (err error)
 
 	c := change{actor: in.Actor, action: domain.ActionAppDeleted, targetType: domain.TargetApp, targetID: in.AppID}
 	tenantID, err := readTenantID(ctx)
-	if err == nil {
-		err = uc.d.checkStepUp(ctx, tenantID, in.Actor)
-	}
 	var app domain.App
 	if err == nil {
 		app, err = findM2MApp(ctx, uc.d, in.AppID)

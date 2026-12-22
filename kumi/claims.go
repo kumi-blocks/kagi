@@ -55,11 +55,13 @@ func ApplyTokenRule(claims map[string]any) error {
 		return nil
 	}
 	delete(claims, ScopesClaim)
-	if _, err := auth.ParseCaller(readString(claims[CallerClaim])); err != nil {
+	caller, err := auth.ParseCaller(readString(claims[CallerClaim]))
+	if err != nil {
 		return fmt.Errorf("kumi: the access token does not say who calls: %w", err)
 	}
 
-	scopes := dropUnprovenMoneyScopes(claims, intersectScopes(splitScopes(readString(claims["scope"])), splitScopes(readString(granted))))
+	held := keepHeldScopes(claims, caller, splitScopes(readString(granted)))
+	scopes := dropUnprovenMoneyScopes(claims, intersectScopes(splitScopes(readString(claims["scope"])), held))
 	audiences, err := buildAudiences(scopes)
 	if err != nil {
 		return err

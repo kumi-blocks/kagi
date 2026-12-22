@@ -47,6 +47,7 @@ var (
 	ErrTenantEntered           = errcodes.TenantEntered
 	ErrInvitationEmailOff      = errcodes.InvitationEmailOff
 	ErrInvitationExpired       = errcodes.InvitationExpired
+	ErrScopeCallerRefused      = errcodes.ScopeCallerRefused
 )
 
 // ProfileInUseError refuses to delete a profile people have; the caller gets how many.

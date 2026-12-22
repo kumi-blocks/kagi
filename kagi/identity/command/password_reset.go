@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"unicode/utf8"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
@@ -167,7 +168,7 @@ func (uc *ConfirmPasswordReset) Execute(ctx context.Context, in ConfirmPasswordR
 		}
 	}
 	c := change{
-		actor:  domain.Actor{Subject: account.UserID.String(), ClientID: domain.ConsoleClientID, Channel: domain.ChannelAPI, IP: in.Client.IP},
+		actor:  domain.Actor{Subject: account.UserID.String(), ClientID: domain.ConsoleClientID, Caller: auth.CallerPerson, Channel: domain.ChannelAPI, IP: in.Client.IP},
 		action: domain.ActionPasswordReset, targetType: domain.TargetUser, targetID: account.UserID.String(),
 	}
 	return uc.d.finish(uc.d.WithTenant(ctx, account.TenantID), c, nil, func(ctx context.Context) error {

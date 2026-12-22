@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 
@@ -13,16 +14,8 @@ import (
 // The first admin of a customer tenant comes by an invitation of the platform (ADR 42 section 5): Kagi sends a
 // single-use link to the person's email and tells it to nobody else, and the person exists only once they accept it.
 
-// startInvitation lets a platform caller that proved MFA act on a provisioned and active customer tenant, and answers
-// the context of that tenant.
-func (d Deps) startInvitation(ctx context.Context, actor domain.Actor, tenantID ids.UUID) (context.Context, error) {
-	caller, err := readTenantID(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if err = domain.CheckPlatformOperator(caller, d.Settings.PlatformTenantID, actor); err != nil {
-		return nil, err
-	}
+// startInvitation answers the context of the provisioned and active customer tenant an operator acts on.
+func (d Deps) startInvitation(ctx context.Context, tenantID ids.UUID) (context.Context, error) {
 	target, err := d.Tenants.GetTenant(ctx, tenantID)
 	if err == nil && (!target.IsUsable() || d.isPlatform(tenantID)) {
 		err = errs.Newf(errs.NotFound, "tenant %s is not an active customer tenant", tenantID)
@@ -127,7 +120,7 @@ func (uc *InviteFirstAdmin) Execute(ctx context.Context, in InviteFirstAdminInpu
 	ctx, span := startSpan(ctx, "invite_first_admin")
 	defer func() { endSpan(span, err) }()
 
-	target, err := uc.d.startInvitation(ctx, in.Actor, in.TenantID)
+	target, err := uc.d.startInvitation(ctx, in.TenantID)
 	if err != nil {
 		return domain.Invitation{}, err
 	}
@@ -191,7 +184,7 @@ func (uc *ResendInvitation) Execute(ctx context.Context, in InvitationActionInpu
 	ctx, span := startSpan(ctx, "resend_invitation")
 	defer func() { endSpan(span, err) }()
 
-	target, err := uc.d.startInvitation(ctx, in.Actor, in.TenantID)
+	target, err := uc.d.startInvitation(ctx, in.TenantID)
 	if err != nil {
 		return domain.Invitation{}, err
 	}
@@ -222,7 +215,7 @@ func (uc *CancelInvitation) Execute(ctx context.Context, in InvitationActionInpu
 	ctx, span := startSpan(ctx, "cancel_invitation")
 	defer func() { endSpan(span, err) }()
 
-	target, err := uc.d.startInvitation(ctx, in.Actor, in.TenantID)
+	target, err := uc.d.startInvitation(ctx, in.TenantID)
 	if err != nil {
 		return domain.Invitation{}, err
 	}
@@ -275,7 +268,7 @@ func (uc *AcceptInvitation) Execute(ctx context.Context, in AcceptInvitationInpu
 		return err
 	}
 	c := change{
-		actor:  domain.Actor{Subject: link.ID.String(), ClientID: domain.ConsoleClientID, Channel: domain.ChannelAPI, IP: in.Client.IP},
+		actor:  domain.Actor{Subject: link.ID.String(), ClientID: domain.ConsoleClientID, Caller: auth.CallerPerson, Channel: domain.ChannelAPI, IP: in.Client.IP},
 		action: domain.ActionInvitationAccepted, targetType: domain.TargetUser, targetID: link.ID.String(),
 	}
 	target := uc.d.WithTenant(ctx, link.TenantID)

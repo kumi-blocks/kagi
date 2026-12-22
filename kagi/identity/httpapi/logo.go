@@ -48,12 +48,12 @@ func (r registrar) registerBrandingLogo() {
 		id: "replaceBrandingLogo", method: http.MethodPut, path: "/v1/branding/logo/{variant}", summary: "Upload a logo of the tenant",
 		description: "The body is the image itself: PNG, JPEG or WebP, told by its content and not by Content-Type; SVG is refused. " +
 			"At most 512 KiB, from 32x32 to 1024x1024 pixels and 1 million pixels. Kagi decodes it and stores it again as PNG, " +
-			"without metadata, in KAGI_BRANDING_BUCKET; the logo it replaces is removed. " + stepUpDescription,
+			"without metadata, in KAGI_BRANDING_BUCKET; the logo it replaces is removed.",
 		tag: tagLogin, scope: "kagi:branding:write", surface: surfaceWrite,
 		requestMedia: []string{"image/png", "image/jpeg", "image/webp"},
 		errors: []errs.Definition{
 			errcodes.LogoUploadOff, errcodes.LogoTypeUnsupported, errcodes.LogoTooLarge, errcodes.LogoDimensionsInvalid,
-			errcodes.MFARequired, errs.NotFound,
+			errs.NotFound,
 		},
 	}, func(ctx context.Context, in *replaceLogoInput) (*brandingOutput, error) {
 		branding, err := r.uc.ReplaceLogo.Execute(ctx, command.ReplaceLogoInput{
@@ -66,9 +66,9 @@ func (r registrar) registerBrandingLogo() {
 	})
 	register(r, operation{
 		id: "deleteBrandingLogo", method: http.MethodDelete, path: "/v1/branding/logo/{variant}", summary: "Remove a logo of the tenant",
-		description: "The console shows the name in its place. " + stepUpDescription,
+		description: "The console shows the name in its place.",
 		tag:         tagLogin, scope: "kagi:branding:write", surface: surfaceWrite, status: http.StatusNoContent,
-		errors: []errs.Definition{errcodes.LogoUploadOff, errcodes.MFARequired, errs.NotFound},
+		errors: []errs.Definition{errcodes.LogoUploadOff, errs.NotFound},
 	}, func(ctx context.Context, in *deleteLogoInput) (*struct{}, error) {
 		return nil, r.uc.DeleteLogo.Execute(ctx, command.DeleteLogoInput{Actor: readActor(ctx), Variant: domain.LogoVariant(in.Variant)})
 	})
@@ -76,7 +76,7 @@ func (r registrar) registerBrandingLogo() {
 		id: "getBrandingLogo", method: http.MethodGet, path: "/v1/branding/logo/{variant}", summary: "Get a logo of the tenant",
 		description: "The PNG Kagi stored. Any token of a usable tenant may read it, as GET /v1/branding; with the version in v " +
 			"the answer is cached for a year.",
-		tag: tagLogin, surface: surfaceQuery, responseMedia: domain.LogoContentType, errors: []errs.Definition{errs.NotFound},
+		tag: tagLogin, surface: surfaceQuery, open: "The console shows the brand to every person of the tenant.", responseMedia: domain.LogoContentType, errors: []errs.Definition{errs.NotFound},
 	}, func(ctx context.Context, in *readLogoInput) (*logoOutput, error) {
 		logo, body, err := r.uc.Logos.OpenLogo(ctx, domain.LogoVariant(in.Variant))
 		if err != nil {

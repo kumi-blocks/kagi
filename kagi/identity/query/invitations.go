@@ -18,16 +18,15 @@ import (
 type Invitations struct {
 	tenants     domain.TenantRepository
 	invitations domain.InvitationRepository
-	platform    ids.UUID
+	isPlatform  func(ids.UUID) bool
 	clock       clock.Clock
 }
 
-func NewInvitations(tenants domain.TenantRepository, invitations domain.InvitationRepository, platform ids.UUID, c clock.Clock) *Invitations {
-	return &Invitations{tenants: tenants, invitations: invitations, platform: platform, clock: c}
+func NewInvitations(tenants domain.TenantRepository, invitations domain.InvitationRepository, isPlatform func(ids.UUID) bool, c clock.Clock) *Invitations {
+	return &Invitations{tenants: tenants, invitations: invitations, isPlatform: isPlatform, clock: c}
 }
 
 type ListInvitationsInput struct {
-	Actor    domain.Actor
 	TenantID ids.UUID
 	Page     page.Request
 }
@@ -50,15 +49,8 @@ func (q *Invitations) ListInvitations(ctx context.Context, in ListInvitationsInp
 	ctx, span := startSpan(ctx, "list_invitations")
 	defer func() { endSpan(span, err) }()
 
-	caller, err := readTenantID(ctx)
-	if err != nil {
-		return TenantInvitations{}, err
-	}
-	if err = domain.CheckPlatformOperator(caller, q.platform, in.Actor); err != nil {
-		return TenantInvitations{}, err
-	}
 	target, err := q.tenants.GetTenant(ctx, in.TenantID)
-	if err == nil && (!target.IsUsable() || in.TenantID == q.platform) {
+	if err == nil && (!target.IsUsable() || q.isPlatform(in.TenantID)) {
 		err = errs.Newf(errs.NotFound, "tenant %s is not an active customer tenant", in.TenantID)
 	}
 	if err != nil {

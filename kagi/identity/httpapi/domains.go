@@ -64,9 +64,9 @@ func (r registrar) registerIdentityDomains() {
 	register(r, operation{
 		id: "claimIdentityDomain", method: http.MethodPost, path: "/v1/identity-domains", summary: "Claim an email domain",
 		description: "The domain is pending until POST /v1/identity-domains/{domain}/verify finds its TXT record. Only the exact " +
-			"domain: each subdomain is claimed apart. Public email domains and public suffixes are refused (KAGI-0041). " + stepUpDescription,
+			"domain: each subdomain is claimed apart. Public email domains and public suffixes are refused (KAGI-0041). " + signInChangeDescription,
 		tag: tagProviders, scope: "kagi:idps:write", surface: surfaceWrite, status: http.StatusCreated,
-		errors: []errs.Definition{errcodes.DomainRefused, errcodes.MFARequired, errs.Conflict},
+		errors: []errs.Definition{errcodes.DomainRefused, errcodes.ScopeNotHeld, errs.Conflict},
 	}, func(ctx context.Context, in *claimDomainInput) (*domainOutput, error) {
 		claimed, err := r.uc.ClaimIdentityDomain.Execute(ctx, command.IdentityDomainInput{Actor: readActor(ctx), Domain: in.Body.Domain})
 		if err != nil {
@@ -77,9 +77,9 @@ func (r registrar) registerIdentityDomains() {
 	register(r, operation{
 		id: "verifyIdentityDomain", method: http.MethodPost, path: "/v1/identity-domains/{domain}/verify", summary: "Verify an email domain",
 		description: "Kagi reads the TXT record now. A record without the claim's value answers KAGI-0042; a domain another tenant " +
-			"verified first answers KAGI-0040. " + stepUpDescription,
+			"verified first answers KAGI-0040. " + signInChangeDescription,
 		tag: tagProviders, scope: "kagi:idps:write", surface: surfaceWrite,
-		errors: []errs.Definition{errcodes.DomainUnverified, errcodes.DomainTaken, errcodes.MFARequired, errs.NotFound},
+		errors: []errs.Definition{errcodes.DomainUnverified, errcodes.DomainTaken, errcodes.ScopeNotHeld, errs.NotFound},
 	}, func(ctx context.Context, in *domainPath) (*domainOutput, error) {
 		verified, err := r.uc.VerifyIdentityDomain.Execute(ctx, command.IdentityDomainInput{Actor: readActor(ctx), Domain: in.Domain})
 		if err != nil {
@@ -89,19 +89,18 @@ func (r registrar) registerIdentityDomains() {
 	})
 	register(r, operation{
 		id: "deleteIdentityDomain", method: http.MethodDelete, path: "/v1/identity-domains/{domain}", summary: "Remove an email domain",
-		description: "A verified domain is free for another tenant to verify. " + stepUpDescription,
+		description: "A verified domain is free for another tenant to verify. " + signInChangeDescription,
 		tag:         tagProviders, scope: "kagi:idps:write", surface: surfaceWrite, status: http.StatusNoContent,
-		errors: []errs.Definition{errcodes.MFARequired, errs.NotFound},
+		errors: []errs.Definition{errcodes.ScopeNotHeld, errs.NotFound},
 	}, func(ctx context.Context, in *domainPath) (*noContent, error) {
 		return nil, r.uc.DeleteIdentityDomain.Execute(ctx, command.IdentityDomainInput{Actor: readActor(ctx), Domain: in.Domain})
 	})
 	register(r, operation{
 		id: "releaseTenantDomain", method: http.MethodPost, path: "/v1/tenants/{tenant_id}/identity-domains/{domain}/release",
-		summary: "Release the email domain of a tenant",
-		description: "For a dispute the support settles: the tenant loses its claim, and both audit logs record it. Only a person of " +
-			"the platform tenant, with a token that proves MFA (amr mfa); an app is refused.",
-		tag: tagTenants, scope: "kagi:tenants:write", surface: surfaceWrite, status: http.StatusNoContent,
-		errors: []errs.Definition{errcodes.MFARequired, errs.NotFound},
+		summary:     "Release the email domain of a tenant",
+		description: "For a dispute the support settles: the tenant loses its claim, and both audit logs record it.",
+		tag:         tagTenants, scope: "kagi:domains:release", surface: surfaceWrite, status: http.StatusNoContent,
+		errors: []errs.Definition{errs.NotFound},
 	}, func(ctx context.Context, in *releaseDomainInput) (*noContent, error) {
 		return nil, r.uc.ReleaseTenantDomain.Execute(ctx, command.ReleaseTenantDomainInput{
 			Actor: readActor(ctx), TenantID: parseID(in.TenantID), Domain: in.Domain,

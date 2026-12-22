@@ -88,13 +88,12 @@ func TestPasswordPolicyAPI(t *testing.T) {
 
 func TestBrandingAPI(t *testing.T) {
 	s := newServer(t)
-	token := s.sign(identitytest.TenantID, adminSubject, allScopes...)
+	token := s.signMFA(identitytest.TenantID, adminSubject, allScopes...)
 
 	s.call("PUT", "/v1/branding", `{"logo_url":"https://acme.test/logo.png"}`, token).expect(t, 400, "KUMI-0001")
 	s.call("PUT", "/v1/branding", `{"primary_color":"red"}`, token).expect(t, 400, "KUMI-0001")
 	body := `{"display_name":"Acme","favicon_url":"https://acme.test/f.ico","primary_color":"#1a2b3c"}`
-	s.call("PUT", "/v1/branding", body, token).expect(t, 403, "KAGI-0012")
-	token = s.signMFA(identitytest.TenantID, adminSubject, allScopes...)
+	s.call("PUT", "/v1/branding", body, s.sign(identitytest.TenantID, adminSubject, allScopes...)).expect(t, 401, "KUMI-0002")
 	s.call("PUT", "/v1/branding", body, token).expect(t, 200, "")
 	read := s.call("GET", "/v1/branding", "", token).expect(t, 200, "")
 	if read.body["display_name"] != "Acme" || read.body["primary_color"] != "#1a2b3c" {
@@ -103,7 +102,7 @@ func TestBrandingAPI(t *testing.T) {
 	if shown := s.call("GET", "/v1/branding", "", s.sign(identitytest.TenantID, "reader")).expect(t, 200, ""); shown.body["display_name"] != "Acme" {
 		t.Fatalf("the console shows the brand to every person: %v", shown.body)
 	}
-	s.call("PUT", "/v1/branding", body, s.sign(identitytest.TenantID, "reader", "kagi:branding:read")).expect(t, 403, "KUMI-0004")
+	s.call("PUT", "/v1/branding", body, s.sign(identitytest.TenantID, "reader", "kagi:users:read")).expect(t, 403, "KUMI-0004")
 }
 
 func TestSystemSettingsAPI(t *testing.T) {
@@ -129,7 +128,7 @@ func TestSystemSettingsAPI(t *testing.T) {
 func TestLoginSettingsStayInTheirTenant(t *testing.T) {
 	s := newServer(t)
 	tenant := s.signMFA(identitytest.TenantID, adminSubject, allScopes...)
-	other := s.sign(identitytest.PlatformID, operatorSubject, allScopes...)
+	other := s.signMFA(identitytest.PlatformID, operatorSubject, allScopes...)
 	s.env.Mailer.Sends = true
 
 	s.call("PUT", "/v1/messaging/email", emailBody, tenant).expect(t, 200, "")

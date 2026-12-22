@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-storage/go/storage/storagetest"
@@ -28,7 +28,7 @@ func platformCtx() context.Context {
 	return identitytest.WithTenant(context.Background(), identitytest.PlatformID)
 }
 
-var kanri = domain.Actor{Subject: identitytest.KanriClientID, ClientID: identitytest.KanriClientID, TenantID: identitytest.PlatformID, Channel: domain.ChannelAPI, IP: "10.0.0.2"}
+var kanri = domain.Actor{Subject: identitytest.KanriClientID, ClientID: identitytest.KanriClientID, TenantID: identitytest.PlatformID, Caller: "service:kanri", Channel: domain.ChannelAPI, IP: "10.0.0.2"}
 
 func applyState(env identitytest.Env, status domain.Status, version int64, products ...string) (domain.Tenant, error) {
 	return command.NewApplyTenantState(env.Deps).Execute(platformCtx(), command.ApplyTenantStateInput{
@@ -150,52 +150,6 @@ func TestApplyTenantStateRevokesWhenTheTenantLeavesActive(t *testing.T) {
 	}
 }
 
-// TestApplyTenantStateRefusesWhoIsNotTheKanri: the scope is not enough, because a person or another app of the platform
-// would skip the Kanri's second factor, contract and audit. The platform's trail keeps the refusal.
-func TestApplyTenantStateRefusesWhoIsNotTheKanri(t *testing.T) {
-	platform := func(subject, app string) domain.Actor {
-		return domain.Actor{Subject: subject, ClientID: identitytest.PlatformID.String() + "." + app, TenantID: identitytest.PlatformID, Channel: domain.ChannelAPI, MFA: true}
-	}
-	adminApp := identitytest.PlatformID.String() + "." + domain.AdminAppID
-	for name, tc := range map[string]struct {
-		actor   domain.Actor
-		noKanri bool
-	}{
-		"an operator with the second factor":       {actor: operator},
-		"the platform's admin app":                 {actor: platform(adminApp, domain.AdminAppID)},
-		"a person with a token of the Kanri's app": {actor: platform(operatorID.String(), domain.ServiceKanri)},
-		"the Kanri's app without the setting":      {actor: kanri, noKanri: true},
-		"an empty client without the setting":      {actor: domain.Actor{TenantID: identitytest.PlatformID, Channel: domain.ChannelAPI}, noKanri: true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			env := newEnv()
-			mustApplyState(t, env, domain.StatusActive, 1)
-			env.Store.Audit = nil
-			if tc.noKanri {
-				env.Deps.Settings.Services = nil
-			}
-			calls := len(env.Directory.Calls)
-			in := command.ApplyTenantStateInput{Actor: tc.actor, TenantID: identitytest.TenantID, Status: domain.StatusSuspended, Version: 2}
-			_, err := command.NewApplyTenantState(env.Deps).Execute(platformCtx(), in)
-			if !errs.HasCode(err, errs.InsufficientScope) || strings.Contains(err.Error(), "KAGI_KANRI_SECRET") != tc.noKanri {
-				t.Fatalf("err = %v", err)
-			}
-			if stored := env.Store.Tenants[identitytest.TenantID]; stored.Version != 1 || !stored.IsActive() || len(env.Directory.Calls) != calls || len(env.Store.Revocations) != 0 {
-				t.Fatalf("tenant = %+v, calls = %v, revocations = %+v", stored, env.Directory.Calls[calls:], env.Store.Revocations)
-			}
-			if len(env.Store.Audit) != 1 {
-				t.Fatalf("audit = %+v", env.Store.Audit)
-			}
-			entry := env.Store.Audit[0]
-			if entry.TenantID != identitytest.PlatformID || entry.Action != domain.ActionTenantSuspended || entry.Result != domain.ResultFailure ||
-				entry.ErrorCode != string(errs.InsufficientScope.Code) || entry.Actor != tc.actor || entry.TargetType != domain.TargetTenant ||
-				entry.TargetID != identitytest.TenantID.String() {
-				t.Fatalf("entry = %+v", entry)
-			}
-		})
-	}
-}
-
 func TestApplyTenantStateIsIdempotentByVersion(t *testing.T) {
 	env := newEnv()
 	mustApplyState(t, env, domain.StatusActive, 2, "kura")
@@ -215,14 +169,10 @@ func TestApplyTenantStateIsIdempotentByVersion(t *testing.T) {
 	}
 }
 
-func TestApplyTenantStateOnlyFromThePlatformToAnotherTenant(t *testing.T) {
+func TestApplyTenantStateRefusesThePlatformTenant(t *testing.T) {
 	env := newEnv()
 	uc := command.NewApplyTenantState(env.Deps)
-	in := command.ApplyTenantStateInput{Actor: kanri, TenantID: identitytest.TenantID, Status: domain.StatusActive, Version: 1}
-	if _, err := uc.Execute(tenantCtx(), in); !errs.HasCode(err, errs.InsufficientScope) {
-		t.Fatalf("from a tenant: %v", err)
-	}
-	in.TenantID = identitytest.PlatformID
+	in := command.ApplyTenantStateInput{Actor: kanri, TenantID: identitytest.PlatformID, Status: domain.StatusActive, Version: 1}
 	if _, err := uc.Execute(platformCtx(), in); !errs.HasCode(err, errs.Conflict) {
 		t.Fatalf("to the platform tenant: %v", err)
 	}
@@ -331,8 +281,15 @@ func TestPlatformAdminAppTakesTheSecretFromTheSettings(t *testing.T) {
 	if tenantAdmin.ClientSecret == "from-the-environment" {
 		t.Fatal("another tenant's admin app got the platform secret")
 	}
-	if !slices.Contains(platformAdmin.Scopes, "kagi:tenants:write") || slices.Contains(tenantAdmin.Scopes, "kagi:tenants:write") {
+	if !slices.Contains(platformAdmin.Scopes, "kanri:tenants:read") || slices.Contains(tenantAdmin.Scopes, "kanri:tenants:read") {
 		t.Fatalf("platform admin scopes = %v, tenant admin scopes = %v", platformAdmin.Scopes, tenantAdmin.Scopes)
+	}
+	for _, app := range []domain.App{platformAdmin, tenantAdmin} {
+		for _, scope := range app.Scopes {
+			if s, _ := env.Deps.Catalog.FindScope(scope); len(s.Callers) > 0 && !slices.Contains(s.Callers, auth.CallerApp) {
+				t.Errorf("%s has %s, which takes no app", app.ClientID(), scope)
+			}
+		}
 	}
 }
 

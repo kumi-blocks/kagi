@@ -118,7 +118,7 @@ func (r registrar) registerProfiles() {
 		description: "At most KAGI_MAX_PROFILES per tenant (50 by default). The caller holds every scope it gives. " + profileStepUp,
 		tag:         tagProfiles, scope: "kagi:profiles:write", surface: surfaceWrite, status: http.StatusCreated,
 		errors: []errs.Definition{
-			errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld, errcodes.MFARequired,
+			errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeCallerRefused, errcodes.ScopeNotHeld,
 			errs.ModuleNotContracted, errs.QuotaExceeded, errs.Conflict,
 		},
 	}, func(ctx context.Context, in *createProfileInput) (*tenantProfileOutput, error) {
@@ -134,7 +134,7 @@ func (r registrar) registerProfiles() {
 			"The caller holds every scope it adds. " + profileStepUp,
 		tag: tagProfiles, scope: "kagi:profiles:write", surface: surfaceWrite,
 		errors: []errs.Definition{
-			errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld, errcodes.MFARequired,
+			errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeCallerRefused, errcodes.ScopeNotHeld,
 			errs.ModuleNotContracted, errs.NotFound, errs.Conflict,
 		},
 	}, func(ctx context.Context, in *replaceProfileInput) (*tenantProfileOutput, error) {
@@ -152,7 +152,7 @@ func (r registrar) registerProfiles() {
 		id: "deleteProfile", method: http.MethodDelete, path: itemPath, summary: "Delete a profile nobody has",
 		description: "A profile people have answers 409 with users_count. " + profileStepUp,
 		tag:         tagProfiles, scope: "kagi:profiles:write", surface: surfaceWrite, status: http.StatusNoContent,
-		errors: []errs.Definition{errcodes.ProfileInUse, errcodes.MFARequired, errs.NotFound, errs.Conflict},
+		errors: []errs.Definition{errcodes.ProfileInUse, errs.NotFound, errs.Conflict},
 	}, func(ctx context.Context, in *profilePath) (*noContent, error) {
 		err := r.uc.DeleteProfile.Execute(ctx, command.DeleteProfileInput{Actor: readActor(ctx), Name: in.ProfileName})
 		var inUse *domain.ProfileInUseError
@@ -170,7 +170,7 @@ func (r registrar) readProfiles(ctx context.Context) (view query.ProfilesView, p
 		return query.ProfilesView{}, false, err
 	}
 	view, err = r.uc.Queries.ListProfiles(ctx)
-	return view, tenant.ID == r.uc.PlatformTenantID, err
+	return view, r.uc.IsPlatform(tenant.ID), err
 }
 
 func buildProfileInUseProblem(ctx context.Context, instance string, inUse *domain.ProfileInUseError) error {

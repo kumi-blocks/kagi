@@ -6,6 +6,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-core/go/page"
@@ -22,7 +23,7 @@ func TestTheTenantDomainsTableGivesAVerifiedDomainToOneTenant(t *testing.T) {
 	h := startHarness(t)
 	h.env.Deps.Domains = h.store
 	other := ids.UUID{0x01, 0x99, 0, 0, 0, 0, 0x70, 0, 0x80, 0, 0, 0, 0, 0, 0, 0x03}
-	actor := domain.Actor{Subject: "admin", ClientID: "tid.console", Channel: domain.ChannelAPI, IP: "10.0.0.1", MFA: true}
+	actor := domain.Actor{Subject: "admin", ClientID: "tid.console", Caller: auth.CallerPerson, Channel: domain.ChannelAPI, IP: "10.0.0.1", MFA: true}
 	ctxA := identitytest.WithTenant(context.Background(), identitytest.TenantID)
 	ctxB := identitytest.WithTenant(context.Background(), other)
 	in := command.IdentityDomainInput{Actor: actor, Domain: "acme.com"}

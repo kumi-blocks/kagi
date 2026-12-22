@@ -125,9 +125,6 @@ func (uc *DeleteProfile) deleteProfile(ctx context.Context, in DeleteProfileInpu
 	if uc.d.Catalog.IsSystemProfile(in.Name) {
 		return errs.Newf(errs.Conflict, "profile %s is a system profile", in.Name)
 	}
-	if err = uc.d.checkStepUp(ctx, tenantID, in.Actor); err != nil {
-		return err
-	}
 	if _, err = uc.d.Directory.FindProfile(ctx, tenantID, in.Name); err != nil {
 		return err
 	}
@@ -216,8 +213,8 @@ func recomputeProfile(ctx context.Context, d Deps, tenantID ids.UUID, profile do
 }
 
 // checkProfileScopes answers the scopes a tenant's profile may have: from the catalog, none baseline, none
-// platform-only outside the platform, only of its products and extensions, at least one, and none the actor does not hold of
-// those it adds to current. A profile change asks the second factor, as it changes the access of many people at once.
+// a person of the tenant may not hold, only of its products and extensions, at least one, and none the actor does not hold
+// of those it adds to current.
 func (d Deps) checkProfileScopes(ctx context.Context, tenantID ids.UUID, actor domain.Actor, scopes, current []string) ([]string, error) {
 	scopes = domain.NormalizeScopes(scopes)
 	if len(scopes) == 0 {
@@ -230,9 +227,6 @@ func (d Deps) checkProfileScopes(ctx context.Context, tenantID ids.UUID, actor d
 	if err := d.Catalog.CheckNotBaseline(scopes); err != nil {
 		return nil, err
 	}
-	if err := d.checkStepUp(ctx, tenantID, actor); err != nil {
-		return nil, err
-	}
 	tenant, err := d.Tenants.GetTenant(ctx, tenantID)
 	if err != nil && !errs.HasCode(err, errs.NotFound) {
 		return nil, err
@@ -240,7 +234,7 @@ func (d Deps) checkProfileScopes(ctx context.Context, tenantID ids.UUID, actor d
 	if err = d.Catalog.CheckContracted(listAdded(scopes, current), tenant); err != nil {
 		return nil, err
 	}
-	return scopes, d.checkGrant(ctx, tenantID, actor, listAdded(scopes, current))
+	return scopes, d.checkGrant(ctx, tenantID, actor, domain.BuildPersonHolder(d.isPlatform(tenantID)), scopes, listAdded(scopes, current))
 }
 
 func countProfileUsers(users []domain.User, name string) int {

@@ -396,7 +396,8 @@
           "name": "kagi:users:mfa",
           "platform_only": false,
           "separated": false,
-          "step_up": true
+          "step_up": false,
+          "fresh_mfa": true
         },
         {
           "baseline": false,
@@ -450,7 +451,8 @@
           "name": "kagi:idps:write",
           "platform_only": false,
           "separated": false,
-          "step_up": true
+          "step_up": false,
+          "fresh_mfa": true
         },
         {
           "baseline": false,
@@ -504,16 +506,8 @@
           "name": "kagi:messaging:write",
           "platform_only": false,
           "separated": false,
-          "step_up": false
-        },
-        {
-          "baseline": false,
-          "description": "Read the branding of the tenant",
-          "money": false,
-          "name": "kagi:branding:read",
-          "platform_only": false,
-          "separated": false,
-          "step_up": false
+          "step_up": false,
+          "fresh_mfa": true
         },
         {
           "baseline": false,
@@ -535,25 +529,7 @@
         },
         {
           "baseline": false,
-          "description": "Apply the state of a tenant from the Kanri and release an email domain a tenant verified (platform operators only)",
-          "money": false,
-          "name": "kagi:tenants:write",
-          "platform_only": true,
-          "separated": false,
-          "step_up": false
-        },
-        {
-          "baseline": false,
-          "description": "Invite the first admin of a customer tenant and follow the invitation (platform operators only)",
-          "money": false,
-          "name": "kagi:tenants:onboard",
-          "platform_only": true,
-          "separated": false,
-          "step_up": true
-        },
-        {
-          "baseline": false,
-          "description": "List the access token signing keys (platform operators only)",
+          "description": "List the access token signing keys",
           "money": false,
           "name": "kagi:keys:read",
           "platform_only": true,
@@ -562,7 +538,7 @@
         },
         {
           "baseline": false,
-          "description": "Rotate the access token signing key (platform operators only)",
+          "description": "Rotate the access token signing key",
           "money": false,
           "name": "kagi:keys:write",
           "platform_only": true,
@@ -596,7 +572,6 @@
         "kagi:apps:read",
         "kagi:apps:write",
         "kagi:audit:read",
-        "kagi:branding:read",
         "kagi:branding:write",
         "kagi:idps:read",
         "kagi:idps:write",
@@ -661,7 +636,6 @@
         "kagi:allowlist:read",
         "kagi:apps:read",
         "kagi:audit:read",
-        "kagi:branding:read",
         "kagi:idps:read",
         "kagi:messaging:read",
         "kagi:policies:read",
@@ -708,8 +682,6 @@
         "kagi:audit:read",
         "kagi:keys:read",
         "kagi:keys:write",
-        "kagi:tenants:onboard",
-        "kagi:tenants:write",
         "kanri:licenses:read",
         "kanri:plans:read",
         "kanri:plans:write",

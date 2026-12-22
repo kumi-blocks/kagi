@@ -32,7 +32,7 @@ type Settings struct {
 	// PlatformAdminSecret is the client secret of the platform tenant's admin app, from the environment.
 	PlatformAdminSecret string
 	// Services are the services of Kumi of this installation, by name, and how each one proves itself (ADR 42 section 3).
-	// Without the Kanri there, every caller that applies the state of tenants is refused.
+	// Without the Kanri there, nobody applies the state of tenants.
 	Services map[string]domain.ServiceTrust
 	// TemporaryPasswordTTL is how long a temporary password Kagi issues signs in before its first change.
 	TemporaryPasswordTTL time.Duration
@@ -114,36 +114,51 @@ func (d Deps) WithTenant(ctx context.Context, tenantID ids.UUID) context.Context
 	return tenancy.WithTenant(ctx, tenancy.Tenant{ID: tenantID})
 }
 
-func (d Deps) isPlatform(tenantID ids.UUID) bool { return tenantID == d.Settings.PlatformTenantID }
+// IsPlatform says the tenant is the one that operates the installation. It tells tenants apart, never callers: who may
+// call a route is in the scopes (ADR 42).
+func (s Settings) IsPlatform(tenantID ids.UUID) bool { return tenantID == s.PlatformTenantID }
 
-// isKanri reads the token's client: the Kanri's app is the only one with this id, and the platform's admin app and people
-// hold the same scope.
-func (d Deps) isKanri(actor domain.Actor) bool {
-	app := domain.App{TenantID: d.Settings.PlatformTenantID, AppID: domain.ServiceKanri}
-	return d.hasKanri() && actor.ClientID == app.ClientID() && actor.Subject == actor.ClientID
-}
-
-func (d Deps) hasKanri() bool {
-	_, ok := d.Settings.Services[domain.ServiceKanri]
-	return ok
-}
+func (d Deps) isPlatform(tenantID ids.UUID) bool { return d.Settings.IsPlatform(tenantID) }
 
 func (d Deps) isOperatorAct(actor domain.Actor, tenantID ids.UUID) bool {
 	return d.isPlatform(actor.TenantID) && !d.isPlatform(tenantID)
 }
 
-// checkGrant refuses to grant, in the tenant, a platform-only scope outside the platform tenant or a scope the actor
-// does not hold (ADR 26). added are the scopes the change gives that the target did not have; a worker or an event
-// acts for Kagi and holds every scope.
-func (d Deps) checkGrant(ctx context.Context, tenantID ids.UUID, actor domain.Actor, added []string) error {
-	if err := d.Catalog.CheckGrantable(added, d.isPlatform(tenantID)); err != nil || len(added) == 0 || actor.Channel != domain.ChannelAPI {
+// checkGrant refuses to give the holder a scope it may not have, or one the actor does not hold (ADR 26, ADR 42 rules 7
+// and 8). scopes are all the holder will have and added the ones it did not have; a worker or an event acts for Kagi and
+// holds every scope.
+func (d Deps) checkGrant(ctx context.Context, tenantID ids.UUID, actor domain.Actor, holder domain.Holder, scopes, added []string) error {
+	if err := d.Catalog.CheckGrantable(scopes, holder); err != nil {
 		return err
+	}
+	return d.checkHeld(ctx, tenantID, actor, added)
+}
+
+// checkHeld refuses a caller of the API that lacks one of the scopes.
+func (d Deps) checkHeld(ctx context.Context, tenantID ids.UUID, actor domain.Actor, scopes []string) error {
+	if len(scopes) == 0 || actor.Channel != domain.ChannelAPI {
+		return nil
 	}
 	held, err := d.readHeldScopes(ctx, tenantID, actor)
 	if err != nil {
 		return err
 	}
-	return d.Catalog.CheckHeld(added, held)
+	return d.Catalog.CheckHeld(scopes, held)
+}
+
+// checkOutranks refuses to change how a person signs in to a caller that lacks one of their scopes (ADR 42 rule 9).
+func (d Deps) checkOutranks(ctx context.Context, actor domain.Actor, user domain.User) error {
+	return d.checkHeld(ctx, user.TenantID, actor, user.EffectiveScopes)
+}
+
+// checkSignInChange lets only a person who holds every scope of the tenant-admin change how the whole tenant signs in
+// (ADR 42 rule 10).
+func (d Deps) checkSignInChange(ctx context.Context, tenantID ids.UUID, actor domain.Actor) error {
+	if actor.Channel == domain.ChannelAPI && !actor.Caller.IsPerson() {
+		return errs.New(errs.InsufficientScope, "only a person changes how the tenant signs in")
+	}
+	admin, _ := d.Catalog.FindProfile(domain.ProfileTenantAdmin)
+	return d.checkHeld(ctx, tenantID, actor, admin.Scopes)
 }
 
 // loadProfiles answers the profiles the tenant can give: the catalog's and its own.
@@ -155,26 +170,12 @@ func (d Deps) loadProfiles(ctx context.Context, tenantID ids.UUID) (domain.Profi
 	return domain.NewProfileSet(d.Catalog, custom), nil
 }
 
-// checkStepUp refuses a person's call that needs the second factor when its token does not prove one and the tenant
-// requires it (ADR 32 section 2.3). An app has no second factor, and a worker or an event acts for Kagi.
-func (d Deps) checkStepUp(ctx context.Context, tenantID ids.UUID, actor domain.Actor) error {
-	if actor.Channel != domain.ChannelAPI || actor.Subject == actor.ClientID || actor.MFA {
-		return nil
-	}
-	policy, err := d.Directory.FindMFAPolicy(ctx, tenantID)
-	if err != nil && !errs.HasCode(err, errs.NotFound) {
-		return err
-	}
-	if policy == domain.MFAPolicyOptional {
-		return nil
-	}
-	return errs.New(domain.ErrMFARequired, "the call needs a token that proves the second factor (amr mfa)")
-}
-
 // readHeldScopes answers what the actor holds in the identity provider, not what its token carries: a token sent to
-// Kagi has only Kagi's scopes. An app's subject is its client id (ADR 25); a caller Kagi no longer finds holds nothing.
+// Kagi has only Kagi's scopes. What its kind may not hold any more does not count, and a caller Kagi no longer finds
+// holds nothing.
 func (d Deps) readHeldScopes(ctx context.Context, tenantID ids.UUID, actor domain.Actor) ([]string, error) {
-	if actor.Subject == actor.ClientID {
+	platform := d.isPlatform(tenantID)
+	if !actor.Caller.IsPerson() {
 		appID, ok := strings.CutPrefix(actor.ClientID, tenantID.String()+".")
 		if !ok {
 			return nil, nil
@@ -183,7 +184,7 @@ func (d Deps) readHeldScopes(ctx context.Context, tenantID ids.UUID, actor domai
 		if errs.HasCode(err, errs.NotFound) {
 			return nil, nil
 		}
-		return app.Scopes, err
+		return d.Catalog.KeepHeldBy(app.Scopes, domain.BuildAppHolder(platform)), err
 	}
 	userID, err := ids.Parse(actor.Subject)
 	if err != nil {
@@ -193,7 +194,7 @@ func (d Deps) readHeldScopes(ctx context.Context, tenantID ids.UUID, actor domai
 	if errs.HasCode(err, errs.NotFound) {
 		return nil, nil
 	}
-	return user.EffectiveScopes, err
+	return d.Catalog.KeepHeldBy(user.EffectiveScopes, domain.BuildPersonHolder(platform)), err
 }
 
 func readTenantID(ctx context.Context) (ids.UUID, error) {

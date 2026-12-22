@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 )
@@ -204,5 +205,44 @@ func TestEveryPersonHoldsTheBaseline(t *testing.T) {
 	}
 	if err = c.CheckHeld([]string{"kura:a:read"}, nil); err == nil {
 		t.Fatal("a scope not held granted")
+	}
+}
+
+func TestAScopeGoesOnlyToWhoItTakes(t *testing.T) {
+	own := func(name string, callers ...auth.Caller) ScopeEntry {
+		return ScopeEntry{Name: name, Callers: callers, Tenant: auth.ReachOwn}
+	}
+	c, err := NewCatalog(
+		[]Module{{Name: "a", Block: "a", Scopes: []ScopeEntry{
+			own("a:both:read", auth.CallerPerson, auth.CallerApp), own("a:people:write", auth.CallerPerson),
+			{Name: "a:keys:read", Callers: []auth.Caller{auth.CallerOperator}, Tenant: auth.ReachInstallation},
+			{Name: "a:tenants:apply", Callers: []auth.Caller{"service:kanri"}, Tenant: auth.ReachCustomers},
+			{Name: "a:old:read"}, {Name: "a:old:write", PlatformOnly: true},
+		}}},
+		[]Profile{{Name: ProfileTenantAdmin, Rule: &ProfileRule{ExcludeMarks: []string{MarkPlatformOnly}}}, {Name: "ops", Rule: &ProfileRule{Marks: []string{MarkPlatformOnly}}}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := []string{"a:both:read", "a:gone:read", "a:keys:read", "a:old:read", "a:old:write", "a:people:write", "a:tenants:apply"}
+	for name, tc := range map[string]struct {
+		holder Holder
+		want   []string
+	}{
+		"a person":               {BuildPersonHolder(false), []string{"a:both:read", "a:old:read", "a:people:write"}},
+		"an operator":            {BuildPersonHolder(true), []string{"a:both:read", "a:keys:read", "a:old:read", "a:old:write", "a:people:write"}},
+		"an app":                 {BuildAppHolder(false), []string{"a:both:read", "a:old:read"}},
+		"an app of the platform": {BuildAppHolder(true), []string{"a:both:read", "a:old:read", "a:old:write"}},
+		"the Kanri":              {Holder{Caller: "service:kanri", Platform: true}, []string{"a:old:read", "a:old:write", "a:tenants:apply"}},
+	} {
+		if got := c.KeepHeldBy(all, tc.holder); !slices.Equal(got, tc.want) {
+			t.Errorf("%s holds %v, want %v", name, got, tc.want)
+		}
+	}
+	if ops, _ := c.FindProfile("ops"); !slices.Equal(ops.Scopes, []string{"a:keys:read", "a:old:write"}) {
+		t.Fatalf("a profile has a scope no person holds: %v", ops.Scopes)
+	}
+	if _, err = NewCatalog([]Module{{Name: "a", Block: "a", Scopes: []ScopeEntry{{Name: "a:x:write", PlatformOnly: true, Callers: []auth.Caller{auth.CallerPerson}, Tenant: auth.ReachOwn}}}}, nil); err == nil {
+		t.Fatal("platform_only on a scope of every person was accepted")
 	}
 }

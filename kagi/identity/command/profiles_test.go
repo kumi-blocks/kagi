@@ -56,7 +56,6 @@ func TestCreateProfileRefusals(t *testing.T) {
 		"unknown scope":  {command.ProfileInput{Actor: admin, Name: "ops", Scopes: []string{"kagi:roles:read"}}, domain.ErrScopeNotInCatalog},
 		"platform scope": {command.ProfileInput{Actor: admin, Name: "ops", Scopes: []string{"kanri:tenants:read"}}, domain.ErrScopePlatformOnly},
 		"baseline scope": {command.ProfileInput{Actor: admin, Name: "ops", Scopes: []string{"kura:ledgers:read", "kanri:tenant:read"}}, errs.ValidationFailed},
-		"no mfa":         {command.ProfileInput{Actor: withoutMFA(admin), Name: "ops", Scopes: []string{"kura:ledgers:read"}}, domain.ErrMFARequired},
 		"not held":       {command.ProfileInput{Actor: seedSupport(env), Name: "ops", Scopes: []string{"kura:transactions:write"}}, domain.ErrScopeNotHeld},
 	}
 	for name, c := range cases {
@@ -164,9 +163,6 @@ func TestDeleteProfileRefusesOneInUse(t *testing.T) {
 		if slices.Contains(u.Profiles, "ops") {
 			delete(env.Directory.Users, id)
 		}
-	}
-	if err = uc.Execute(tenantCtx(), command.DeleteProfileInput{Actor: withoutMFA(admin), Name: "ops"}); !errs.HasCode(err, domain.ErrMFARequired) {
-		t.Fatalf("delete without mfa = %v", err)
 	}
 	if err = uc.Execute(tenantCtx(), command.DeleteProfileInput{Actor: admin, Name: "ops"}); err != nil {
 		t.Fatal(err)

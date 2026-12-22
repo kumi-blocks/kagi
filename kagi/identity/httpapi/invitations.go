@@ -15,12 +15,11 @@ import (
 )
 
 const (
-	invitationsScope      = "kagi:tenants:onboard"
+	invitationsScope      = "kagi:tenants:invite"
 	invitationsPath       = "/v1/tenants/{tenant_id}/invitations"
 	invitationEnd         = "It works only until a person enters the tenant, by password or by SSO: after that the answer is KAGI-0047, whatever becomes of that person. "
 	invitationSecrecy     = "The link goes only in the email: no answer, audit entry or log has it. "
-	invitationDescription = "Platform tenant only, with a token that proves MFA (amr mfa); the audit goes to the platform " +
-		"tenant and to the customer tenant."
+	invitationDescription = "The audit goes to the platform tenant and to the customer tenant."
 )
 
 type invitationPath struct {
@@ -76,7 +75,7 @@ func (r registrar) registerInvitations() {
 			invitationEnd + invitationDescription,
 		tag: tagTenants, scope: invitationsScope, surface: surfaceWrite, status: http.StatusCreated,
 		errors: []errs.Definition{
-			errcodes.MFARequired, errcodes.EmailUnavailable, errcodes.TenantEntered, errcodes.InvitationEmailOff, errcodes.MessagingDeliveryFailed,
+			errcodes.EmailUnavailable, errcodes.TenantEntered, errcodes.InvitationEmailOff, errcodes.MessagingDeliveryFailed,
 			errs.Conflict, errs.NotFound,
 		},
 	}, func(ctx context.Context, in *inviteFirstAdminInput) (*invitationOutput, error) {
@@ -89,13 +88,13 @@ func (r registrar) registerInvitations() {
 		id: "listInvitations", method: http.MethodGet, path: invitationsPath, summary: "List the invitations of a customer tenant's first admin",
 		description: "Newest first, and never the tenant's people. " + invitationDescription,
 		tag:         tagTenants, scope: invitationsScope, surface: surfaceQuery,
-		errors: []errs.Definition{errcodes.MFARequired, errs.NotFound, errs.InvalidCursor},
+		errors: []errs.Definition{errs.NotFound, errs.InvalidCursor},
 	}, func(ctx context.Context, in *listInvitationsInput) (*invitationListOutput, error) {
 		req, err := pageInput{Limit: in.Limit, Cursor: in.Cursor}.toRequest()
 		if err != nil {
 			return nil, err
 		}
-		result, err := r.uc.Invitations.ListInvitations(ctx, query.ListInvitationsInput{Actor: readActor(ctx), TenantID: parseID(in.TenantID), Page: req})
+		result, err := r.uc.Invitations.ListInvitations(ctx, query.ListInvitationsInput{TenantID: parseID(in.TenantID), Page: req})
 		if err != nil {
 			return nil, err
 		}
@@ -110,7 +109,7 @@ func (r registrar) registerInvitations() {
 		description: "Only while nobody accepted it; the previous link stops working and the expiry starts again. " + invitationSecrecy + invitationEnd + invitationDescription,
 		tag:         tagTenants, scope: invitationsScope, surface: surfaceWrite,
 		errors: []errs.Definition{
-			errcodes.MFARequired, errcodes.InvitationClosed, errcodes.TenantEntered, errcodes.InvitationEmailOff, errcodes.MessagingDeliveryFailed, errs.NotFound,
+			errcodes.InvitationClosed, errcodes.TenantEntered, errcodes.InvitationEmailOff, errcodes.MessagingDeliveryFailed, errs.NotFound,
 		},
 	}, func(ctx context.Context, in *invitationPath) (*invitationOutput, error) {
 		return toInvitationOutput(r.uc.ResendInvitation.Execute(ctx, in.toAction(ctx)))
@@ -120,7 +119,7 @@ func (r registrar) registerInvitations() {
 		summary:     "Cancel an invitation",
 		description: "The link stops working, and the person who accepted it without entering is removed. " + invitationEnd + invitationDescription,
 		tag:         tagTenants, scope: invitationsScope, surface: surfaceWrite,
-		errors: []errs.Definition{errcodes.MFARequired, errcodes.InvitationClosed, errcodes.TenantEntered, errs.NotFound},
+		errors: []errs.Definition{errcodes.InvitationClosed, errcodes.TenantEntered, errs.NotFound},
 	}, func(ctx context.Context, in *invitationPath) (*invitationOutput, error) {
 		return toInvitationOutput(r.uc.CancelInvitation.Execute(ctx, in.toAction(ctx)))
 	})

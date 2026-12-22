@@ -10,7 +10,7 @@ O Kagi é o serviço de identidade da Kumi. Ele emite os tokens que todo serviç
 - Publicar os fatos de auditoria para o Kiroku (ADR 23), e as revogações e a rotação das chaves para os outros serviços.
 - Guardar no `audit_log` as mudanças de identidade e acesso de cada tenant: com o Kiroku desligado, é o único registro delas (ADR 41).
 
-O Kagi não tem frontend nem página de login. Ele não decide plano nem cota: o Kanri manda o estado de cada tenant por `PUT /v1/tenants/{tenant_id}`, e só o app dele passa: uma pessoa ou outro app da plataforma recebe 403, mesmo com `kagi:tenants:write`, e a recusa fica na trilha da plataforma. O campo `products` traz os produtos contratados e as extensões disponíveis, ligadas ou não (só `kiroku` na conta de um cliente BYOC). Ligar ou desligar uma extensão não muda profiles nem escopos. O tenant da plataforma vem da configuração, e essa rota o recusa com 409.
+O Kagi não tem frontend nem página de login. Ele não decide plano nem cota: o Kanri manda o estado de cada tenant por `PUT /v1/tenants/{tenant_id}`, e só ele passa: o escopo `kagi:tenants:apply` aceita apenas `service:kanri`. O campo `products` traz os produtos contratados e as extensões disponíveis, ligadas ou não (só `kiroku` na conta de um cliente BYOC). Ligar ou desligar uma extensão não muda profiles nem escopos. O tenant da plataforma vem da configuração, e essa rota o recusa com 409.
 
 Nenhuma rota cria um app em outro tenant. A plataforma convida o primeiro admin de um cliente em `/v1/tenants/{tenant_id}/invitations` (ADR 42), e é ele quem cria os apps do próprio tenant em `POST /v1/apps`.
 
@@ -32,6 +32,7 @@ O Kagi é um fork do [Casdoor](https://github.com/casdoor/casdoor) v4.29.0, sob 
 | `kagi/platform` | subida (`bootstrap`) e migrações (`migrate`) |
 | `kagi/migrations` | as migrações goose do schema da Kumi e o [modelo do banco](kagi/migrations/README.md) |
 | `kagi/api/openapi/kagi.v1.yaml` | o contrato da `/v1`, gerado do código |
+| `kagi/api/openapi/kagi.v1.access.csv` | a matriz de acesso, gerada do contrato: quem passa em cada rota |
 | `kagi/e2e` | o e2e do fork sobre Postgres e Kafka em Testcontainers |
 | `kumi` | a porta de chaves, os claims, a MFA, a senha e o envio de mensagens |
 | `object`, `controllers`, `routers` | o motor herdado do Casdoor, com as mudanças da Kumi no lugar |
@@ -46,6 +47,29 @@ O catálogo de escopos do Kura, do Nagare, do Kiroku e do Kanri sai do bloco `x-
 
 Um escopo declara no contrato quem pode usá-lo (`callers`), em que tenant (`tenant`: `own`, `customers` ou `installation`) e o que ele concede a outro (`grants`), além das marcas (ADR 42). Um bloco declara isso em todos os escopos ou em nenhum, e o leitor recusa uma regra quebrada ou um serviço que o Kagi não conhece.
 
+Os escopos do próprio Kagi ficam em `kagi/identity/adapters/catalog/scopes.yaml`, e o contrato do Kagi os publica no mesmo bloco. Uma rota sem escopo declara por quê: `x-kumi-open` no contrato para a `/v1`, e `kumi/routes.go` para as rotas do protocolo.
+
+### Quem pode ter um escopo
+
+O `kumi-auth` decide cada chamada da `/v1` pelo contrato, antes do comando (ADR 42). Os comandos cuidam do que depende de quem é afetado:
+
+| Regra | Onde vale | Recusa |
+|---|---|---|
+| Um escopo só vai para um tipo que está em `callers` | ao conceder a uma pessoa, a um app ou a um profile, no cálculo do que alguém tem e em cada emissão de token | 403 `KAGI-0050` |
+| Quem concede precisa ter o que concede | pessoas, apps e profiles | 403 `KAGI-0011` |
+| Mudar o meio de entrar de outra pessoa exige ter os escopos dela | senha, segundo fator, vínculo do SSO e acesso de emergência | 403 `KAGI-0011` |
+| Mudar como o tenant inteiro entra exige todos os escopos do `tenant-admin`, e é ato de uma pessoa | provedores de login, domínios, provedores de mensagem, política de MFA e de SSO | 403 `KAGI-0011` para uma pessoa, `KUMI-0004` para um app |
+
+Com `KUMI_INSTALLATION=byoc` não existe outro tenant: as rotas dos escopos com `tenant: customers` respondem 404, e ninguém recebe esses escopos.
+
+Na subida, o Kagi ajusta o que está guardado em profiles, pessoas e apps: troca o nome de um escopo renomeado pelo atual e tira o que não aceita quem o tem. Cada mudança vai para a trilha do tenant. Os nomes trocados até hoje:
+
+| Antes | Agora |
+|---|---|
+| `kagi:tenants:write` | `kagi:tenants:apply` (só o Kanri) e `kagi:domains:release` (só um operador) |
+| `kagi:tenants:onboard` | `kagi:tenants:invite` |
+| `kagi:branding:read` | nenhum: qualquer pessoa ou app do tenant lê a marca |
+
 ### Quem chama
 
 Todo token de acesso leva `kumi_caller` (ADR 42): `person`, `operator` (uma pessoa do tenant da plataforma), `app` ou `service:<nome>` (um serviço da Kumi). O Kagi calcula o valor num ponto só da emissão, depois dos atributos do app, e não assina um token de acesso sem ele.
@@ -58,10 +82,10 @@ O token de uma pessoa diz como (`amr`) e quando (`auth_time`) ela provou o segun
 
 | Marca do escopo | Pessoa | App | Tenant com MFA opcional |
 |---|---|---|---|
-| `step_up` | `amr` com `mfa`, ou 403 `KAGI-0012` nos escopos do Kagi | passa | dispensa a pessoa |
-| `fresh_mfa` | `amr` com `mfa` e `auth_time` recente | recusado | não dispensa |
+| `step_up` | `amr` com `mfa` | passa | dispensa a pessoa |
+| `fresh_mfa` | `amr` com `mfa` e `auth_time` dos últimos 10 minutos | recusado | não dispensa |
 
-O Kagi confere o `step_up` em cada comando (`checkStepUp`), e um teste percorre todas as rotas de escrita marcadas. Nenhum escopo do Kagi usa `fresh_mfa`: a marca existe no catálogo para os contratos dos outros serviços.
+Quem não prova o segundo fator recebe 401 com `insufficient_user_authentication`. No Kagi, `fresh_mfa` vale para `kagi:idps:write`, `kagi:messaging:write`, `kagi:users:mfa`, `kagi:tenants:invite` e `kagi:domains:release`. Desligar a MFA do tenant responde 403 `KAGI-0012` quando o segundo fator da pessoa já não conta.
 
 Quando um serviço pede um segundo fator recente (`insufficient_user_authentication` com `max_age`), o console abre um login novo com `"step_up": true` em `POST /v1/sign-in/password` ou `POST /v1/sign-in/sso/start`. Esse login sempre pede o TOTP do Kagi, ou o cadastra, também com a MFA opcional e pelo SSO do tenant.
 
@@ -102,10 +126,10 @@ A imagem de produção sai do `Dockerfile`.
 | `make test-integration` | os adaptadores de Postgres em Testcontainers e a porta de chaves no Vault com `KEYS_PROVIDER=vault` | sim |
 | `make e2e` | o fork inteiro sobre Postgres e Kafka em Testcontainers | sim |
 
-Para regravar o contrato depois de mudar uma rota:
+Para regravar o contrato e a matriz de acesso depois de mudar uma rota ou um escopo:
 
 ```sh
-go test ./kagi/identity/httpapi -run TestCommittedSpec -update
+go test -tags kumi ./kagi/identity/httpapi -run TestCommitted -update
 ```
 
 O CI (`.github/workflows/ci.yml`) roda `make check lint test contracts-check` em todo pull request e merge para `develop`. Ele clona a `libs` e os outros serviços ao lado do Kagi. O workflow `integration.yml` roda `make test-integration e2e` e só sobe à mão (`workflow_dispatch`).
@@ -120,7 +144,7 @@ O motor lê `conf/app.conf`. A parte da Kumi lê variáveis de ambiente (`kagi/p
 | `DATABASE_MIGRATION_URL`, `DATABASE_APP_ROLE`, `DATABASE_SCHEMA` | | role das migrações, nome do role da aplicação, prefixo do schema da Kumi |
 | `DATABASE_CREATE_IF_MISSING` | `false` | cria o banco na subida quando falta, para o banco local de desenvolvimento |
 | `KUMI_DB_PASSWORD_DIR` | | pasta com um arquivo por usuário do banco, com a senha; usada quando a URL ou o `dataSourceName` não traz senha |
-| `KUMI_INSTALLATION` | | `saas` (a instalação que a Kumi opera) ou `byoc` (a de um cliente). Com `byoc`, um Kanri configurado para a subida. Vazia, o Kagi sobe com um aviso |
+| `KUMI_INSTALLATION` | obrigatória | `saas` (a instalação que a Kumi opera) ou `byoc` (a de um cliente). Com `byoc`, as rotas sobre outros tenants não existem, e um Kanri configurado para a subida |
 | `TENANCY_TENANT_ID` | | o tenant da plataforma |
 | `AUTH_ISSUER` | obrigatória | emissor dos tokens que chamam a `/v1` |
 | `AUTH_AUDIENCE`, `AUTH_LEEWAY` | `kagi`, `30s` | audiência e folga na verificação desses tokens |

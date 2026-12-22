@@ -151,7 +151,7 @@ func TestTheInvitedPersonBecomesTheAdminWithThePasswordTheyChose(t *testing.T) {
 	person := env.Directory.Users[invitation.ID]
 	if person.TenantID != identitytest.TenantID || person.Username != "bia" || person.Email != biaEmail || !person.Enabled ||
 		!person.TemporaryPasswordExpiresAt.IsZero() || !slices.Equal(person.Profiles, []string{domain.ProfileTenantAdmin}) ||
-		!slices.Contains(person.EffectiveScopes, "kagi:users:write") || slices.Contains(person.EffectiveScopes, "kagi:tenants:onboard") {
+		!slices.Contains(person.EffectiveScopes, "kagi:users:write") || slices.Contains(person.EffectiveScopes, "kagi:tenants:invite") {
 		t.Fatalf("person = %+v", person)
 	}
 	if env.Store.Tenants[identitytest.TenantID].IsEntered() {

@@ -94,14 +94,15 @@ func (d Deps) ensureApps(ctx context.Context, tenant domain.Tenant) error {
 	}
 	admin, _ := d.Catalog.FindProfile(domain.ProfileTenantAdmin)
 	scopes := admin.Scopes
-	if tenant.ID == d.Settings.PlatformTenantID {
+	platform := d.isPlatform(tenant.ID)
+	if platform {
 		operator, _ := d.Catalog.FindProfile(domain.ProfilePlatformOperator)
 		scopes = append(slices.Clone(scopes), operator.Scopes...)
 		if d.Settings.PlatformAdminSecret != "" {
 			secret = d.Settings.PlatformAdminSecret
 		}
 	}
-	app := domain.BuildM2MApp(tenant.ID, domain.AdminAppID, "Tenant admin", secret, scopes)
+	app := domain.BuildM2MApp(tenant.ID, domain.AdminAppID, "Tenant admin", secret, d.Catalog.KeepHeldBy(scopes, domain.BuildAppHolder(platform)))
 	app.Enabled = tenant.IsActive()
 	return d.ensureApp(ctx, app)
 }
@@ -168,7 +169,7 @@ type ApplyTenantState struct{ d Deps }
 
 func NewApplyTenantState(d Deps) *ApplyTenantState { return &ApplyTenantState{d: d} }
 
-// Execute applies the state of a tenant for the Kanri's app and nobody else (ADR 21 section 5): it creates the
+// Execute applies the state of a tenant for the Kanri, the only caller of its scope (ADR 21 section 5): it creates the
 // organization, the console and the admin app when missing, enables them when the tenant is active and disables them
 // otherwise, revokes every token of the tenant when it leaves active and keeps the products. The version Kagi already
 // applied changes nothing and an older one is a StaleVersionError. The identity provider changes first and the version is saved last, so a failure
@@ -177,8 +178,8 @@ func (uc *ApplyTenantState) Execute(ctx context.Context, in ApplyTenantStateInpu
 	ctx, span := startSpan(ctx, "apply_tenant_state")
 	defer func() { endSpan(span, err) }()
 
-	if err = uc.checkCaller(ctx, in); err != nil {
-		return domain.Tenant{}, err
+	if uc.d.isPlatform(in.TenantID) {
+		return domain.Tenant{}, errs.New(errs.Conflict, "the platform tenant comes from Kagi's configuration, not from the Kanri")
 	}
 	ctx = uc.d.WithTenant(ctx, in.TenantID)
 	current, err := uc.d.Tenants.GetTenant(ctx, in.TenantID)
@@ -203,33 +204,6 @@ func (uc *ApplyTenantState) Execute(ctx context.Context, in ApplyTenantStateInpu
 		return err
 	})
 	return tenant, err
-}
-
-// checkCaller audits in the platform's trail the refusal of a person or of another app of the platform: either would
-// skip the Kanri's second factor, contract and audit.
-func (uc *ApplyTenantState) checkCaller(ctx context.Context, in ApplyTenantStateInput) error {
-	caller, err := readTenantID(ctx)
-	if err != nil {
-		return err
-	}
-	if caller != uc.d.Settings.PlatformTenantID {
-		return errs.New(errs.InsufficientScope, "only the platform tenant applies the state of tenants")
-	}
-	if !uc.d.isKanri(in.Actor) {
-		c := change{actor: in.Actor, action: statusActions[in.Status], targetType: domain.TargetTenant, targetID: in.TenantID.String()}
-		return uc.d.finish(ctx, c, errs.New(errs.InsufficientScope, uc.explainRefusal()), nil)
-	}
-	if in.TenantID == uc.d.Settings.PlatformTenantID {
-		return errs.New(errs.Conflict, "the platform tenant comes from Kagi's configuration, not from the Kanri")
-	}
-	return nil
-}
-
-func (uc *ApplyTenantState) explainRefusal() string {
-	if !uc.d.hasKanri() {
-		return "this installation has no Kanri: nobody applies the state of tenants without it in KAGI_SERVICES or KAGI_KANRI_SECRET"
-	}
-	return "only the Kanri's app applies the state of tenants"
 }
 
 // saveState applies the state again under the row lock, as another replica may have applied a newer one meanwhile.
@@ -297,8 +271,8 @@ type ReconcileProfiles struct{ d Deps }
 func NewReconcileProfiles(d Deps) *ReconcileProfiles { return &ReconcileProfiles{d: d} }
 
 // Execute recomputes the effective scopes of every user of every provisioned tenant from the catalog this binary
-// carries, so a profile changed in the catalog reaches the users that have it (KUM-94), and a customer tenant's user
-// loses the platform-only scopes (ADR 26). It answers how many users changed. A tenant that fails is logged and
+// carries, so a profile changed in the catalog reaches the users that have it (KUM-94), and a user loses the scopes that
+// no longer take them (ADR 42). It answers how many users changed. A tenant that fails is logged and
 // skipped; the next start tries again.
 func (uc *ReconcileProfiles) Execute(ctx context.Context) (updated int, err error) {
 	ctx, span := startSpan(ctx, "reconcile_profiles")

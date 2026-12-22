@@ -3,6 +3,7 @@ package command_test
 import (
 	"testing"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/command"
@@ -32,7 +33,7 @@ func TestReplaceIPAllowlistNormalizesAndAudits(t *testing.T) {
 func TestReplaceIPAllowlistRefusals(t *testing.T) {
 	env := newEnv()
 	uc := command.NewReplaceIPAllowlist(env.Deps)
-	app := domain.Actor{Subject: "tid.erp", ClientID: "tid.erp", Channel: domain.ChannelAPI, IP: "198.51.100.4"}
+	app := domain.Actor{Subject: "tid.erp", ClientID: "tid.erp", Caller: auth.CallerApp, Channel: domain.ChannelAPI, IP: "198.51.100.4"}
 	cases := map[string]struct {
 		in   command.ReplaceIPAllowlistInput
 		code errs.Definition
@@ -40,7 +41,6 @@ func TestReplaceIPAllowlistRefusals(t *testing.T) {
 		"not a cidr":    {command.ReplaceIPAllowlistInput{Actor: admin, Allowlist: domain.IPAllowlist{{CIDR: "203.0.113.9", Key: domain.AllowlistConsole}}}, errs.ValidationFailed},
 		"too wide":      {command.ReplaceIPAllowlistInput{Actor: admin, Allowlist: domain.IPAllowlist{{CIDR: "0.0.0.0/0", Key: domain.AllowlistAPI}}}, errs.ValidationFailed},
 		"unknown key":   {command.ReplaceIPAllowlistInput{Actor: admin, Allowlist: domain.IPAllowlist{{CIDR: "203.0.113.0/24", Key: "vpn"}}}, errs.ValidationFailed},
-		"no mfa":        {command.ReplaceIPAllowlistInput{Actor: withoutMFA(admin), Allowlist: domain.IPAllowlist{{CIDR: "203.0.113.0/24", Key: domain.AllowlistConsole}}}, domain.ErrMFARequired},
 		"app locks out": {command.ReplaceIPAllowlistInput{Actor: app, Allowlist: domain.IPAllowlist{{CIDR: "203.0.113.0/24", Key: domain.AllowlistAPI}}}, domain.ErrAllowlistLocksOut},
 	}
 	for name, c := range cases {

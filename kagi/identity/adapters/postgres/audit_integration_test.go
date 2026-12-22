@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
 	"github.com/kumi-blocks/libs/kumi-auth/go/rotation"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -152,14 +153,14 @@ func TestEveryAuditEntryIsAlsoAnAuditFactInTheSameTransaction(t *testing.T) {
 	h.env.Directory.Users[adminID] = domain.User{
 		ID: adminID, TenantID: identitytest.TenantID, Username: "admin", Enabled: true, Profiles: []string{domain.ProfileTenantAdmin}, EffectiveScopes: held,
 	}
-	user := domain.Actor{Subject: adminID.String(), ClientID: "acme.console", Channel: domain.ChannelAPI, IP: "10.0.0.1", MFA: true}
+	user := domain.Actor{Subject: adminID.String(), ClientID: "acme.console", Caller: auth.CallerPerson, Channel: domain.ChannelAPI, IP: "10.0.0.1", MFA: true}
 	created, err := command.NewCreateUser(h.env.Deps).Execute(ctx, command.CreateUserInput{
 		Actor: user, Username: "maria", Password: "correct horse battery", Profiles: []string{domain.ProfileTenantAdmin},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	app := domain.Actor{Subject: "acme.admin", ClientID: "acme.admin", Channel: domain.ChannelAPI, IP: "10.0.0.2"}
+	app := domain.Actor{Subject: "acme.admin", ClientID: "acme.admin", Caller: auth.CallerApp, Channel: domain.ChannelAPI, IP: "10.0.0.2"}
 	_, err = command.NewCreateUser(h.env.Deps).Execute(ctx, command.CreateUserInput{Actor: app, Username: "joao", Password: "short"})
 	if err == nil {
 		t.Fatal("a weak password was accepted")
@@ -211,7 +212,7 @@ func TestAnInvitationWritesBothTrailsInOneTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	operator := domain.Actor{
-		Subject: ids.NewV7().String(), ClientID: "platform.console", TenantID: identitytest.PlatformID, Channel: domain.ChannelAPI, MFA: true,
+		Subject: ids.NewV7().String(), ClientID: "platform.console", TenantID: identitytest.PlatformID, Caller: auth.CallerOperator, Channel: domain.ChannelAPI, MFA: true,
 	}
 	invite := func(username string) error {
 		_, err := command.NewInviteFirstAdmin(h.env.Deps).Execute(identitytest.WithTenant(context.Background(), identitytest.PlatformID),

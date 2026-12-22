@@ -18,7 +18,7 @@ type UpdateSignInPolicy struct{ d Deps }
 
 func NewUpdateSignInPolicy(d Deps) *UpdateSignInPolicy { return &UpdateSignInPolicy{d: d} }
 
-// Execute saves the tenant's SSO policy with the second factor (ADR 34 point 4). Required needs a provider on the
+// Execute saves the tenant's SSO policy for who may change how the tenant signs in (ADR 34 point 4). Required needs a provider on the
 // console, a verified domain and an emergency access that can sign in, and makes the password of every person without
 // the emergency mark unusable, each one in the audit: a password kept would come back in silence with optional.
 func (uc *UpdateSignInPolicy) Execute(ctx context.Context, in UpdateSignInPolicyInput) (policy domain.SSOPolicy, err error) {
@@ -28,7 +28,7 @@ func (uc *UpdateSignInPolicy) Execute(ctx context.Context, in UpdateSignInPolicy
 	c := change{actor: in.Actor, action: domain.ActionSSOPolicyUpdated, targetType: domain.TargetLoginSettings, targetID: "sso_policy"}
 	tenantID, err := readTenantID(ctx)
 	if err == nil {
-		err = uc.d.checkStepUp(ctx, tenantID, in.Actor)
+		err = uc.d.checkSignInChange(ctx, tenantID, in.Actor)
 	}
 	var cleared []domain.User
 	if err == nil && in.SSO == domain.SSOPolicyRequired {
@@ -100,8 +100,8 @@ type UpdateUserBreakGlass struct{ d Deps }
 
 func NewUpdateUserBreakGlass(d Deps) *UpdateUserBreakGlass { return &UpdateUserBreakGlass{d: d} }
 
-// Execute marks or unmarks the person's emergency access with the second factor; unmarking the last one of a tenant
-// that requires SSO is refused (ADR 34 point 4).
+// Execute marks or unmarks the person's emergency access, for who holds the person's scopes; unmarking the last one of a
+// tenant that requires SSO is refused (ADR 34 point 4).
 func (uc *UpdateUserBreakGlass) Execute(ctx context.Context, in UpdateUserBreakGlassInput) (user domain.User, err error) {
 	ctx, span := startSpan(ctx, "update_user_break_glass")
 	defer func() { endSpan(span, err) }()
@@ -110,12 +110,9 @@ func (uc *UpdateUserBreakGlass) Execute(ctx context.Context, in UpdateUserBreakG
 		actor: in.Actor, action: domain.ActionUserBreakGlass, targetType: domain.TargetUser, targetID: in.UserID.String(),
 		details: map[string]any{"break_glass": in.BreakGlass},
 	}
-	tenantID, err := readTenantID(ctx)
+	user, err = findUser(ctx, uc.d, in.UserID)
 	if err == nil {
-		err = uc.d.checkStepUp(ctx, tenantID, in.Actor)
-	}
-	if err == nil {
-		user, err = findUser(ctx, uc.d, in.UserID)
+		err = uc.d.checkOutranks(ctx, in.Actor, user)
 	}
 	if err == nil && !in.BreakGlass {
 		err = checkNotLastBreakGlass(ctx, uc.d, user)

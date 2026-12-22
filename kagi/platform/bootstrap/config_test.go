@@ -52,6 +52,7 @@ func TestPasswordResetConfigNeedsTheSourceOfItsEmail(t *testing.T) {
 
 func TestConfigNeedsThePlatformTenantAndTheSchema(t *testing.T) {
 	valid := Config{
+		Installation:     auth.InstallationSaaS,
 		PlatformTenantID: "01990000-0000-7000-8000-0000000000ff", Schema: "kumi",
 		KafkaBrokers: []string{"localhost:9092"}, PlatformAdminSecret: "s", Issuer: "https://idp.kumi.test", APIDocs: "protected",
 		RetireAfter: 10 * time.Minute, TemporaryPasswordTTL: 72 * time.Hour, InvitationTTL: 72 * time.Hour,
@@ -89,13 +90,14 @@ func TestConfigNeedsThePlatformTenantAndTheSchema(t *testing.T) {
 	}
 	for name, change := range map[string]func(*Config){
 		"the sender of the SaaS comes only from the environment": func(c *Config) { c.Installation, c.PasswordReset = auth.InstallationSaaS, platformSender },
-		"KAGI_INVITATION_TTL":                           func(c *Config) { c.InvitationTTL = 8 * 24 * time.Hour },
-		`KAGI_SERVICES has "billing"`:                   func(c *Config) { c.Services = map[string]string{"billing": "https://billing.kumi.test/jwks"} },
-		"the address of kanri in KAGI_SERVICES must be": func(c *Config) { c.Services = map[string]string{"kanri": "http://kanri.kumi.test/jwks"} },
-		"KAGI_KANRI_SECRET":                             func(c *Config) { c.KanriSecret = c.PlatformAdminSecret },
-		"TENANCY_TENANT_ID":                             func(c *Config) { c.PlatformTenantID = "platform" },
-		"DATABASE_SCHEMA":                               func(c *Config) { c.Schema = "public" },
-		"KAGI_BRANDING_BUCKET":                          func(c *Config) { c.BrandingBucket = "Kagi_Branding" },
+		"KUMI_INSTALLATION is required":                          func(c *Config) { c.Installation = "" },
+		"KAGI_INVITATION_TTL":                                    func(c *Config) { c.InvitationTTL = 8 * 24 * time.Hour },
+		`KAGI_SERVICES has "billing"`:                            func(c *Config) { c.Services = map[string]string{"billing": "https://billing.kumi.test/jwks"} },
+		"the address of kanri in KAGI_SERVICES must be":          func(c *Config) { c.Services = map[string]string{"kanri": "http://kanri.kumi.test/jwks"} },
+		"KAGI_KANRI_SECRET":                                      func(c *Config) { c.KanriSecret = c.PlatformAdminSecret },
+		"TENANCY_TENANT_ID":                                      func(c *Config) { c.PlatformTenantID = "platform" },
+		"DATABASE_SCHEMA":                                        func(c *Config) { c.Schema = "public" },
+		"KAGI_BRANDING_BUCKET":                                   func(c *Config) { c.BrandingBucket = "Kagi_Branding" },
 	} {
 		cfg := valid
 		change(&cfg)
