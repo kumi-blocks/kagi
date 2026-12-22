@@ -45,5 +45,6 @@ ADR 30 phase B; do not bring back pages, static serving or their `/api` routes.
 - Platform-only profiles and scopes never go to a client tenant (ADR 26).
 - Kura is the product; Nagare and Kiroku are extensions the client turns on and off (ADR 41). The state's `products` field has both, on or off.
 - `audit_log` stays: with Kiroku off it is the only record of access changes (ADR 41). A platform caller that acts in
-  another tenant goes through `finishInBothTrails` or audits in that tenant, and the fact says it was an operator.
+  another tenant goes through `finishInBothTrails`, and the fact in that tenant says it was an operator. The state an app
+  pushes is audited only in the tenant: the Kanri already wrote the operator's act in both trails.
 - Do not hand edit `kagi/api/openapi/kagi.v1.yaml` or `kagi/identity/adapters/catalog/products/*.yaml`: both are generated.

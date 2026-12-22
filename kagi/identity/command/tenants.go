@@ -247,11 +247,20 @@ func (uc *ApplyTenantState) saveState(ctx context.Context, in ApplyTenantStateIn
 	}
 	for _, action := range listStateActions(current, next) {
 		c := change{actor: in.Actor, action: action, targetType: domain.TargetTenant, targetID: in.TenantID.String()}
-		if err = uc.d.recordAudit(ctx, c, domain.ResultSuccess, ""); err != nil {
+		if err = uc.recordState(ctx, c); err != nil {
 			return domain.Tenant{}, err
 		}
 	}
 	return next, nil
+}
+
+// recordState writes in the tenant's trail what an app applied: the Kanri already recorded the operator's act in both
+// trails. A person that calls the route skipped the Kanri, so the platform's trail takes it here (ADR 41 section 7).
+func (uc *ApplyTenantState) recordState(ctx context.Context, c change) error {
+	if c.actor.Subject == c.actor.ClientID {
+		return uc.d.recordAudit(ctx, c, domain.ResultSuccess, "")
+	}
+	return uc.d.recordInBothTrails(ctx, c, c, domain.ResultSuccess, "")
 }
 
 var statusActions = map[domain.Status]string{

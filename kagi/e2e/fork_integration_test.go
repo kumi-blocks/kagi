@@ -110,6 +110,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	}
 	checkAuditFact(t, f, tenant, domain.ActionAppCreated, adminActor)
 	checkAuditFact(t, f, tenant, domain.ActionTenantAdminApp, readEventActor(t, f, platformToken))
+	checkAuditFact(t, f, f.platform, domain.ActionTenantAdminApp, readEventActor(t, f, platformToken))
 
 	verifier, err := auth.NewVerifier(auth.NewRemoteKeySet(f.idp+"/.well-known/access-token-jwks"), f.idp, m2m.Audiences[0], 30*time.Second)
 	if err != nil {

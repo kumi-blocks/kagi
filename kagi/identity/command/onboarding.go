@@ -29,13 +29,6 @@ func (d Deps) startOnboarding(ctx context.Context, actor domain.Actor, tenantID 
 	return d.WithTenant(ctx, tenantID), nil
 }
 
-// finishOnboarding audits the change in both trails (ADR 29 point B); the platform's entry targets the customer tenant.
-func (d Deps) finishOnboarding(target context.Context, tenantID ids.UUID, c change, err error, effect func(ctx context.Context) error) error {
-	platform := c
-	platform.targetType, platform.targetID = domain.TargetTenant, tenantID.String()
-	return d.finishInBothTrails(target, c, platform, err, effect)
-}
-
 func (d Deps) saveInitialCredential(ctx context.Context, user domain.User, issuedBy ids.UUID, actor domain.Actor) error {
 	return d.InitialCredentials.SaveInitialCredential(ctx, domain.InitialCredential{
 		TenantID: user.TenantID, UserID: user.ID, IssuedByTenant: issuedBy, IssuedBySubject: actor.Subject,
@@ -86,7 +79,7 @@ func (uc *CreateOnboardingPerson) Execute(ctx context.Context, in CreateOnboardi
 	user, err := uc.createPerson(target, in)
 	c.targetID = user.ID.String()
 	var credential domain.InitialCredential
-	err = uc.d.finishOnboarding(target, in.TenantID, c, err, func(ctx context.Context) error {
+	err = uc.d.finishOnTenant(target, in.TenantID, c, err, func(ctx context.Context) error {
 		credential = domain.InitialCredential{
 			TenantID: user.TenantID, UserID: user.ID, IssuedByTenant: uc.d.Settings.PlatformTenantID, IssuedBySubject: in.Actor.Subject,
 			IssuedAt: uc.d.Clock.Now(), ExpiresAt: user.TemporaryPasswordExpiresAt,
@@ -140,7 +133,7 @@ func (uc *ReissueTemporaryPassword) Execute(ctx context.Context, in OnboardingAc
 	}
 	c := change{actor: in.Actor, action: domain.ActionOnboardingReissued, targetType: domain.TargetUser, targetID: in.UserID.String()}
 	onboarding, err = uc.reissue(target, in)
-	err = uc.d.finishOnboarding(target, in.TenantID, c, err, func(ctx context.Context) error {
+	err = uc.d.finishOnTenant(target, in.TenantID, c, err, func(ctx context.Context) error {
 		return uc.d.InitialCredentials.SaveInitialCredential(ctx, onboarding.Credential)
 	})
 	if err != nil {
@@ -185,7 +178,7 @@ func (uc *CancelOnboarding) Execute(ctx context.Context, in OnboardingActionInpu
 	}
 	c := change{actor: in.Actor, action: domain.ActionOnboardingCancelled, targetType: domain.TargetUser, targetID: in.UserID.String()}
 	onboarding, err = uc.cancel(target, in)
-	err = uc.d.finishOnboarding(target, in.TenantID, c, err, func(ctx context.Context) error {
+	err = uc.d.finishOnTenant(target, in.TenantID, c, err, func(ctx context.Context) error {
 		if err := uc.d.InitialCredentials.SaveInitialCredential(ctx, onboarding.Credential); err != nil {
 			return err
 		}

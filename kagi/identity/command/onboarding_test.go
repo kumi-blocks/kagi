@@ -28,14 +28,14 @@ func newOnboardingEnv(t *testing.T) identitytest.Env {
 }
 
 // checkBothTrails expects the last change in the customer's trail, as an operator's, and in the platform's, as its own.
-func checkBothTrails(t *testing.T, env identitytest.Env, action string, result domain.Result, userID string) {
+func checkBothTrails(t *testing.T, env identitytest.Env, action string, result domain.Result, targetType domain.TargetType, targetID string) {
 	t.Helper()
 	if len(env.Store.Audit) != 2 {
 		t.Fatalf("%s: audit = %+v", action, env.Store.Audit)
 	}
 	own, platform := env.Store.Audit[0], env.Store.Audit[1]
-	if own.TenantID != identitytest.TenantID || own.Action != action || own.Result != result || own.TargetType != domain.TargetUser ||
-		own.TargetID != userID || !own.ByOperator || own.Actor != operator {
+	if own.TenantID != identitytest.TenantID || own.Action != action || own.Result != result || own.TargetType != targetType ||
+		own.TargetID != targetID || !own.ByOperator || own.Actor != operator {
 		t.Errorf("%s in the customer's trail = %+v", action, own)
 	}
 	if platform.TenantID != identitytest.PlatformID || platform.Action != action || platform.Result != result || platform.TargetType != domain.TargetTenant ||
@@ -52,21 +52,21 @@ func TestOnboardingAuditsInBothTrails(t *testing.T) {
 		t.Fatal(err)
 	}
 	userID := created.User.ID.String()
-	checkBothTrails(t, env, domain.ActionOnboardingCreated, domain.ResultSuccess, userID)
+	checkBothTrails(t, env, domain.ActionOnboardingCreated, domain.ResultSuccess, domain.TargetUser, userID)
 
 	in := command.OnboardingActionInput{Actor: operator, TenantID: identitytest.TenantID, UserID: created.User.ID}
 	if _, err = command.NewReissueTemporaryPassword(env.Deps).Execute(platformCtx(), in); err != nil {
 		t.Fatal(err)
 	}
-	checkBothTrails(t, env, domain.ActionOnboardingReissued, domain.ResultSuccess, userID)
+	checkBothTrails(t, env, domain.ActionOnboardingReissued, domain.ResultSuccess, domain.TargetUser, userID)
 	if _, err = command.NewCancelOnboarding(env.Deps).Execute(platformCtx(), in); err != nil {
 		t.Fatal(err)
 	}
-	checkBothTrails(t, env, domain.ActionOnboardingCancelled, domain.ResultSuccess, userID)
+	checkBothTrails(t, env, domain.ActionOnboardingCancelled, domain.ResultSuccess, domain.TargetUser, userID)
 	if _, err = command.NewCancelOnboarding(env.Deps).Execute(platformCtx(), in); !errs.HasCode(err, domain.ErrOnboardingClosed) {
 		t.Fatalf("cancelled twice = %v", err)
 	}
-	checkBothTrails(t, env, domain.ActionOnboardingCancelled, domain.ResultFailure, userID)
+	checkBothTrails(t, env, domain.ActionOnboardingCancelled, domain.ResultFailure, domain.TargetUser, userID)
 }
 
 // TestOnboardingKeepsNothingWhenOneTrailFails follows ADR 41 section 7: the credential and the two entries are one

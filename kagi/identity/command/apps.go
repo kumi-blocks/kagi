@@ -122,8 +122,8 @@ func NewCreateAdminApp(d Deps) *CreateAdminApp { return &CreateAdminApp{d: d} }
 
 // Execute lets a platform operator give a tenant an app with the tenant-admin profile, so the tenant can manage its
 // own identities. The caller must be in the platform tenant; the target must be provisioned and active. The audit
-// entry goes to the target tenant, whose admins must see who acted on it. The operator grants into another tenant,
-// so what it holds in the platform tenant is not compared (ADR 26).
+// goes to the target tenant, whose admins must see who acted on it, and to the platform's trail (ADR 41 section 7). The
+// operator grants into another tenant, so what it holds in the platform tenant is not compared (ADR 26).
 func (uc *CreateAdminApp) Execute(ctx context.Context, in CreateAdminAppInput) (app domain.App, err error) {
 	ctx, span := startSpan(ctx, "create_admin_app")
 	defer func() { endSpan(span, err) }()
@@ -150,7 +150,7 @@ func (uc *CreateAdminApp) Execute(ctx context.Context, in CreateAdminAppInput) (
 	c := change{actor: in.Actor, action: domain.ActionTenantAdminApp, targetType: domain.TargetApp}
 	app, err = addM2MApp(ctx, uc.d, in.TenantID, in.Name, admin.Scopes)
 	c.targetID = app.AppID
-	return app, uc.d.finish(ctx, c, err, nil)
+	return app, uc.d.finishOnTenant(ctx, in.TenantID, c, err, nil)
 }
 
 func addM2MApp(ctx context.Context, d Deps, tenantID ids.UUID, name string, scopes []string) (domain.App, error) {

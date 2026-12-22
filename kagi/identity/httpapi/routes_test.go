@@ -519,7 +519,7 @@ func TestApplyTenantStateAPI(t *testing.T) {
 	s := newServer(t)
 	tenant := ids.NewV7().String()
 	path := "/v1/tenants/" + tenant
-	operator := s.sign(identitytest.PlatformID, "kanri", "kagi:tenants:write")
+	operator := s.signWith(identitytest.PlatformID, "kanri", map[string]any{"client_id": "kanri"}, "kagi:tenants:write")
 
 	s.call("PUT", path, `{"status":"active","products":[],"version":1}`, s.sign(identitytest.TenantID, "x", "kagi:tenants:write")).expect(t, 403, "KUMI-0004")
 	s.call("PUT", path, `{"status":"active","products":[],"version":1}`, s.sign(identitytest.PlatformID, "x", "kagi:users:write")).expect(t, 403, "KUMI-0004")

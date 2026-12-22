@@ -27,7 +27,7 @@ func platformCtx() context.Context {
 	return identitytest.WithTenant(context.Background(), identitytest.PlatformID)
 }
 
-var kanri = domain.Actor{Subject: "kanri-subject", ClientID: "platform.kanri", TenantID: identitytest.PlatformID, Channel: domain.ChannelAPI, IP: "10.0.0.2"}
+var kanri = domain.Actor{Subject: "platform.kanri", ClientID: "platform.kanri", TenantID: identitytest.PlatformID, Channel: domain.ChannelAPI, IP: "10.0.0.2"}
 
 func applyState(env identitytest.Env, status domain.Status, version int64, products ...string) (domain.Tenant, error) {
 	return command.NewApplyTenantState(env.Deps).Execute(platformCtx(), command.ApplyTenantStateInput{
@@ -146,6 +146,44 @@ func TestApplyTenantStateRevokesWhenTheTenantLeavesActive(t *testing.T) {
 	want := []string{"tenant.provisioned:success", "tenant.activated:success", "tenant.suspended:success", "tenant.closed:success", "tenant.activated:success"}
 	if got := env.Store.ListActions(); !slices.Equal(got, want) {
 		t.Fatalf("audit = %v", got)
+	}
+}
+
+// TestApplyTenantStateByAPersonIsInBothTrails: only a call that skips the Kanri has no record of the act in the
+// platform's trail, so Kagi writes it, in the transaction of the state.
+func TestApplyTenantStateByAPersonIsInBothTrails(t *testing.T) {
+	env := newEnv()
+	mustApplyState(t, env, domain.StatusActive, 1)
+	env.Store.Audit = nil
+	in := command.ApplyTenantStateInput{Actor: operator, TenantID: identitytest.TenantID, Status: domain.StatusSuspended, Version: 2}
+
+	down := errors.New("trail down")
+	env.Store.FailAudit = func(entry domain.AuditEntry) error {
+		if entry.TenantID == identitytest.PlatformID {
+			return down
+		}
+		return nil
+	}
+	if _, err := command.NewApplyTenantState(env.Deps).Execute(platformCtx(), in); !errors.Is(err, down) {
+		t.Fatalf("err = %v", err)
+	}
+	if stored := env.Store.Tenants[identitytest.TenantID]; stored.Version != 1 || len(env.Store.Audit) != 0 || len(env.Store.Revocations) != 0 {
+		t.Fatalf("tenant = %+v, audit = %+v, revocations = %+v", stored, env.Store.Audit, env.Store.Revocations)
+	}
+
+	env.Store.FailAudit = nil
+	if _, err := command.NewApplyTenantState(env.Deps).Execute(platformCtx(), in); err != nil {
+		t.Fatal(err)
+	}
+	if len(env.Store.Audit) != 2 {
+		t.Fatalf("audit = %+v", env.Store.Audit)
+	}
+	for i, trail := range []ids.UUID{identitytest.TenantID, identitytest.PlatformID} {
+		entry := env.Store.Audit[i]
+		if entry.TenantID != trail || entry.Action != domain.ActionTenantSuspended || entry.Actor != operator || entry.TargetType != domain.TargetTenant ||
+			entry.TargetID != identitytest.TenantID.String() || entry.ByOperator != (trail == identitytest.TenantID) {
+			t.Errorf("entry = %+v", entry)
+		}
 	}
 }
 
