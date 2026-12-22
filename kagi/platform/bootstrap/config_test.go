@@ -90,13 +90,13 @@ func TestConfigNeedsThePlatformTenantAndTheSchema(t *testing.T) {
 		t.Fatalf("the email provider of a BYOC customer refused: %v", err)
 	}
 	for name, change := range map[string]func(*Config){
-		"the sender of the SaaS comes only from the environment": func(c *Config) { c.Installation, c.PasswordReset = auth.InstallationSaaS, platformSender },
-		"KUMI_INSTALLATION is required":                          func(c *Config) { c.Installation = "" },
-		"KAGI_INVITATION_TTL":                                    func(c *Config) { c.InvitationTTL = 8 * 24 * time.Hour },
-		`KAGI_SERVICES has "billing"`:                            func(c *Config) { c.Services = map[string]string{"billing": "https://billing.kumi.test/jwks"} },
-		"the address of kanri in KAGI_SERVICES must be":          func(c *Config) { c.Services = map[string]string{"kanri": "http://kanri.kumi.test/jwks"} },
-		"KAGI_SECOND_OPERATOR=off is only for":                   func(c *Config) { c.SecondOperator = SecondOperatorOff },
-		"KAGI_SECOND_OPERATOR must be":                           func(c *Config) { c.SecondOperator = "no" },
+		"the sender of the SaaS comes only from the environment":     func(c *Config) { c.Installation, c.PasswordReset = auth.InstallationSaaS, platformSender },
+		"KUMI_INSTALLATION is required":                              func(c *Config) { c.Installation = "" },
+		"KAGI_INVITATION_TTL":                                        func(c *Config) { c.InvitationTTL = 8 * 24 * time.Hour },
+		`KAGI_SERVICES has "billing"`:                                func(c *Config) { c.Services = map[string]string{"billing": "https://billing.kumi.test/jwks"} },
+		"the address of kanri in KAGI_SERVICES must be":              func(c *Config) { c.Services = map[string]string{"kanri": "http://kanri.kumi.test/jwks"} },
+		`needs DEPLOYMENT_ENV set to local or dev, not "production"`: func(c *Config) { c.SecondOperator = SecondOperatorOff },
+		"KAGI_SECOND_OPERATOR must be":                               func(c *Config) { c.SecondOperator = "no" },
 		"the second operator must be another person": func(c *Config) {
 			c.SecondBootstrapAdmin = SecondBootstrapAdmin{Username: "bruno", Email: "Ana@kumi.test", Password: "second"}
 		},

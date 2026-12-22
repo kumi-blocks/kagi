@@ -90,7 +90,7 @@ A regra do acesso de operador fica no cálculo dos escopos de cada pessoa, e nã
 
 **Os dois primeiros operadores vêm da configuração**, `KAGI_BOOTSTRAP_ADMIN_*` e `KAGI_BOOTSTRAP_SECOND_OPERATOR_*`, e já nascem confirmados. É também a saída quando não há quem confirme: um `username` novo na configuração cria outro operador na próxima subida. Um `username` que já existe não muda.
 
-`KAGI_SECOND_OPERATOR=off` deixa quem pede confirmar sozinho, para uma instalação de uma pessoa só. O Kagi só aceita `off` com `DEPLOYMENT_ENV` `local` ou `dev`, avisa no log a cada subida, responde `second_operator: off` em `GET /v1/operators` e marca na trilha o que foi confirmado assim (`confirmed_alone`). Quando a instalação volta a `required`, quem foi confirmado sozinho perde o acesso de operador até um segundo operador confirmar.
+`KAGI_SECOND_OPERATOR=off` deixa quem pede confirmar sozinho, para uma instalação de uma pessoa só. O Kagi só aceita `off` com `DEPLOYMENT_ENV` definida como `local` ou `dev`, e sem ela não sobe, avisa no log a cada subida, responde `second_operator: off` em `GET /v1/operators` e marca na trilha o que foi confirmado assim (`confirmed_alone`). Quando a instalação volta a `required`, quem foi confirmado sozinho perde o acesso de operador até um segundo operador confirmar.
 
 ### O cliente que perdeu os admins
 
@@ -208,7 +208,7 @@ O motor lê `conf/app.conf`. A parte da Kumi lê variáveis de ambiente (`kagi/p
 | `KAGI_TEMPORARY_PASSWORD_TTL` | `72h` | validade da senha temporária que o admin de um tenant dá às pessoas dele |
 | `KAGI_BOOTSTRAP_ADMIN_*` | | o primeiro operador da instalação: `USERNAME`, `EMAIL` e `PASSWORD` |
 | `KAGI_BOOTSTRAP_SECOND_OPERATOR_*` | | o segundo operador, com os mesmos três valores. Não pode repetir nenhum deles |
-| `KAGI_SECOND_OPERATOR` | `required` | `off` dispensa o [segundo operador](#o-segundo-operador). Só com `DEPLOYMENT_ENV` `local` ou `dev` |
+| `KAGI_SECOND_OPERATOR` | `required` | `off` dispensa o [segundo operador](#o-segundo-operador). Só com `DEPLOYMENT_ENV` definida como `local` ou `dev`; sem ela, não sobe |
 | `KAGI_BRANDING_BUCKET` | | bucket do logo do tenant (`kumi-storage`) |
 | `KAGI_API_DOCS` | `protected` | página `/v1/docs` |
 

@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"os"
 	"testing"
 
 	"github.com/kumi-blocks/libs/kumi-runtime/go/config"
@@ -60,5 +61,24 @@ func TestADeploymentInsideAClusterPassesItsValidation(t *testing.T) {
 	}
 	if got := cfg.Services["kanri"]; got != "http://platform-kanri-server.kumi.svc.cluster.local:8080/.well-known/jwks.json" {
 		t.Fatalf("the address of the Kanri = %q", got)
+	}
+
+	t.Setenv("KAGI_SECOND_OPERATOR", SecondOperatorOff)
+	for _, tc := range []struct {
+		environment string
+		accepted    bool
+	}{{"", false}, {"production", false}, {"dev", true}, {"local", true}} {
+		t.Setenv("DEPLOYMENT_ENV", tc.environment)
+		if tc.environment == "" {
+			if err = os.Unsetenv("DEPLOYMENT_ENV"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if cfg, err = config.Load[Config](); err != nil {
+			t.Fatal(err)
+		}
+		if err = cfg.Validate(); (err == nil) != tc.accepted {
+			t.Errorf("one operator with DEPLOYMENT_ENV %q: err = %v", tc.environment, err)
+		}
 	}
 }

@@ -85,9 +85,9 @@ type Config struct {
 	SecondBootstrapAdmin SecondBootstrapAdmin
 	// SecondOperator says whether the invitation of a customer's first admin and the access of an operator need another
 	// operator to confirm them (ADR 42 section 5). Off, whoever asks confirms, only where one person runs everything:
-	// Environment local or dev.
+	// Environment set to local or dev. Environment has no default, so an installation that does not say it is refused.
 	SecondOperator string `env:"KAGI_SECOND_OPERATOR" envDefault:"required"`
-	Environment    string `env:"DEPLOYMENT_ENV" envDefault:"local"`
+	Environment    string `env:"DEPLOYMENT_ENV"`
 
 	// SigningCert is the identity provider's cert that signs every tenant's tokens with the key ring KEYS_SIGNING_RING.
 	SigningCert string `env:"KAGI_KEYS_CERT" envDefault:"cert-kumi"`
@@ -331,7 +331,7 @@ func (c Config) checkOperators() error {
 	case c.SecondOperator != SecondOperatorRequired && c.SecondOperator != SecondOperatorOff:
 		problems = append(problems, errors.New("KAGI_SECOND_OPERATOR must be required or off"))
 	case c.SecondOperator == SecondOperatorOff && !slices.Contains(singlePersonEnvironments, c.Environment):
-		problems = append(problems, fmt.Errorf("KAGI_SECOND_OPERATOR=off is only for DEPLOYMENT_ENV local or dev, not %q", c.Environment))
+		problems = append(problems, fmt.Errorf("KAGI_SECOND_OPERATOR=off needs DEPLOYMENT_ENV set to local or dev, not %q", c.Environment))
 	}
 	first, second := c.BootstrapAdmin, c.SecondBootstrapAdmin
 	if !second.toAdmin().isSet() {
