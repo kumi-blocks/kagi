@@ -63,7 +63,7 @@ func TestTheBrandingLogoOnMinIO(t *testing.T) {
 
 	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write")
 	tenant := ids.NewV7()
-	provisionTenant(t, f, platformToken, tenant)
+	provisionTenant(t, f, tenant)
 	var adminApp struct {
 		ClientID     string `json:"client_id"`
 		ClientSecret string `json:"client_secret"`
@@ -104,7 +104,7 @@ func TestTheBrandingLogoOnMinIO(t *testing.T) {
 	}
 
 	f.restart(t)
-	platformToken = waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write")
+	waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write")
 	readLogo(t, f, token, "light", replaced.Logo.Version, 100)
 
 	callAPI(t, f.api, token, http.MethodDelete, "/v1/branding/logo/dark", "", http.StatusNoContent, nil)
@@ -116,7 +116,7 @@ func TestTheBrandingLogoOnMinIO(t *testing.T) {
 	callAPI(t, f.api, token, http.MethodGet, "/v1/branding/logo/dark", "", http.StatusNotFound, nil)
 	checkLogoObjects(t, ctx, bucket, tenant, "logo/light-"+replaced.Logo.Version+".png")
 
-	applyTenantState(t, f, platformToken, tenant, "closed", 3, http.StatusOK)
+	applyTenantState(t, f, tenant, "closed", 3, http.StatusOK)
 	waitForPurgedLogos(t, ctx, bucket, tenant)
 }
 

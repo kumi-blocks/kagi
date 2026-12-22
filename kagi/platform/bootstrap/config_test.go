@@ -68,7 +68,13 @@ func TestConfigNeedsThePlatformTenantAndTheSchema(t *testing.T) {
 	if err := withBucket.Validate(); err != nil {
 		t.Fatalf("a branding bucket refused: %v", err)
 	}
+	withKanri := valid
+	withKanri.KanriSecret = "k"
+	if err := withKanri.Validate(); err != nil {
+		t.Fatalf("a Kanri secret refused: %v", err)
+	}
 	for name, change := range map[string]func(*Config){
+		"KAGI_KANRI_SECRET":    func(c *Config) { c.KanriSecret = c.PlatformAdminSecret },
 		"TENANCY_TENANT_ID":    func(c *Config) { c.PlatformTenantID = "platform" },
 		"DATABASE_SCHEMA":      func(c *Config) { c.Schema = "public" },
 		"KAGI_BRANDING_BUCKET": func(c *Config) { c.BrandingBucket = "Kagi_Branding" },

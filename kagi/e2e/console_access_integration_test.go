@@ -141,7 +141,7 @@ func TestConsoleAccessEndToEnd(t *testing.T) {
 	waitForLog(t, f, backfilledLine)
 
 	tenant := ids.NewV7()
-	provisionTenant(t, f, platformToken, tenant)
+	provisionTenant(t, f, tenant)
 	var admin struct {
 		ClientID     string `json:"client_id"`
 		ClientSecret string `json:"client_secret"`
@@ -177,7 +177,7 @@ func TestConsoleAccessEndToEnd(t *testing.T) {
 func checkTenantWithoutAProduct(t *testing.T, f startedFork, bff consoleBFF, platformToken, products, email string) {
 	t.Helper()
 	tenant := ids.NewV7()
-	callAPI(t, f.api, platformToken, http.MethodPut, "/v1/tenants/"+tenant.String(), `{"status":"active","products":`+products+`,"version":1}`, http.StatusOK, nil)
+	callAPI(t, f.api, issueKanriToken(t, f), http.MethodPut, "/v1/tenants/"+tenant.String(), `{"status":"active","products":`+products+`,"version":1}`, http.StatusOK, nil)
 	var admin struct {
 		ClientID     string `json:"client_id"`
 		ClientSecret string `json:"client_secret"`

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,7 +28,7 @@ func platformCtx() context.Context {
 	return identitytest.WithTenant(context.Background(), identitytest.PlatformID)
 }
 
-var kanri = domain.Actor{Subject: "platform.kanri", ClientID: "platform.kanri", TenantID: identitytest.PlatformID, Channel: domain.ChannelAPI, IP: "10.0.0.2"}
+var kanri = domain.Actor{Subject: identitytest.KanriClientID, ClientID: identitytest.KanriClientID, TenantID: identitytest.PlatformID, Channel: domain.ChannelAPI, IP: "10.0.0.2"}
 
 func applyState(env identitytest.Env, status domain.Status, version int64, products ...string) (domain.Tenant, error) {
 	return command.NewApplyTenantState(env.Deps).Execute(platformCtx(), command.ApplyTenantStateInput{
@@ -149,41 +150,49 @@ func TestApplyTenantStateRevokesWhenTheTenantLeavesActive(t *testing.T) {
 	}
 }
 
-// TestApplyTenantStateByAPersonIsInBothTrails: only a call that skips the Kanri has no record of the act in the
-// platform's trail, so Kagi writes it, in the transaction of the state.
-func TestApplyTenantStateByAPersonIsInBothTrails(t *testing.T) {
-	env := newEnv()
-	mustApplyState(t, env, domain.StatusActive, 1)
-	env.Store.Audit = nil
-	in := command.ApplyTenantStateInput{Actor: operator, TenantID: identitytest.TenantID, Status: domain.StatusSuspended, Version: 2}
-
-	down := errors.New("trail down")
-	env.Store.FailAudit = func(entry domain.AuditEntry) error {
-		if entry.TenantID == identitytest.PlatformID {
-			return down
-		}
-		return nil
+// TestApplyTenantStateRefusesWhoIsNotTheKanri: the scope is not enough, because a person or another app of the platform
+// would skip the Kanri's second factor, contract and audit. The platform's trail keeps the refusal.
+func TestApplyTenantStateRefusesWhoIsNotTheKanri(t *testing.T) {
+	platform := func(subject, app string) domain.Actor {
+		return domain.Actor{Subject: subject, ClientID: identitytest.PlatformID.String() + "." + app, TenantID: identitytest.PlatformID, Channel: domain.ChannelAPI, MFA: true}
 	}
-	if _, err := command.NewApplyTenantState(env.Deps).Execute(platformCtx(), in); !errors.Is(err, down) {
-		t.Fatalf("err = %v", err)
-	}
-	if stored := env.Store.Tenants[identitytest.TenantID]; stored.Version != 1 || len(env.Store.Audit) != 0 || len(env.Store.Revocations) != 0 {
-		t.Fatalf("tenant = %+v, audit = %+v, revocations = %+v", stored, env.Store.Audit, env.Store.Revocations)
-	}
-
-	env.Store.FailAudit = nil
-	if _, err := command.NewApplyTenantState(env.Deps).Execute(platformCtx(), in); err != nil {
-		t.Fatal(err)
-	}
-	if len(env.Store.Audit) != 2 {
-		t.Fatalf("audit = %+v", env.Store.Audit)
-	}
-	for i, trail := range []ids.UUID{identitytest.TenantID, identitytest.PlatformID} {
-		entry := env.Store.Audit[i]
-		if entry.TenantID != trail || entry.Action != domain.ActionTenantSuspended || entry.Actor != operator || entry.TargetType != domain.TargetTenant ||
-			entry.TargetID != identitytest.TenantID.String() || entry.ByOperator != (trail == identitytest.TenantID) {
-			t.Errorf("entry = %+v", entry)
-		}
+	adminApp := identitytest.PlatformID.String() + "." + domain.AdminAppID
+	for name, tc := range map[string]struct {
+		actor   domain.Actor
+		noKanri bool
+	}{
+		"an operator with the second factor":       {actor: operator},
+		"the platform's admin app":                 {actor: platform(adminApp, domain.AdminAppID)},
+		"a person with a token of the Kanri's app": {actor: platform(operatorID.String(), domain.KanriAppID)},
+		"the Kanri's app without the setting":      {actor: kanri, noKanri: true},
+		"an empty client without the setting":      {actor: domain.Actor{TenantID: identitytest.PlatformID, Channel: domain.ChannelAPI}, noKanri: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newEnv()
+			mustApplyState(t, env, domain.StatusActive, 1)
+			env.Store.Audit = nil
+			if tc.noKanri {
+				env.Deps.Settings.KanriSecret = ""
+			}
+			calls := len(env.Directory.Calls)
+			in := command.ApplyTenantStateInput{Actor: tc.actor, TenantID: identitytest.TenantID, Status: domain.StatusSuspended, Version: 2}
+			_, err := command.NewApplyTenantState(env.Deps).Execute(platformCtx(), in)
+			if !errs.HasCode(err, errs.InsufficientScope) || strings.Contains(err.Error(), "KAGI_KANRI_SECRET") != tc.noKanri {
+				t.Fatalf("err = %v", err)
+			}
+			if stored := env.Store.Tenants[identitytest.TenantID]; stored.Version != 1 || !stored.IsActive() || len(env.Directory.Calls) != calls || len(env.Store.Revocations) != 0 {
+				t.Fatalf("tenant = %+v, calls = %v, revocations = %+v", stored, env.Directory.Calls[calls:], env.Store.Revocations)
+			}
+			if len(env.Store.Audit) != 1 {
+				t.Fatalf("audit = %+v", env.Store.Audit)
+			}
+			entry := env.Store.Audit[0]
+			if entry.TenantID != identitytest.PlatformID || entry.Action != domain.ActionTenantSuspended || entry.Result != domain.ResultFailure ||
+				entry.ErrorCode != string(errs.InsufficientScope.Code) || entry.Actor != tc.actor || entry.TargetType != domain.TargetTenant ||
+				entry.TargetID != identitytest.TenantID.String() {
+				t.Fatalf("entry = %+v", entry)
+			}
+		})
 	}
 }
 
@@ -322,6 +331,31 @@ func TestPlatformAdminAppTakesTheSecretFromTheSettings(t *testing.T) {
 	}
 	if !slices.Contains(platformAdmin.Scopes, "kagi:tenants:write") || slices.Contains(tenantAdmin.Scopes, "kagi:tenants:write") {
 		t.Fatalf("platform admin scopes = %v, tenant admin scopes = %v", platformAdmin.Scopes, tenantAdmin.Scopes)
+	}
+}
+
+func TestTheKanriAppIsOnlyInThePlatformAndOnlyWithTheSetting(t *testing.T) {
+	env := newEnv()
+	provision(t, env, identitytest.PlatformID)
+	provision(t, env, identitytest.PlatformID)
+	provision(t, env, identitytest.TenantID)
+	app, ok := env.Directory.Apps[domain.BuildAppName(identitytest.PlatformID, domain.KanriAppID)]
+	if !ok || app.ClientID() != identitytest.KanriClientID || app.ClientSecret != env.Deps.Settings.KanriSecret || app.Kind != domain.AppKindM2M ||
+		!app.Enabled || !slices.Equal(app.Scopes, []string{"kagi:tenants:write"}) {
+		t.Fatalf("app = %+v", app)
+	}
+	if err := env.Deps.Catalog.ValidateScopes(app.Scopes); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok = env.Directory.Apps[domain.BuildAppName(identitytest.TenantID, domain.KanriAppID)]; ok {
+		t.Fatal("a customer tenant got the Kanri's app")
+	}
+
+	without := newEnv()
+	without.Deps.Settings.KanriSecret = ""
+	provision(t, without, identitytest.PlatformID)
+	if _, ok = without.Directory.Apps[domain.BuildAppName(identitytest.PlatformID, domain.KanriAppID)]; ok {
+		t.Fatal("an installation without the Kanri got its app")
 	}
 }
 

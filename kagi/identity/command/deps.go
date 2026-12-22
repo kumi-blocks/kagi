@@ -32,6 +32,9 @@ type Settings struct {
 	// PlatformAdminSecret is the client secret of the platform tenant's admin app, from the environment: the
 	// credential that creates the admin apps of the other tenants.
 	PlatformAdminSecret string
+	// KanriSecret is the client secret of the Kanri's own app in the platform tenant, the only caller that applies the
+	// state of tenants. Empty is an installation without the Kanri: no app, and every caller is refused.
+	KanriSecret string
 	// TemporaryPasswordTTL is how long a temporary password Kagi issues signs in before its first change.
 	TemporaryPasswordTTL time.Duration
 	// SignIn are the times and limits of the console's sign-in (ADR 30).
@@ -110,6 +113,13 @@ func (d Deps) WithTenant(ctx context.Context, tenantID ids.UUID) context.Context
 }
 
 func (d Deps) isPlatform(tenantID ids.UUID) bool { return tenantID == d.Settings.PlatformTenantID }
+
+// isKanri reads the token's client: the Kanri's app is the only one with this id, and the platform's admin app and people
+// hold the same scope.
+func (d Deps) isKanri(actor domain.Actor) bool {
+	app := domain.App{TenantID: d.Settings.PlatformTenantID, AppID: domain.KanriAppID}
+	return d.Settings.KanriSecret != "" && actor.ClientID == app.ClientID() && actor.Subject == actor.ClientID
+}
 
 func (d Deps) isOperatorAct(actor domain.Actor, tenantID ids.UUID) bool {
 	return d.isPlatform(actor.TenantID) && !d.isPlatform(tenantID)

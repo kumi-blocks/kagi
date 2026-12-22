@@ -39,6 +39,7 @@ import (
 
 const (
 	platformSecret = "platform-admin-secret-for-the-e2e"
+	kanriSecret    = "kanri-secret-for-the-e2e"
 	bootstrapAdmin = "root"
 	bootstrapPass  = "correct horse battery staple"
 	signingRing    = "kumi-access"
@@ -66,9 +67,9 @@ type mailpit struct {
 
 // TestForkIssuesAndAdministersTenantsEndToEnd runs the fork's binary against Postgres and Redpanda. One origin
 // serves /v1 and the protocol, and the identity provider's administration answers 404. The first admin comes from
-// the configuration; the Kanri's PUT /v1/tenants/{id} creates and activates a tenant, the tenant gets an M2M app
-// through /v1, its token passes kumi-auth through the access token JWKS, a federated identity provider is configured
-// through /v1, and a suspension through the same PUT stops the issuance.
+// the configuration; PUT /v1/tenants/{id}, which only the Kanri's app may call, creates and activates a tenant, the
+// tenant gets an M2M app through /v1, its token passes kumi-auth through the access token JWKS, a federated identity
+// provider is configured through /v1, and a suspension through the same PUT stops the issuance.
 func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	bff := startConsoleBFF(t)
@@ -88,7 +89,8 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	}
 
 	tenant := ids.NewV7()
-	provisionTenant(t, f, platformToken, tenant)
+	callAPI(t, f.api, platformToken, http.MethodPut, "/v1/tenants/"+tenant.String(), `{"status":"active","products":["kura"],"version":1}`, http.StatusForbidden, nil)
+	provisionTenant(t, f, tenant)
 
 	var adminApp struct {
 		ClientID     string `json:"client_id"`
@@ -136,7 +138,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 
 	live := issueToken(t, f.idp, m2m.ClientID, m2m.ClientSecret, kuraScope)
 	watched.accept(t, live)
-	applyTenantState(t, f, platformToken, tenant, "suspended", 3, http.StatusOK)
+	applyTenantState(t, f, tenant, "suspended", 3, http.StatusOK)
 	checkPublished(t, f, revocation.DefaultTopic, revocation.EventType, tenant)
 	watched.refuseAsRevoked(t, live)
 	verifyAccessTokens(t, f, live)
@@ -224,6 +226,7 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 		"DATABASE_APP_ROLE="+pgtest.AppRole,
 		"KAFKA_BROKERS="+strings.Join(broker.Seeds, ","),
 		"KAGI_PLATFORM_ADMIN_SECRET="+platformSecret,
+		"KAGI_KANRI_SECRET="+kanriSecret,
 		"KAGI_KEYS_RECONCILE_EVERY=2s",
 		"KAGI_KEYS_ACTIVATION_DELAY=3s",
 		"KAGI_CONSOLE_REDIRECT_URIS="+consoleURI,
@@ -461,23 +464,29 @@ func freePort(t *testing.T) int {
 }
 
 // provisionTenant does what the Kanri does for a new tenant: the organization first, disabled, then the activation.
-func provisionTenant(t *testing.T, f startedFork, platformToken string, tenant ids.UUID) {
+func provisionTenant(t *testing.T, f startedFork, tenant ids.UUID) {
 	t.Helper()
-	applyTenantState(t, f, platformToken, tenant, "provisioning", 1, http.StatusOK)
-	applyTenantState(t, f, platformToken, tenant, "active", 2, http.StatusOK)
+	applyTenantState(t, f, tenant, "provisioning", 1, http.StatusOK)
+	applyTenantState(t, f, tenant, "active", 2, http.StatusOK)
 	var stale struct {
 		AppliedVersion int64 `json:"applied_version"`
 	}
-	callAPI(t, f.api, platformToken, http.MethodPut, "/v1/tenants/"+tenant.String(), `{"status":"provisioning","products":["kura"],"version":1}`, http.StatusConflict, &stale)
+	callAPI(t, f.api, issueKanriToken(t, f), http.MethodPut, "/v1/tenants/"+tenant.String(), `{"status":"provisioning","products":["kura"],"version":1}`, http.StatusConflict, &stale)
 	if stale.AppliedVersion != 2 {
 		t.Fatalf("applied_version = %d, want 2", stale.AppliedVersion)
 	}
 }
 
-func applyTenantState(t *testing.T, f startedFork, platformToken string, tenant ids.UUID, status string, version int64, want int) {
+// issueKanriToken signs in as the only app that applies the state of tenants.
+func issueKanriToken(t *testing.T, f startedFork) string {
+	t.Helper()
+	return waitForToken(t, f.idp, f.platform.String()+".kanri", kanriSecret, "kagi:tenants:write")
+}
+
+func applyTenantState(t *testing.T, f startedFork, tenant ids.UUID, status string, version int64, want int) {
 	t.Helper()
 	body := fmt.Sprintf(`{"status":%q,"products":["kura"],"version":%d}`, status, version)
-	callAPI(t, f.api, platformToken, http.MethodPut, "/v1/tenants/"+tenant.String(), body, want, nil)
+	callAPI(t, f.api, issueKanriToken(t, f), http.MethodPut, "/v1/tenants/"+tenant.String(), body, want, nil)
 }
 
 func waitForToken(t *testing.T, idp, clientID, secret, scope string) string {
@@ -489,7 +498,7 @@ func waitForToken(t *testing.T, idp, clientID, secret, scope string) string {
 			return token
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the fork never issued the platform admin token: %d %s", status, body)
+			t.Fatalf("the fork never issued the token of %s: %d %s", clientID, status, body)
 		}
 		time.Sleep(2 * time.Second)
 	}

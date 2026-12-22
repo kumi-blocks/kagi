@@ -10,12 +10,15 @@ import (
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 )
 
+const scopeTenantsWrite = "kagi:tenants:write"
+
 type ProvisionTenant struct{ d Deps }
 
 func NewProvisionTenant(d Deps) *ProvisionTenant { return &ProvisionTenant{d: d} }
 
 // Execute makes a tenant Kagi serves without the Kanri, the platform tenant, usable in the identity provider: its
-// organization, its console and its admin app. It is idempotent, as it runs at every start.
+// organization, its console, its admin app and, with KanriSecret, the Kanri's app. It is idempotent, as it runs at
+// every start.
 func (uc *ProvisionTenant) Execute(ctx context.Context, tenantID ids.UUID) (err error) {
 	ctx, span := startSpan(ctx, "provision_tenant")
 	defer func() { endSpan(span, err) }()
@@ -103,7 +106,10 @@ func (d Deps) ensureApps(ctx context.Context, tenant domain.Tenant) error {
 	}
 	app := domain.BuildM2MApp(tenant.ID, domain.AdminAppID, "Tenant admin", secret, scopes)
 	app.Enabled = tenant.IsActive()
-	return d.ensureApp(ctx, app)
+	if err = d.ensureApp(ctx, app); err != nil || !d.isPlatform(tenant.ID) || d.Settings.KanriSecret == "" {
+		return err
+	}
+	return d.ensureApp(ctx, domain.BuildM2MApp(tenant.ID, domain.KanriAppID, "Kanri", d.Settings.KanriSecret, []string{scopeTenantsWrite}))
 }
 
 func (d Deps) ensureApp(ctx context.Context, app domain.App) error {
@@ -168,16 +174,16 @@ type ApplyTenantState struct{ d Deps }
 
 func NewApplyTenantState(d Deps) *ApplyTenantState { return &ApplyTenantState{d: d} }
 
-// Execute applies the Kanri state of a tenant (ADR 21 section 5): it creates the organization, the console and the
-// admin app when missing, enables them when the tenant is active and disables them otherwise, revokes every token of
-// the tenant when it leaves active and keeps the products. The version Kagi already applied changes nothing and an
-// older one is a StaleVersionError. The identity provider changes first and the version is saved last, so a failure
+// Execute applies the state of a tenant for the Kanri's app and nobody else (ADR 21 section 5): it creates the
+// organization, the console and the admin app when missing, enables them when the tenant is active and disables them
+// otherwise, revokes every token of the tenant when it leaves active and keeps the products. The version Kagi already
+// applied changes nothing and an older one is a StaleVersionError. The identity provider changes first and the version is saved last, so a failure
 // leaves the registry behind and the Kanri's retry applies it again.
 func (uc *ApplyTenantState) Execute(ctx context.Context, in ApplyTenantStateInput) (tenant domain.Tenant, err error) {
 	ctx, span := startSpan(ctx, "apply_tenant_state")
 	defer func() { endSpan(span, err) }()
 
-	if err = uc.checkCaller(ctx, in.TenantID); err != nil {
+	if err = uc.checkCaller(ctx, in); err != nil {
 		return domain.Tenant{}, err
 	}
 	ctx = uc.d.WithTenant(ctx, in.TenantID)
@@ -205,7 +211,9 @@ func (uc *ApplyTenantState) Execute(ctx context.Context, in ApplyTenantStateInpu
 	return tenant, err
 }
 
-func (uc *ApplyTenantState) checkCaller(ctx context.Context, tenantID ids.UUID) error {
+// checkCaller audits in the platform's trail the refusal of a person or of another app of the platform: either would
+// skip the Kanri's second factor, contract and audit.
+func (uc *ApplyTenantState) checkCaller(ctx context.Context, in ApplyTenantStateInput) error {
 	caller, err := readTenantID(ctx)
 	if err != nil {
 		return err
@@ -213,10 +221,21 @@ func (uc *ApplyTenantState) checkCaller(ctx context.Context, tenantID ids.UUID) 
 	if caller != uc.d.Settings.PlatformTenantID {
 		return errs.New(errs.InsufficientScope, "only the platform tenant applies the state of tenants")
 	}
-	if tenantID == uc.d.Settings.PlatformTenantID {
+	if !uc.d.isKanri(in.Actor) {
+		c := change{actor: in.Actor, action: statusActions[in.Status], targetType: domain.TargetTenant, targetID: in.TenantID.String()}
+		return uc.d.finish(ctx, c, errs.New(errs.InsufficientScope, uc.explainRefusal()), nil)
+	}
+	if in.TenantID == uc.d.Settings.PlatformTenantID {
 		return errs.New(errs.Conflict, "the platform tenant comes from Kagi's configuration, not from the Kanri")
 	}
 	return nil
+}
+
+func (uc *ApplyTenantState) explainRefusal() string {
+	if uc.d.Settings.KanriSecret == "" {
+		return "this installation has no Kanri: nobody applies the state of tenants without KAGI_KANRI_SECRET"
+	}
+	return "only the Kanri's app applies the state of tenants"
 }
 
 // saveState applies the state again under the row lock, as another replica may have applied a newer one meanwhile.
@@ -245,22 +264,14 @@ func (uc *ApplyTenantState) saveState(ctx context.Context, in ApplyTenantStateIn
 			return domain.Tenant{}, err
 		}
 	}
+	// Only the tenant's trail: the Kanri already recorded the operator's act in both (ADR 41 section 7).
 	for _, action := range listStateActions(current, next) {
 		c := change{actor: in.Actor, action: action, targetType: domain.TargetTenant, targetID: in.TenantID.String()}
-		if err = uc.recordState(ctx, c); err != nil {
+		if err = uc.d.recordAudit(ctx, c, domain.ResultSuccess, ""); err != nil {
 			return domain.Tenant{}, err
 		}
 	}
 	return next, nil
-}
-
-// recordState writes in the tenant's trail what an app applied: the Kanri already recorded the operator's act in both
-// trails. A person that calls the route skipped the Kanri, so the platform's trail takes it here (ADR 41 section 7).
-func (uc *ApplyTenantState) recordState(ctx context.Context, c change) error {
-	if c.actor.Subject == c.actor.ClientID {
-		return uc.d.recordAudit(ctx, c, domain.ResultSuccess, "")
-	}
-	return uc.d.recordInBothTrails(ctx, c, c, domain.ResultSuccess, "")
 }
 
 var statusActions = map[domain.Status]string{

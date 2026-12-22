@@ -205,6 +205,12 @@ func (s *server) signMFA(tenantID ids.UUID, subject string, scopes ...string) st
 	return s.signWith(tenantID, subject, map[string]any{"amr": []string{"pwd", "mfa"}}, scopes...)
 }
 
+// signApp signs a client credentials token: the subject of an app is its client id.
+func (s *server) signApp(tenantID ids.UUID, appID string, scopes ...string) string {
+	clientID := tenantID.String() + "." + appID
+	return s.signWith(tenantID, clientID, map[string]any{"client_id": clientID}, scopes...)
+}
+
 func (s *server) signWith(tenantID ids.UUID, subject string, extra map[string]any, scopes ...string) string {
 	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: jose.JSONWebKey{Key: s.key, KeyID: "k1"}}, (&jose.SignerOptions{}).WithType("at+jwt"))
 	if err != nil {
@@ -517,31 +523,44 @@ func TestCreateTenantAdminAppAPI(t *testing.T) {
 
 func TestApplyTenantStateAPI(t *testing.T) {
 	s := newServer(t)
-	tenant := ids.NewV7().String()
+	tenantID := ids.NewV7()
+	tenant := tenantID.String()
 	path := "/v1/tenants/" + tenant
-	operator := s.signWith(identitytest.PlatformID, "kanri", map[string]any{"client_id": "kanri"}, "kagi:tenants:write")
+	kanri := s.signApp(identitytest.PlatformID, domain.KanriAppID, "kagi:tenants:write")
 
-	s.call("PUT", path, `{"status":"active","products":[],"version":1}`, s.sign(identitytest.TenantID, "x", "kagi:tenants:write")).expect(t, 403, "KUMI-0004")
-	s.call("PUT", path, `{"status":"active","products":[],"version":1}`, s.sign(identitytest.PlatformID, "x", "kagi:users:write")).expect(t, 403, "KUMI-0004")
-	s.call("PUT", path, `{"status":"deleted","products":[],"version":1}`, operator).expect(t, 400, "KUMI-0001")
-	s.call("PUT", path, `{"status":"active","products":[],"version":0}`, operator).expect(t, 400, "KUMI-0001")
-	s.call("PUT", "/v1/tenants/"+identitytest.PlatformID.String(), `{"status":"suspended","products":[],"version":1}`, operator).expect(t, 409, "KUMI-0006")
+	for name, token := range map[string]string{
+		"a customer":                         s.sign(identitytest.TenantID, "x", "kagi:tenants:write"),
+		"a customer's app of the same name":  s.signApp(identitytest.TenantID, domain.KanriAppID, "kagi:tenants:write"),
+		"the Kanri's app without the scope":  s.signApp(identitytest.PlatformID, domain.KanriAppID, "kagi:users:write"),
+		"the platform's admin app":           s.signApp(identitytest.PlatformID, domain.AdminAppID, "kagi:tenants:write"),
+		"an operator with the second factor": s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:write"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			s.call("PUT", path, `{"status":"active","products":[],"version":1}`, token).expect(t, 403, "KUMI-0004")
+		})
+	}
+	if _, ok := s.env.Store.Tenants[tenantID]; ok {
+		t.Fatal("a refused caller created the tenant")
+	}
+	s.call("PUT", path, `{"status":"deleted","products":[],"version":1}`, kanri).expect(t, 400, "KUMI-0001")
+	s.call("PUT", path, `{"status":"active","products":[],"version":0}`, kanri).expect(t, 400, "KUMI-0001")
+	s.call("PUT", "/v1/tenants/"+identitytest.PlatformID.String(), `{"status":"suspended","products":[],"version":1}`, kanri).expect(t, 409, "KUMI-0006")
 
-	applied := s.call("PUT", path, `{"status":"active","products":["nagare","kura"],"version":2}`, operator).expect(t, 200, "")
+	applied := s.call("PUT", path, `{"status":"active","products":["nagare","kura"],"version":2}`, kanri).expect(t, 200, "")
 	if applied.body["tenant_id"] != tenant || applied.body["status"] != "active" || applied.body["version"] != float64(2) ||
 		!slices.Equal(toStrings(applied.body["products"]), []string{"kura", "nagare"}) {
 		t.Fatalf("applied = %v", applied.body)
 	}
-	same := s.call("PUT", path, `{"status":"suspended","products":[],"version":2}`, operator).expect(t, 200, "")
+	same := s.call("PUT", path, `{"status":"suspended","products":[],"version":2}`, kanri).expect(t, 200, "")
 	if same.body["status"] != "active" {
 		t.Fatalf("the applied version changes nothing: %v", same.body)
 	}
-	stale := s.call("PUT", path, `{"status":"suspended","products":[],"version":1}`, operator).expect(t, 409, "KAGI-0009")
+	stale := s.call("PUT", path, `{"status":"suspended","products":[],"version":1}`, kanri).expect(t, 409, "KAGI-0009")
 	if stale.body["applied_version"] != float64(2) || stale.header.Get("Content-Type") != "application/problem+json" {
 		t.Fatalf("stale = %v %v", stale.header, stale.body)
 	}
 	last := s.env.Store.Audit[len(s.env.Store.Audit)-1]
-	if last.TenantID.String() != tenant || last.Actor.Subject != "kanri" || last.Actor.Channel != domain.ChannelAPI {
+	if last.TenantID.String() != tenant || last.Actor.Subject != identitytest.KanriClientID || last.Actor.Channel != domain.ChannelAPI {
 		t.Fatalf("the caller audits on the target tenant: %+v", last)
 	}
 }
@@ -581,14 +600,18 @@ func TestEveryPlatformWriteInATenantIsAnOperatorAct(t *testing.T) {
 				}
 				s := newServer(t)
 				s.env.Store.Audit = nil
-				answer := s.call(strings.ToUpper(method), fill.Replace(path), body, s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:write", "kagi:tenants:onboard"))
+				caller, token := operatorSubject, s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:write", "kagi:tenants:onboard")
+				if name == "PUT /v1/tenants/{tenant_id}" {
+					caller, token = identitytest.KanriClientID, s.signApp(identitytest.PlatformID, domain.KanriAppID, "kagi:tenants:write")
+				}
+				answer := s.call(strings.ToUpper(method), fill.Replace(path), body, token)
 				found := 0
 				for _, entry := range s.env.Store.Audit {
 					if entry.TenantID != identitytest.TenantID {
 						continue
 					}
 					found++
-					if !entry.ByOperator || entry.Actor.Subject != operatorSubject {
+					if !entry.ByOperator || entry.Actor.Subject != caller {
 						t.Errorf("entry = %+v", entry)
 					}
 				}

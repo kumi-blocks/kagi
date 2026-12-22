@@ -193,6 +193,7 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 			ConsoleRedirectURIs:  cfg.ConsoleRedirectURIs,
 			ConsoleJWKSURI:       cfg.ConsoleJWKSURI,
 			PlatformAdminSecret:  cfg.PlatformAdminSecret,
+			KanriSecret:          cfg.KanriSecret,
 			TemporaryPasswordTTL: cfg.TemporaryPasswordTTL,
 			SignIn:               cfg.SignIn.toLimits(),
 			PasswordReset:        cfg.PasswordReset.toSettings(),
@@ -275,6 +276,9 @@ func NewTenantResolver(deps command.Deps) tenancy.Resolver {
 // addAPI verifies Kagi's own tokens with kumi-auth, reading the access token keys from the identity provider in
 // the same process, and follows the revocations and the key rotations like every other product.
 func addAPI(a *app.App, cfg Config, deps command.Deps, db *postgres.DB) (http.Handler, error) {
+	if cfg.KanriSecret == "" {
+		a.Logger().Info("no Kanri: PUT /v1/tenants/{tenant_id} refuses every caller", "variable", "KAGI_KANRI_SECRET")
+	}
 	keySet := newProcessKeySet(object.GetKumiAccessTokenJsonWebKeySet, clock.System())
 	brokers := cfg.readRevocationBrokers()
 	registry := revocation.NewRegistry(cfg.Revocation.Lookback)

@@ -93,7 +93,7 @@ func TestPasswordResetEndToEnd(t *testing.T) {
 	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write kagi:users:read")
 
 	tenant := ids.NewV7()
-	provisionTenant(t, f, platformToken, tenant)
+	provisionTenant(t, f, tenant)
 	var admin struct {
 		ClientID     string `json:"client_id"`
 		ClientSecret string `json:"client_secret"`

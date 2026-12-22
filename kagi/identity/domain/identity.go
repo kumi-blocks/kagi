@@ -11,6 +11,7 @@ import (
 const (
 	AdminAppID   = "admin"
 	ConsoleAppID = "console"
+	KanriAppID   = "kanri"
 )
 
 type AppKind string

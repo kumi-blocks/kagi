@@ -39,6 +39,9 @@ type Config struct {
 	// the console's client secret.
 	ConsoleJWKSURI      string `env:"KAGI_CONSOLE_JWKS_URI"`
 	PlatformAdminSecret string `env:"KAGI_PLATFORM_ADMIN_SECRET"`
+	// KanriSecret creates the Kanri's app, the only caller of PUT /v1/tenants/{tenant_id}; empty (an installation
+	// without the Kanri) refuses every caller there.
+	KanriSecret string `env:"KAGI_KANRI_SECRET"`
 	// IdPPrivateHosts lets the issuer of an oidc provider be on a private network; off, Kagi reads discovery
 	// documents from the Internet only.
 	IdPPrivateHosts bool `env:"KAGI_IDP_PRIVATE_HOSTS" envDefault:"false"`
@@ -237,6 +240,9 @@ func (c Config) Validate() error {
 	}
 	if c.PlatformAdminSecret == "" {
 		problems = append(problems, errors.New("KAGI_PLATFORM_ADMIN_SECRET is required"))
+	}
+	if c.KanriSecret != "" && c.KanriSecret == c.PlatformAdminSecret {
+		problems = append(problems, errors.New("KAGI_KANRI_SECRET must not repeat KAGI_PLATFORM_ADMIN_SECRET: whoever holds that one would pass for the Kanri"))
 	}
 	if c.Issuer == "" {
 		problems = append(problems, errors.New("AUTH_ISSUER is required"))

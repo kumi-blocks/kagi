@@ -83,7 +83,7 @@ func TestTenantsProveTheirEmailDomainsThroughDNS(t *testing.T) {
 func startDomainAdmin(t *testing.T, f startedFork, platformToken string) (string, ids.UUID) {
 	t.Helper()
 	tenant := ids.NewV7()
-	provisionTenant(t, f, platformToken, tenant)
+	provisionTenant(t, f, tenant)
 	var app struct {
 		ClientID     string `json:"client_id"`
 		ClientSecret string `json:"client_secret"`

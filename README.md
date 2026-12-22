@@ -10,7 +10,7 @@ O Kagi é o serviço de identidade da Kumi. Ele emite os tokens que todo serviç
 - Publicar os fatos de auditoria para o Kiroku (ADR 23), e as revogações e a rotação das chaves para os outros serviços.
 - Guardar no `audit_log` as mudanças de identidade e acesso de cada tenant: com o Kiroku desligado, é o único registro delas (ADR 41).
 
-O Kagi não tem frontend nem página de login. Ele não decide plano nem cota: o Kanri manda o estado de cada tenant por `PUT /v1/tenants/{tenant_id}`. O campo `products` traz os produtos contratados e as extensões disponíveis, ligadas ou não (só `kiroku` na conta de um cliente BYOC). Ligar ou desligar uma extensão não muda profiles nem escopos. O tenant da plataforma vem da configuração, e essa rota o recusa com 409.
+O Kagi não tem frontend nem página de login. Ele não decide plano nem cota: o Kanri manda o estado de cada tenant por `PUT /v1/tenants/{tenant_id}`, e só o app dele passa: uma pessoa ou outro app da plataforma recebe 403, mesmo com `kagi:tenants:write`, e a recusa fica na trilha da plataforma. O campo `products` traz os produtos contratados e as extensões disponíveis, ligadas ou não (só `kiroku` na conta de um cliente BYOC). Ligar ou desligar uma extensão não muda profiles nem escopos. O tenant da plataforma vem da configuração, e essa rota o recusa com 409.
 
 ## Origem
 
@@ -109,6 +109,7 @@ O motor lê `conf/app.conf`. A parte da Kumi lê variáveis de ambiente (`kagi/p
 | `AUTH_AUDIENCE`, `AUTH_LEEWAY` | `kagi`, `30s` | audiência e folga na verificação desses tokens |
 | `KAFKA_BROKERS` | obrigatória | brokers dos tópicos (o Kagi publica pelo outbox) |
 | `KAGI_PLATFORM_ADMIN_SECRET` | obrigatória | segredo do app de administração da plataforma |
+| `KAGI_KANRI_SECRET` | | segredo do app do Kanri (`<tenant da plataforma>.kanri`, só com `kagi:tenants:write`), que o Kagi cria na subida. É o único que chama `PUT /v1/tenants/{tenant_id}`. Vazia numa instalação sem o Kanri (BYOC): não há app, e a rota recusa todos. Não pode repetir o `KAGI_PLATFORM_ADMIN_SECRET` |
 | `KAGI_WORKERS` | `relay,rotation` | laços que o processo roda |
 | `KEYS_PROVIDER`, `KEYS_SIGNING_RING`, `KEYS_*` | `KEYS_PROVIDER` e `KEYS_SIGNING_RING` obrigatórias | provedor das chaves de assinatura (`kumi-keys`: local, Vault ou KMS) |
 | `KAGI_KEYS_*` | | ativação, rotação e retirada das chaves |

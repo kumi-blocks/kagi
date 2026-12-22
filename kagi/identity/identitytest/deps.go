@@ -17,7 +17,9 @@ import (
 var (
 	PlatformID = ids.UUID{0x01, 0x99, 0, 0, 0, 0, 0x70, 0, 0x80, 0, 0, 0, 0, 0, 0, 0x01}
 	TenantID   = ids.UUID{0x01, 0x99, 0, 0, 0, 0, 0x70, 0, 0x80, 0, 0, 0, 0, 0, 0, 0x02}
-	Start      = time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	// KanriClientID is the client of the Kanri's app, the only one that applies the state of tenants.
+	KanriClientID = PlatformID.String() + "." + domain.KanriAppID
+	Start         = time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
 )
 
 // Env is a set of use-case dependencies over the fakes.
@@ -50,7 +52,7 @@ func NewEnv() Env {
 			IDs: ids.NewGenerator(clk), Clock: clk, Logger: slog.New(slog.DiscardHandler),
 			GenerateSecret: func() (string, error) { return "secret", nil },
 			Settings: command.Settings{
-				PlatformTenantID: PlatformID, MinPasswordLength: 12, MaxProfiles: 50,
+				PlatformTenantID: PlatformID, KanriSecret: "kanri-secret", MinPasswordLength: 12, MaxProfiles: 50,
 				Lockout:              domain.Lockout{MaxFailedSignins: 5, Duration: 15 * time.Minute},
 				ConsoleRedirectURIs:  []string{"https://console.kumi.test/callback"},
 				TemporaryPasswordTTL: 72 * time.Hour,

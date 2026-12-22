@@ -211,7 +211,7 @@ func TestConsoleSSOSignInEndToEnd(t *testing.T) {
 	waitForLog(t, f, backfilledLine)
 
 	tenant := ids.NewV7()
-	provisionTenant(t, f, platformToken, tenant)
+	provisionTenant(t, f, tenant)
 	var app struct {
 		ClientID     string `json:"client_id"`
 		ClientSecret string `json:"client_secret"`

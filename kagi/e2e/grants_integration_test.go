@@ -25,7 +25,7 @@ func TestTheTokenEndpointKeepsOnlyKumisGrants(t *testing.T) {
 	f := startForkWith(t, ctx, forkOptions{})
 	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write")
 	tenant := ids.NewV7()
-	provisionTenant(t, f, platformToken, tenant)
+	provisionTenant(t, f, tenant)
 	var app struct {
 		ClientID     string `json:"client_id"`
 		ClientSecret string `json:"client_secret"`
