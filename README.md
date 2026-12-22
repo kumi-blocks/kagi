@@ -120,12 +120,12 @@ O motor lê `conf/app.conf`. A parte da Kumi lê variáveis de ambiente (`kagi/p
 | `AUTH_AUDIENCE`, `AUTH_LEEWAY` | `kagi`, `30s` | audiência e folga na verificação desses tokens |
 | `KAFKA_BROKERS` | obrigatória | brokers dos tópicos (o Kagi publica pelo outbox) |
 | `KAGI_PLATFORM_ADMIN_SECRET` | obrigatória | segredo do app de administração da plataforma |
-| `KAGI_SERVICES` | | os serviços da Kumi que chamam o Kagi com a própria chave (`private_key_jwt`), como `nome=endereço do JWKS`, separados por vírgula: `kanri=https://kanri.example.com/.well-known/jwks.json`. O endereço é `https`, ou `http` quando o `AUTH_ISSUER` também é. Um nome que o Kagi não conhece para a subida |
+| `KAGI_SERVICES` | | os serviços da Kumi que chamam o Kagi com a própria chave (`private_key_jwt`), como `nome=endereço do JWKS`, separados por vírgula: `kanri=https://kanri.example.com/.well-known/jwks.json`. O endereço segue a regra do `KAGI_CONSOLE_JWKS_URI`. Um nome que o Kagi não conhece para a subida |
 | `KAGI_KANRI_SECRET` | | segredo do app do Kanri, aceito junto com a chave dele ou sozinho. O Kanri é o único que chama `PUT /v1/tenants/{tenant_id}`. Uma instalação sem o Kanri (BYOC) não define esta variável nem o põe em `KAGI_SERVICES`: a rota recusa todos. Não pode repetir o `KAGI_PLATFORM_ADMIN_SECRET` |
 | `KAGI_WORKERS` | `relay,rotation` | laços que o processo roda |
 | `KEYS_PROVIDER`, `KEYS_SIGNING_RING`, `KEYS_*` | `KEYS_PROVIDER` e `KEYS_SIGNING_RING` obrigatórias | provedor das chaves de assinatura (`kumi-keys`: local, Vault ou KMS) |
 | `KAGI_KEYS_*` | | ativação, rotação e retirada das chaves |
-| `KAGI_CONSOLE_URL`, `KAGI_CONSOLE_REDIRECT_URIS`, `KAGI_CONSOLE_JWKS_URI` | | o console que confia no Kagi |
+| `KAGI_CONSOLE_URL`, `KAGI_CONSOLE_REDIRECT_URIS`, `KAGI_CONSOLE_JWKS_URI` | | o console que confia no Kagi. O endereço das chaves é `https`; `http` só para um Service do mesmo cluster (`<serviço>.<namespace>.svc` ou `.svc.cluster.local`), ou quando o `AUTH_ISSUER` também é `http` |
 | `KAGI_SIGN_IN_*` | | validade do fluxo e do código, limites por IP, email e cliente |
 | `KAGI_PASSWORD_RESET_*` | `KAGI_PASSWORD_RESET_EMAIL=off` | envio do email de recuperação (`off`, `env` ou `platform`) |
 | `KAGI_BOOTSTRAP_ADMIN_*` | | a primeira pessoa do tenant da plataforma |

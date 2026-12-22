@@ -298,7 +298,7 @@ func (c Config) checkServices() error {
 			problems = append(problems, fmt.Errorf("KAGI_SERVICES has %q, which is not a service of Kumi", name))
 			continue
 		}
-		if err := checkHTTPSURL("the address of "+name+" in KAGI_SERVICES", c.Services[name], c.Issuer); err != nil {
+		if err := checkJWKSURI("the address of "+name+" in KAGI_SERVICES", c.Services[name], c.Issuer); err != nil {
 			problems = append(problems, err)
 		}
 	}
@@ -317,13 +317,28 @@ func (c Config) readServices() map[string]domain.ServiceTrust {
 	return services
 }
 
-// checkConsoleJWKSURI asks for https, except when the issuer itself is http
-// (development).
 func (c Config) checkConsoleJWKSURI() error {
 	if c.ConsoleJWKSURI == "" {
 		return nil
 	}
-	return checkHTTPSURL("KAGI_CONSOLE_JWKS_URI", c.ConsoleJWKSURI, c.Issuer)
+	return checkJWKSURI("KAGI_CONSOLE_JWKS_URI", c.ConsoleJWKSURI, c.Issuer)
+}
+
+// checkJWKSURI is checkHTTPSURL for the keys of a service, which also takes http to a Kubernetes service name: that call
+// never leaves the cluster, as when every product reads the keys of Kagi.
+func checkJWKSURI(name, raw, issuer string) error {
+	if u, err := url.Parse(raw); err == nil && u.Scheme == "http" && isClusterService(u.Hostname()) {
+		return nil
+	}
+	if err := checkHTTPSURL(name, raw, issuer); err != nil {
+		return fmt.Errorf("%w; http also goes to a service inside the cluster, <service>.<namespace>.svc or .svc.cluster.local", err)
+	}
+	return nil
+}
+
+func isClusterService(host string) bool {
+	labels := strings.Split(strings.TrimSuffix(host, ".cluster.local"), ".")
+	return len(labels) == 3 && labels[0] != "" && labels[1] != "" && labels[2] == "svc"
 }
 
 // checkHTTPSURL asks for an absolute https URL, or http when the issuer itself is http (development).
