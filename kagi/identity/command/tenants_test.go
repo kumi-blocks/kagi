@@ -184,6 +184,43 @@ func TestApplyTenantStateOnlyFromThePlatformToAnotherTenant(t *testing.T) {
 	}
 }
 
+// TestATenantWithoutAProductKeepsItsIdentity follows ADR 41: a BYOC tenant has only kiroku in products, and a tenant
+// may have nothing. Its admin holds the scopes of the platform modules, and only the products it lacks are refused.
+func TestATenantWithoutAProductKeepsItsIdentity(t *testing.T) {
+	for name, products := range map[string][]string{"only kiroku": {"kiroku"}, "nothing": nil} {
+		t.Run(name, func(t *testing.T) {
+			env := newEnv()
+			tenant := mustApplyState(t, env, domain.StatusActive, 1, products...)
+			if !tenant.IsUsable() {
+				t.Fatalf("tenant = %+v", tenant)
+			}
+			checkEnabled(t, env, true)
+			onboarded, err := onboard(env, domain.ProfileTenantAdmin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			held := env.Directory.Users[onboarded.User.ID].EffectiveScopes
+			for _, scope := range []string{"kanri:tenant:read", "kagi:users:write", "kagi:profiles:write", "kagi:audit:read"} {
+				if !slices.Contains(held, scope) {
+					t.Errorf("the admin lacks %s", scope)
+				}
+			}
+
+			createProfile(t, env, "people", "kagi:users:read")
+			create := func(scope string) error {
+				_, err := command.NewCreateProfile(env.Deps).Execute(tenantCtx(), command.ProfileInput{Actor: admin, Name: "other", Scopes: []string{scope}})
+				return err
+			}
+			if err = create("kura:ledgers:read"); !errs.HasCode(err, errs.ModuleNotContracted) {
+				t.Errorf("a scope of kura = %v", err)
+			}
+			if err = create("kiroku:audit:read"); errs.HasCode(err, errs.ModuleNotContracted) == slices.Contains(products, "kiroku") {
+				t.Errorf("a scope of kiroku = %v", err)
+			}
+		})
+	}
+}
+
 func TestApplyTenantStateLeavesTheRegistryBehindWhenTheIdentityProviderFails(t *testing.T) {
 	env := newEnv()
 	mustApplyState(t, env, domain.StatusActive, 1)

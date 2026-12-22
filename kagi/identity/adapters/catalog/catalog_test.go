@@ -359,6 +359,43 @@ func TestEveryPersonReadsTheirOwnTenant(t *testing.T) {
 	}
 }
 
+// TestTheProfilesTakeTheKanriScopesOfTheTenant puts the scopes of ADRs 39 and 41 in the contract of the Kanri: by their
+// rules the tenant-admin takes both and the viewer the one that reads, with no change here.
+func TestTheProfilesTakeTheKanriScopesOfTheTenant(t *testing.T) {
+	const kanri = "module: kanri\nscopes:\n" +
+		"  - {name: 'kanri:tenant:read', description: Read your own tenant, label: {en: Home, pt: Início}}\n" +
+		"  - {name: 'kanri:tenant_licenses:read', description: Read your licenses, label: {en: Licenses, pt: Licenças}}\n" +
+		"  - {name: 'kanri:extensions:write', description: Turn an extension on or off, label: {en: Extensions, pt: Extensões}, marks: [fresh_mfa]}\n" +
+		"  - {name: 'kanri:licenses:issue', description: Issue licenses, label: {en: Licenses, pt: Licenças}, marks: [platform_only, fresh_mfa]}\n"
+	products := fstest.MapFS{"kanri.yaml": {Data: []byte(kanri)}}
+	for _, name := range []string{"kura", "nagare", "kiroku"} {
+		data, err := productFiles.ReadFile(productsDir + "/" + name + ".yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		products[name+".yaml"] = &fstest.MapFile{Data: data}
+	}
+	c, err := Parse(scopesYAML, products)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for profile, want := range map[string][]string{
+		domain.ProfileTenantAdmin:      {"kanri:extensions:write", "kanri:tenant:read", "kanri:tenant_licenses:read"},
+		"viewer":                       {"kanri:tenant:read", "kanri:tenant_licenses:read"},
+		domain.ProfilePlatformOperator: {"kanri:tenant:read"},
+	} {
+		var held []string
+		for _, scope := range c.ComputeEffectiveScopes([]string{profile}, nil, false) {
+			if strings.HasPrefix(scope, "kanri:") {
+				held = append(held, scope)
+			}
+		}
+		if !slices.Equal(held, want) {
+			t.Errorf("%s holds %v in a customer tenant, want %v", profile, held, want)
+		}
+	}
+}
+
 // TestProfileRulesReadTheFreshMFAMark lets a product declare fresh_mfa (ADR 40): the scope keeps its other marks, a rule
 // may include or exclude by it, and the platform-operator still takes it by platform_only.
 func TestProfileRulesReadTheFreshMFAMark(t *testing.T) {

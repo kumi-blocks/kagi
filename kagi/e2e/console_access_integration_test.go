@@ -164,6 +164,37 @@ func TestConsoleAccessEndToEnd(t *testing.T) {
 	t.Run("ip allowlist", func(t *testing.T) {
 		checkIPAllowlist(t, f, bff, adminToken, person, admin.ClientID, admin.ClientSecret, anaEmail)
 	})
+	t.Run("tenant with only kiroku", func(t *testing.T) {
+		checkTenantWithoutAProduct(t, f, bff, platformToken, `["kiroku"]`, "bia.byoc@acme.test")
+	})
+	t.Run("tenant with nothing contracted", func(t *testing.T) {
+		checkTenantWithoutAProduct(t, f, bff, platformToken, `[]`, "caio.empty@acme.test")
+	})
+}
+
+// checkTenantWithoutAProduct signs the admin of a tenant with no product in to the console, as a BYOC customer's in our
+// environment (ADR 41 section 7), and reads the Kanri scopes of its own tenant from the token.
+func checkTenantWithoutAProduct(t *testing.T, f startedFork, bff consoleBFF, platformToken, products, email string) {
+	t.Helper()
+	tenant := ids.NewV7()
+	callAPI(t, f.api, platformToken, http.MethodPut, "/v1/tenants/"+tenant.String(), `{"status":"active","products":`+products+`,"version":1}`, http.StatusOK, nil)
+	var admin struct {
+		ClientID     string `json:"client_id"`
+		ClientSecret string `json:"client_secret"`
+	}
+	callAPI(t, f.api, platformToken, http.MethodPost, "/v1/tenants/"+tenant.String()+"/admin-apps", `{"name":"first admin"}`, http.StatusCreated, &admin)
+	adminToken := waitForToken(t, f.idp, admin.ClientID, admin.ClientSecret, "kagi:users:write")
+	body := fmt.Sprintf(`{"username":"owner","email":%q,"password":%q,"profiles":["tenant-admin"]}`, email, userPassword)
+	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/users", body, http.StatusCreated, nil)
+
+	session := signInWithTOTP(t, f, bff, email, userPassword)
+	kanri := bff.refreshToken(t, f, session.clientID, session.grant.RefreshToken, "urn:kumi:kanri", session.key)
+	if kanri.AccessToken == "" {
+		t.Fatalf("no token for the Kanri: %+v", kanri)
+	}
+	if scopes := strings.Fields(readKumiClaims(t, kanri.AccessToken).Scope); !slices.Contains(scopes, "kanri:tenant:read") {
+		t.Fatalf("scopes = %v", scopes)
+	}
 }
 
 func checkTenantProfiles(t *testing.T, f startedFork, adminToken string) {

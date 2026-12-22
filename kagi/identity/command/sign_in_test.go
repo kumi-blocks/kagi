@@ -94,6 +94,21 @@ func TestDiscoverSignInAnswersTheSameForAKnownAndAnUnknownEmail(t *testing.T) {
 	}
 }
 
+func TestSignInAsksNoContractedModule(t *testing.T) {
+	for name, products := range map[string][]string{"only kiroku": {"kiroku"}, "nothing": {}} {
+		t.Run(name, func(t *testing.T) {
+			env := newSignInEnv(t, identitytest.SignInPerson{Account: domain.SignInAccount{MFAEnrolled: true}})
+			tenant := env.Store.Tenants[identitytest.TenantID]
+			tenant.Products, tenant.Version = products, 1
+			env.Store.Tenants[identitytest.TenantID] = tenant
+			step, err := env.signIn(anaEmail, anaPassword, browser)
+			if err != nil || step.Next != domain.SignInStageMFA {
+				t.Fatalf("step = %+v, %v", step, err)
+			}
+		})
+	}
+}
+
 func TestDiscoverSignInLimitsTheBrowserIP(t *testing.T) {
 	env := newSignInEnv(t, identitytest.SignInPerson{})
 	uc := command.NewDiscoverSignIn(env.Deps)
