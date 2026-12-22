@@ -146,6 +146,7 @@ func buildServer(t *testing.T, signer keys.Signer, logos domain.LogoStore) *serv
 			CreateUser: command.NewCreateUser(d), UpdateUserAccess: command.NewUpdateUserAccess(d), UnlockUser: command.NewUnlockUser(d),
 			DisableUser: command.NewDisableUser(d), EnableUser: command.NewEnableUser(d), CreateProfile: command.NewCreateProfile(d), ReplaceProfile: command.NewReplaceProfile(d), DeleteProfile: command.NewDeleteProfile(d), UpdateMFAPolicy: command.NewUpdateMFAPolicy(d), ReplaceIPAllowlist: command.NewReplaceIPAllowlist(d), UpdateSystemSettings: command.NewUpdateSystemSettings(d), ResetUserMFA: command.NewResetUserMFA(d), CreateApp: command.NewCreateApp(d),
 			ReplaceAppScopes: command.NewReplaceAppScopes(d), DeleteApp: command.NewDeleteApp(d),
+			RotateAppSecret: command.NewRotateAppSecret(d), EndPreviousAppSecret: command.NewEndPreviousAppSecret(d),
 			ApplyTenantState:       command.NewApplyTenantState(d),
 			CreateIdentityProvider: command.NewCreateIdentityProvider(d), ReplaceIdentityProvider: command.NewReplaceIdentityProvider(d),
 			DeleteIdentityProvider: command.NewDeleteIdentityProvider(d), SaveMessagingProvider: command.NewSaveMessagingProvider(d),
