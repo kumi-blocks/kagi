@@ -18,7 +18,8 @@ import (
 // whole catalog was written by hand in Kagi (testdata/scopes_before_*.json). Every module, scope, mark, profile and
 // rule of before is there with the same value; the answer may only have more, and a profile only the scopes the catalog
 // did not have then. The one value that changed owner is the description of a scope that comes from a contract, which is
-// now the contract's text.
+// now the contract's text. The recording has one later edit: kanri:tenants:lifecycle asks for fresh_mfa in place of
+// step_up (ADR 40).
 func TestScopeCatalogAnswersWhatItAnsweredBeforeTheContracts(t *testing.T) {
 	s := newServer(t)
 	descriptions := readContractDescriptions(t)

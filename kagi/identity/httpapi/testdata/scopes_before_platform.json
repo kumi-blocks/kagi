@@ -271,11 +271,12 @@
         {
           "baseline": false,
           "description": "Suspend, reactivate and close tenants (platform operators only)",
+          "fresh_mfa": true,
           "money": false,
           "name": "kanri:tenants:lifecycle",
           "platform_only": true,
           "separated": false,
-          "step_up": true
+          "step_up": false
         },
         {
           "baseline": false,

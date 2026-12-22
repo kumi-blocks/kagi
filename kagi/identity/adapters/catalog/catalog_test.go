@@ -141,7 +141,7 @@ func TestPlatformProfilesHoldOnlyPlatformScopes(t *testing.T) {
 	if !slices.Equal(platformViewer.Scopes, []string{"kagi:audit:read", "kagi:keys:read", "kanri:licenses:read", "kanri:plans:read", "kanri:tenants:read"}) {
 		t.Fatalf("platform-viewer = %v", platformViewer.Scopes)
 	}
-	if len(operator.Scopes) != 12 || !slices.Contains(operator.Scopes, "kagi:audit:read") || !operator.PlatformOnly || !platformViewer.PlatformOnly {
+	if len(operator.Scopes) != 13 || !slices.Contains(operator.Scopes, "kagi:audit:read") || !slices.Contains(operator.Scopes, "kanri:licenses:issue") || !operator.PlatformOnly || !platformViewer.PlatformOnly {
 		t.Fatalf("platform-operator = %v", operator.Scopes)
 	}
 	if got := c.ListProfiles(false); slices.ContainsFunc(got, func(p domain.Profile) bool { return p.PlatformOnly }) {
@@ -159,9 +159,14 @@ func TestMarksOfTheCatalog(t *testing.T) {
 			t.Errorf("%s is not money", name)
 		}
 	}
-	for _, name := range []string{"kura:limits:write", "kura:fees:write", "kiroku:exports:write", "kiroku:settings:write", "kagi:profiles:write", "kagi:policies:write", "kagi:allowlist:write", "kagi:users:mfa", "kanri:tenants:lifecycle", "kagi:tenants:onboard"} {
+	for _, name := range []string{"kura:limits:write", "kura:fees:write", "kiroku:exports:write", "kiroku:settings:write", "kagi:profiles:write", "kagi:policies:write", "kagi:allowlist:write", "kagi:users:mfa", "kagi:tenants:onboard"} {
 		if s, _ := c.FindScope(name); !s.StepUp {
 			t.Errorf("%s has no step-up", name)
+		}
+	}
+	for _, name := range []string{"kanri:tenants:write", "kanri:tenants:lifecycle", "kanri:plans:write", "kanri:licenses:issue", "kanri:extensions:write"} {
+		if s, _ := c.FindScope(name); !s.FreshMFA || s.StepUp {
+			t.Errorf("%s = %+v, want fresh_mfa alone", name, s)
 		}
 	}
 	for _, m := range c.ListModules(true) {
@@ -359,23 +364,11 @@ func TestEveryPersonReadsTheirOwnTenant(t *testing.T) {
 	}
 }
 
-// TestTheProfilesTakeTheKanriScopesOfTheTenant puts the scopes of ADRs 39 and 41 in the contract of the Kanri: by their
-// rules the tenant-admin takes both and the viewer the one that reads, with no change here.
+// TestTheProfilesTakeTheKanriScopesOfTheTenant reads the scopes of ADRs 39 and 41 in the contract of the Kanri: by
+// their rules the tenant-admin takes both and the viewer the one that reads, and no profile of a customer has a
+// platform_only scope.
 func TestTheProfilesTakeTheKanriScopesOfTheTenant(t *testing.T) {
-	const kanri = "module: kanri\nscopes:\n" +
-		"  - {name: 'kanri:tenant:read', description: Read your own tenant, label: {en: Home, pt: Início}}\n" +
-		"  - {name: 'kanri:tenant_licenses:read', description: Read your licenses, label: {en: Licenses, pt: Licenças}}\n" +
-		"  - {name: 'kanri:extensions:write', description: Turn an extension on or off, label: {en: Extensions, pt: Extensões}, marks: [fresh_mfa]}\n" +
-		"  - {name: 'kanri:licenses:issue', description: Issue licenses, label: {en: Licenses, pt: Licenças}, marks: [platform_only, fresh_mfa]}\n"
-	products := fstest.MapFS{"kanri.yaml": {Data: []byte(kanri)}}
-	for _, name := range []string{"kura", "nagare", "kiroku"} {
-		data, err := productFiles.ReadFile(productsDir + "/" + name + ".yaml")
-		if err != nil {
-			t.Fatal(err)
-		}
-		products[name+".yaml"] = &fstest.MapFile{Data: data}
-	}
-	c, err := Parse(scopesYAML, products)
+	c, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -392,6 +385,13 @@ func TestTheProfilesTakeTheKanriScopesOfTheTenant(t *testing.T) {
 		}
 		if !slices.Equal(held, want) {
 			t.Errorf("%s holds %v in a customer tenant, want %v", profile, held, want)
+		}
+	}
+	for _, p := range c.ListProfiles(false) {
+		for _, scope := range p.Scopes {
+			if entry, ok := c.FindScope(scope); !ok || entry.PlatformOnly {
+				t.Errorf("%s holds %s in a customer tenant", p.Name, scope)
+			}
 		}
 	}
 }
