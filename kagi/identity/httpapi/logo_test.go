@@ -92,7 +92,7 @@ func TestBrandingLogoAPI(t *testing.T) {
 	if rec = s.send("PUT", "/v1/branding/logo/sepia", "image/png", jpg.Bytes(), writer); rec.Code != 400 {
 		t.Fatalf("unknown variant = %d %s", rec.Code, rec.Body)
 	}
-	if rec = s.send("PUT", "/v1/branding/logo/dark", "image/png", jpg.Bytes(), s.sign(identitytest.TenantID, adminSubject, "kagi:branding:write")); rec.Code != 403 {
+	if rec = s.send("PUT", "/v1/branding/logo/dark", "image/png", jpg.Bytes(), s.sign(identitytest.TenantID, adminSubject, "kagi:branding:write")); rec.Code != 401 {
 		t.Fatalf("without the second factor = %d %s", rec.Code, rec.Body)
 	}
 	if rec = s.send("PUT", "/v1/branding/logo/dark", "image/png", jpg.Bytes(), s.signMFA(identitytest.TenantID, adminSubject, "kagi:users:read")); rec.Code != 403 {

@@ -61,8 +61,9 @@ func TestUpdateSignInPolicyRefusesRequiredWithoutAWayIn(t *testing.T) {
 	}
 	for name, breakIt := range cases {
 		env := newPolicyEnv(t, identitytest.SignInPerson{})
+		author := seedAdmin(env.Env, identitytest.TenantID)
 		breakIt(env)
-		_, err := command.NewUpdateSignInPolicy(env.Deps).Execute(tenantCtx(), command.UpdateSignInPolicyInput{Actor: admin, SSO: domain.SSOPolicyRequired})
+		_, err := command.NewUpdateSignInPolicy(env.Deps).Execute(tenantCtx(), command.UpdateSignInPolicyInput{Actor: author, SSO: domain.SSOPolicyRequired})
 		if err == nil || len(env.Directory.ClearedPasswords) != 0 {
 			t.Fatalf("%s: err = %v, cleared = %v", name, err, env.Directory.ClearedPasswords)
 		}

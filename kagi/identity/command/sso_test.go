@@ -248,7 +248,7 @@ func TestDeleteIdentityProviderRemovesItsLinks(t *testing.T) {
 	}
 
 	err := command.NewDeleteIdentityProvider(env.Deps).Execute(tenantCtx(), command.DeleteIdentityProviderInput{
-		Actor: admin, Name: ssoProvider,
+		Actor: seedAdmin(env.Env, identitytest.TenantID), Name: ssoProvider,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -23,19 +23,19 @@ func TestTheTenantDomainsTableGivesAVerifiedDomainToOneTenant(t *testing.T) {
 	h := startHarness(t)
 	h.env.Deps.Domains = h.store
 	other := ids.UUID{0x01, 0x99, 0, 0, 0, 0, 0x70, 0, 0x80, 0, 0, 0, 0, 0, 0, 0x03}
-	actor := domain.Actor{Subject: "admin", ClientID: "tid.console", Caller: auth.CallerPerson, Channel: domain.ChannelAPI, IP: "10.0.0.1", MFA: true}
 	ctxA := identitytest.WithTenant(context.Background(), identitytest.TenantID)
 	ctxB := identitytest.WithTenant(context.Background(), other)
-	in := command.IdentityDomainInput{Actor: actor, Domain: "acme.com"}
+	inA := command.IdentityDomainInput{Actor: h.seedAdmin(identitytest.TenantID), Domain: "acme.com"}
+	inB := command.IdentityDomainInput{Actor: h.seedAdmin(other), Domain: "acme.com"}
 
-	claimA, err := command.NewClaimIdentityDomain(h.env.Deps).Execute(ctxA, in)
+	claimA, err := command.NewClaimIdentityDomain(h.env.Deps).Execute(ctxA, inA)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = command.NewClaimIdentityDomain(h.env.Deps).Execute(ctxA, in); !errs.HasCode(err, errs.Conflict) {
+	if _, err = command.NewClaimIdentityDomain(h.env.Deps).Execute(ctxA, inA); !errs.HasCode(err, errs.Conflict) {
 		t.Fatalf("claimed twice = %v", err)
 	}
-	claimB, err := command.NewClaimIdentityDomain(h.env.Deps).Execute(ctxB, in)
+	claimB, err := command.NewClaimIdentityDomain(h.env.Deps).Execute(ctxB, inB)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,14 +45,14 @@ func TestTheTenantDomainsTableGivesAVerifiedDomainToOneTenant(t *testing.T) {
 
 	h.env.DNS.SetTXT(claimA.ChallengeName(), claimA.ChallengeValue(), claimB.ChallengeValue())
 	verify := command.NewVerifyIdentityDomain(h.env.Deps)
-	verified, err := verify.Execute(ctxA, in)
+	verified, err := verify.Execute(ctxA, inA)
 	if err != nil || verified.Status != domain.DomainVerified {
 		t.Fatalf("verified = %+v, %v", verified, err)
 	}
 	if stored, err := h.store.FindTenantDomain(ctxA, "acme.com"); err != nil || stored.Status != domain.DomainVerified || stored.VerifiedAt == nil {
 		t.Fatalf("stored = %+v, %v", stored, err)
 	}
-	if _, err = verify.Execute(ctxB, in); !errs.HasCode(err, domain.ErrDomainTaken) {
+	if _, err = verify.Execute(ctxB, inB); !errs.HasCode(err, domain.ErrDomainTaken) {
 		t.Fatalf("second verification = %v", err)
 	}
 	if stored, _ := h.store.FindTenantDomain(ctxB, "acme.com"); stored.Status != domain.DomainPending {
@@ -64,10 +64,19 @@ func TestTheTenantDomainsTableGivesAVerifiedDomainToOneTenant(t *testing.T) {
 		t.Fatalf("tenant B audit = %+v, %v", entries, err)
 	}
 
-	if err = command.NewDeleteIdentityDomain(h.env.Deps).Execute(ctxA, in); err != nil {
+	if err = command.NewDeleteIdentityDomain(h.env.Deps).Execute(ctxA, inA); err != nil {
 		t.Fatal(err)
 	}
-	if verified, err = verify.Execute(ctxB, in); err != nil || verified.Status != domain.DomainVerified {
+	if verified, err = verify.Execute(ctxB, inB); err != nil || verified.Status != domain.DomainVerified {
 		t.Fatalf("tenant B once A let it go = %+v, %v", verified, err)
 	}
+}
+
+func (h harness) seedAdmin(tenantID ids.UUID) domain.Actor {
+	id := ids.NewV7()
+	h.env.Directory.Users[id] = domain.User{
+		ID: id, TenantID: tenantID, Username: "admin", Enabled: true, Profiles: []string{domain.ProfileTenantAdmin},
+		EffectiveScopes: h.env.Deps.Catalog.ComputeEffectiveScopes([]string{domain.ProfileTenantAdmin}, nil, false),
+	}
+	return domain.Actor{Subject: id.String(), ClientID: "tid.console", Caller: auth.CallerPerson, Channel: domain.ChannelAPI, IP: "10.0.0.1", MFA: true}
 }
