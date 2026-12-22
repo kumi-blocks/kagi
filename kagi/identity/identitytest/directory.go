@@ -241,6 +241,19 @@ func (c *Directory) FindApp(_ context.Context, tenantID ids.UUID, appID string) 
 	return app, nil
 }
 
+func (c *Directory) IsAppSecret(_ context.Context, tenantID ids.UUID, appID, secret string) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.record("IsAppSecret"); err != nil {
+		return false, err
+	}
+	app, ok := c.Apps[domain.BuildAppName(tenantID, appID)]
+	if !ok {
+		return false, errs.Newf(errs.NotFound, "app %s not found", appID)
+	}
+	return app.ClientSecret == secret, nil
+}
+
 func (c *Directory) ListApps(_ context.Context, tenantID ids.UUID) ([]domain.App, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -280,7 +293,9 @@ func (c *Directory) UpdateApp(_ context.Context, app domain.App) error {
 	if !ok {
 		return errs.Newf(errs.NotFound, "app %s not found", app.AppID)
 	}
-	app.ClientSecret = current.ClientSecret
+	if app.ClientSecret == "" {
+		app.ClientSecret = current.ClientSecret
+	}
 	c.Apps[app.Name()] = app
 	return nil
 }

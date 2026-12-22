@@ -2,6 +2,7 @@ package directory
 
 import (
 	"context"
+	"crypto/subtle"
 	"slices"
 	"time"
 
@@ -13,10 +14,11 @@ import (
 	"github.com/kumi-blocks/kagi/object"
 )
 
-// tagM2M marks the M2M apps Kagi manages. The console carries no tag: the engine lets only users whose tag is in
-// the application's tags sign in to it.
+// tagM2M and tagService mark the M2M apps and the apps of the services Kagi manages. The console carries no tag: the
+// engine lets only users whose tag is in the application's tags sign in to it.
 const (
 	tagM2M        = "kumi:m2m"
+	tagService    = "kumi:service"
 	nameClaim     = "name"
 	staticValue   = "Static Value"
 	existingField = "Existing Field"
@@ -112,6 +114,17 @@ func (d *Directory) DeleteApp(_ context.Context, tenantID ids.UUID, appID string
 	return err
 }
 
+func (d *Directory) IsAppSecret(_ context.Context, tenantID ids.UUID, appID, secret string) (bool, error) {
+	app, err := object.GetApplication(buildID(domain.BuildAppName(tenantID, appID)))
+	if err != nil {
+		return false, err
+	}
+	if app == nil || app.Organization != tenantID.String() {
+		return false, errs.Newf(errs.NotFound, "app %s not found", appID)
+	}
+	return subtle.ConstantTimeCompare([]byte(app.ClientSecret), []byte(secret)) == 1, nil
+}
+
 // applyApp writes Kagi's fields. A disabled app keeps its grants: the fork refuses tokens for an application or
 // an organization with sign-in disabled in every grant.
 func applyApp(o *object.Application, app domain.App) {
@@ -127,6 +140,12 @@ func applyApp(o *object.Application, app domain.App) {
 			object.SetPrivateKeyJwtCredential(o, app.ClientJWKSURI)
 		}
 	}
+	o.KumiService = ""
+	if app.Kind == domain.AppKindService {
+		tags = []string{tagService}
+		o.KumiService = app.AppID
+		object.SetServiceCredential(o, app.ClientJWKSURI, app.TakesSecret)
+	}
 	o.DisplayName = app.DisplayName
 	o.Tags = tags
 	o.GrantTypes = grants
@@ -135,7 +154,7 @@ func applyApp(o *object.Application, app domain.App) {
 	if app.EmitsName {
 		attributes = append(attributes, &object.JwtItem{Name: nameClaim, Category: existingField, Value: "DisplayName", Type: "String"})
 	}
-	if app.Kind == domain.AppKindM2M {
+	if app.Kind != domain.AppKindConsole {
 		scopes := make([]*object.ScopeItem, 0, len(app.Scopes))
 		for _, s := range app.Scopes {
 			scopes = append(scopes, &object.ScopeItem{Name: s, DisplayName: s, Description: s})
@@ -178,6 +197,9 @@ func parseApp(tenantID ids.UUID, o *object.Application) (domain.App, bool) {
 	switch {
 	case appID == domain.ConsoleAppID:
 		app.Kind = domain.AppKindConsole
+	case o.KumiService != "" && o.KumiService == appID:
+		app.Kind = domain.AppKindService
+		app.ClientJWKSURI, app.TakesSecret = object.GetServiceCredential(o)
 	case slices.Contains(o.Tags, tagM2M):
 		app.Kind = domain.AppKindM2M
 	default:
@@ -189,7 +211,7 @@ func parseApp(tenantID ids.UUID, o *object.Application) (domain.App, bool) {
 			app.Providers = append(app.Providers, name)
 		}
 	}
-	if app.Kind == domain.AppKindM2M {
+	if app.Kind != domain.AppKindConsole {
 		names := make([]string, 0, len(o.Scopes))
 		for _, s := range o.Scopes {
 			names = append(names, s.Name)

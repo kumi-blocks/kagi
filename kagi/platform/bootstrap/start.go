@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"slices"
@@ -69,9 +70,13 @@ func Start(ctx context.Context, version string) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	kumi.UsePlatformTenant(platform.String())
 	a, err := app.New(ctx, app.Options{ServiceName: serviceName, Version: version})
 	if err != nil {
 		return nil, err
+	}
+	if cfg.Installation == "" {
+		a.Logger().Warn("the kind of installation is not set", "variable", "KUMI_INSTALLATION", "values", "saas, byoc")
 	}
 	if err = migrateSchema(ctx, cfg, a.Logger()); err != nil {
 		return nil, err
@@ -180,6 +185,10 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 	if err != nil {
 		return command.Deps{}, err
 	}
+	services := cfg.readServices()
+	if err = auth.CheckServices(cfg.Installation, slices.Sorted(maps.Keys(services)), scopes.ListRules()); err != nil {
+		return command.Deps{}, err
+	}
 	return command.Deps{
 		UoW: store, Tenants: store, Audit: store, Events: store, InitialCredentials: store, Directory: admin, SignIns: store, Catalog: scopes,
 		Domains: store, DNS: dns.NewResolver(cfg.DNSServer), FederatedIdentities: store, SSO: directory.NewSSO(cfg.readProviderRedirectURI(), cfg.IdPPrivateHosts),
@@ -193,7 +202,7 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 			ConsoleRedirectURIs:  cfg.ConsoleRedirectURIs,
 			ConsoleJWKSURI:       cfg.ConsoleJWKSURI,
 			PlatformAdminSecret:  cfg.PlatformAdminSecret,
-			KanriSecret:          cfg.KanriSecret,
+			Services:             services,
 			TemporaryPasswordTTL: cfg.TemporaryPasswordTTL,
 			SignIn:               cfg.SignIn.toLimits(),
 			PasswordReset:        cfg.PasswordReset.toSettings(),
@@ -275,8 +284,8 @@ func NewTenantResolver(deps command.Deps) tenancy.Resolver {
 // addAPI verifies Kagi's own tokens with kumi-auth, reading the access token keys from the identity provider in
 // the same process, and follows the revocations and the key rotations like every other product.
 func addAPI(a *app.App, cfg Config, deps command.Deps, db *postgres.DB) (http.Handler, error) {
-	if cfg.KanriSecret == "" {
-		a.Logger().Info("no Kanri: PUT /v1/tenants/{tenant_id} refuses every caller", "variable", "KAGI_KANRI_SECRET")
+	if _, ok := deps.Settings.Services[domain.ServiceKanri]; !ok {
+		a.Logger().Info("no Kanri: PUT /v1/tenants/{tenant_id} refuses every caller", "variables", "KAGI_SERVICES, KAGI_KANRI_SECRET")
 	}
 	keySet := newProcessKeySet(object.GetKumiAccessTokenJsonWebKeySet, clock.System())
 	brokers := cfg.readRevocationBrokers()
@@ -346,6 +355,11 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 		}
 		a.Logger().InfoContext(ctx, "access columns backfilled", "users", users, "applications", apps)
 		if err := command.NewProvisionTenant(deps).Execute(ctx, platform); err != nil {
+			return err
+		}
+		services, err := command.NewReconcileServices(deps).Execute(ctx)
+		a.Logger().InfoContext(ctx, "services reconciled", "services_updated", services)
+		if err != nil {
 			return err
 		}
 		updated, err := command.NewReconcileProfiles(deps).Execute(ctx)

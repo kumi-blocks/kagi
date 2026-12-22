@@ -158,8 +158,9 @@ type startedFork struct {
 	broker *kafkatest.Broker
 	// engineDB is the admin URL of Kagi's database, with the engine's schema as the search path.
 	engineDB string
-	// restart stops the fork and starts it again over the same databases, writing to the same log.
-	restart func(t *testing.T)
+	// restart stops the fork and starts it again over the same databases, writing to the same log. The variables given
+	// replace the ones it had.
+	restart func(t *testing.T, env ...string)
 }
 
 type forkOptions struct {
@@ -256,9 +257,10 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 		return cmd
 	}
 	cmd := run(t)
-	restart := func(t *testing.T) {
+	restart := func(t *testing.T, changed ...string) {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
+		env = append(env, changed...)
 		cmd = run(t)
 	}
 	t.Cleanup(func() {

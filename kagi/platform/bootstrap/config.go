@@ -3,12 +3,14 @@ package bootstrap
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/accessaudit"
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-storage/go/storage"
@@ -24,6 +26,10 @@ import (
 // Config is Kagi's part of the fork's configuration. Everything without a default is required: the fork does not
 // start without it.
 type Config struct {
+	// Installation says what Kagi serves: the SaaS Kumi operates or the installation of one customer (ADR 42). Empty is
+	// still accepted, with a warning.
+	Installation auth.Installation `env:"KUMI_INSTALLATION"`
+
 	KafkaBrokers []string `env:"KAFKA_BROKERS"`
 	Workers      []string `env:"KAGI_WORKERS" envDefault:"relay,rotation"`
 
@@ -39,8 +45,11 @@ type Config struct {
 	// the console's client secret.
 	ConsoleJWKSURI      string `env:"KAGI_CONSOLE_JWKS_URI"`
 	PlatformAdminSecret string `env:"KAGI_PLATFORM_ADMIN_SECRET"`
-	// KanriSecret creates the Kanri's app, the only caller of PUT /v1/tenants/{tenant_id}; empty (an installation
-	// without the Kanri) refuses every caller there.
+	// Services are the services of Kumi that call Kagi with their own key, as name=address of the JWKS, separated by
+	// commas (ADR 42 section 3). Their apps follow this list at every start.
+	Services map[string]string `env:"KAGI_SERVICES" envKeyValSeparator:"="`
+	// KanriSecret lets the Kanri, the only caller of PUT /v1/tenants/{tenant_id}, also prove itself with a secret. Without
+	// it and without the Kanri in KAGI_SERVICES, every caller is refused there.
 	KanriSecret string `env:"KAGI_KANRI_SECRET"`
 	// IdPPrivateHosts lets the issuer of an oidc provider be on a private network; off, Kagi reads discovery
 	// documents from the Internet only.
@@ -247,6 +256,9 @@ func (c Config) Validate() error {
 	if c.Issuer == "" {
 		problems = append(problems, errors.New("AUTH_ISSUER is required"))
 	}
+	if err := c.checkServices(); err != nil {
+		problems = append(problems, err)
+	}
 	if c.BootstrapAdmin.isSet() && (c.BootstrapAdmin.Username == "" || c.BootstrapAdmin.Password == "") {
 		problems = append(problems, errors.New("KAGI_BOOTSTRAP_ADMIN_USERNAME and KAGI_BOOTSTRAP_ADMIN_PASSWORD go together"))
 	}
@@ -277,6 +289,32 @@ func (c Config) Validate() error {
 		problems = append(problems, errors.New("KAGI_KEYS_RETIRE_AFTER must cover the 5m access token and AUTH_LEEWAY"))
 	}
 	return errors.Join(problems...)
+}
+
+func (c Config) checkServices() error {
+	var problems []error
+	for _, name := range slices.Sorted(maps.Keys(c.Services)) {
+		if !domain.IsKnownService(name) {
+			problems = append(problems, fmt.Errorf("KAGI_SERVICES has %q, which is not a service of Kumi", name))
+			continue
+		}
+		if err := checkHTTPSURL("the address of "+name+" in KAGI_SERVICES", c.Services[name], c.Issuer); err != nil {
+			problems = append(problems, err)
+		}
+	}
+	return errors.Join(problems...)
+}
+
+// readServices joins the two ways the services of the installation prove themselves.
+func (c Config) readServices() map[string]domain.ServiceTrust {
+	services := map[string]domain.ServiceTrust{}
+	for name, uri := range c.Services {
+		services[name] = domain.ServiceTrust{JWKSURI: uri}
+	}
+	if c.KanriSecret != "" {
+		services[domain.ServiceKanri] = domain.ServiceTrust{JWKSURI: c.Services[domain.ServiceKanri], Secret: c.KanriSecret}
+	}
+	return services
 }
 
 // checkConsoleJWKSURI asks for https, except when the issuer itself is http

@@ -515,7 +515,7 @@ func TestNoRouteCreatesAnAppInAnotherTenant(t *testing.T) {
 	for name, token := range map[string]string{
 		"an operator":              s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:write", "kagi:tenants:onboard", "kagi:apps:write"),
 		"the platform's admin app": s.signApp(identitytest.PlatformID, domain.AdminAppID, "kagi:tenants:write", "kagi:apps:write"),
-		"the Kanri's app":          s.signApp(identitytest.PlatformID, domain.KanriAppID, "kagi:tenants:write"),
+		"the Kanri's app":          s.signApp(identitytest.PlatformID, domain.ServiceKanri, "kagi:tenants:write"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			s.call("POST", path, `{"name":"Acme admin"}`, token).expect(t, 404, "KUMI-0005")
@@ -559,12 +559,12 @@ func TestApplyTenantStateAPI(t *testing.T) {
 	tenantID := ids.NewV7()
 	tenant := tenantID.String()
 	path := "/v1/tenants/" + tenant
-	kanri := s.signApp(identitytest.PlatformID, domain.KanriAppID, "kagi:tenants:write")
+	kanri := s.signApp(identitytest.PlatformID, domain.ServiceKanri, "kagi:tenants:write")
 
 	for name, token := range map[string]string{
 		"a customer":                         s.sign(identitytest.TenantID, "x", "kagi:tenants:write"),
-		"a customer's app of the same name":  s.signApp(identitytest.TenantID, domain.KanriAppID, "kagi:tenants:write"),
-		"the Kanri's app without the scope":  s.signApp(identitytest.PlatformID, domain.KanriAppID, "kagi:users:write"),
+		"a customer's app of the same name":  s.signApp(identitytest.TenantID, domain.ServiceKanri, "kagi:tenants:write"),
+		"the Kanri's app without the scope":  s.signApp(identitytest.PlatformID, domain.ServiceKanri, "kagi:users:write"),
 		"the platform's admin app":           s.signApp(identitytest.PlatformID, domain.AdminAppID, "kagi:tenants:write"),
 		"an operator with the second factor": s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:write"),
 	} {
@@ -634,7 +634,7 @@ func TestEveryPlatformWriteInATenantIsAnOperatorAct(t *testing.T) {
 				s.env.Store.Audit = nil
 				caller, token := operatorSubject, s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:write", "kagi:tenants:onboard")
 				if name == "PUT /v1/tenants/{tenant_id}" {
-					caller, token = identitytest.KanriClientID, s.signApp(identitytest.PlatformID, domain.KanriAppID, "kagi:tenants:write")
+					caller, token = identitytest.KanriClientID, s.signApp(identitytest.PlatformID, domain.ServiceKanri, "kagi:tenants:write")
 				}
 				answer := s.call(strings.ToUpper(method), fill.Replace(path), body, token)
 				found := 0

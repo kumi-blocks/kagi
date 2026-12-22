@@ -38,6 +38,31 @@ func TestM2MAppRoundTripsThroughTheApplication(t *testing.T) {
 	}
 }
 
+func TestServiceAppRoundTripsThroughTheApplication(t *testing.T) {
+	const jwks = "https://kanri.kumi.test/.well-known/jwks.json"
+	app := domain.BuildServiceApp(tenantID, domain.Service{Name: "kanri", DisplayName: "Kanri"}, domain.ServiceTrust{JWKSURI: jwks, Secret: "s"}, []string{"kagi:tenants:write"})
+	m2m := domain.BuildM2MApp(tenantID, "kanri", "Kanri", "s", app.Scopes)
+	o := &object.Application{Owner: adminOwner, Name: app.Name(), ClientId: app.ClientID(), Organization: tenantID.String()}
+	applyApp(o, m2m)
+
+	applyApp(o, app)
+
+	got, ok := parseApp(tenantID, o)
+	if !ok || !got.IsSameService(app) || o.KumiService != "kanri" || !slices.Equal(o.GrantTypes, []string{"client_credentials"}) {
+		t.Fatalf("app = %+v, %v, service = %q, grants = %v", got, ok, o.KumiService, o.GrantTypes)
+	}
+	app.TakesSecret = false
+	applyApp(o, app)
+	if got, _ = parseApp(tenantID, o); got.TakesSecret || got.ClientJWKSURI != jwks {
+		t.Fatalf("app = %+v", got)
+	}
+
+	applyApp(o, m2m)
+	if got, _ = parseApp(tenantID, o); got.Kind != domain.AppKindM2M || o.KumiService != "" {
+		t.Fatalf("an M2M app kept the service: %+v, %q", got, o.KumiService)
+	}
+}
+
 func TestDisabledAppKeepsItsGrantsAndLosesSignin(t *testing.T) {
 	app := domain.BuildM2MApp(tenantID, "payments", "Payments", "secret", []string{"kura:read"})
 	app.Enabled = false

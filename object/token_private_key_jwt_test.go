@@ -34,3 +34,21 @@ func TestPrivateKeyJwtJwksUriIsEmptyForAnotherAuthMethod(t *testing.T) {
 		t.Fatalf("an empty jwks uri takes the credential away: %+v", application.FederatedCredentials)
 	}
 }
+
+func TestServiceCredentialTakesTheKeysTheSecretOrBoth(t *testing.T) {
+	const jwks = "https://kanri.example/jwks"
+	for name, tc := range map[string]struct {
+		jwksUri     string
+		takesSecret bool
+	}{
+		"keys": {jwks, false}, "secret": {"", true}, "both": {jwks, true},
+	} {
+		application := &Application{ClientId: "platform.kanri", FederatedCredentials: []*FederatedCredential{
+			{Issuer: "platform.kanri", Subject: "platform.kanri", JwksUri: "https://old.example/jwks"},
+		}}
+		SetServiceCredential(application, tc.jwksUri, tc.takesSecret)
+		if jwksUri, takesSecret := GetServiceCredential(application); jwksUri != tc.jwksUri || takesSecret != tc.takesSecret {
+			t.Errorf("%s = %q, %v", name, jwksUri, takesSecret)
+		}
+	}
+}

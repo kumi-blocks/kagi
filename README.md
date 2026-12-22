@@ -38,6 +38,14 @@ O contrato sai do código (ADR 10). `TestCommittedSpecIsWhatTheCodeServes` falha
 
 O catálogo de escopos do Kura, do Nagare, do Kiroku e do Kanri sai do bloco `x-kumi-scopes` do contrato de cada um (ADR 32). `make contracts` regrava os arquivos de `kagi/identity/adapters/catalog/products`, e `make contracts-check` falha quando eles divergem. Os dois leem os contratos em `PRODUCTS_DIR` (padrão `..`).
 
+Um escopo declara no contrato quem pode usá-lo (`callers`), em que tenant (`tenant`: `own`, `customers` ou `installation`) e o que ele concede a outro (`grants`), além das marcas (ADR 42). Um bloco declara isso em todos os escopos ou em nenhum, e o leitor recusa uma regra quebrada ou um serviço que o Kagi não conhece.
+
+### Quem chama
+
+Todo token de acesso leva `kumi_caller` (ADR 42): `person`, `operator` (uma pessoa do tenant da plataforma), `app` ou `service:<nome>` (um serviço da Kumi). O Kagi calcula o valor num ponto só da emissão, depois dos atributos do app, e não assina um token de acesso sem ele.
+
+Os serviços da Kumi têm um app cada no tenant da plataforma (`<tenant da plataforma>.<nome>`), que só a configuração cria e muda: a cada subida o Kagi compara os apps com `KAGI_SERVICES` e `KAGI_KANRI_SECRET`, dá a cada um os escopos que o citam em `callers` e desativa o de um serviço que saiu da lista. Trocar o endereço das chaves ou o segredo revoga os tokens já emitidos para ele. `/v1/apps` não lista nem muda esses apps.
+
 ### Segundo fator nas chamadas
 
 O token de uma pessoa diz como (`amr`) e quando (`auth_time`) ela provou o segundo fator. O refresh copia os dois do login e nunca renova o `auth_time` (ADR 40).
@@ -106,12 +114,14 @@ O motor lê `conf/app.conf`. A parte da Kumi lê variáveis de ambiente (`kagi/p
 | `DATABASE_MIGRATION_URL`, `DATABASE_APP_ROLE`, `DATABASE_SCHEMA` | | role das migrações, nome do role da aplicação, prefixo do schema da Kumi |
 | `DATABASE_CREATE_IF_MISSING` | `false` | cria o banco na subida quando falta, para o banco local de desenvolvimento |
 | `KUMI_DB_PASSWORD_DIR` | | pasta com um arquivo por usuário do banco, com a senha; usada quando a URL ou o `dataSourceName` não traz senha |
+| `KUMI_INSTALLATION` | | `saas` (a instalação que a Kumi opera) ou `byoc` (a de um cliente). Com `byoc`, um Kanri configurado para a subida. Vazia, o Kagi sobe com um aviso |
 | `TENANCY_TENANT_ID` | | o tenant da plataforma |
 | `AUTH_ISSUER` | obrigatória | emissor dos tokens que chamam a `/v1` |
 | `AUTH_AUDIENCE`, `AUTH_LEEWAY` | `kagi`, `30s` | audiência e folga na verificação desses tokens |
 | `KAFKA_BROKERS` | obrigatória | brokers dos tópicos (o Kagi publica pelo outbox) |
 | `KAGI_PLATFORM_ADMIN_SECRET` | obrigatória | segredo do app de administração da plataforma |
-| `KAGI_KANRI_SECRET` | | segredo do app do Kanri (`<tenant da plataforma>.kanri`, só com `kagi:tenants:write`), que o Kagi cria na subida. É o único que chama `PUT /v1/tenants/{tenant_id}`. Vazia numa instalação sem o Kanri (BYOC): não há app, e a rota recusa todos. Não pode repetir o `KAGI_PLATFORM_ADMIN_SECRET` |
+| `KAGI_SERVICES` | | os serviços da Kumi que chamam o Kagi com a própria chave (`private_key_jwt`), como `nome=endereço do JWKS`, separados por vírgula: `kanri=https://kanri.example.com/.well-known/jwks.json`. O endereço é `https`, ou `http` quando o `AUTH_ISSUER` também é. Um nome que o Kagi não conhece para a subida |
+| `KAGI_KANRI_SECRET` | | segredo do app do Kanri, aceito junto com a chave dele ou sozinho. O Kanri é o único que chama `PUT /v1/tenants/{tenant_id}`. Uma instalação sem o Kanri (BYOC) não define esta variável nem o põe em `KAGI_SERVICES`: a rota recusa todos. Não pode repetir o `KAGI_PLATFORM_ADMIN_SECRET` |
 | `KAGI_WORKERS` | `relay,rotation` | laços que o processo roda |
 | `KEYS_PROVIDER`, `KEYS_SIGNING_RING`, `KEYS_*` | `KEYS_PROVIDER` e `KEYS_SIGNING_RING` obrigatórias | provedor das chaves de assinatura (`kumi-keys`: local, Vault ou KMS) |
 | `KAGI_KEYS_*` | | ativação, rotação e retirada das chaves |

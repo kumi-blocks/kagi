@@ -163,7 +163,7 @@ func TestApplyTenantStateRefusesWhoIsNotTheKanri(t *testing.T) {
 	}{
 		"an operator with the second factor":       {actor: operator},
 		"the platform's admin app":                 {actor: platform(adminApp, domain.AdminAppID)},
-		"a person with a token of the Kanri's app": {actor: platform(operatorID.String(), domain.KanriAppID)},
+		"a person with a token of the Kanri's app": {actor: platform(operatorID.String(), domain.ServiceKanri)},
 		"the Kanri's app without the setting":      {actor: kanri, noKanri: true},
 		"an empty client without the setting":      {actor: domain.Actor{TenantID: identitytest.PlatformID, Channel: domain.ChannelAPI}, noKanri: true},
 	} {
@@ -172,7 +172,7 @@ func TestApplyTenantStateRefusesWhoIsNotTheKanri(t *testing.T) {
 			mustApplyState(t, env, domain.StatusActive, 1)
 			env.Store.Audit = nil
 			if tc.noKanri {
-				env.Deps.Settings.KanriSecret = ""
+				env.Deps.Settings.Services = nil
 			}
 			calls := len(env.Directory.Calls)
 			in := command.ApplyTenantStateInput{Actor: tc.actor, TenantID: identitytest.TenantID, Status: domain.StatusSuspended, Version: 2}
@@ -331,31 +331,6 @@ func TestPlatformAdminAppTakesTheSecretFromTheSettings(t *testing.T) {
 	}
 	if !slices.Contains(platformAdmin.Scopes, "kagi:tenants:write") || slices.Contains(tenantAdmin.Scopes, "kagi:tenants:write") {
 		t.Fatalf("platform admin scopes = %v, tenant admin scopes = %v", platformAdmin.Scopes, tenantAdmin.Scopes)
-	}
-}
-
-func TestTheKanriAppIsOnlyInThePlatformAndOnlyWithTheSetting(t *testing.T) {
-	env := newEnv()
-	provision(t, env, identitytest.PlatformID)
-	provision(t, env, identitytest.PlatformID)
-	provision(t, env, identitytest.TenantID)
-	app, ok := env.Directory.Apps[domain.BuildAppName(identitytest.PlatformID, domain.KanriAppID)]
-	if !ok || app.ClientID() != identitytest.KanriClientID || app.ClientSecret != env.Deps.Settings.KanriSecret || app.Kind != domain.AppKindM2M ||
-		!app.Enabled || !slices.Equal(app.Scopes, []string{"kagi:tenants:write"}) {
-		t.Fatalf("app = %+v", app)
-	}
-	if err := env.Deps.Catalog.ValidateScopes(app.Scopes); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok = env.Directory.Apps[domain.BuildAppName(identitytest.TenantID, domain.KanriAppID)]; ok {
-		t.Fatal("a customer tenant got the Kanri's app")
-	}
-
-	without := newEnv()
-	without.Deps.Settings.KanriSecret = ""
-	provision(t, without, identitytest.PlatformID)
-	if _, ok = without.Directory.Apps[domain.BuildAppName(identitytest.PlatformID, domain.KanriAppID)]; ok {
-		t.Fatal("an installation without the Kanri got its app")
 	}
 }
 

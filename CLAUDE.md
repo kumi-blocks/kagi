@@ -35,6 +35,7 @@ ADR 30 phase B; do not bring back pages, static serving or their `/api` routes.
 - Integration tests carry `//go:build integration` and need `-tags 'integration kumi'`.
 - `vendor/` is gitignored. `golangci-lint` reads it (`modules-download-mode: vendor`), so `make lint` regenerates it.
 - `go.mod` requires the libs by published version, with no `replace`. Bump them with tools `scripts/release/libs-bump.sh <version>`; try an unreleased libs change from a `go.work` outside the repos. CI uses `GOWORK=off`.
+- The `exclude` in `go.mod` keeps an old module out of a workspace, which would provide a package of `google.golang.org/grpc` twice. Without a workspace it changes nothing.
 - Every key of `conf/app.conf` can be overridden by an env var of the same name (`conf.GetConfigString`).
 - One database, two schemas: the engine's `casdoor` and Kagi's `<DATABASE_SCHEMA>_identity` (`kagi/migrations/README.md`).
 
@@ -55,6 +56,10 @@ ADR 30 phase B; do not bring back pages, static serving or their `/api` routes.
 - Only a person of the platform with the second factor releases a tenant's domain; an app is refused.
 - The engine signs a request in only by its `Authorization` header (`routers/auto_signin_filter.go`), with no session
   kept. A person's password is checked only behind `/v1/sign-in`.
-- Only the Kanri's app (`<platform>.kanri`, created with `KAGI_KANRI_SECRET`) applies the state of a tenant; the scope is
-  not enough. That state is audited only in the tenant, because the Kanri already wrote the operator's act in both trails.
+- `readKumiCaller` is the only place that decides `kumi_caller` (ADR 42). It reads columns of the application and the
+  organization of the person, never an attribute or a property a tenant can set.
+- The apps of the services of Kumi (`domain.ListServices`) follow `KAGI_SERVICES` and `KAGI_KANRI_SECRET` through
+  `ReconcileServices`, their only writer. Their scopes are the ones that name the service in `callers`.
+- Only the Kanri's app (`<platform>.kanri`) applies the state of a tenant; the scope is not enough. That state is audited
+  only in the tenant, because the Kanri already wrote the operator's act in both trails.
 - Do not hand edit `kagi/api/openapi/kagi.v1.yaml` or `kagi/identity/adapters/catalog/products/*.yaml`: both are generated.

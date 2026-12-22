@@ -11,7 +11,6 @@ import (
 const (
 	AdminAppID   = "admin"
 	ConsoleAppID = "console"
-	KanriAppID   = "kanri"
 )
 
 type AppKind string
@@ -19,6 +18,8 @@ type AppKind string
 const (
 	AppKindConsole AppKind = "console"
 	AppKindM2M     AppKind = "m2m"
+	// AppKindService is the app of a service of Kumi, which only the reconciliation of the services writes.
+	AppKindService AppKind = "service"
 )
 
 // Organization is the tenant in the identity provider: its name is the tenant id (ADR-0031 §5).
@@ -43,7 +44,8 @@ const (
 	MFAPolicyOptional MFAPolicy = "optional"
 )
 
-// App is an application of a tenant in the identity provider: the console of its users or one M2M app.
+// App is an application of a tenant in the identity provider: the console of its users, one M2M app or, in the platform
+// tenant, one service of Kumi.
 type App struct {
 	TenantID     ids.UUID
 	AppID        string
@@ -56,8 +58,11 @@ type App struct {
 	Providers    []string
 	Lockout      Lockout
 	CreatedAt    time.Time
-	// ClientJWKSURI makes a console authenticate with private_key_jwt by the keys at this address (ADR 29 point C).
+	// ClientJWKSURI makes a console or a service authenticate with private_key_jwt by the keys at this address (ADR 29
+	// point C, ADR 42 section 3).
 	ClientJWKSURI string
+	// TakesSecret says a service also authenticates with its client secret.
+	TakesSecret bool
 	// EmitsName puts the user's display name in the console's tokens, as the OIDC name claim (ADR 27 point A).
 	EmitsName bool
 }

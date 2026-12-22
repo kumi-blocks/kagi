@@ -87,6 +87,8 @@ type Directory interface {
 	AddApp(ctx context.Context, app App) error
 	UpdateApp(ctx context.Context, app App) error
 	DeleteApp(ctx context.Context, tenantID ids.UUID, appID string) error
+	// IsAppSecret says the secret is the one of the app.
+	IsAppSecret(ctx context.Context, tenantID ids.UUID, appID, secret string) (bool, error)
 
 	FindUser(ctx context.Context, tenantID, userID ids.UUID) (User, error)
 	ListUsers(ctx context.Context, tenantID ids.UUID) ([]User, error)

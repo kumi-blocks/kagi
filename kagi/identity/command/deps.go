@@ -31,9 +31,9 @@ type Settings struct {
 	ConsoleJWKSURI string
 	// PlatformAdminSecret is the client secret of the platform tenant's admin app, from the environment.
 	PlatformAdminSecret string
-	// KanriSecret is the client secret of the Kanri's own app in the platform tenant, the only caller that applies the
-	// state of tenants. Empty is an installation without the Kanri: no app, and every caller is refused.
-	KanriSecret string
+	// Services are the services of Kumi of this installation, by name, and how each one proves itself (ADR 42 section 3).
+	// Without the Kanri there, every caller that applies the state of tenants is refused.
+	Services map[string]domain.ServiceTrust
 	// TemporaryPasswordTTL is how long a temporary password Kagi issues signs in before its first change.
 	TemporaryPasswordTTL time.Duration
 	// SignIn are the times and limits of the console's sign-in (ADR 30).
@@ -116,8 +116,13 @@ func (d Deps) isPlatform(tenantID ids.UUID) bool { return tenantID == d.Settings
 // isKanri reads the token's client: the Kanri's app is the only one with this id, and the platform's admin app and people
 // hold the same scope.
 func (d Deps) isKanri(actor domain.Actor) bool {
-	app := domain.App{TenantID: d.Settings.PlatformTenantID, AppID: domain.KanriAppID}
-	return d.Settings.KanriSecret != "" && actor.ClientID == app.ClientID() && actor.Subject == actor.ClientID
+	app := domain.App{TenantID: d.Settings.PlatformTenantID, AppID: domain.ServiceKanri}
+	return d.hasKanri() && actor.ClientID == app.ClientID() && actor.Subject == actor.ClientID
+}
+
+func (d Deps) hasKanri() bool {
+	_, ok := d.Settings.Services[domain.ServiceKanri]
+	return ok
 }
 
 func (d Deps) isOperatorAct(actor domain.Actor, tenantID ids.UUID) bool {

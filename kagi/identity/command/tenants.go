@@ -10,15 +10,12 @@ import (
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 )
 
-const scopeTenantsWrite = "kagi:tenants:write"
-
 type ProvisionTenant struct{ d Deps }
 
 func NewProvisionTenant(d Deps) *ProvisionTenant { return &ProvisionTenant{d: d} }
 
 // Execute makes a tenant Kagi serves without the Kanri, the platform tenant, usable in the identity provider: its
-// organization, its console, its admin app and, with KanriSecret, the Kanri's app. It is idempotent, as it runs at
-// every start.
+// organization, its console and its admin app. It is idempotent, as it runs at every start.
 func (uc *ProvisionTenant) Execute(ctx context.Context, tenantID ids.UUID) (err error) {
 	ctx, span := startSpan(ctx, "provision_tenant")
 	defer func() { endSpan(span, err) }()
@@ -106,10 +103,7 @@ func (d Deps) ensureApps(ctx context.Context, tenant domain.Tenant) error {
 	}
 	app := domain.BuildM2MApp(tenant.ID, domain.AdminAppID, "Tenant admin", secret, scopes)
 	app.Enabled = tenant.IsActive()
-	if err = d.ensureApp(ctx, app); err != nil || !d.isPlatform(tenant.ID) || d.Settings.KanriSecret == "" {
-		return err
-	}
-	return d.ensureApp(ctx, domain.BuildM2MApp(tenant.ID, domain.KanriAppID, "Kanri", d.Settings.KanriSecret, []string{scopeTenantsWrite}))
+	return d.ensureApp(ctx, app)
 }
 
 func (d Deps) ensureApp(ctx context.Context, app domain.App) error {
@@ -232,8 +226,8 @@ func (uc *ApplyTenantState) checkCaller(ctx context.Context, in ApplyTenantState
 }
 
 func (uc *ApplyTenantState) explainRefusal() string {
-	if uc.d.Settings.KanriSecret == "" {
-		return "this installation has no Kanri: nobody applies the state of tenants without KAGI_KANRI_SECRET"
+	if !uc.d.hasKanri() {
+		return "this installation has no Kanri: nobody applies the state of tenants without it in KAGI_SERVICES or KAGI_KANRI_SECRET"
 	}
 	return "only the Kanri's app applies the state of tenants"
 }
