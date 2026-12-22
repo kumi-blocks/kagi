@@ -84,6 +84,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	checkOneAPI(t, f.idp, f.platform)
 	checkTraces(t, f, traces, platformToken)
 	checkOneDatabaseTwoSchemas(t, f)
+	waitForLog(t, f, bootstrapAdminLine)
 	var users struct {
 		Data []struct {
 			Username string `json:"username"`

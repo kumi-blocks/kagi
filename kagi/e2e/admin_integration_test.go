@@ -51,7 +51,7 @@ func seedAdminApp(t *testing.T, f startedFork, tenant ids.UUID) appCredentials {
 	}
 	columns := encodeJSON(t, map[string]string{
 		"name": app.Name(), "display_name": app.DisplayName, "client_id": app.ClientID(), "client_secret": app.ClientSecret, "scopes": encodeJSON(t, scopes),
-		"tags": `["m2m"]`, "grant_types": `["client_credentials"]`, "redirect_uris": "[]", "providers": "[]", "signin_methods": "[]",
+		"tags": `["kumi:m2m"]`, "grant_types": `["client_credentials"]`, "redirect_uris": "[]", "providers": "[]", "signin_methods": "[]",
 		"token_attributes": "[]", "federated_credentials": "[]", "token_endpoint_auth_method": "",
 	})
 	for deadline := time.Now().Add(3 * time.Minute); ; time.Sleep(time.Second) {

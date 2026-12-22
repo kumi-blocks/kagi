@@ -37,7 +37,7 @@ const (
 
 	backfilledLine = "sign-in emails backfilled"
 	// bootstrapAdminLine says the person of the configuration can sign in.
-	bootstrapAdminLine = "bootstrap admin created"
+	bootstrapAdminLine = "operator of the configuration created"
 )
 
 // consoleBFF is the console's BFF as Kagi sees it: the keys at KAGI_CONSOLE_JWKS_URI sign its assertions on
