@@ -358,23 +358,27 @@ type Mailer struct {
 	mu    sync.Mutex
 	Sends bool
 	Fail  error
-	Sent  []domain.PasswordResetEmail
+	Sent  []domain.EmailMessage
 }
 
-var _ domain.PasswordResetMailer = (*Mailer)(nil)
+var _ domain.Mailer = (*Mailer)(nil)
 
-func (m *Mailer) HasPasswordResetProvider(context.Context) (bool, error) {
+func (m *Mailer) HasProvider(context.Context) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.Sends, nil
 }
 
-func (m *Mailer) SendPasswordReset(_ context.Context, email domain.PasswordResetEmail) error {
+func (m *Mailer) Send(_ context.Context, message domain.EmailMessage) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.Fail != nil {
 		return m.Fail
 	}
-	m.Sent = append(m.Sent, email)
+	m.Sent = append(m.Sent, message)
 	return nil
+}
+
+func (m *Mailer) SendInBackground(ctx context.Context, message domain.EmailMessage) error {
+	return m.Send(ctx, message)
 }

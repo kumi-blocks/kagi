@@ -89,7 +89,7 @@ func Start(ctx context.Context, version string) (http.Handler, error) {
 	db := postgres.NewDB(pool, postgres.WithSchema(cfg.Schema, SchemaSuffix))
 	deps, err := NewDeps(cfg, platform, identitypostgres.NewStore(db), directory.NewDirectory(cfg.SigningCert), a.Logger())
 	deps.SignIn = directory.NewSignIn(cfg.readIssuerHost())
-	deps.Mailer = directory.NewPasswordResetMailer(cfg.PasswordReset.Email, cfg.PasswordReset.toEmailSettings(), platform, a.Logger())
+	deps.Mailer = directory.NewMailer(cfg.PasswordReset.Email, cfg.PasswordReset.toEmailSettings(), platform, a.Logger())
 	if err != nil {
 		pool.Close()
 		return nil, err

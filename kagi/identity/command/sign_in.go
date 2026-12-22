@@ -207,7 +207,7 @@ func (uc *DiscoverSignIn) Execute(ctx context.Context, in DiscoverSignInInput) (
 	if err = uc.d.recordSignInAttempt(ctx, domain.SignInKeyDiscover, key, false); err != nil {
 		return SignInOptions{}, err
 	}
-	reset, err := uc.d.Mailer.HasPasswordResetProvider(ctx)
+	reset, err := uc.d.Mailer.HasProvider(ctx)
 	if err != nil {
 		return SignInOptions{}, err
 	}

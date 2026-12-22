@@ -117,7 +117,7 @@ func (uc *UpdatePasswordRecovery) Execute(ctx context.Context, in UpdatePassword
 	}
 	if err == nil && recovery.Enabled {
 		var sends bool
-		if sends, err = uc.d.Mailer.HasPasswordResetProvider(ctx); err == nil && !sends {
+		if sends, err = uc.d.Mailer.HasProvider(ctx); err == nil && !sends {
 			err = errs.New(domain.ErrRecoveryWithoutProvider, "the installation has no email provider for the reset links")
 		}
 	}

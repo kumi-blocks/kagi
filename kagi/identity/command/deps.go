@@ -63,7 +63,7 @@ type Deps struct {
 	Discovery          domain.IssuerDiscovery
 	SignIn             domain.SignInAuthority
 	SignIns            domain.SignInRepository
-	Mailer             domain.PasswordResetMailer
+	Mailer             domain.Mailer
 	Catalog            *domain.Catalog
 	IDs                *ids.Generator
 	Clock              clock.Clock

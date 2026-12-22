@@ -61,7 +61,7 @@ func (uc *RequestPasswordReset) Execute(ctx context.Context, in RequestPasswordR
 
 // findAccount answers the person a link may go to, or why none goes.
 func (uc *RequestPasswordReset) findAccount(ctx context.Context, email string) (domain.SignInAccount, string, error) {
-	sends, err := uc.d.Mailer.HasPasswordResetProvider(ctx)
+	sends, err := uc.d.Mailer.HasProvider(ctx)
 	if err != nil || !sends {
 		return domain.SignInAccount{}, "the installation has no email provider", err
 	}
@@ -114,7 +114,7 @@ func (uc *RequestPasswordReset) sendLink(ctx context.Context, account domain.Sig
 		return err
 	}
 	message := domain.BuildPasswordResetEmail(account.Email, settings.BuildLink(token), settings.TTL)
-	if err = uc.d.Mailer.SendPasswordReset(ctx, message); err != nil {
+	if err = uc.d.Mailer.SendInBackground(ctx, message); err != nil {
 		uc.d.auditSignIn(ctx, account, client, domain.ActionPasswordResetAsked, errs.Wrap(domain.ErrMessagingDelivery, err, "the reset link was not sent"))
 		return nil
 	}
