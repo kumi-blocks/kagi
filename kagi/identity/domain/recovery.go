@@ -89,7 +89,7 @@ func (s InvitationSettings) BuildRecoveryLink(token string) string {
 }
 
 func (s InvitationSettings) buildSecurityLink() string {
-	return strings.TrimSuffix(s.ConsoleURL, "/") + "/security"
+	return strings.TrimSuffix(s.ConsoleURL, "/") + "/?settings=security"
 }
 
 const emailTime = "2 January 2006, 15:04 UTC"
