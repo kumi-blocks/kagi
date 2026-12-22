@@ -184,10 +184,9 @@ type registrar struct {
 type operation struct {
 	id, method, path, summary, description, tag, scope, surface string
 	// client authenticates the operation with the console's assertion instead of a bearer token.
-	client     bool
-	status     int
-	errors     []errs.Definition
-	deprecated bool
+	client bool
+	status int
+	errors []errs.Definition
 	// requestMedia and responseMedia are the binary media types of a raw body, in place of JSON.
 	requestMedia  []string
 	responseMedia string
@@ -208,7 +207,6 @@ func buildOperation(o operation) huma.Operation {
 		Path:          o.path,
 		Summary:       o.summary,
 		Description:   o.description,
-		Deprecated:    o.deprecated,
 		Tags:          []string{o.tag},
 		DefaultStatus: o.status,
 		Security:      security,

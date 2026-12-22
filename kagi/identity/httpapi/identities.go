@@ -226,7 +226,7 @@ type applyTenantStateInput struct {
 	TenantID string `path:"tenant_id" format:"uuid" doc:"Tenant id, the tid of its tokens"`
 	Body     struct {
 		Status   string   `json:"status" enum:"provisioning,active,suspended,closed" doc:"Only active enables the organization, the console and the apps"`
-		Products []string `json:"products" maxItems:"100" doc:"The products the tenant contracted"`
+		Products []string `json:"products" maxItems:"100" doc:"The products the tenant contracted and the extensions (nagare, kiroku) available to it, on or off"`
 		Version  int64    `json:"version" minimum:"1" doc:"The Kanri version of this state; an older one than the applied is refused"`
 	}
 }
@@ -318,13 +318,8 @@ type auditEntryBody struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-// auditSuccessor is the Kiroku route that replaces GET /v1/audit (ADR 23 section 13).
-const auditSuccessor = "/kiroku/v1/entries?source=kagi"
-
 type auditListOutput struct {
-	Deprecation string `header:"Deprecation"`
-	Link        string `header:"Link"`
-	Body        struct {
+	Body struct {
 		Data []auditEntryBody `json:"data"`
 		Page page.Info        `json:"page"`
 	}
@@ -651,7 +646,7 @@ func (r registrar) registerApplyTenantState() {
 		id: "applyTenantState", method: http.MethodPut, path: path, summary: "Apply the state of a tenant from the Kanri",
 		description: "Platform tenant only, for the Kanri (ADR 21): creates the organization, the console and the admin app when " +
 			"missing, enables them when the status is active and disables them otherwise, revoking every token of the tenant " +
-			"when it leaves active, and keeps the products. The version already applied changes nothing; an older one answers " +
+			"when it leaves active, and keeps the products and extensions. The version already applied changes nothing; an older one answers " +
 			"409 with applied_version.",
 		tag: tagTenants, scope: "kagi:tenants:write", surface: surfaceWrite, errors: []errs.Definition{errcodes.TenantVersionBehind, errs.Conflict},
 	}, func(ctx context.Context, in *applyTenantStateInput) (*tenantStateOutput, error) {
@@ -706,9 +701,9 @@ func (r registrar) registerCatalog() {
 	})
 	register(r, operation{
 		id: "listAudit", method: http.MethodGet, path: "/v1/audit", summary: "List the audit log, newest first", tag: tagCatalog,
-		description: "Deprecated: the tenant's audit trail is in Kiroku, GET " + auditSuccessor + ", which also proves it was not changed. " +
-			"This route answers until the console reads from Kiroku.",
-		scope: "kagi:audit:read", surface: surfaceQuery, errors: []errs.Definition{errs.InvalidCursor}, deprecated: true,
+		description: "The changes to the tenant's identity and access, which Kagi keeps even while the tenant has Kiroku off (ADR 41). " +
+			"While it is on, GET /kiroku/v1/entries?source=kagi answers them too and proves they were not changed.",
+		scope: "kagi:audit:read", surface: surfaceQuery, errors: []errs.Definition{errs.InvalidCursor},
 	}, func(ctx context.Context, in *pageInput) (*auditListOutput, error) {
 		req, err := in.toRequest()
 		if err != nil {
@@ -718,7 +713,7 @@ func (r registrar) registerCatalog() {
 		if err != nil {
 			return nil, err
 		}
-		out := &auditListOutput{Deprecation: "true", Link: "<" + auditSuccessor + `>; rel="successor-version"`}
+		out := &auditListOutput{}
 		out.Body.Data, out.Body.Page = mapList(result.Items, toAuditEntry), result.Info()
 		return out, nil
 	})

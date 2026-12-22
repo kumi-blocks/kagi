@@ -91,7 +91,8 @@ func (s ProfileSet) ComputeEffectiveScopes(profiles, scopes []string, platform b
 	return s.catalog.addBaseline(s.catalog.DropPlatformOnly(s.ExpandScopes(profiles, scopes), platform))
 }
 
-// CheckContracted refuses, in a tenant whose products Kagi knows, a scope of a product it did not contract (ADR 26).
+// CheckContracted refuses, in a tenant whose contract Kagi knows, a scope of a product it did not contract or of an
+// extension it does not have (ADR 26).
 func (c *Catalog) CheckContracted(scopes []string, tenant Tenant) error {
 	for _, scope := range scopes {
 		if block, _ := c.FindBlock(scope); !tenant.AllowsBlock(block) {

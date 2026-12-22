@@ -6,7 +6,7 @@
 - `make lint`: runs `go mod vendor`, then `golangci-lint` (gofumpt only). `make lint-install` pins the CI version.
 - `make test-integration` and `make e2e`: Testcontainers (Postgres, Kafka). They need Docker.
 - After a `/v1` route change: `go test ./kagi/identity/httpapi -run TestCommittedSpec -update` regenerates `kagi/api/openapi/kagi.v1.yaml`.
-- After a product changes its `x-kumi-scopes`: `make contracts`, then `make contracts-check`. Both read the products' contracts from `PRODUCTS_DIR` (default `..`).
+- After Kura, Nagare, Kanri or Kiroku changes its `x-kumi-scopes`: `make contracts`, then `make contracts-check`. Both read the contracts from `PRODUCTS_DIR` (default `..`).
 
 # Code style
 
@@ -43,4 +43,7 @@ ADR 30 phase B; do not bring back pages, static serving or their `/api` routes.
 - Kagi issues tokens and owns identity. Plans, quotas and the tenant lifecycle belong to Kanri, which pushes state with
   `PUT /v1/tenants/{tenant_id}`.
 - Platform-only profiles and scopes never go to a client tenant (ADR 26).
+- Kura is the product; Nagare and Kiroku are extensions the client turns on and off (ADR 41). The state's `products` field has both, on or off.
+- `audit_log` stays: with Kiroku off it is the only record of access changes (ADR 41). A platform caller that acts in
+  another tenant goes through `finishInBothTrails` or audits in that tenant, and the fact says it was an operator.
 - Do not hand edit `kagi/api/openapi/kagi.v1.yaml` or `kagi/identity/adapters/catalog/products/*.yaml`: both are generated.

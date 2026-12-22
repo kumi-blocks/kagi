@@ -48,14 +48,14 @@ type profilePath struct {
 
 type profileWriteBody struct {
 	Description string   `json:"description,omitempty" maxLength:"200"`
-	Scopes      []string `json:"scopes" minItems:"1" maxItems:"200" doc:"Scopes of the catalog; in a tenant whose products Kagi knows, only of contracted products"`
+	Scopes      []string `json:"scopes" minItems:"1" maxItems:"200" doc:"Scopes of the catalog; in a tenant whose contract Kagi knows, only of its products and of the extensions available to it"`
 }
 
 type createProfileInput struct {
 	Body struct {
 		Name        string   `json:"name" pattern:"^[a-z][a-z0-9-]{1,62}$" doc:"Not the name of a system profile"`
 		Description string   `json:"description,omitempty" maxLength:"200"`
-		Scopes      []string `json:"scopes" minItems:"1" maxItems:"200" doc:"Scopes of the catalog; in a tenant whose products Kagi knows, only of contracted products"`
+		Scopes      []string `json:"scopes" minItems:"1" maxItems:"200" doc:"Scopes of the catalog; in a tenant whose contract Kagi knows, only of its products and of the extensions available to it"`
 	}
 }
 

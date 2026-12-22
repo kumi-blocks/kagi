@@ -216,7 +216,7 @@ func recomputeProfile(ctx context.Context, d Deps, tenantID ids.UUID, profile do
 }
 
 // checkProfileScopes answers the scopes a tenant's profile may have: from the catalog, none baseline, none
-// platform-only outside the platform, only of contracted products, at least one, and none the actor does not hold of
+// platform-only outside the platform, only of its products and extensions, at least one, and none the actor does not hold of
 // those it adds to current. A profile change asks the second factor, as it changes the access of many people at once.
 func (d Deps) checkProfileScopes(ctx context.Context, tenantID ids.UUID, actor domain.Actor, scopes, current []string) ([]string, error) {
 	scopes = domain.NormalizeScopes(scopes)

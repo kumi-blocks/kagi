@@ -16,8 +16,9 @@ const (
 	StatusClosed       Status = "closed"
 )
 
-// Tenant is Kagi's registry entry of a Kanri tenant (ADR 21). Version is the Kanri version of the status and the
-// products, so an older state never undoes a newer one.
+// Tenant is Kagi's registry entry of a Kanri tenant (ADR 21). Products has the products it contracted and the
+// extensions available to it, on or off (ADR 41): a BYOC tenant has only kiroku. Version is the Kanri version of the
+// status and the products, so an older state never undoes a newer one.
 type Tenant struct {
 	ID            ids.UUID
 	Status        Status
@@ -34,7 +35,7 @@ func (t Tenant) IsProvisioned() bool { return t.ProvisionedAt != nil }
 func (t Tenant) IsActive() bool { return t.Status == StatusActive }
 
 // AllowsBlock says a scope of the block may be given in the tenant: Kagi and the Kanri are always there, and a product
-// only when contracted, once Kagi knows the products (version above 0: the state came from the Kanri).
+// or an extension only when in Products, once Kagi knows them (version above 0: the state came from the Kanri).
 func (t Tenant) AllowsBlock(block string) bool {
 	return t.Version == 0 || block == IdentityBlock || block == ControlPlaneBlock || slices.Contains(t.Products, block)
 }

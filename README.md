@@ -1,15 +1,16 @@
 # Kagi
 
-O Kagi é o serviço de identidade da Kumi. Ele emite os tokens que todo produto aceita (Kura, Nagare, Kanri, Kiroku) e guarda as pessoas, os apps, os profiles e as políticas de login de cada tenant. O console (Mado) entra e administra o tenant pela API `/v1` do Kagi.
+O Kagi é o serviço de identidade da Kumi. Ele emite os tokens que todo serviço da Kumi aceita (o produto Kura, as extensões Nagare e Kiroku, o Kanri) e guarda as pessoas, os apps, os profiles e as políticas de login de cada tenant. O console (Mado) entra e administra o tenant pela API `/v1` do Kagi.
 
 ## Objetivo
 
 - Ser o único emissor de token da Kumi: OAuth 2.0 e OIDC, com `aud` por recurso, DPoP nos escopos de dinheiro, e `amr` e `auth_time` com a MFA (ADRs 16 e 40).
 - Dar ao console uma API de login: descoberta pelo email, senha, MFA, SSO do tenant e recuperação de senha (ADRs 30 e 34).
 - Guardar a identidade de cada tenant: pessoas, apps M2M, profiles, escopos, domínios verificados, provedores de SSO, lista de IPs e marca (ADRs 26, 29 e 32).
-- Publicar os fatos de auditoria para o Kiroku (ADR 23), e as revogações e a rotação das chaves para os produtos.
+- Publicar os fatos de auditoria para o Kiroku (ADR 23), e as revogações e a rotação das chaves para os outros serviços.
+- Guardar no `audit_log` as mudanças de identidade e acesso de cada tenant: com o Kiroku desligado, é o único registro delas (ADR 41).
 
-O Kagi não tem frontend nem página de login. Ele não decide plano nem cota: o Kanri manda o estado de cada tenant por `PUT /v1/tenants/{tenant_id}`.
+O Kagi não tem frontend nem página de login. Ele não decide plano nem cota: o Kanri manda o estado de cada tenant por `PUT /v1/tenants/{tenant_id}`. O campo `products` traz os produtos contratados e as extensões disponíveis, ligadas ou não (só `kiroku` na conta de um cliente BYOC). Ligar ou desligar uma extensão não muda profiles nem escopos. O tenant da plataforma vem da configuração, e essa rota o recusa com 409.
 
 ## Origem
 
@@ -33,7 +34,7 @@ A `/v1` tem estes grupos: `apps`, `audit`, `branding`, `identity-domains`, `iden
 
 O contrato sai do código (ADR 10). `TestCommittedSpecIsWhatTheCodeServes` falha quando `kagi/api/openapi/kagi.v1.yaml` diverge do que o código serve.
 
-O catálogo de escopos dos produtos sai do bloco `x-kumi-scopes` do contrato de cada produto (ADR 32). `make contracts` regrava os arquivos de `kagi/identity/adapters/catalog/products`, e `make contracts-check` falha quando eles divergem. Os dois leem os contratos dos produtos em `PRODUCTS_DIR` (padrão `..`).
+O catálogo de escopos do Kura, do Nagare, do Kiroku e do Kanri sai do bloco `x-kumi-scopes` do contrato de cada um (ADR 32). `make contracts` regrava os arquivos de `kagi/identity/adapters/catalog/products`, e `make contracts-check` falha quando eles divergem. Os dois leem os contratos em `PRODUCTS_DIR` (padrão `..`).
 
 ### Segundo fator nas chamadas
 
@@ -44,17 +45,17 @@ O token de uma pessoa diz como (`amr`) e quando (`auth_time`) ela provou o segun
 | `step_up` | `amr` com `mfa`, ou 403 `KAGI-0012` nos escopos do Kagi | passa | dispensa a pessoa |
 | `fresh_mfa` | `amr` com `mfa` e `auth_time` recente | recusado | não dispensa |
 
-O Kagi confere o `step_up` em cada comando (`checkStepUp`), e um teste percorre todas as rotas de escrita marcadas. Nenhum escopo do Kagi usa `fresh_mfa`: a marca existe no catálogo para os contratos dos produtos.
+O Kagi confere o `step_up` em cada comando (`checkStepUp`), e um teste percorre todas as rotas de escrita marcadas. Nenhum escopo do Kagi usa `fresh_mfa`: a marca existe no catálogo para os contratos dos outros serviços.
 
-Quando um produto pede um segundo fator recente (`insufficient_user_authentication` com `max_age`), o console abre um login novo com `"step_up": true` em `POST /v1/sign-in/password` ou `POST /v1/sign-in/sso/start`. Esse login sempre pede o TOTP do Kagi, ou o cadastra, também com a MFA opcional e pelo SSO do tenant.
+Quando um serviço pede um segundo fator recente (`insufficient_user_authentication` com `max_age`), o console abre um login novo com `"step_up": true` em `POST /v1/sign-in/password` ou `POST /v1/sign-in/sso/start`. Esse login sempre pede o TOTP do Kagi, ou o cadastra, também com a MFA opcional e pelo SSO do tenant.
 
 ## Eventos
 
 | Tópico | Conteúdo |
 |---|---|
-| `kagi.audit.v1` | fatos `kagi.audit.recorded.v1` para a trilha do Kiroku |
-| `kagi.access.v1` | revogações de acesso, lidas pelos produtos via `kumi-auth` |
-| `kagi.key.v1` | rotação das chaves de assinatura, lida pelos produtos via `kumi-auth` |
+| `kagi.audit.v1` | fatos `kagi.audit.recorded.v1` para a trilha do Kiroku. Quando um token do tenant da plataforma age em outro tenant, o fato leva `operator` e o cabeçalho `kumi_operator` |
+| `kagi.access.v1` | revogações de acesso, lidas pelos outros serviços via `kumi-auth` |
+| `kagi.key.v1` | rotação das chaves de assinatura, lida pelos outros serviços via `kumi-auth` |
 
 O relay do outbox e a rotação das chaves rodam no mesmo processo, conforme `KAGI_WORKERS`.
 
@@ -81,7 +82,7 @@ A imagem de produção sai do `Dockerfile`.
 | `make check` | build e `go vet` com `-tags kumi`, os testes de integração incluídos | não |
 | `make test` | os testes de unidade de todos os pacotes, menos o e2e | não |
 | `make lint` | `go mod vendor` e `golangci-lint` (só gofumpt) | não |
-| `make contracts-check` | o catálogo de escopos contra os contratos dos produtos | não |
+| `make contracts-check` | o catálogo de escopos contra os contratos dos outros serviços | não |
 | `make test-integration` | os adaptadores de Postgres em Testcontainers e a porta de chaves no Vault com `KEYS_PROVIDER=vault` | sim |
 | `make e2e` | o fork inteiro sobre Postgres e Kafka em Testcontainers | sim |
 
@@ -91,7 +92,7 @@ Para regravar o contrato depois de mudar uma rota:
 go test ./kagi/identity/httpapi -run TestCommittedSpec -update
 ```
 
-O CI (`.github/workflows/ci.yml`) roda `make check lint test contracts-check` em todo pull request e merge para `develop`. Ele clona a `libs` e os produtos ao lado do Kagi. O workflow `integration.yml` roda `make test-integration e2e` e só sobe à mão (`workflow_dispatch`).
+O CI (`.github/workflows/ci.yml`) roda `make check lint test contracts-check` em todo pull request e merge para `develop`. Ele clona a `libs` e os outros serviços ao lado do Kagi. O workflow `integration.yml` roda `make test-integration e2e` e só sobe à mão (`workflow_dispatch`).
 
 ## Configuração
 
@@ -132,3 +133,4 @@ O motor lê `conf/app.conf`. A parte da Kumi lê variáveis de ambiente (`kagi/p
 - [33: `kumi-storage`, object storage unificado](https://github.com/kumi-blocks/architecture/blob/develop/adr/33-kumi-storage-object-storage-unificado.md)
 - [34: Login no console pelo SSO do tenant](https://github.com/kumi-blocks/architecture/blob/develop/adr/34-login-no-console-pelo-sso-do-tenant.md)
 - [40: MFA recente em contrato, planos e licenças](https://github.com/kumi-blocks/architecture/blob/develop/adr/40-mfa-recente-imposta-pela-api.md)
+- [41: Nagare e Kiroku são extensões que o cliente liga e desliga](https://github.com/kumi-blocks/architecture/blob/develop/adr/41-nagare-e-kiroku-sao-extensoes.md)
