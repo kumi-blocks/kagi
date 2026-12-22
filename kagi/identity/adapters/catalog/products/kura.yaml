@@ -6,51 +6,91 @@ scopes:
     label:
       en: Ledgers
       pt: Ledgers
+    callers:
+      - person
+      - app
+    tenant: own
   - name: kura:ledgers:write
     description: Create ledgers
     label:
       en: Ledgers
       pt: Ledgers
+    callers:
+      - person
+      - app
+    tenant: own
   - name: kura:assets:read
     description: Read assets
     label:
       en: Assets
       pt: Ativos
+    callers:
+      - person
+      - app
+    tenant: own
   - name: kura:assets:write
     description: Create assets
     label:
       en: Assets
       pt: Ativos
+    callers:
+      - person
+      - app
+    tenant: own
   - name: kura:accounts:read
     description: Read accounts, including the accounts of a holder
     label:
       en: Accounts
       pt: Contas
+    callers:
+      - person
+      - app
+    tenant: own
   - name: kura:accounts:write
     description: Create and update accounts
     label:
       en: Accounts
       pt: Contas
+    callers:
+      - person
+      - app
+    tenant: own
   - name: kura:holders:read
     description: Read holders
     label:
       en: Holders
       pt: Titulares
+    callers:
+      - person
+      - app
+    tenant: own
   - name: kura:holders:write
     description: Create and update holders
     label:
       en: Holders
       pt: Titulares
+    callers:
+      - person
+      - app
+    tenant: own
   - name: kura:balances:read
     description: Read balances
     label:
       en: Balances
       pt: Saldos
+    callers:
+      - person
+      - app
+    tenant: own
   - name: kura:limits:write
     description: Set the overdraft limit of a balance
     label:
       en: Balances
       pt: Saldos
+    callers:
+      - person
+      - app
+    tenant: own
     marks:
       - step_up
   - name: kura:statements:read
@@ -58,16 +98,28 @@ scopes:
     label:
       en: Statements
       pt: Extratos
+    callers:
+      - person
+      - app
+    tenant: own
   - name: kura:transactions:read
     description: Read transactions and scheduled transactions
     label:
       en: Transactions
       pt: Transações
+    callers:
+      - person
+      - app
+    tenant: own
   - name: kura:transactions:write
     description: Post transactions and schedule or cancel scheduled transactions
     label:
       en: Transactions
       pt: Transações
+    callers:
+      - person
+      - app
+    tenant: own
     marks:
       - money
   - name: kura:transactions:reverse
@@ -75,6 +127,10 @@ scopes:
     label:
       en: Transactions
       pt: Transações
+    callers:
+      - person
+      - app
+    tenant: own
     marks:
       - money
   - name: kura:holds:read
@@ -82,11 +138,19 @@ scopes:
     label:
       en: Holds
       pt: Bloqueios
+    callers:
+      - person
+      - app
+    tenant: own
   - name: kura:holds:write
     description: Create, commit and cancel holds
     label:
       en: Holds
       pt: Bloqueios
+    callers:
+      - person
+      - app
+    tenant: own
     marks:
       - money
   - name: kura:routes:read
@@ -94,21 +158,37 @@ scopes:
     label:
       en: Routes
       pt: Rotas
+    callers:
+      - person
+      - app
+    tenant: own
   - name: kura:routes:write
     description: Create, update and delete routes
     label:
       en: Routes
       pt: Rotas
+    callers:
+      - person
+      - app
+    tenant: own
   - name: kura:fees:read
     description: Read fee packages and simulate the fees of a posting
     label:
       en: Fees
       pt: Tarifas
+    callers:
+      - person
+      - app
+    tenant: own
   - name: kura:fees:write
     description: Set and delete fee packages
     label:
       en: Fees
       pt: Tarifas
+    callers:
+      - person
+      - app
+    tenant: own
     marks:
       - step_up
   - name: kura:license:read
@@ -116,3 +196,7 @@ scopes:
     label:
       en: License
       pt: Licença
+    callers:
+      - person
+      - app
+    tenant: own
