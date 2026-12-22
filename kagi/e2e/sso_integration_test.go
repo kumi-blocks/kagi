@@ -207,16 +207,11 @@ func TestConsoleSSOSignInEndToEnd(t *testing.T) {
 	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("env"),
 		"KAGI_CONSOLE_JWKS_URI="+bff.jwks, "KAGI_DNS_SERVER="+dnsServer.Addr, "trustedProxies=127.0.0.1,::1",
 	)})
-	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write kagi:users:read")
 	waitForLog(t, f, backfilledLine)
 
 	tenant := ids.NewV7()
 	provisionTenant(t, f, tenant)
-	var app struct {
-		ClientID     string `json:"client_id"`
-		ClientSecret string `json:"client_secret"`
-	}
-	callAPI(t, f.api, platformToken, http.MethodPost, "/v1/tenants/"+tenant.String()+"/admin-apps", `{"name":"sso admin"}`, http.StatusCreated, &app)
+	app := seedAdminApp(t, f, tenant)
 	adminToken := waitForToken(t, f.idp, app.ClientID, app.ClientSecret,
 		"kagi:idps:read kagi:idps:write kagi:users:read kagi:users:write kagi:policies:read kagi:policies:write kagi:audit:read")
 

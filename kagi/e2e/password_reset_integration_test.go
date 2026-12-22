@@ -90,15 +90,10 @@ func TestPasswordResetEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	bff := startConsoleBFF(t)
 	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks)})
-	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write kagi:users:read")
 
 	tenant := ids.NewV7()
 	provisionTenant(t, f, tenant)
-	var admin struct {
-		ClientID     string `json:"client_id"`
-		ClientSecret string `json:"client_secret"`
-	}
-	callAPI(t, f.api, platformToken, http.MethodPost, "/v1/tenants/"+tenant.String()+"/admin-apps", `{"name":"first admin"}`, http.StatusCreated, &admin)
+	admin := seedAdminApp(t, f, tenant)
 	adminToken := waitForToken(t, f.idp, admin.ClientID, admin.ClientSecret, "kagi:users:write kagi:policies:write kagi:audit:read")
 	const email = "ana.reset@acme.test"
 	createPerson(t, f, adminToken, "ana", email)

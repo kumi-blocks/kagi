@@ -1,0 +1,84 @@
+//go:build integration
+
+package e2e
+
+import (
+	"encoding/json"
+	"net/http"
+	"testing"
+
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-events/go/cloudevent"
+
+	"github.com/kumi-blocks/kagi/kagi/identity/domain"
+)
+
+type appCredentials struct {
+	ClientID     string `json:"client_id"`
+	ClientSecret string `json:"client_secret"`
+}
+
+// seedAdminApp answers credentials of the app a tenant is provisioned with, which holds the whole tenant-admin profile.
+// Kagi generates its secret and tells nobody, so the test writes one of its own in the engine's database. The path of a
+// real customer is onboardFirstAdmin.
+func seedAdminApp(t *testing.T, f startedFork, tenant ids.UUID) appCredentials {
+	t.Helper()
+	app := appCredentials{ClientID: tenant.String() + "." + domain.AdminAppID, ClientSecret: ids.NewV7().String()}
+	execEngineSQL(t, f, "update application set client_secret = $1 where client_id = $2", app.ClientSecret, app.ClientID)
+	return app
+}
+
+// onboardFirstAdmin gives the tenant its first admin as ADR 29 does: the operator proves the second factor and onboards
+// the person, who changes the temporary password, enrols a second factor and gets a token of its own.
+func onboardFirstAdmin(t *testing.T, f startedFork, bff consoleBFF, tenant ids.UUID) personAPI {
+	t.Helper()
+	const email = "first.admin@acme.test"
+	waitForLog(t, f, backfilledLine)
+	operator := openKagiAPI(t, f, bff, signInWithTOTP(t, f, bff, bootstrapEmail, bootstrapPass))
+	var onboarded struct {
+		UserID            string `json:"user_id"`
+		TemporaryPassword string `json:"temporary_password"`
+	}
+	callKagiAs(t, f, operator, http.MethodPost, "/v1/tenants/"+tenant.String()+"/onboarding/people",
+		`{"username":"first-admin","email":"`+email+`","profile":"tenant-admin"}`, http.StatusCreated, &onboarded)
+	actor := readEventActor(t, f, operator.token)
+	checkAuditFactBy(t, f, tenant, domain.ActionOnboardingCreated, actor, true)
+	checkAuditFactBy(t, f, f.platform, domain.ActionOnboardingCreated, actor, false)
+
+	const password = "First Admin Passphrase 2026"
+	step := bff.startSignIn(t, f, resetIP, email, onboarded.TemporaryPassword, newPKCE()).expect(t, http.StatusOK, "")
+	if step.body["next"] != "password_change" {
+		t.Fatalf("step = %s", step.raw)
+	}
+	bff.signIn(t, f, "password-change", resetIP, map[string]any{"flow_token": step.body["flow_token"], "new_password": password}).expect(t, http.StatusOK, "")
+	person := openKagiAPI(t, f, bff, signInWithTOTP(t, f, bff, email, password))
+	if got := readEventActor(t, f, person.token); got != (cloudevent.Actor{ID: onboarded.UserID, Type: cloudevent.ActorUser}) {
+		t.Fatalf("the first admin acts as %+v, want the person %s", got, onboarded.UserID)
+	}
+	return person
+}
+
+func openKagiAPI(t *testing.T, f startedFork, bff consoleBFF, session consoleSession) personAPI {
+	t.Helper()
+	grant := bff.refreshFrom(t, f, session, resetIP)
+	if grant.AccessToken == "" {
+		t.Fatalf("no token for Kagi: %+v", grant)
+	}
+	return personAPI{token: grant.AccessToken, key: session.key}
+}
+
+// createAdminApp has the tenant's admin create an app with every scope of its own profile.
+func createAdminApp(t *testing.T, f startedFork, person personAPI) appCredentials {
+	t.Helper()
+	var profile struct {
+		Scopes []string `json:"scopes"`
+	}
+	callKagiAs(t, f, person, http.MethodGet, "/v1/profiles/"+domain.ProfileTenantAdmin, "", http.StatusOK, &profile)
+	body, err := json.Marshal(map[string]any{"name": "tenant admin", "scopes": profile.Scopes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var app appCredentials
+	callKagiAs(t, f, person, http.MethodPost, "/v1/apps", string(body), http.StatusCreated, &app)
+	return app
+}

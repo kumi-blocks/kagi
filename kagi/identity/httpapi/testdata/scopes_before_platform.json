@@ -535,7 +535,7 @@
         },
         {
           "baseline": false,
-          "description": "Apply the state of a tenant from the Kanri and create its first admin app (platform operators only)",
+          "description": "Apply the state of a tenant from the Kanri and release an email domain a tenant verified (platform operators only)",
           "money": false,
           "name": "kagi:tenants:write",
           "platform_only": true,

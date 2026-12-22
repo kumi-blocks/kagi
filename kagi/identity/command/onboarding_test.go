@@ -28,13 +28,13 @@ func newOnboardingEnv(t *testing.T) identitytest.Env {
 }
 
 // checkBothTrails expects the last change in the customer's trail, as an operator's, and in the platform's, as its own.
-func checkBothTrails(t *testing.T, env identitytest.Env, action string, result domain.Result, targetType domain.TargetType, targetID string) {
+func checkBothTrails(t *testing.T, env identitytest.Env, action string, result domain.Result, targetID string) {
 	t.Helper()
 	if len(env.Store.Audit) != 2 {
 		t.Fatalf("%s: audit = %+v", action, env.Store.Audit)
 	}
 	own, platform := env.Store.Audit[0], env.Store.Audit[1]
-	if own.TenantID != identitytest.TenantID || own.Action != action || own.Result != result || own.TargetType != targetType ||
+	if own.TenantID != identitytest.TenantID || own.Action != action || own.Result != result || own.TargetType != domain.TargetUser ||
 		own.TargetID != targetID || !own.ByOperator || own.Actor != operator {
 		t.Errorf("%s in the customer's trail = %+v", action, own)
 	}
@@ -52,21 +52,21 @@ func TestOnboardingAuditsInBothTrails(t *testing.T) {
 		t.Fatal(err)
 	}
 	userID := created.User.ID.String()
-	checkBothTrails(t, env, domain.ActionOnboardingCreated, domain.ResultSuccess, domain.TargetUser, userID)
+	checkBothTrails(t, env, domain.ActionOnboardingCreated, domain.ResultSuccess, userID)
 
 	in := command.OnboardingActionInput{Actor: operator, TenantID: identitytest.TenantID, UserID: created.User.ID}
 	if _, err = command.NewReissueTemporaryPassword(env.Deps).Execute(platformCtx(), in); err != nil {
 		t.Fatal(err)
 	}
-	checkBothTrails(t, env, domain.ActionOnboardingReissued, domain.ResultSuccess, domain.TargetUser, userID)
+	checkBothTrails(t, env, domain.ActionOnboardingReissued, domain.ResultSuccess, userID)
 	if _, err = command.NewCancelOnboarding(env.Deps).Execute(platformCtx(), in); err != nil {
 		t.Fatal(err)
 	}
-	checkBothTrails(t, env, domain.ActionOnboardingCancelled, domain.ResultSuccess, domain.TargetUser, userID)
+	checkBothTrails(t, env, domain.ActionOnboardingCancelled, domain.ResultSuccess, userID)
 	if _, err = command.NewCancelOnboarding(env.Deps).Execute(platformCtx(), in); !errs.HasCode(err, domain.ErrOnboardingClosed) {
 		t.Fatalf("cancelled twice = %v", err)
 	}
-	checkBothTrails(t, env, domain.ActionOnboardingCancelled, domain.ResultFailure, domain.TargetUser, userID)
+	checkBothTrails(t, env, domain.ActionOnboardingCancelled, domain.ResultFailure, userID)
 }
 
 // TestOnboardingKeepsNothingWhenOneTrailFails follows ADR 41 section 7: the credential and the two entries are one
@@ -101,7 +101,7 @@ func TestOnboardingKeepsNothingWhenOneTrailFails(t *testing.T) {
 func TestOnlyThePlatformActingInAnotherTenantIsAnOperator(t *testing.T) {
 	env := newEnv()
 	mustApplyState(t, env, domain.StatusActive, 1, "kiroku")
-	if _, err := command.NewCreateAdminApp(env.Deps).Execute(platformCtx(), command.CreateAdminAppInput{Actor: operator, TenantID: identitytest.TenantID, Name: "Acme"}); err != nil {
+	if _, err := onboard(env, domain.ProfileTenantAdmin); err != nil {
 		t.Fatal(err)
 	}
 	claimDomain(t, env, tenantCtx(), "acme.com")
@@ -131,7 +131,7 @@ func TestOnlyThePlatformActingInAnotherTenantIsAnOperator(t *testing.T) {
 	}
 	for _, want := range []string{
 		"tenant.provisioned:success", "tenant.activated:success", "tenant.products_updated:success", "tenant.suspended:success",
-		"tenant.admin_app_created:success", "domain.released:success", "domain.released:failure",
+		"onboarding.person_created:success", "domain.released:success", "domain.released:failure",
 	} {
 		if !byOperator[want] {
 			t.Errorf("%s is not an operator's: %v", want, byOperator)

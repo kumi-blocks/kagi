@@ -46,6 +46,9 @@ ADR 30 phase B; do not bring back pages, static serving or their `/api` routes.
 - Kura is the product; Nagare and Kiroku are extensions the client turns on and off (ADR 41). The state's `products` field has both, on or off.
 - `audit_log` stays: with Kiroku off it is the only record of access changes (ADR 41). A platform caller that acts in
   another tenant goes through `finishInBothTrails`, and the fact in that tenant says it was an operator.
+- No route creates an app in another tenant or answers its secret. The platform onboards the first admin (ADR 29), who
+  creates the tenant's apps. An e2e that needs a customer's credential uses `onboardFirstAdmin`, or `seedAdminApp` when
+  the onboarding is not under test.
 - Only the Kanri's app (`<platform>.kanri`, created with `KAGI_KANRI_SECRET`) applies the state of a tenant; the scope is
   not enough. That state is audited only in the tenant, because the Kanri already wrote the operator's act in both trails.
 - Do not hand edit `kagi/api/openapi/kagi.v1.yaml` or `kagi/identity/adapters/catalog/products/*.yaml`: both are generated.

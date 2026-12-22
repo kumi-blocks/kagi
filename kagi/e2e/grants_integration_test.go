@@ -23,14 +23,9 @@ import (
 func TestTheTokenEndpointKeepsOnlyKumisGrants(t *testing.T) {
 	ctx := context.Background()
 	f := startForkWith(t, ctx, forkOptions{})
-	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write")
 	tenant := ids.NewV7()
 	provisionTenant(t, f, tenant)
-	var app struct {
-		ClientID     string `json:"client_id"`
-		ClientSecret string `json:"client_secret"`
-	}
-	callAPI(t, f.api, platformToken, http.MethodPost, "/v1/tenants/"+tenant.String()+"/admin-apps", `{"name":"grants"}`, http.StatusCreated, &app)
+	app := seedAdminApp(t, f, tenant)
 	accessToken := issueToken(t, f.idp, app.ClientID, app.ClientSecret, "kagi:users:read")
 	appName := queryEngineSQL(t, f, "select name from application where client_id = '"+app.ClientID+"'")
 	tokensWhere := "application = '" + appName + "'"

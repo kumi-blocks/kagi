@@ -137,16 +137,11 @@ func TestConsoleAccessEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	bff := startConsoleBFF(t)
 	f := startForkWith(t, ctx, forkOptions{env: []string{"KAGI_CONSOLE_JWKS_URI=" + bff.jwks, "trustedProxies=127.0.0.1,::1"}})
-	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write kagi:users:read")
 	waitForLog(t, f, backfilledLine)
 
 	tenant := ids.NewV7()
 	provisionTenant(t, f, tenant)
-	var admin struct {
-		ClientID     string `json:"client_id"`
-		ClientSecret string `json:"client_secret"`
-	}
-	callAPI(t, f.api, platformToken, http.MethodPost, "/v1/tenants/"+tenant.String()+"/admin-apps", `{"name":"first admin"}`, http.StatusCreated, &admin)
+	admin := seedAdminApp(t, f, tenant)
 	adminToken := waitForToken(t, f.idp, admin.ClientID, admin.ClientSecret,
 		"kagi:users:read kagi:users:write kagi:apps:write kagi:profiles:read kagi:profiles:write kagi:policies:read kagi:policies:write kagi:allowlist:read kagi:allowlist:write")
 
@@ -165,24 +160,20 @@ func TestConsoleAccessEndToEnd(t *testing.T) {
 		checkIPAllowlist(t, f, bff, adminToken, person, admin.ClientID, admin.ClientSecret, anaEmail)
 	})
 	t.Run("tenant with only kiroku", func(t *testing.T) {
-		checkTenantWithoutAProduct(t, f, bff, platformToken, `["kiroku"]`, "bia.byoc@acme.test")
+		checkTenantWithoutAProduct(t, f, bff, `["kiroku"]`, "bia.byoc@acme.test")
 	})
 	t.Run("tenant with nothing contracted", func(t *testing.T) {
-		checkTenantWithoutAProduct(t, f, bff, platformToken, `[]`, "caio.empty@acme.test")
+		checkTenantWithoutAProduct(t, f, bff, `[]`, "caio.empty@acme.test")
 	})
 }
 
 // checkTenantWithoutAProduct signs the admin of a tenant with no product in to the console, as a BYOC customer's in our
 // environment (ADR 41 section 7), and reads the Kanri scopes of its own tenant from the token.
-func checkTenantWithoutAProduct(t *testing.T, f startedFork, bff consoleBFF, platformToken, products, email string) {
+func checkTenantWithoutAProduct(t *testing.T, f startedFork, bff consoleBFF, products, email string) {
 	t.Helper()
 	tenant := ids.NewV7()
 	callAPI(t, f.api, issueKanriToken(t, f), http.MethodPut, "/v1/tenants/"+tenant.String(), `{"status":"active","products":`+products+`,"version":1}`, http.StatusOK, nil)
-	var admin struct {
-		ClientID     string `json:"client_id"`
-		ClientSecret string `json:"client_secret"`
-	}
-	callAPI(t, f.api, platformToken, http.MethodPost, "/v1/tenants/"+tenant.String()+"/admin-apps", `{"name":"first admin"}`, http.StatusCreated, &admin)
+	admin := seedAdminApp(t, f, tenant)
 	adminToken := waitForToken(t, f.idp, admin.ClientID, admin.ClientSecret, "kagi:users:write")
 	body := fmt.Sprintf(`{"username":"owner","email":%q,"password":%q,"profiles":["tenant-admin"]}`, email, userPassword)
 	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/users", body, http.StatusCreated, nil)

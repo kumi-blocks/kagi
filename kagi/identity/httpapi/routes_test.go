@@ -144,7 +144,7 @@ func buildServer(t *testing.T, signer keys.Signer, logos domain.LogoStore) *serv
 		UseCases: httpapi.UseCases{
 			CreateUser: command.NewCreateUser(d), UpdateUserAccess: command.NewUpdateUserAccess(d), UnlockUser: command.NewUnlockUser(d),
 			DisableUser: command.NewDisableUser(d), EnableUser: command.NewEnableUser(d), CreateProfile: command.NewCreateProfile(d), ReplaceProfile: command.NewReplaceProfile(d), DeleteProfile: command.NewDeleteProfile(d), UpdateMFAPolicy: command.NewUpdateMFAPolicy(d), ReplaceIPAllowlist: command.NewReplaceIPAllowlist(d), UpdateSystemSettings: command.NewUpdateSystemSettings(d), ResetUserMFA: command.NewResetUserMFA(d), CreateApp: command.NewCreateApp(d),
-			ReplaceAppScopes: command.NewReplaceAppScopes(d), DeleteApp: command.NewDeleteApp(d), CreateAdminApp: command.NewCreateAdminApp(d),
+			ReplaceAppScopes: command.NewReplaceAppScopes(d), DeleteApp: command.NewDeleteApp(d),
 			ApplyTenantState:       command.NewApplyTenantState(d),
 			CreateIdentityProvider: command.NewCreateIdentityProvider(d), ReplaceIdentityProvider: command.NewReplaceIdentityProvider(d),
 			DeleteIdentityProvider: command.NewDeleteIdentityProvider(d), SaveMessagingProvider: command.NewSaveMessagingProvider(d),
@@ -506,19 +506,52 @@ func TestAccessRecordsNameTheOperation(t *testing.T) {
 	}
 }
 
-func TestCreateTenantAdminAppAPI(t *testing.T) {
+// TestNoRouteCreatesAnAppInAnotherTenant keeps out the route that gave an operator the secret of an app with the whole
+// tenant-admin profile inside a customer (ADR 29).
+func TestNoRouteCreatesAnAppInAnotherTenant(t *testing.T) {
 	s := newServer(t)
-	body := `{"name":"Acme admin"}`
 	path := "/v1/tenants/" + identitytest.TenantID.String() + "/admin-apps"
+	apps := len(s.env.Directory.Apps)
+	for name, token := range map[string]string{
+		"an operator":              s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:write", "kagi:tenants:onboard", "kagi:apps:write"),
+		"the platform's admin app": s.signApp(identitytest.PlatformID, domain.AdminAppID, "kagi:tenants:write", "kagi:apps:write"),
+		"the Kanri's app":          s.signApp(identitytest.PlatformID, domain.KanriAppID, "kagi:tenants:write"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			s.call("POST", path, `{"name":"Acme admin"}`, token).expect(t, 404, "KUMI-0005")
+		})
+	}
+	if len(s.env.Directory.Apps) != apps {
+		t.Fatalf("apps = %+v", s.env.Directory.Apps)
+	}
+	spec, err := httpapi.ExportSpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(spec), "admin-apps") || strings.Contains(string(spec), "createTenantAdminApp") {
+		t.Fatal("the contract still has the route")
+	}
+}
 
-	s.call("POST", path, body, s.sign(identitytest.TenantID, "x", "kagi:tenants:write")).expect(t, 403, "KUMI-0004")
-	operator := s.sign(identitytest.PlatformID, operatorSubject, "kagi:tenants:write")
-	created := s.call("POST", path, body, operator).expect(t, 201, "")
-	if created.header.Get("Cache-Control") != "no-store" || !slices.Contains(toStrings(created.body["scopes"]), "kagi:apps:write") {
+// TestTheOnboardedAdminCreatesTheAppsOfItsTenant is the path to a customer's credential: the platform onboards the
+// person and the person, not the platform, gets the secret (ADR 29).
+func TestTheOnboardedAdminCreatesTheAppsOfItsTenant(t *testing.T) {
+	s := newServer(t)
+	operator := s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:onboard")
+	onboarded := s.call("POST", "/v1/tenants/"+identitytest.TenantID.String()+"/onboarding/people",
+		`{"username":"bia","email":"bia@acme.test","profile":"tenant-admin"}`, operator).expect(t, 201, "")
+	person := s.signMFA(identitytest.TenantID, onboarded.body["user_id"].(string), "kagi:profiles:read", "kagi:apps:write")
+
+	profile := s.call("GET", "/v1/profiles/tenant-admin", "", person).expect(t, 200, "")
+	body, err := json.Marshal(map[string]any{"name": "Acme admin", "scopes": profile.body["scopes"]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	created := s.call("POST", "/v1/apps", string(body), person).expect(t, 201, "")
+	if created.body["client_secret"] == "" || created.header.Get("Cache-Control") != "no-store" ||
+		!slices.Equal(toStrings(created.body["scopes"]), toStrings(profile.body["scopes"])) {
 		t.Fatalf("created = %v", created.body)
 	}
-	s.call("POST", "/v1/tenants/"+ids.NewV7().String()+"/admin-apps", body, operator).expect(t, 404, "KUMI-0005")
-	s.call("POST", path, `{"name":""}`, operator).expect(t, 400, "KUMI-0001")
 }
 
 func TestApplyTenantStateAPI(t *testing.T) {
@@ -569,7 +602,6 @@ func TestApplyTenantStateAPI(t *testing.T) {
 // the tenant's trail that says an operator acted, which Kiroku keeps with the trail off (ADR 41 section 6).
 func TestEveryPlatformWriteInATenantIsAnOperatorAct(t *testing.T) {
 	bodies := map[string]string{
-		"POST /v1/tenants/{tenant_id}/admin-apps":                          `{"name":"Acme admin"}`,
 		"PUT /v1/tenants/{tenant_id}":                                      `{"status":"active","products":["kiroku"],"version":1}`,
 		"POST /v1/tenants/{tenant_id}/onboarding/people":                   `{"username":"bia","email":"bia@acme.test","profile":"tenant-admin"}`,
 		"POST /v1/tenants/{tenant_id}/onboarding/people/{user_id}/reissue": "",

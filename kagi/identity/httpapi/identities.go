@@ -215,13 +215,6 @@ type replaceProviderInput struct {
 	Body         providerRequest
 }
 
-type createAdminAppInput struct {
-	TenantID string `path:"tenant_id" format:"uuid" doc:"Tenant that gets the admin app"`
-	Body     struct {
-		Name string `json:"name" minLength:"1" maxLength:"100"`
-	}
-}
-
 type applyTenantStateInput struct {
 	TenantID string `path:"tenant_id" format:"uuid" doc:"Tenant id, the tid of its tokens"`
 	Body     struct {
@@ -625,22 +618,6 @@ func (r registrar) registerIdentityProviders() {
 }
 
 func (r registrar) registerTenants() {
-	register(r, operation{
-		id: "createTenantAdminApp", method: http.MethodPost, path: "/v1/tenants/{tenant_id}/admin-apps", summary: "Create the first admin app of a tenant",
-		description: "Platform tenant only: the app gets the tenant-admin profile of the target tenant.",
-		tag:         tagTenants, scope: "kagi:tenants:write", surface: surfaceWrite, status: http.StatusCreated,
-		errors: []errs.Definition{errcodes.ScopeNotHeld, errs.NotFound},
-	}, func(ctx context.Context, in *createAdminAppInput) (*appWithSecretOutput, error) {
-		app, err := r.uc.CreateAdminApp.Execute(ctx, command.CreateAdminAppInput{Actor: readActor(ctx), TenantID: parseID(in.TenantID), Name: in.Body.Name})
-		if err != nil {
-			return nil, err
-		}
-		return r.toAppWithSecret(app), nil
-	})
-	r.registerApplyTenantState()
-}
-
-func (r registrar) registerApplyTenantState() {
 	const path = "/v1/tenants/{tenant_id}"
 	register(r, operation{
 		id: "applyTenantState", method: http.MethodPut, path: path, summary: "Apply the state of a tenant from the Kanri",

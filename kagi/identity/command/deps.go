@@ -29,8 +29,7 @@ type Settings struct {
 	ConsoleRedirectURIs []string
 	// ConsoleJWKSURI holds the keys the console signs its private_key_jwt with; empty keeps the console's secret.
 	ConsoleJWKSURI string
-	// PlatformAdminSecret is the client secret of the platform tenant's admin app, from the environment: the
-	// credential that creates the admin apps of the other tenants.
+	// PlatformAdminSecret is the client secret of the platform tenant's admin app, from the environment.
 	PlatformAdminSecret string
 	// KanriSecret is the client secret of the Kanri's own app in the platform tenant, the only caller that applies the
 	// state of tenants. Empty is an installation without the Kanri: no app, and every caller is refused.

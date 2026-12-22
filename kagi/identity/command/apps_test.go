@@ -1,14 +1,10 @@
 package command_test
 
 import (
-	"errors"
-	"fmt"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
-	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/command"
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
@@ -72,76 +68,6 @@ func TestTheConsoleIsNotAnApp(t *testing.T) {
 	err := command.NewDeleteApp(env.Deps).Execute(tenantCtx(), command.DeleteAppInput{Actor: admin, AppID: domain.ConsoleAppID})
 	if !errs.HasCode(err, errs.NotFound) {
 		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestCreateAdminApp(t *testing.T) {
-	env := newEnv()
-	uc := command.NewCreateAdminApp(env.Deps)
-	in := command.CreateAdminAppInput{Actor: operator, TenantID: identitytest.TenantID, Name: "Acme admin"}
-
-	if _, err := uc.Execute(tenantCtx(), in); !errs.HasCode(err, errs.InsufficientScope) {
-		t.Fatalf("from a tenant: %v", err)
-	}
-	if _, err := uc.Execute(platformCtx(), in); !errs.HasCode(err, errs.NotFound) {
-		t.Fatalf("unknown tenant: %v", err)
-	}
-	provision(t, env, identitytest.TenantID)
-	env.Store.Audit = nil
-	app, err := uc.Execute(platformCtx(), in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	profile, _ := env.Deps.Catalog.FindProfile(domain.ProfileTenantAdmin)
-	if !slices.Equal(app.Scopes, profile.Scopes) || app.TenantID != identitytest.TenantID || app.ClientSecret == "" {
-		t.Fatalf("app = %+v", app)
-	}
-	if entries := fmt.Sprintf("%+v", env.Store.Audit); strings.Contains(entries, app.ClientSecret) {
-		t.Fatalf("the audit holds the secret: %s", entries)
-	}
-	checkBothTrails(t, env, domain.ActionTenantAdminApp, domain.ResultSuccess, domain.TargetApp, app.AppID)
-
-	suspend(t, env, identitytest.TenantID, 2)
-	if _, err = uc.Execute(platformCtx(), in); !errs.HasCode(err, errs.NotFound) {
-		t.Fatalf("suspended tenant: %v", err)
-	}
-}
-
-func TestCreateAdminAppAuditsAFailureInBothTrails(t *testing.T) {
-	in := command.CreateAdminAppInput{Actor: operator, TenantID: identitytest.TenantID, Name: "Acme admin"}
-	env := newOnboardingEnv(t)
-	down := errors.New("directory down")
-	env.Directory.Fail("AddApp", down)
-	app, err := command.NewCreateAdminApp(env.Deps).Execute(platformCtx(), in)
-	if !errors.Is(err, down) {
-		t.Fatalf("err = %v", err)
-	}
-	checkBothTrails(t, env, domain.ActionTenantAdminApp, domain.ResultFailure, domain.TargetApp, app.AppID)
-
-	for name, trail := range map[string]ids.UUID{"the platform's": identitytest.PlatformID, "the customer's": identitytest.TenantID} {
-		t.Run(name, func(t *testing.T) {
-			env := newOnboardingEnv(t)
-			down := errors.New("trail down")
-			env.Store.FailAudit = func(entry domain.AuditEntry) error {
-				if entry.TenantID == trail && entry.Result == domain.ResultSuccess {
-					return down
-				}
-				return nil
-			}
-			app, err := command.NewCreateAdminApp(env.Deps).Execute(platformCtx(), in)
-			if !errors.Is(err, down) {
-				t.Fatalf("err = %v", err)
-			}
-			checkBothTrails(t, env, domain.ActionTenantAdminApp, domain.ResultFailure, domain.TargetApp, app.AppID)
-		})
-	}
-}
-
-func suspend(t *testing.T, env identitytest.Env, tenantID ids.UUID, version int64) {
-	t.Helper()
-	_, err := command.NewApplyTenantState(env.Deps).Execute(platformCtx(), command.ApplyTenantStateInput{Actor: kanri, TenantID: tenantID, Status: domain.StatusSuspended, Version: version})
-	if err != nil {
-		t.Fatal(err)
 	}
 }
 

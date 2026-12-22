@@ -32,8 +32,8 @@ func TestTenantsProveTheirEmailDomainsThroughDNS(t *testing.T) {
 	dnsServer := dnstest.Start(t)
 	f := startForkWith(t, ctx, forkOptions{env: []string{"KAGI_DNS_SERVER=" + dnsServer.Addr}})
 	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write")
-	tokenA, tenantA := startDomainAdmin(t, f, platformToken)
-	tokenB, _ := startDomainAdmin(t, f, platformToken)
+	tokenA, tenantA := startDomainAdmin(t, f)
+	tokenB, _ := startDomainAdmin(t, f)
 
 	var refused problemCode
 	callAPI(t, f.api, tokenA, http.MethodPost, "/v1/identity-domains", `{"domain":"gmail.com"}`, http.StatusBadRequest, &refused)
@@ -80,14 +80,10 @@ func TestTenantsProveTheirEmailDomainsThroughDNS(t *testing.T) {
 	}
 }
 
-func startDomainAdmin(t *testing.T, f startedFork, platformToken string) (string, ids.UUID) {
+func startDomainAdmin(t *testing.T, f startedFork) (string, ids.UUID) {
 	t.Helper()
 	tenant := ids.NewV7()
 	provisionTenant(t, f, tenant)
-	var app struct {
-		ClientID     string `json:"client_id"`
-		ClientSecret string `json:"client_secret"`
-	}
-	callAPI(t, f.api, platformToken, http.MethodPost, "/v1/tenants/"+tenant.String()+"/admin-apps", `{"name":"domain admin"}`, http.StatusCreated, &app)
+	app := seedAdminApp(t, f, tenant)
 	return issueToken(t, f.idp, app.ClientID, app.ClientSecret, "kagi:idps:read kagi:idps:write"), tenant
 }

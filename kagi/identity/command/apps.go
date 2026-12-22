@@ -110,49 +110,6 @@ func (uc *DeleteApp) Execute(ctx context.Context, in DeleteAppInput) (err error)
 	})
 }
 
-type CreateAdminAppInput struct {
-	Actor    domain.Actor
-	TenantID ids.UUID
-	Name     string
-}
-
-type CreateAdminApp struct{ d Deps }
-
-func NewCreateAdminApp(d Deps) *CreateAdminApp { return &CreateAdminApp{d: d} }
-
-// Execute lets a platform operator give a tenant an app with the tenant-admin profile, so the tenant can manage its
-// own identities. The caller must be in the platform tenant; the target must be provisioned and active. The audit
-// goes to the target tenant, whose admins must see who acted on it, and to the platform's trail (ADR 41 section 7). The
-// operator grants into another tenant, so what it holds in the platform tenant is not compared (ADR 26).
-func (uc *CreateAdminApp) Execute(ctx context.Context, in CreateAdminAppInput) (app domain.App, err error) {
-	ctx, span := startSpan(ctx, "create_admin_app")
-	defer func() { endSpan(span, err) }()
-
-	caller, err := readTenantID(ctx)
-	if err != nil {
-		return domain.App{}, err
-	}
-	if caller != uc.d.Settings.PlatformTenantID {
-		return domain.App{}, errs.New(errs.InsufficientScope, "only the platform tenant creates admin apps for other tenants")
-	}
-	target, err := uc.d.Tenants.GetTenant(ctx, in.TenantID)
-	if err == nil && !target.IsUsable() {
-		err = errs.Newf(errs.NotFound, "tenant %s is not provisioned or is suspended", in.TenantID)
-	}
-	if err != nil {
-		return domain.App{}, err
-	}
-	admin, _ := uc.d.Catalog.FindProfile(domain.ProfileTenantAdmin)
-	if err = uc.d.Catalog.CheckGrantable(admin.Scopes, false); err != nil {
-		return domain.App{}, err
-	}
-	ctx = uc.d.WithTenant(ctx, in.TenantID)
-	c := change{actor: in.Actor, action: domain.ActionTenantAdminApp, targetType: domain.TargetApp}
-	app, err = addM2MApp(ctx, uc.d, in.TenantID, in.Name, admin.Scopes)
-	c.targetID = app.AppID
-	return app, uc.d.finishOnTenant(ctx, in.TenantID, c, err, nil)
-}
-
 func addM2MApp(ctx context.Context, d Deps, tenantID ids.UUID, name string, scopes []string) (domain.App, error) {
 	id, err := d.IDs.NewV7()
 	if err != nil {

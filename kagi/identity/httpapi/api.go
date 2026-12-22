@@ -62,7 +62,6 @@ type UseCases struct {
 	CreateApp                *command.CreateApp
 	ReplaceAppScopes         *command.ReplaceAppScopes
 	DeleteApp                *command.DeleteApp
-	CreateAdminApp           *command.CreateAdminApp
 	CreateOnboardingPerson   *command.CreateOnboardingPerson
 	ReissueTemporaryPassword *command.ReissueTemporaryPassword
 	CancelOnboarding         *command.CancelOnboarding

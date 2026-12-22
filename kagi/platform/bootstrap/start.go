@@ -223,7 +223,6 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		CreateApp:                command.NewCreateApp(deps),
 		ReplaceAppScopes:         command.NewReplaceAppScopes(deps),
 		DeleteApp:                command.NewDeleteApp(deps),
-		CreateAdminApp:           command.NewCreateAdminApp(deps),
 		CreateOnboardingPerson:   command.NewCreateOnboardingPerson(deps),
 		ReissueTemporaryPassword: command.NewReissueTemporaryPassword(deps),
 		CancelOnboarding:         command.NewCancelOnboarding(deps),

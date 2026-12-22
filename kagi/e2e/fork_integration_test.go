@@ -41,6 +41,7 @@ const (
 	platformSecret = "platform-admin-secret-for-the-e2e"
 	kanriSecret    = "kanri-secret-for-the-e2e"
 	bootstrapAdmin = "root"
+	bootstrapEmail = "root@example.com"
 	bootstrapPass  = "correct horse battery staple"
 	signingRing    = "kumi-access"
 	cipherKey      = "kagi-cipher"
@@ -66,10 +67,11 @@ type mailpit struct {
 }
 
 // TestForkIssuesAndAdministersTenantsEndToEnd runs the fork's binary against Postgres and Redpanda. One origin
-// serves /v1 and the protocol, and the identity provider's administration answers 404. The first admin comes from
-// the configuration; PUT /v1/tenants/{id}, which only the Kanri's app may call, creates and activates a tenant, the
-// tenant gets an M2M app through /v1, its token passes kumi-auth through the access token JWKS, a federated identity
-// provider is configured through /v1, and a suspension through the same PUT stops the issuance.
+// serves /v1 and the protocol, and the identity provider's administration answers 404. The operator comes from the
+// configuration; PUT /v1/tenants/{id}, which only the Kanri's app may call, creates and activates a tenant, the operator
+// onboards its first admin (ADR 29), who creates the tenant's apps through /v1, the token of one passes kumi-auth through
+// the access token JWKS, a federated identity provider is configured through /v1, and a suspension through the same PUT
+// stops the issuance.
 func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	bff := startConsoleBFF(t)
@@ -92,11 +94,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	callAPI(t, f.api, platformToken, http.MethodPut, "/v1/tenants/"+tenant.String(), `{"status":"active","products":["kura"],"version":1}`, http.StatusForbidden, nil)
 	provisionTenant(t, f, tenant)
 
-	var adminApp struct {
-		ClientID     string `json:"client_id"`
-		ClientSecret string `json:"client_secret"`
-	}
-	callAPI(t, f.api, platformToken, http.MethodPost, "/v1/tenants/"+tenant.String()+"/admin-apps", `{"name":"first admin"}`, http.StatusCreated, &adminApp)
+	adminApp := createAdminApp(t, f, onboardFirstAdmin(t, f, bff, tenant))
 	adminToken := issueToken(t, f.idp, adminApp.ClientID, adminApp.ClientSecret, "kagi:apps:write kagi:idps:write kagi:idps:read")
 
 	var m2m struct {
@@ -111,8 +109,6 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 		t.Fatalf("an app acts as %+v, want the app %s", adminActor, adminApp.ClientID)
 	}
 	checkAuditFact(t, f, tenant, domain.ActionAppCreated, adminActor)
-	checkAuditFact(t, f, tenant, domain.ActionTenantAdminApp, readEventActor(t, f, platformToken))
-	checkAuditFact(t, f, f.platform, domain.ActionTenantAdminApp, readEventActor(t, f, platformToken))
 
 	verifier, err := auth.NewVerifier(auth.NewRemoteKeySet(f.idp+"/.well-known/access-token-jwks"), f.idp, m2m.Audiences[0], 30*time.Second)
 	if err != nil {
@@ -236,7 +232,7 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 		"KAGI_PASSWORD_RESET_FROM_ADDRESS="+resetFrom,
 		"KAGI_IDP_PRIVATE_HOSTS=true",
 		"KAGI_BOOTSTRAP_ADMIN_USERNAME="+bootstrapAdmin,
-		"KAGI_BOOTSTRAP_ADMIN_EMAIL=root@example.com",
+		"KAGI_BOOTSTRAP_ADMIN_EMAIL="+bootstrapEmail,
 		"KAGI_BOOTSTRAP_ADMIN_PASSWORD="+bootstrapPass,
 		"AUTH_ISSUER="+idp,
 		"TENANCY_TENANT_ID="+platform.String(),
@@ -301,6 +297,11 @@ func readEventActor(t *testing.T, f startedFork, token string) cloudevent.Actor 
 // an app of the platform in another tenant says an operator acted, in the payload and in the header Kiroku reads first.
 func checkAuditFact(t *testing.T, f startedFork, tenant ids.UUID, action string, actor cloudevent.Actor) {
 	t.Helper()
+	checkAuditFactBy(t, f, tenant, action, actor, tenant != f.platform && strings.HasPrefix(actor.ID, f.platform.String()+"."))
+}
+
+func checkAuditFactBy(t *testing.T, f startedFork, tenant ids.UUID, action string, actor cloudevent.Actor, byOperator bool) {
+	t.Helper()
 	client, err := kgo.NewClient(kgo.SeedBrokers(f.broker.Seeds...), kgo.ConsumeTopics(auditfact.BuildTopic("kagi")),
 		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()))
 	if err != nil {
@@ -309,7 +310,6 @@ func checkAuditFact(t *testing.T, f startedFork, tenant ids.UUID, action string,
 	defer client.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	byOperator := tenant != f.platform && strings.HasPrefix(actor.ID, f.platform.String()+".")
 	for {
 		fetches := client.PollFetches(ctx)
 		if ctx.Err() != nil {

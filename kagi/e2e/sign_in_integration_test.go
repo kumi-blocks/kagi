@@ -176,11 +176,7 @@ func TestConsoleSignInEndToEnd(t *testing.T) {
 
 	tenant := ids.NewV7()
 	provisionTenant(t, f, tenant)
-	var admin struct {
-		ClientID     string `json:"client_id"`
-		ClientSecret string `json:"client_secret"`
-	}
-	callAPI(t, f.api, platformToken, http.MethodPost, "/v1/tenants/"+tenant.String()+"/admin-apps", `{"name":"first admin"}`, http.StatusCreated, &admin)
+	admin := seedAdminApp(t, f, tenant)
 	adminToken := waitForToken(t, f.idp, admin.ClientID, admin.ClientSecret, "kagi:users:write kagi:audit:read")
 
 	anaEmail := "ana@acme.test"

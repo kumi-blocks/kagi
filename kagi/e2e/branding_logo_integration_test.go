@@ -61,14 +61,9 @@ func TestTheBrandingLogoOnMinIO(t *testing.T) {
 	}})
 	bucket := openBrandingBucket(t, ctx)
 
-	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write")
 	tenant := ids.NewV7()
 	provisionTenant(t, f, tenant)
-	var adminApp struct {
-		ClientID     string `json:"client_id"`
-		ClientSecret string `json:"client_secret"`
-	}
-	callAPI(t, f.api, platformToken, http.MethodPost, "/v1/tenants/"+tenant.String()+"/admin-apps", `{"name":"brand admin"}`, http.StatusCreated, &adminApp)
+	adminApp := seedAdminApp(t, f, tenant)
 	token := issueToken(t, f.idp, adminApp.ClientID, adminApp.ClientSecret, "kagi:branding:read kagi:branding:write")
 
 	var before brandingAnswer

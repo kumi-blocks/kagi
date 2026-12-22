@@ -43,7 +43,6 @@ const (
 	ActionTenantClosed        = "tenant.closed"
 	ActionTenantPurged        = "tenant.purged"
 	ActionTenantProducts      = "tenant.products_updated"
-	ActionTenantAdminApp      = "tenant.admin_app_created"
 	ActionUserCreated         = "user.created"
 	ActionUserAccessUpdated   = "user.access_updated"
 	ActionUserScopesRecompute = "user.scopes_recomputed"
