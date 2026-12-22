@@ -74,7 +74,11 @@ func inviteAdmin(t *testing.T, f startedFork, bff consoleBFF, operator personAPI
 	bff.signIn(t, f, "invitation/accept", inviteeIP, map[string]any{"invitation_token": token, "new_password": userPassword}).expect(t, http.StatusNoContent, "")
 	admin := enteredAdmin{id: invited.ID}
 	admin.session, admin.secret = enrolWithTOTP(t, f, bff, email, userPassword)
-	admin.personAPI = openKagiAPI(t, f, bff, admin.session)
+	admin.session.grant = bff.refreshFrom(t, f, admin.session, resetIP)
+	if admin.session.grant.AccessToken == "" {
+		t.Fatalf("no token for Kagi: %+v", admin.session.grant)
+	}
+	admin.personAPI = personAPI{token: admin.session.grant.AccessToken, key: admin.session.key}
 	return admin
 }
 
