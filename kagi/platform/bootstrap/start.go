@@ -198,8 +198,7 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 	if err != nil {
 		return command.Deps{}, err
 	}
-	services := cfg.readServices()
-	if err = auth.CheckServices(cfg.Installation, slices.Sorted(maps.Keys(services)), scopes.ListRules()); err != nil {
+	if err = auth.CheckServices(cfg.Installation, slices.Sorted(maps.Keys(cfg.Services)), scopes.ListRules()); err != nil {
 		return command.Deps{}, err
 	}
 	scopes = scopes.ForInstallation(cfg.Installation)
@@ -216,7 +215,7 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 			ConsoleRedirectURIs:  cfg.ConsoleRedirectURIs,
 			ConsoleJWKSURI:       cfg.ConsoleJWKSURI,
 			PlatformAdminSecret:  cfg.PlatformAdminSecret,
-			Services:             services,
+			Services:             cfg.Services,
 			TemporaryPasswordTTL: cfg.TemporaryPasswordTTL,
 			SignIn:               cfg.SignIn.toLimits(),
 			PasswordReset:        cfg.PasswordReset.toSettings(),
@@ -311,7 +310,7 @@ func NewTenantResolver(deps command.Deps) tenancy.Resolver {
 // the same process, and follows the revocations and the key rotations like every other product.
 func addAPI(a *app.App, cfg Config, deps command.Deps, db *postgres.DB) (http.Handler, error) {
 	if _, ok := deps.Settings.Services[domain.ServiceKanri]; !ok {
-		a.Logger().Info("no Kanri: nobody applies the state of tenants", "variables", "KAGI_SERVICES, KAGI_KANRI_SECRET")
+		a.Logger().Info("no Kanri: nobody applies the state of tenants", "variable", "KAGI_SERVICES")
 	}
 	keySet := newProcessKeySet(object.GetKumiAccessTokenJsonWebKeySet, clock.System())
 	access, err := guard.New(guard.Config{Auth: cfg.readAuthConfig(), Revocation: cfg.Revocation, Brokers: cfg.KafkaBrokers}, a.Logger(), guard.WithKeySet(keySet))

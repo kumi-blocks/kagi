@@ -25,23 +25,16 @@ func IsKnownService(name string) bool {
 	return slices.ContainsFunc(services, func(s Service) bool { return s.Name == name })
 }
 
-// ServiceTrust is how Kagi recognizes a service: the address of its public keys, its secret or, while it moves from the
-// secret to the keys, both.
-type ServiceTrust struct {
-	JWKSURI string
-	Secret  string
-}
-
-// BuildServiceApp answers the app of the service in the platform tenant, without its secret.
-func BuildServiceApp(platformID ids.UUID, service Service, trust ServiceTrust, scopes []string) App {
+// BuildServiceApp answers the app of the service in the platform tenant, which proves itself by the keys at jwksURI.
+func BuildServiceApp(platformID ids.UUID, service Service, jwksURI string, scopes []string) App {
 	return App{
 		TenantID: platformID, AppID: service.Name, Kind: AppKindService, DisplayName: service.DisplayName, Scopes: NormalizeScopes(scopes),
-		Enabled: true, ClientJWKSURI: trust.JWKSURI, TakesSecret: trust.Secret != "",
+		Enabled: true, ClientJWKSURI: jwksURI,
 	}
 }
 
 // IsSameService says the app already is what BuildServiceApp answered.
 func (a App) IsSameService(next App) bool {
 	return a.Kind == next.Kind && a.DisplayName == next.DisplayName && a.Enabled == next.Enabled && a.ClientJWKSURI == next.ClientJWKSURI &&
-		a.TakesSecret == next.TakesSecret && slices.Equal(a.Scopes, next.Scopes)
+		slices.Equal(a.Scopes, next.Scopes)
 }

@@ -18,9 +18,6 @@ package object
 // a key published at its jwks_uri.
 const PrivateKeyJwtAuthMethod = "private_key_jwt"
 
-// ClientSecretPostAuthMethod marks a client with published keys that still takes its secret.
-const ClientSecretPostAuthMethod = "client_secret_post"
-
 func getPrivateKeyJwtCredential(application *Application) *FederatedCredential {
 	for _, credential := range application.FederatedCredentials {
 		if credential != nil && credential.Issuer == application.ClientId && credential.Subject == application.ClientId {
@@ -57,22 +54,4 @@ func GetPrivateKeyJwtJwksUri(application *Application) string {
 		return credential.JwksUri
 	}
 	return ""
-}
-
-// SetServiceCredential trusts the keys at jwksUri, none when it is empty, for the application of a service of Kumi.
-// takesSecret says its secret is also accepted, while the service moves from the secret to the keys (ADR 42).
-func SetServiceCredential(application *Application, jwksUri string, takesSecret bool) {
-	SetPrivateKeyJwtCredential(application, jwksUri)
-	application.TokenEndpointAuthMethod = PrivateKeyJwtAuthMethod
-	if takesSecret {
-		application.TokenEndpointAuthMethod = ClientSecretPostAuthMethod
-	}
-}
-
-// GetServiceCredential answers what SetServiceCredential wrote.
-func GetServiceCredential(application *Application) (jwksUri string, takesSecret bool) {
-	if credential := getPrivateKeyJwtCredential(application); credential != nil {
-		jwksUri = credential.JwksUri
-	}
-	return jwksUri, application.TokenEndpointAuthMethod != PrivateKeyJwtAuthMethod
 }

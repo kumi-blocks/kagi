@@ -63,8 +63,6 @@ type App struct {
 	// ClientJWKSURI makes a console or a service authenticate with private_key_jwt by the keys at this address (ADR 29
 	// point C, ADR 42 section 3).
 	ClientJWKSURI string
-	// TakesSecret says a service also authenticates with its client secret.
-	TakesSecret bool
 	// EmitsName puts the user's display name in the console's tokens, as the OIDC name claim (ADR 27 point A).
 	EmitsName bool
 }

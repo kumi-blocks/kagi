@@ -14,25 +14,20 @@ import (
 )
 
 // TestServicesAndCallersEndToEnd follows ADR 42: every token says who it was issued to, the Kanri proves itself by its
-// keys or by its secret and is the same service:kanri, no other app becomes a service, and one that leaves the
-// configuration stops at the next start.
+// keys and is service:kanri, nobody else becomes a service or applies a tenant, and one that leaves the configuration
+// stops at the next start.
 func TestServicesAndCallersEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	bff := startConsoleBFF(t)
-	kanri := startConsoleBFF(t)
-	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("env"),
-		"KAGI_CONSOLE_JWKS_URI="+bff.jwks, "KAGI_SERVICES=kanri="+kanri.jwks,
-	)})
+	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks)})
 
 	const scope = "kagi:tenants:apply"
 	kanriID := f.platform.String() + ".kanri"
-	bySecret := issueKanriToken(t, f)
-	byKeys := kanri.issueServiceToken(t, f, kanriID, scope)
+	kanriToken := issueKanriToken(t, f)
 	platformApp := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:users:read")
 	for name, tc := range map[string]struct{ token, want string }{
-		"the Kanri by its secret": {bySecret, "service:kanri"},
-		"the Kanri by its keys":   {byKeys.AccessToken, "service:kanri"},
-		"an app of the platform":  {platformApp, "app"},
+		"the Kanri":              {kanriToken, "service:kanri"},
+		"an app of the platform": {platformApp, "app"},
 	} {
 		if got := readKumiClaims(t, tc.token).Caller; got != tc.want {
 			t.Errorf("%s calls as %q, want %q", name, got, tc.want)
@@ -40,7 +35,7 @@ func TestServicesAndCallersEndToEnd(t *testing.T) {
 	}
 
 	tenant := ids.NewV7()
-	callAPI(t, f.api, byKeys.AccessToken, http.MethodPut, "/v1/tenants/"+tenant.String(), `{"status":"active","products":["kura"],"version":1}`, http.StatusOK, nil)
+	callAPI(t, f.api, kanriToken, http.MethodPut, "/v1/tenants/"+tenant.String(), `{"status":"active","products":["kura"],"version":1}`, http.StatusOK, nil)
 	person := enterFirstAdmin(t, f, bff, enterOperator(t, f, bff), tenant)
 	if got := readKumiClaims(t, person.token).Caller; got != "person" {
 		t.Errorf("the admin of a customer calls as %q", got)
@@ -75,15 +70,15 @@ func TestAServiceOutOfTheConfigurationStops(t *testing.T) {
 	}
 	execEngineSQL(t, f, `UPDATE kumi_identity.initial_credentials SET issued_by_tenant = $1
 		WHERE user_id::text = (SELECT id FROM "user" WHERE name = 'by-platform')`, f.platform.String())
-	f.restart(t, "KAGI_KANRI_SECRET=")
+	f.restart(t, "KAGI_SERVICES=")
+	waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:users:read")
 	deadline := time.Now().Add(2 * time.Minute)
 	for {
-		status, body := tryToken(f.idp, f.platform.String()+".kanri", kanriSecret, "kagi:tenants:apply")
-		if status != 0 && readAccessToken(status, body) == "" {
+		if f.kanri.issueServiceToken(t, f, f.platform.String()+".kanri", "kagi:tenants:apply").AccessToken == "" {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the Kanri still signs in: %d %s", status, body)
+			t.Fatal("the Kanri still signs in")
 		}
 		time.Sleep(time.Second)
 	}

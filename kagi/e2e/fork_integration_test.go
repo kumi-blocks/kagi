@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -39,7 +40,6 @@ import (
 
 const (
 	platformSecret = "platform-admin-secret-for-the-e2e"
-	kanriSecret    = "kanri-secret-for-the-e2e"
 	bootstrapAdmin = "root"
 	bootstrapEmail = "root@example.com"
 	bootstrapPass  = "correct horse battery staple"
@@ -58,6 +58,8 @@ type fork struct {
 	log      string
 	keysDir  string
 	mailpit  mailpit
+	// kanri has the keys at KAGI_SERVICES, which prove the Kanri.
+	kanri consoleBFF
 }
 
 type mailpit struct {
@@ -226,7 +228,7 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 		t.Fatal(err)
 	}
 
-	mail := startMailpit(t, ctx)
+	mail, kanri := startMailpit(t, ctx), startConsoleBFF(t)
 
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "kagi")
@@ -257,7 +259,7 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 		"KAFKA_BROKERS="+strings.Join(broker.Seeds, ","),
 		"KUMI_INSTALLATION=saas",
 		"KAGI_PLATFORM_ADMIN_SECRET="+platformSecret,
-		"KAGI_KANRI_SECRET="+kanriSecret,
+		"KAGI_SERVICES=kanri="+kanri.jwks,
 		"KAGI_KEYS_RECONCILE_EVERY=2s",
 		"KAGI_KEYS_ACTIVATION_DELAY=3s",
 		"KAGI_CONSOLE_REDIRECT_URIS="+consoleURI,
@@ -306,7 +308,7 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 		}
 	})
 	return startedFork{
-		fork:   fork{idp: idp, api: idp, platform: platform, log: logPath, keysDir: keysDir, mailpit: mail},
+		fork:   fork{idp: idp, api: idp, platform: platform, log: logPath, keysDir: keysDir, mailpit: mail, kanri: kanri},
 		broker: broker, engineDB: buildEngineAdminURL(t, kagiDB.AdminURL), restart: restart,
 	}
 }
@@ -544,10 +546,18 @@ func provisionTenant(t *testing.T, f startedFork, tenant ids.UUID) {
 	}
 }
 
-// issueKanriToken signs in as the only app that applies the state of tenants, which names no scope, as the Kanri does.
+// issueKanriToken signs in as the only service that applies the state of tenants, by its key, as the Kanri does.
 func issueKanriToken(t *testing.T, f startedFork) string {
 	t.Helper()
-	return waitForToken(t, f.idp, f.platform.String()+".kanri", kanriSecret, "")
+	waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:users:read")
+	var token string
+	waitFor(t, "the token of the Kanri", func() error {
+		if token = f.kanri.issueServiceToken(t, f, f.platform.String()+".kanri", "kagi:tenants:apply").AccessToken; token == "" {
+			return errors.New("no token")
+		}
+		return nil
+	})
+	return token
 }
 
 func applyTenantState(t *testing.T, f startedFork, tenant ids.UUID, status string, version int64, want int) {

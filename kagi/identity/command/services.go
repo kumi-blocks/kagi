@@ -15,8 +15,7 @@ func NewReconcileServices(d Deps) *ReconcileServices { return &ReconcileServices
 
 // Execute makes the apps of the services of Kumi in the platform tenant follow the configuration (ADR 42 section 3): it
 // creates or changes the app of a configured service, with the scopes whose callers name it, and disables the one of a
-// service that left the configuration. What stops being trusted, a key address or a secret, also stops the tokens it
-// already got. It is the only writer of these apps and answers how many changed.
+// service that left the configuration. When what proves a service changes, the tokens it already got stop too. It is the only writer of these apps and answers how many changed.
 func (uc *ReconcileServices) Execute(ctx context.Context) (updated int, err error) {
 	ctx, span := startSpan(ctx, "reconcile_services")
 	defer func() { endSpan(span, err) }()
@@ -36,13 +35,13 @@ func (uc *ReconcileServices) Execute(ctx context.Context) (updated int, err erro
 
 func (uc *ReconcileServices) reconcile(ctx context.Context, service domain.Service) (bool, error) {
 	platform := uc.d.Settings.PlatformTenantID
-	trust, configured := uc.d.Settings.Services[service.Name]
+	jwksURI, configured := uc.d.Settings.Services[service.Name]
 	current, err := uc.d.Directory.FindApp(ctx, platform, service.Name)
 	missing := errs.HasCode(err, errs.NotFound)
 	if err != nil && !missing {
 		return false, err
 	}
-	next := domain.BuildServiceApp(platform, service, trust, uc.d.Catalog.ListServiceScopes(service.Name))
+	next := domain.BuildServiceApp(platform, service, jwksURI, uc.d.Catalog.ListServiceScopes(service.Name))
 	switch {
 	case !configured && (missing || !current.Enabled):
 		return false, nil
@@ -50,44 +49,27 @@ func (uc *ReconcileServices) reconcile(ctx context.Context, service domain.Servi
 		current.Enabled = false
 		return true, uc.save(ctx, current, domain.ActionServiceDisabled, uc.d.Directory.UpdateApp, true)
 	case missing:
-		if next.ClientSecret, err = uc.resolveSecret(trust); err != nil {
+		if next.ClientSecret, err = uc.d.generateSecret(); err != nil {
 			return false, err
 		}
 		next.CreatedAt = uc.d.Clock.Now()
 		return true, uc.save(ctx, next, domain.ActionServiceUpdated, uc.d.Directory.AddApp, false)
 	}
-	return uc.update(ctx, current, next, trust)
+	return uc.update(ctx, current, next)
 }
 
-func (uc *ReconcileServices) update(ctx context.Context, current, next domain.App, trust domain.ServiceTrust) (bool, error) {
-	tookSecret := current.TakesSecret || current.Kind != domain.AppKindService
-	secretChanged := tookSecret != next.TakesSecret
-	if next.TakesSecret {
-		same, err := uc.d.Directory.IsAppSecret(ctx, next.TenantID, next.AppID, trust.Secret)
-		if err != nil {
-			return false, err
-		}
-		secretChanged = !same
-	}
-	if !secretChanged && current.IsSameService(next) {
+// update leaves the app with a random secret nobody is told when the keys are not what proved it before.
+func (uc *ReconcileServices) update(ctx context.Context, current, next domain.App) (bool, error) {
+	if current.IsSameService(next) {
 		return false, nil
 	}
-	if secretChanged {
+	if current.ClientJWKSURI == "" {
 		var err error
-		if next.ClientSecret, err = uc.resolveSecret(trust); err != nil {
+		if next.ClientSecret, err = uc.d.generateSecret(); err != nil {
 			return false, err
 		}
 	}
-	distrusted := tookSecret && secretChanged || current.ClientJWKSURI != "" && current.ClientJWKSURI != next.ClientJWKSURI
-	return true, uc.save(ctx, next, domain.ActionServiceUpdated, uc.d.Directory.UpdateApp, distrusted)
-}
-
-// resolveSecret answers a random secret nobody is told for a service that proves itself only with its keys.
-func (uc *ReconcileServices) resolveSecret(trust domain.ServiceTrust) (string, error) {
-	if trust.Secret != "" {
-		return trust.Secret, nil
-	}
-	return uc.d.generateSecret()
+	return true, uc.save(ctx, next, domain.ActionServiceUpdated, uc.d.Directory.UpdateApp, current.ClientJWKSURI != next.ClientJWKSURI)
 }
 
 func (uc *ReconcileServices) save(ctx context.Context, app domain.App, action string, write func(context.Context, domain.App) error, revoke bool) error {

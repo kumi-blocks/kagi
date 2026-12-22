@@ -75,7 +75,7 @@ Na subida, o Kagi ajusta o que está guardado em profiles, pessoas e apps: troca
 
 Todo token de acesso leva `kumi_caller` (ADR 42): `person`, `operator` (uma pessoa do tenant da plataforma), `app` ou `service:<nome>` (um serviço da Kumi). O Kagi calcula o valor num ponto só da emissão, depois dos atributos do app, e não assina um token de acesso sem ele.
 
-Os serviços da Kumi têm um app cada no tenant da plataforma (`<tenant da plataforma>.<nome>`), que só a configuração cria e muda: a cada subida o Kagi compara os apps com `KAGI_SERVICES` e `KAGI_KANRI_SECRET`, dá a cada um os escopos que o citam em `callers` e desativa o de um serviço que saiu da lista. Trocar o endereço das chaves ou o segredo revoga os tokens já emitidos para ele. `/v1/apps` não lista nem muda esses apps.
+Os serviços da Kumi têm um app cada no tenant da plataforma (`<tenant da plataforma>.<nome>`), que só a configuração cria e muda: a cada subida o Kagi compara os apps com `KAGI_SERVICES`, dá a cada um os escopos que o citam em `callers` e desativa o de um serviço que saiu da lista. Um serviço só prova quem é com a própria chave, e trocar o endereço das chaves revoga os tokens já emitidos para ele. `/v1/apps` não lista nem muda esses apps.
 
 ### O segredo de um app
 
@@ -170,8 +170,7 @@ O motor lê `conf/app.conf`. A parte da Kumi lê variáveis de ambiente (`kagi/p
 | `AUTH_REVOCATION_BROKERS`, `AUTH_REVOCATION_TOPIC`, `AUTH_REVOCATION_LOOKBACK` | `KAFKA_BROKERS`, `kagi.access.v1`, `20m` | tópico das revogações e janela relida na subida |
 | `KAFKA_BROKERS` | obrigatória | brokers dos tópicos (o Kagi publica pelo outbox) |
 | `KAGI_PLATFORM_ADMIN_SECRET` | obrigatória | segredo com que o app de administração da plataforma é criado. Depois disso, quem o troca é a rota de [troca do segredo](#o-segredo-de-um-app) |
-| `KAGI_SERVICES` | | os serviços da Kumi que chamam o Kagi com a própria chave (`private_key_jwt`), como `nome=endereço do JWKS`, separados por vírgula: `kanri=https://kanri.example.com/.well-known/jwks.json`. O endereço segue a regra do `KAGI_CONSOLE_JWKS_URI`. Um nome que o Kagi não conhece para a subida |
-| `KAGI_KANRI_SECRET` | | segredo do app do Kanri, aceito junto com a chave dele ou sozinho. O Kanri é o único que chama `PUT /v1/tenants/{tenant_id}`. Uma instalação sem o Kanri (BYOC) não define esta variável nem o põe em `KAGI_SERVICES`: a rota recusa todos. Não pode repetir o `KAGI_PLATFORM_ADMIN_SECRET` |
+| `KAGI_SERVICES` | | os serviços da Kumi que chamam o Kagi com a própria chave (`private_key_jwt`), como `nome=endereço do JWKS`, separados por vírgula: `kanri=https://kanri.example.com/.well-known/jwks.json`. O endereço segue a regra do `KAGI_CONSOLE_JWKS_URI`. Um nome que o Kagi não conhece para a subida. O Kanri é o único que chama `PUT /v1/tenants/{tenant_id}`: uma instalação sem ele (BYOC) não o põe na lista, e a rota não existe |
 | `KAGI_WORKERS` | `relay,rotation` | laços que o processo roda |
 | `KEYS_PROVIDER`, `KEYS_SIGNING_RING`, `KEYS_*` | `KEYS_PROVIDER` e `KEYS_SIGNING_RING` obrigatórias | provedor das chaves de assinatura (`kumi-keys`: local, Vault ou KMS) |
 | `KAGI_KEYS_*` | | ativação, rotação e retirada das chaves |

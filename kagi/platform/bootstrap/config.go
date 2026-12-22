@@ -46,11 +46,9 @@ type Config struct {
 	ConsoleJWKSURI      string `env:"KAGI_CONSOLE_JWKS_URI"`
 	PlatformAdminSecret string `env:"KAGI_PLATFORM_ADMIN_SECRET"`
 	// Services are the services of Kumi that call Kagi with their own key, as name=address of the JWKS, separated by
-	// commas (ADR 42 section 3). Their apps follow this list at every start.
+	// commas (ADR 42 section 3). Their apps follow this list at every start. Without the Kanri there, the only caller of
+	// PUT /v1/tenants/{tenant_id}, everybody is refused on that route.
 	Services map[string]string `env:"KAGI_SERVICES" envKeyValSeparator:"="`
-	// KanriSecret lets the Kanri, the only caller of PUT /v1/tenants/{tenant_id}, also prove itself with a secret. Without
-	// it and without the Kanri in KAGI_SERVICES, every caller is refused there.
-	KanriSecret string `env:"KAGI_KANRI_SECRET"`
 	// IdPPrivateHosts lets the issuer of an oidc provider be on a private network; off, Kagi reads discovery
 	// documents from the Internet only.
 	IdPPrivateHosts bool `env:"KAGI_IDP_PRIVATE_HOSTS" envDefault:"false"`
@@ -261,9 +259,6 @@ func (c Config) Validate() error {
 	if c.PlatformAdminSecret == "" {
 		problems = append(problems, errors.New("KAGI_PLATFORM_ADMIN_SECRET is required"))
 	}
-	if c.KanriSecret != "" && c.KanriSecret == c.PlatformAdminSecret {
-		problems = append(problems, errors.New("KAGI_KANRI_SECRET must not repeat KAGI_PLATFORM_ADMIN_SECRET: whoever holds that one would pass for the Kanri"))
-	}
 	if c.Issuer == "" {
 		problems = append(problems, errors.New("AUTH_ISSUER is required"))
 	}
@@ -320,18 +315,6 @@ func (c Config) checkServices() error {
 		}
 	}
 	return errors.Join(problems...)
-}
-
-// readServices joins the two ways the services of the installation prove themselves.
-func (c Config) readServices() map[string]domain.ServiceTrust {
-	services := map[string]domain.ServiceTrust{}
-	for name, uri := range c.Services {
-		services[name] = domain.ServiceTrust{JWKSURI: uri}
-	}
-	if c.KanriSecret != "" {
-		services[domain.ServiceKanri] = domain.ServiceTrust{JWKSURI: c.Services[domain.ServiceKanri], Secret: c.KanriSecret}
-	}
-	return services
 }
 
 func (c Config) checkConsoleJWKSURI() error {

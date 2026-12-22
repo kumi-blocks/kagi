@@ -58,8 +58,9 @@ ADR 30 phase B; do not bring back pages, static serving or their `/api` routes.
   kept. A person's password is checked only behind `/v1/sign-in`.
 - `readKumiCaller` is the only place that decides `kumi_caller` (ADR 42). It reads columns of the application and the
   organization of the person, never an attribute or a property a tenant can set.
-- The apps of the services of Kumi (`domain.ListServices`) follow `KAGI_SERVICES` and `KAGI_KANRI_SECRET` through
-  `ReconcileServices`, their only writer. Their scopes are the ones that name the service in `callers`.
+- The apps of the services of Kumi (`domain.ListServices`) follow `KAGI_SERVICES` through
+  `ReconcileServices`, their only writer, and prove themselves only with their own key. Their scopes are the ones that
+  name the service in `callers`.
 - The declaration of the scope decides who calls a route (ADR 42): `callers`, `tenant` and the marks in
   `adapters/catalog/scopes.yaml`, enforced by `kumi-auth` before the command. A command never asks who the caller is;
   `TestOnlyKumiAuthTellsCallersApart` fails on it. A route without a scope declares why, with `open` in its operation or

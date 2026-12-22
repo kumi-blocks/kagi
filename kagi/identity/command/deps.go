@@ -31,9 +31,9 @@ type Settings struct {
 	ConsoleJWKSURI string
 	// PlatformAdminSecret is the client secret of the platform tenant's admin app, from the environment.
 	PlatformAdminSecret string
-	// Services are the services of Kumi of this installation, by name, and how each one proves itself (ADR 42 section 3).
-	// Without the Kanri there, nobody applies the state of tenants.
-	Services map[string]domain.ServiceTrust
+	// Services are the services of Kumi of this installation: the address of the public keys of each one, by name (ADR 42
+	// section 3). Without the Kanri there, nobody applies the state of tenants.
+	Services map[string]string
 	// TemporaryPasswordTTL is how long a temporary password Kagi issues signs in before its first change.
 	TemporaryPasswordTTL time.Duration
 	// SignIn are the times and limits of the console's sign-in (ADR 30).

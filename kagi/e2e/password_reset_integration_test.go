@@ -205,7 +205,7 @@ func checkResetAudit(t *testing.T, f startedFork, adminToken string) {
 func TestPasswordResetThroughThePlatformProviderEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	bff := startConsoleBFF(t)
-	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("platform"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks, "KUMI_INSTALLATION=byoc", "KAGI_KANRI_SECRET=")})
+	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("platform"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks, "KUMI_INSTALLATION=byoc", "KAGI_SERVICES=")})
 	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:policies:write kagi:users:read")
 	const rootEmail = "root@example.com"
 

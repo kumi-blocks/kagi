@@ -40,7 +40,7 @@ func TestM2MAppRoundTripsThroughTheApplication(t *testing.T) {
 
 func TestServiceAppRoundTripsThroughTheApplication(t *testing.T) {
 	const jwks = "https://kanri.kumi.test/.well-known/jwks.json"
-	app := domain.BuildServiceApp(tenantID, domain.Service{Name: "kanri", DisplayName: "Kanri"}, domain.ServiceTrust{JWKSURI: jwks, Secret: "s"}, []string{"kagi:tenants:apply"})
+	app := domain.BuildServiceApp(tenantID, domain.Service{Name: "kanri", DisplayName: "Kanri"}, jwks, []string{"kagi:tenants:apply"})
 	m2m := domain.BuildM2MApp(tenantID, "kanri", "Kanri", "s", app.Scopes)
 	o := &object.Application{Owner: adminOwner, Name: app.Name(), ClientId: app.ClientID(), Organization: tenantID.String()}
 	applyApp(o, m2m)
@@ -50,11 +50,6 @@ func TestServiceAppRoundTripsThroughTheApplication(t *testing.T) {
 	got, ok := parseApp(tenantID, o)
 	if !ok || !got.IsSameService(app) || o.KumiService != "kanri" || !slices.Equal(o.GrantTypes, []string{"client_credentials"}) {
 		t.Fatalf("app = %+v, %v, service = %q, grants = %v", got, ok, o.KumiService, o.GrantTypes)
-	}
-	app.TakesSecret = false
-	applyApp(o, app)
-	if got, _ = parseApp(tenantID, o); got.TakesSecret || got.ClientJWKSURI != jwks {
-		t.Fatalf("app = %+v", got)
 	}
 
 	applyApp(o, m2m)

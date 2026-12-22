@@ -71,11 +71,6 @@ func TestConfigNeedsThePlatformTenantAndTheSchema(t *testing.T) {
 	if err := withBucket.Validate(); err != nil {
 		t.Fatalf("a branding bucket refused: %v", err)
 	}
-	withKanri := valid
-	withKanri.KanriSecret = "k"
-	if err := withKanri.Validate(); err != nil {
-		t.Fatalf("a Kanri secret refused: %v", err)
-	}
 	withServices := valid
 	withServices.Services = map[string]string{"kanri": "https://kanri.kumi.test/.well-known/jwks.json"}
 	if err := withServices.Validate(); err != nil {
@@ -94,7 +89,6 @@ func TestConfigNeedsThePlatformTenantAndTheSchema(t *testing.T) {
 		"KAGI_INVITATION_TTL":                                    func(c *Config) { c.InvitationTTL = 8 * 24 * time.Hour },
 		`KAGI_SERVICES has "billing"`:                            func(c *Config) { c.Services = map[string]string{"billing": "https://billing.kumi.test/jwks"} },
 		"the address of kanri in KAGI_SERVICES must be":          func(c *Config) { c.Services = map[string]string{"kanri": "http://kanri.kumi.test/jwks"} },
-		"KAGI_KANRI_SECRET":                                      func(c *Config) { c.KanriSecret = c.PlatformAdminSecret },
 		"TENANCY_TENANT_ID":                                      func(c *Config) { c.PlatformTenantID = "platform" },
 		"DATABASE_SCHEMA":                                        func(c *Config) { c.Schema = "public" },
 		"KAGI_BRANDING_BUCKET":                                   func(c *Config) { c.BrandingBucket = "Kagi_Branding" },

@@ -2,7 +2,6 @@ package directory
 
 import (
 	"context"
-	"crypto/subtle"
 	"slices"
 	"time"
 
@@ -134,17 +133,6 @@ func checkAppFound(app domain.App, found bool, err error) error {
 	return err
 }
 
-func (d *Directory) IsAppSecret(_ context.Context, tenantID ids.UUID, appID, secret string) (bool, error) {
-	app, err := object.GetApplication(buildID(domain.BuildAppName(tenantID, appID)))
-	if err != nil {
-		return false, err
-	}
-	if app == nil || app.Organization != tenantID.String() {
-		return false, errs.Newf(errs.NotFound, "app %s not found", appID)
-	}
-	return subtle.ConstantTimeCompare([]byte(app.ClientSecret), []byte(secret)) == 1, nil
-}
-
 // applyApp writes Kagi's fields. A disabled app keeps its grants: the fork refuses tokens for an application or
 // an organization with sign-in disabled in every grant.
 func applyApp(o *object.Application, app domain.App) {
@@ -164,7 +152,7 @@ func applyApp(o *object.Application, app domain.App) {
 	if app.Kind == domain.AppKindService {
 		tags = []string{tagService}
 		o.KumiService = app.AppID
-		object.SetServiceCredential(o, app.ClientJWKSURI, app.TakesSecret)
+		object.SetPrivateKeyJwtCredential(o, app.ClientJWKSURI)
 	}
 	o.DisplayName = app.DisplayName
 	o.Tags = tags
@@ -219,7 +207,6 @@ func parseApp(tenantID ids.UUID, o *object.Application) (domain.App, bool) {
 		app.Kind = domain.AppKindConsole
 	case o.KumiService != "" && o.KumiService == appID:
 		app.Kind = domain.AppKindService
-		app.ClientJWKSURI, app.TakesSecret = object.GetServiceCredential(o)
 	case slices.Contains(o.Tags, tagM2M):
 		app.Kind = domain.AppKindM2M
 	default:
@@ -243,7 +230,7 @@ func parseApp(tenantID ids.UUID, o *object.Application) (domain.App, bool) {
 			app.EmitsName = true
 		}
 	}
-	if app.Kind == domain.AppKindConsole {
+	if app.Kind != domain.AppKindM2M {
 		app.ClientJWKSURI = object.GetPrivateKeyJwtJwksUri(o)
 	}
 	app.Lockout.MaxFailedSignins = o.FailedSigninLimit

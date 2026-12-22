@@ -44,9 +44,9 @@ func TestADeploymentInsideAClusterPassesItsValidation(t *testing.T) {
 		"DATABASE_URL": "postgres://kagi_app@kumi-pg-rw.kumi.svc.cluster.local:5432/kagi", "DATABASE_APP_ROLE": "kagi_app", "DATABASE_SCHEMA": "kumi",
 		"KAFKA_BROKERS": "redpanda.kumi.svc.cluster.local:9092", "KAGI_BRANDING_BUCKET": "kagi-branding",
 		"KAGI_CONSOLE_URL": "https://console.dev.kumi.example", "KAGI_CONSOLE_REDIRECT_URIS": "https://console.dev.kumi.example/bff/callback",
-		"KAGI_CONSOLE_JWKS_URI":      "http://platform-mado-server.kumi.svc.cluster.local:8080/bff/jwks",
-		"KAGI_SERVICES":              "kanri=http://platform-kanri-server.kumi.svc.cluster.local:8080/.well-known/jwks.json",
-		"KAGI_PLATFORM_ADMIN_SECRET": "a", "KAGI_KANRI_SECRET": "b",
+		"KAGI_CONSOLE_JWKS_URI":         "http://platform-mado-server.kumi.svc.cluster.local:8080/bff/jwks",
+		"KAGI_SERVICES":                 "kanri=http://platform-kanri-server.kumi.svc.cluster.local:8080/.well-known/jwks.json",
+		"KAGI_PLATFORM_ADMIN_SECRET":    "a",
 		"KAGI_BOOTSTRAP_ADMIN_USERNAME": "root", "KAGI_BOOTSTRAP_ADMIN_EMAIL": "root@dev.kumi.example", "KAGI_BOOTSTRAP_ADMIN_PASSWORD": "c",
 		"AUDIT_ACCESS_READS": "kiroku",
 	} {
@@ -59,7 +59,7 @@ func TestADeploymentInsideAClusterPassesItsValidation(t *testing.T) {
 	if err = cfg.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if got := cfg.readServices()["kanri"].JWKSURI; got != "http://platform-kanri-server.kumi.svc.cluster.local:8080/.well-known/jwks.json" {
+	if got := cfg.Services["kanri"]; got != "http://platform-kanri-server.kumi.svc.cluster.local:8080/.well-known/jwks.json" {
 		t.Fatalf("the address of the Kanri = %q", got)
 	}
 }

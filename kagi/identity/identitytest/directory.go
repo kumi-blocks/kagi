@@ -266,19 +266,6 @@ func (c *Directory) changeAppSecret(call string, app domain.App, change func(sto
 	return nil
 }
 
-func (c *Directory) IsAppSecret(_ context.Context, tenantID ids.UUID, appID, secret string) (bool, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if err := c.record("IsAppSecret"); err != nil {
-		return false, err
-	}
-	app, ok := c.Apps[domain.BuildAppName(tenantID, appID)]
-	if !ok {
-		return false, errs.Newf(errs.NotFound, "app %s not found", appID)
-	}
-	return app.ClientSecret == secret, nil
-}
-
 func (c *Directory) ListApps(_ context.Context, tenantID ids.UUID) ([]domain.App, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

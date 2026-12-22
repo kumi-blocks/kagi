@@ -53,7 +53,7 @@ func NewEnv() Env {
 			GenerateSecret: func() (string, error) { return "secret", nil },
 			Settings: command.Settings{
 				PlatformTenantID: PlatformID, MinPasswordLength: 12, MaxProfiles: 50,
-				Services:             map[string]domain.ServiceTrust{domain.ServiceKanri: {Secret: "kanri-secret"}},
+				Services:             map[string]string{domain.ServiceKanri: "https://kanri.kumi.test/.well-known/jwks.json"},
 				Lockout:              domain.Lockout{MaxFailedSignins: 5, Duration: 15 * time.Minute},
 				ConsoleRedirectURIs:  []string{"https://console.kumi.test/callback"},
 				TemporaryPasswordTTL: 72 * time.Hour,
