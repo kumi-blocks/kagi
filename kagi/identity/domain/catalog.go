@@ -25,6 +25,7 @@ const (
 	MarkPlatformOnly = "platform_only"
 	MarkMoney        = "money"
 	MarkStepUp       = "step_up"
+	MarkFreshMFA     = "fresh_mfa"
 	MarkSeparated    = "separated"
 	MarkBaseline     = "baseline"
 )
@@ -48,8 +49,11 @@ type ScopeEntry struct {
 	PlatformOnly bool
 	// Money scopes move money: the products ask DPoP and amr mfa, the console the second factor.
 	Money bool
-	// StepUp scopes make the console ask the second factor before it sends the call.
+	// StepUp scopes ask the second factor of a person whose tenant requires it; an app passes (ADR 40).
 	StepUp bool
+	// FreshMFA scopes ask a recent second factor of every person, whatever the tenant's policy, and refuse an app
+	// (ADR 40).
+	FreshMFA bool
 	// Separated scopes stay out of every system profile and are granted one by one.
 	Separated bool
 	// Baseline scopes are held by every person of a tenant, whatever their profiles: no profile lists them and no
@@ -65,6 +69,8 @@ func (s ScopeEntry) HasMark(mark string) bool {
 		return s.Money
 	case MarkStepUp:
 		return s.StepUp
+	case MarkFreshMFA:
+		return s.FreshMFA
 	case MarkSeparated:
 		return s.Separated
 	case MarkBaseline:

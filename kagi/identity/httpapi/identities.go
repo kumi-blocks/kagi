@@ -264,7 +264,8 @@ type scopeBody struct {
 	Label        scopeLabelBody `json:"label" doc:"The page of the console the scope serves, in English and Portuguese, as the product's contract names it (Kagi's own catalog for kagi scopes)"`
 	PlatformOnly bool           `json:"platform_only" doc:"Granted only in the platform tenant; a customer tenant never sees it"`
 	Money        bool           `json:"money" doc:"Moves money: the products ask a DPoP-bound token and, when the tenant requires it, the second factor"`
-	StepUp       bool           `json:"step_up" doc:"The console asks the second factor before it sends a call that needs it"`
+	StepUp       bool           `json:"step_up" doc:"A person's call needs a token that proves the second factor (amr mfa) when the tenant requires it; an app's passes"`
+	FreshMFA     bool           `json:"fresh_mfa" doc:"A person's call needs a recent second factor (amr mfa and auth_time), whatever the tenant's policy; an app's is refused"`
 	Separated    bool           `json:"separated" doc:"Out of every system profile; granted scope by scope"`
 	Baseline     bool           `json:"baseline" doc:"Held by every person of the tenant whatever their profiles; no profile or person write grants or revokes it"`
 }
@@ -761,7 +762,7 @@ func (r registrar) toScopeCatalog(platform bool) *scopeCatalogOutput {
 		scopes := mapList(m.Scopes, func(s domain.ScopeEntry) scopeBody {
 			return scopeBody{
 				Name: s.Name, Description: s.Description, Label: scopeLabelBody{En: s.Label.En, Pt: s.Label.Pt},
-				PlatformOnly: s.PlatformOnly, Money: s.Money, StepUp: s.StepUp, Separated: s.Separated, Baseline: s.Baseline,
+				PlatformOnly: s.PlatformOnly, Money: s.Money, StepUp: s.StepUp, FreshMFA: s.FreshMFA, Separated: s.Separated, Baseline: s.Baseline,
 			}
 		})
 		return moduleBody{Module: m.Name, Block: m.Block, Scopes: scopes}

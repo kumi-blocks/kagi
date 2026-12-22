@@ -16,6 +16,10 @@ x-kumi-scopes:
       label: {pt: Coisas, en: Things}
       description: Change things
       name: p:things:write
+    - name: p:plans:write
+      description: Change plans
+      label: {en: Plans, pt: Planos}
+      marks: [platform_only, fresh_mfa]
     - name: p:things:read
       description: "Read things: all of them"
       label: {en: Things, pt: Coisas}
@@ -34,6 +38,14 @@ scopes:
     marks:
       - money
       - step_up
+  - name: p:plans:write
+    description: Change plans
+    label:
+      en: Plans
+      pt: Planos
+    marks:
+      - platform_only
+      - fresh_mfa
   - name: p:things:read
     description: 'Read things: all of them'
     label:
@@ -55,6 +67,7 @@ func TestExtractRendersTheBlockInOneForm(t *testing.T) {
 	}
 	want := []domain.ScopeEntry{
 		{Name: "p:things:write", Description: "Change things", Label: domain.ScopeLabel{En: "Things", Pt: "Coisas"}, Money: true, StepUp: true},
+		{Name: "p:plans:write", Description: "Change plans", Label: domain.ScopeLabel{En: "Plans", Pt: "Planos"}, PlatformOnly: true, FreshMFA: true},
 		{Name: "p:things:read", Description: "Read things: all of them", Label: domain.ScopeLabel{En: "Things", Pt: "Coisas"}},
 	}
 	if product.Module != "p" || !slices.Equal(product.ListScopes(), want) {

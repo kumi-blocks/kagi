@@ -1191,6 +1191,9 @@ components:
           type: boolean
         description:
           type: string
+        fresh_mfa:
+          description: A person's call needs a recent second factor (amr mfa and auth_time), whatever the tenant's policy; an app's is refused
+          type: boolean
         label:
           $ref: "#/components/schemas/ScopeLabelBody"
           description: The page of the console the scope serves, in English and Portuguese, as the product's contract names it (Kagi's own catalog for kagi scopes)
@@ -1206,7 +1209,7 @@ components:
           description: Out of every system profile; granted scope by scope
           type: boolean
         step_up:
-          description: The console asks the second factor before it sends a call that needs it
+          description: A person's call needs a token that proves the second factor (amr mfa) when the tenant requires it; an app's passes
           type: boolean
       required:
         - name
@@ -1215,6 +1218,7 @@ components:
         - platform_only
         - money
         - step_up
+        - fresh_mfa
         - separated
         - baseline
       type: object

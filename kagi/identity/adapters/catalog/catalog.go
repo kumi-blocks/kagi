@@ -38,6 +38,7 @@ type file struct {
 			PlatformOnly bool `yaml:"platform_only"`
 			Money        bool `yaml:"money"`
 			StepUp       bool `yaml:"step_up"`
+			FreshMFA     bool `yaml:"fresh_mfa"`
 			Separated    bool `yaml:"separated"`
 		} `yaml:"scopes"`
 	} `yaml:"modules"`
@@ -90,7 +91,7 @@ func Parse(data []byte, products fs.FS) (*domain.Catalog, error) {
 		for _, s := range m.Scopes {
 			module.Scopes = append(module.Scopes, domain.ScopeEntry{
 				Name: s.Name, Description: s.Description, Label: domain.ScopeLabel{En: s.Label.En, Pt: s.Label.Pt},
-				PlatformOnly: s.PlatformOnly, Money: s.Money, StepUp: s.StepUp, Separated: s.Separated,
+				PlatformOnly: s.PlatformOnly, Money: s.Money, StepUp: s.StepUp, FreshMFA: s.FreshMFA, Separated: s.Separated,
 			})
 		}
 		modules = append(modules, module)

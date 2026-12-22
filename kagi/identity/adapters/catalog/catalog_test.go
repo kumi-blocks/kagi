@@ -358,3 +358,29 @@ func TestEveryPersonReadsTheirOwnTenant(t *testing.T) {
 		}
 	}
 }
+
+// TestProfileRulesReadTheFreshMFAMark lets a product declare fresh_mfa (ADR 40): the scope keeps its other marks, a rule
+// may include or exclude by it, and the platform-operator still takes it by platform_only.
+func TestProfileRulesReadTheFreshMFAMark(t *testing.T) {
+	const hand = "modules: [{module: p, block: p, contract: p}, {module: a, block: a, scopes: [{name: 'a:b:write', fresh_mfa: true}, {name: 'a:b:read'}]}]\n" +
+		"profiles:\n" +
+		"  - {name: tenant-admin, include: {modules: ['*']}, exclude: {marks: [platform_only, fresh_mfa]}}\n" +
+		"  - {name: platform-operator, include: {marks: [platform_only]}}\n" +
+		"  - {name: fresh, include: {marks: [fresh_mfa]}}"
+	const product = "module: p\nscopes:\n" +
+		"  - {name: 'p:plans:write', description: Change plans, label: {en: Plans, pt: Planos}, marks: [platform_only, fresh_mfa]}\n"
+	c, err := Parse([]byte(hand), fstest.MapFS{"p.yaml": {Data: []byte(product)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := c.FindScope("p:plans:write"); !s.FreshMFA || !s.PlatformOnly || s.StepUp {
+		t.Fatalf("p:plans:write = %+v", s)
+	}
+	for name, want := range map[string][]string{
+		"tenant-admin": {"a:b:read"}, "platform-operator": {"p:plans:write"}, "fresh": {"a:b:write", "p:plans:write"},
+	} {
+		if p, _ := c.FindProfile(name); !slices.Equal(p.Scopes, want) {
+			t.Errorf("%s = %v, want %v", name, p.Scopes, want)
+		}
+	}
+}
