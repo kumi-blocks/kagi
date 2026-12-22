@@ -1,9 +1,12 @@
 package contract
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 )
@@ -70,7 +73,7 @@ func TestExtractRendersTheBlockInOneForm(t *testing.T) {
 		{Name: "p:plans:write", Description: "Change plans", Label: domain.ScopeLabel{En: "Plans", Pt: "Planos"}, PlatformOnly: true, FreshMFA: true},
 		{Name: "p:things:read", Description: "Read things: all of them", Label: domain.ScopeLabel{En: "Things", Pt: "Coisas"}},
 	}
-	if product.Module != "p" || !slices.Equal(product.ListScopes(), want) {
+	if product.Module != "p" || !reflect.DeepEqual(product.ListScopes(), want) {
 		t.Fatalf("product = %+v", product)
 	}
 }
@@ -92,6 +95,60 @@ func TestExtractRejectsBlocksTheCatalogCannotTake(t *testing.T) {
 		"unknown root key": strings.Replace(document, "  module: p\n", "  module: p\n  profiles: []\n", 1),
 	}
 	for name, data := range cases {
+		if _, err := Extract([]byte(data)); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
+const declaredDocument = `x-kumi-scopes:
+  module: p
+  scopes:
+    - {name: p:things:write, description: Change things, label: {en: Things, pt: Coisas}, marks: [step_up], tenant: own, grants: credential, callers: [person, app]}
+    - {name: p:tenants:apply, description: Apply a tenant, label: {en: Tenants, pt: Tenants}, callers: ["service:kanri"], tenant: customers}
+`
+
+func TestExtractKeepsWhoMayHoldEachScope(t *testing.T) {
+	got, err := Extract([]byte(declaredDocument))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `    callers:
+      - person
+      - app
+    tenant: own
+    grants: credential
+    marks:
+      - step_up
+`
+	if !strings.Contains(string(got), want) {
+		t.Fatalf("generated:\n%s", got)
+	}
+	product, err := Parse(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopes := product.ListScopes()
+	if !slices.Equal(scopes[0].Callers, []auth.Caller{auth.CallerPerson, auth.CallerApp}) || scopes[0].Tenant != auth.ReachOwn || scopes[0].Grants != auth.GrantCredential ||
+		!slices.Equal(scopes[1].Callers, []auth.Caller{"service:kanri"}) || scopes[1].Tenant != auth.ReachCustomers {
+		t.Fatalf("scopes = %+v", scopes)
+	}
+}
+
+func TestExtractRejectsABrokenDeclarationOfAccess(t *testing.T) {
+	cases := map[string]string{
+		"half declared":   strings.Replace(declaredDocument, `, callers: ["service:kanri"], tenant: customers`, "", 1),
+		"no tenant":       strings.Replace(declaredDocument, ", tenant: customers", "", 1),
+		"unknown caller":  strings.Replace(declaredDocument, "[person, app]", "[person, robot]", 1),
+		"unknown tenant":  strings.Replace(declaredDocument, "tenant: own", "tenant: any", 1),
+		"unknown grants":  strings.Replace(declaredDocument, "grants: credential", "grants: money", 1),
+		"unknown service": strings.Replace(declaredDocument, "service:kanri", "service:billing", 1),
+		"broken rule":     strings.Replace(declaredDocument, "tenant: customers", "tenant: own", 1),
+	}
+	for name, data := range cases {
+		if data == declaredDocument {
+			t.Fatalf("%s changes nothing", name)
+		}
 		if _, err := Extract([]byte(data)); err == nil {
 			t.Errorf("%s: no error", name)
 		}

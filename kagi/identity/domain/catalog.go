@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 )
 
@@ -59,6 +60,44 @@ type ScopeEntry struct {
 	// Baseline scopes are held by every person of a tenant, whatever their profiles: no profile lists them and no
 	// write grants or revokes them.
 	Baseline bool
+	// Callers, Tenant and Grants are who may hold and use the scope, on whose tenant, and what it gives to somebody else
+	// (ADR 42). A contract declares them on every scope or on none.
+	Callers []auth.Caller
+	Tenant  auth.Reach
+	Grants  auth.Grant
+}
+
+// ToRule answers the access rule of the scope, as kumi-auth checks and enforces it.
+func (s ScopeEntry) ToRule() auth.Scope {
+	rule := auth.Scope{Name: auth.Permission(s.Name), Callers: s.Callers, Tenant: s.Tenant, Grants: s.Grants}
+	for _, mark := range []string{MarkMoney, MarkStepUp, MarkFreshMFA, MarkPlatformOnly, MarkSeparated} {
+		if s.HasMark(mark) {
+			rule.Marks = append(rule.Marks, mark)
+		}
+	}
+	return rule
+}
+
+func (s ScopeEntry) declaresAccess() bool {
+	return len(s.Callers) > 0 || s.Tenant != "" || s.Grants != ""
+}
+
+// ResolveAccess checks the declared access rule and answers the scope with what it implies: one that takes neither a
+// person nor an app is granted only in the platform tenant. A scope without a rule stays as it is.
+func (s ScopeEntry) ResolveAccess() (ScopeEntry, error) {
+	if !s.declaresAccess() {
+		return s, nil
+	}
+	if err := s.ToRule().Validate(); err != nil {
+		return ScopeEntry{}, err
+	}
+	for _, caller := range s.Callers {
+		if name, ok := caller.ReadService(); ok && !IsKnownService(name) {
+			return ScopeEntry{}, fmt.Errorf("scope %s takes %s, which is not a service of Kumi Kagi knows", s.Name, caller)
+		}
+	}
+	s.PlatformOnly = !slices.Contains(s.Callers, auth.CallerPerson) && !slices.Contains(s.Callers, auth.CallerApp)
+	return s, nil
 }
 
 func (s ScopeEntry) HasMark(mark string) bool {
@@ -136,7 +175,12 @@ func NewCatalog(modules []Module, profiles []Profile) (*Catalog, error) {
 		if m.Name == "" || m.Block == "" {
 			return nil, fmt.Errorf("catalog: module %q needs a name and a block", m.Name)
 		}
-		for _, s := range m.Scopes {
+		for i, s := range m.Scopes {
+			s, err := s.ResolveAccess()
+			if err != nil {
+				return nil, fmt.Errorf("catalog: %w", err)
+			}
+			m.Scopes[i] = s
 			if _, dup := c.blocks[s.Name]; dup {
 				return nil, fmt.Errorf("catalog: scope %s listed twice", s.Name)
 			}
@@ -223,6 +267,33 @@ func (c *Catalog) IsSystemProfile(name string) bool {
 func (c *Catalog) FindScope(name string) (ScopeEntry, bool) {
 	s, ok := c.entries[name]
 	return s, ok
+}
+
+// ListRules answers the access rules of the scopes that declare one.
+func (c *Catalog) ListRules() []auth.Scope {
+	var rules []auth.Scope
+	for _, m := range c.modules {
+		for _, s := range m.Scopes {
+			if s.declaresAccess() {
+				rules = append(rules, s.ToRule())
+			}
+		}
+	}
+	return rules
+}
+
+// ListServiceScopes answers the scopes whose callers have the service, which are all its app holds.
+func (c *Catalog) ListServiceScopes(service string) []string {
+	var scopes []string
+	for _, rule := range c.ListRules() {
+		if slices.ContainsFunc(rule.Callers, func(caller auth.Caller) bool {
+			name, ok := caller.ReadService()
+			return ok && name == service
+		}) {
+			scopes = append(scopes, string(rule.Name))
+		}
+	}
+	return NormalizeScopes(scopes)
 }
 
 // FindBlock answers the block of a scope of the catalog.

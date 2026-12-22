@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
@@ -27,11 +28,16 @@ type Product struct {
 }
 
 type Scope struct {
-	Name        string   `yaml:"name"`
-	Description string   `yaml:"description"`
-	Label       Label    `yaml:"label"`
-	Marks       []string `yaml:"marks,omitempty"`
+	Name        string        `yaml:"name"`
+	Description string        `yaml:"description"`
+	Label       Label         `yaml:"label"`
+	Callers     []auth.Caller `yaml:"callers,omitempty"`
+	Tenant      auth.Reach    `yaml:"tenant,omitempty"`
+	Grants      auth.Grant    `yaml:"grants,omitempty"`
+	Marks       []string      `yaml:"marks,omitempty"`
 }
+
+func (s Scope) declaresAccess() bool { return len(s.Callers) > 0 || s.Tenant != "" || s.Grants != "" }
 
 type Label struct {
 	En string `yaml:"en"`
@@ -91,6 +97,7 @@ func (p Product) validate() error {
 		return errors.New("the block declares no scope")
 	}
 	seen := map[string]bool{}
+	declares := slices.ContainsFunc(p.Scopes, Scope.declaresAccess)
 	for _, s := range p.Scopes {
 		parts := strings.Split(s.Name, ":")
 		switch {
@@ -102,6 +109,8 @@ func (p Product) validate() error {
 			return fmt.Errorf("scope %s needs a description", s.Name)
 		case s.Label.En == "" || s.Label.Pt == "":
 			return fmt.Errorf("scope %s needs a label in en and pt", s.Name)
+		case declares && !s.declaresAccess():
+			return fmt.Errorf("scope %s declares no callers and tenant, and other scopes of the block do", s.Name)
 		}
 		seen[s.Name] = true
 		for i, mark := range s.Marks {
@@ -109,20 +118,27 @@ func (p Product) validate() error {
 				return fmt.Errorf("scope %s has the unknown or repeated mark %q", s.Name, mark)
 			}
 		}
+		if _, err := s.toEntry().ResolveAccess(); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
-// ListScopes answers the scopes as entries of the catalog.
+func (s Scope) toEntry() domain.ScopeEntry {
+	return domain.ScopeEntry{
+		Name: s.Name, Description: s.Description, Label: domain.ScopeLabel{En: s.Label.En, Pt: s.Label.Pt},
+		PlatformOnly: slices.Contains(s.Marks, domain.MarkPlatformOnly), Money: slices.Contains(s.Marks, domain.MarkMoney),
+		StepUp: slices.Contains(s.Marks, domain.MarkStepUp), FreshMFA: slices.Contains(s.Marks, domain.MarkFreshMFA),
+		Separated: slices.Contains(s.Marks, domain.MarkSeparated), Callers: s.Callers, Tenant: s.Tenant, Grants: s.Grants,
+	}
+}
+
+// ListScopes answers the scopes as entries of the catalog, which resolves the access each one declares.
 func (p Product) ListScopes() []domain.ScopeEntry {
 	scopes := make([]domain.ScopeEntry, 0, len(p.Scopes))
 	for _, s := range p.Scopes {
-		scopes = append(scopes, domain.ScopeEntry{
-			Name: s.Name, Description: s.Description, Label: domain.ScopeLabel{En: s.Label.En, Pt: s.Label.Pt},
-			PlatformOnly: slices.Contains(s.Marks, domain.MarkPlatformOnly), Money: slices.Contains(s.Marks, domain.MarkMoney),
-			StepUp: slices.Contains(s.Marks, domain.MarkStepUp), FreshMFA: slices.Contains(s.Marks, domain.MarkFreshMFA),
-			Separated: slices.Contains(s.Marks, domain.MarkSeparated),
-		})
+		scopes = append(scopes, s.toEntry())
 	}
 	return scopes
 }

@@ -4,8 +4,10 @@
 # baseline and the profiles are kept here. The marks of a scope: platform_only is granted only in the platform tenant
 # (ADR 26 part B); money moves money (DPoP and amr mfa in the products); step_up asks a person for the second factor when
 # the tenant requires it, and lets an app pass; fresh_mfa asks every person for a recent second factor and refuses an app
-# (ADR 40); separated stays out of every system profile. A baseline scope is held by every person of a tenant, whatever
-# their profiles, so no profile lists it and no write grants or revokes it.
+# (ADR 40); separated stays out of every system profile. callers, tenant and grants say who may hold and use the scope,
+# on whose tenant, and what it gives to somebody else (ADR 42); the app of a service holds the scopes that name it. A
+# baseline scope is held by every person of a tenant, whatever their profiles, so no profile lists it and no write grants
+# or revokes it.
 modules:
   - {module: kura, block: kura, contract: kura}
   - {module: nagare, block: nagare, contract: nagare}
@@ -33,7 +35,7 @@ modules:
       - {name: "kagi:branding:read", description: "Read the branding of the tenant", label: {en: "Brand", pt: "Marca"}}
       - {name: "kagi:branding:write", description: "Change the branding of the tenant", label: {en: "Brand", pt: "Marca"}, step_up: true}
       - {name: "kagi:audit:read", description: "Read the audit log of the tenant", label: {en: "Audit trail", pt: "Trilha de auditoria"}}
-      - {name: "kagi:tenants:write", description: "Apply the state of a tenant from the Kanri and release an email domain a tenant verified (platform operators only)", label: {en: "Tenants", pt: "Tenants"}, platform_only: true}
+      - {name: "kagi:tenants:write", description: "Apply the state of a tenant from the Kanri and release an email domain a tenant verified (platform operators only)", label: {en: "Tenants", pt: "Tenants"}, callers: [operator, "service:kanri"], tenant: customers, platform_only: true}
       - {name: "kagi:tenants:onboard", description: "Onboard the first people of a customer tenant and follow their first sign-in (platform operators only)", label: {en: "Tenants", pt: "Tenants"}, platform_only: true, step_up: true}
       - {name: "kagi:keys:read", description: "List the access token signing keys (platform operators only)", label: {en: "Signing keys", pt: "Chaves de assinatura"}, platform_only: true}
       - {name: "kagi:keys:write", description: "Rotate the access token signing key (platform operators only)", label: {en: "Signing keys", pt: "Chaves de assinatura"}, platform_only: true, step_up: true}

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -238,7 +239,7 @@ func TestParseJoinsTheProductFilesWithTheHandCatalog(t *testing.T) {
 		{Name: "p:things:write", Description: "Change things", Label: domain.ScopeLabel{En: "Things", Pt: "Coisas"}, Money: true},
 		{Name: "p:all:read", Description: "Read everything", Label: domain.ScopeLabel{En: "All", Pt: "Tudo"}, PlatformOnly: true, StepUp: true},
 	}
-	if !slices.Equal(modules[0].Scopes, want) {
+	if !reflect.DeepEqual(modules[0].Scopes, want) {
 		t.Fatalf("scopes of the product = %+v", modules[0].Scopes)
 	}
 	admin, _ := c.FindProfile(domain.ProfileTenantAdmin)
@@ -419,5 +420,35 @@ func TestProfileRulesReadTheFreshMFAMark(t *testing.T) {
 		if p, _ := c.FindProfile(name); !slices.Equal(p.Scopes, want) {
 			t.Errorf("%s = %v, want %v", name, p.Scopes, want)
 		}
+	}
+}
+
+// TestAScopeOfNoPersonAndNoAppStaysInThePlatform reads the callers of ADR 42: a scope that takes neither a person nor an
+// app never reaches a customer, with or without the platform_only mark, and the app of a service gets the ones that name it.
+func TestAScopeOfNoPersonAndNoAppStaysInThePlatform(t *testing.T) {
+	const hand = "modules: [{module: p, block: p, contract: p}]\nprofiles: [{name: tenant-admin, include: {modules: ['*']}, exclude: {marks: [platform_only]}}]"
+	const product = "module: p\nscopes:\n" +
+		"  - {name: 'p:things:read', description: Read things, label: {en: Things, pt: Coisas}, callers: [person, app], tenant: own}\n" +
+		"  - {name: 'p:plans:read', description: Read plans, label: {en: Plans, pt: Planos}, callers: [operator], tenant: installation}\n" +
+		"  - {name: 'p:tenants:apply', description: Apply tenants, label: {en: Tenants, pt: Tenants}, callers: ['service:kanri'], tenant: customers}\n"
+	c, err := Parse([]byte(hand), fstest.MapFS{"p.yaml": {Data: []byte(product)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.ComputeEffectiveScopes(nil, []string{"p:things:read", "p:plans:read", "p:tenants:apply"}, false); !slices.Equal(got, []string{"p:things:read"}) {
+		t.Fatalf("a customer holds %v", got)
+	}
+	if got := c.ListServiceScopes(domain.ServiceKanri); !slices.Equal(got, []string{"p:tenants:apply"}) || len(c.ListServiceScopes("billing")) != 0 {
+		t.Fatalf("the Kanri holds %v", got)
+	}
+}
+
+func TestTheKanriHoldsOnlyTheStateOfTenants(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.ListServiceScopes(domain.ServiceKanri); !slices.Equal(got, []string{"kagi:tenants:write"}) {
+		t.Fatalf("the Kanri holds %v", got)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/adapters/catalog/contract"
@@ -35,11 +36,14 @@ type file struct {
 				En string `yaml:"en"`
 				Pt string `yaml:"pt"`
 			} `yaml:"label"`
-			PlatformOnly bool `yaml:"platform_only"`
-			Money        bool `yaml:"money"`
-			StepUp       bool `yaml:"step_up"`
-			FreshMFA     bool `yaml:"fresh_mfa"`
-			Separated    bool `yaml:"separated"`
+			Callers      []auth.Caller `yaml:"callers"`
+			Tenant       auth.Reach    `yaml:"tenant"`
+			Grants       auth.Grant    `yaml:"grants"`
+			PlatformOnly bool          `yaml:"platform_only"`
+			Money        bool          `yaml:"money"`
+			StepUp       bool          `yaml:"step_up"`
+			FreshMFA     bool          `yaml:"fresh_mfa"`
+			Separated    bool          `yaml:"separated"`
 		} `yaml:"scopes"`
 	} `yaml:"modules"`
 	Baseline []string `yaml:"baseline"`
@@ -92,6 +96,7 @@ func Parse(data []byte, products fs.FS) (*domain.Catalog, error) {
 			module.Scopes = append(module.Scopes, domain.ScopeEntry{
 				Name: s.Name, Description: s.Description, Label: domain.ScopeLabel{En: s.Label.En, Pt: s.Label.Pt},
 				PlatformOnly: s.PlatformOnly, Money: s.Money, StepUp: s.StepUp, FreshMFA: s.FreshMFA, Separated: s.Separated,
+				Callers: s.Callers, Tenant: s.Tenant, Grants: s.Grants,
 			})
 		}
 		modules = append(modules, module)
