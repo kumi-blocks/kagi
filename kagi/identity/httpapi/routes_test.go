@@ -360,9 +360,8 @@ func TestAppsAPI(t *testing.T) {
 		t.Fatal("secret answered twice")
 	}
 	s.call("GET", "/v1/apps/console", "", token).expect(t, 400, "KUMI-0001")
-	s.call("GET", "/v1/apps/admin", "", token).expect(t, 200, "")
 	list := s.call("GET", "/v1/apps", "", token).expect(t, 200, "")
-	if len(list.body["data"].([]any)) != 2 {
+	if len(list.body["data"].([]any)) != 1 {
 		t.Fatalf("apps = %v", list.body)
 	}
 	s.call("PUT", "/v1/apps/"+appID+"/scopes", `{"scopes":["nope:x:y"]}`, token).expect(t, 400, "KAGI-0003")

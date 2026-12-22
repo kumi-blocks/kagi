@@ -139,10 +139,10 @@ func TestPlatformProfilesHoldOnlyPlatformScopes(t *testing.T) {
 	if !ok {
 		t.Fatal("platform-viewer profile missing")
 	}
-	if !slices.Equal(platformViewer.Scopes, []string{"kagi:audit:read", "kagi:keys:read", "kanri:licenses:read", "kanri:plans:read", "kanri:tenants:read"}) {
+	if !slices.Equal(platformViewer.Scopes, []string{"kagi:audit:read", "kagi:keys:read", "kagi:operators:read", "kanri:licenses:read", "kanri:plans:read", "kanri:tenants:read"}) {
 		t.Fatalf("platform-viewer = %v", platformViewer.Scopes)
 	}
-	if len(operator.Scopes) != 13 || !slices.Contains(operator.Scopes, "kagi:audit:read") || !slices.Contains(operator.Scopes, "kanri:licenses:issue") || !operator.PlatformOnly || !platformViewer.PlatformOnly {
+	if len(operator.Scopes) != 16 || !slices.Contains(operator.Scopes, "kagi:audit:read") || !slices.Contains(operator.Scopes, "kanri:licenses:issue") || !operator.PlatformOnly || !platformViewer.PlatformOnly {
 		t.Fatalf("platform-operator = %v", operator.Scopes)
 	}
 	if got := c.ListProfiles(false); slices.ContainsFunc(got, func(p domain.Profile) bool { return p.PlatformOnly }) {

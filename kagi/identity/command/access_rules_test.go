@@ -184,7 +184,7 @@ func TestTheStoredGrantsFollowTheCatalog(t *testing.T) {
 			t.Errorf("%s = %v, want %v", name, c.got, c.want)
 		}
 	}
-	if len(env.Store.Audit) != 5 || env.Store.Audit[0].Actor.Channel != domain.ChannelWorker {
+	if len(env.Store.Audit) != 4 || env.Store.Audit[0].Actor.Channel != domain.ChannelWorker {
 		t.Fatalf("audit = %+v", env.Store.Audit)
 	}
 	if updated, err := migrate.Execute(context.Background()); err != nil || updated != 0 {
