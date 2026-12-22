@@ -1,6 +1,6 @@
 # Kagi
 
-O Kagi é o serviço de identidade da Kumi. Ele emite os tokens que todo serviço da Kumi aceita (o produto Kura, as extensões Nagare e Kiroku, o Kanri) e guarda as pessoas, os apps, os profiles e as políticas de login de cada tenant. O console (Mado) entra e administra o tenant pela API `/v1` do Kagi.
+O Kagi (鍵, chave) é o serviço de identidade da Kumi. Ele emite os tokens que todo serviço da Kumi aceita (o produto Kura, as extensões Nagare e Kiroku, o Kanri) e guarda as pessoas, os apps, os profiles e as políticas de login de cada tenant. O console (Mado) entra e administra o tenant pela API `/v1` do Kagi.
 
 ## Objetivo
 
