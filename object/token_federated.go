@@ -43,11 +43,15 @@ const (
 	federatedKeySetMaxAge      = time.Hour
 	federatedKeySetMinInterval = time.Minute
 	federatedTokenLeeway       = time.Minute
+	federatedFetchTimeout      = 5 * time.Second
 )
 
 var federatedSigningMethods = []string{"RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "EdDSA"}
 
+// federatedKeySet is the cached JWKS of one issuer. Its mutex is held while the set is fetched, so an issuer that does
+// not answer delays only its own tokens.
 type federatedKeySet struct {
+	mutex     sync.Mutex
 	keySet    *jose.JSONWebKeySet
 	fetchedAt time.Time
 }
@@ -57,13 +61,26 @@ var (
 	federatedKeySetMutex sync.Mutex
 )
 
+func getFederatedKeySet(credential *FederatedCredential) *federatedKeySet {
+	federatedKeySetMutex.Lock()
+	defer federatedKeySetMutex.Unlock()
+
+	cacheKey := credential.Issuer + "|" + credential.JwksUri
+	cached := federatedKeySetCache[cacheKey]
+	if cached == nil {
+		cached = &federatedKeySet{}
+		federatedKeySetCache[cacheKey] = cached
+	}
+	return cached
+}
+
 // fetchFederatedJson only reaches the Internet for a client that registered itself, as anyone can set its jwks_uri
 func fetchFederatedJson(url string, v interface{}, internetOnly bool) error {
 	if !strings.HasPrefix(url, "https://") && !strings.HasPrefix(url, "http://") {
 		return fmt.Errorf("invalid URL: %s", url)
 	}
 
-	client := proxy.GetHttpClient(url)
+	client := &http.Client{Transport: proxy.GetHttpClient(url).Transport, Timeout: federatedFetchTimeout}
 	if internetOnly {
 		client = util.NewInternetOnlyHttpClient(30 * time.Second)
 	}
@@ -138,12 +155,11 @@ func findFederatedKey(keySet *jose.JSONWebKeySet, kid string) interface{} {
 // getFederatedKey reads the issuer's JWKS through a cache. An unknown key ID refetches the set,
 // at most once per minute, so a rotated key is picked up without waiting for the cache to expire.
 func getFederatedKey(credential *FederatedCredential, kid string, internetOnly bool) (interface{}, error) {
-	federatedKeySetMutex.Lock()
-	defer federatedKeySetMutex.Unlock()
+	cached := getFederatedKeySet(credential)
+	cached.mutex.Lock()
+	defer cached.mutex.Unlock()
 
-	cacheKey := credential.Issuer + "|" + credential.JwksUri
-	cached := federatedKeySetCache[cacheKey]
-	if cached != nil && time.Since(cached.fetchedAt) < federatedKeySetMaxAge {
+	if cached.keySet != nil && time.Since(cached.fetchedAt) < federatedKeySetMaxAge {
 		key := findFederatedKey(cached.keySet, kid)
 		if key != nil {
 			return key, nil
@@ -157,7 +173,7 @@ func getFederatedKey(credential *FederatedCredential, kid string, internetOnly b
 	if err != nil {
 		return nil, err
 	}
-	federatedKeySetCache[cacheKey] = &federatedKeySet{keySet: keySet, fetchedAt: time.Now()}
+	cached.keySet, cached.fetchedAt = keySet, time.Now()
 
 	key := findFederatedKey(keySet, kid)
 	if key == nil {
