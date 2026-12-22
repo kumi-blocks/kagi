@@ -125,7 +125,7 @@ func requireToken(verifier *auth.Verifier, logger *slog.Logger, next http.Handle
 }
 
 func writeProblem(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err error) {
-	if werr := errs.WriteProblem(w, errs.ToProblem(err, r.URL.Path, "")); werr != nil {
+	if werr := errs.WriteProblem(w, errs.ToProblem(err, r.URL.Path, readTraceID(r.Context()))); werr != nil {
 		logger.WarnContext(r.Context(), "write problem response failed", "error", werr)
 	}
 }
