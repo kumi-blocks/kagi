@@ -110,7 +110,8 @@ func TestOnlyAWholeTenantAdminChangesHowTheTenantSignsIn(t *testing.T) {
 	person := env.Directory.Users[partialID]
 	person.EffectiveScopes = slices.DeleteFunc(slices.Clone(person.EffectiveScopes), func(s string) bool { return s == "kura:transactions:write" })
 	env.Directory.Users[partialID] = person
-	adminApp := env.Directory.Apps[domain.BuildAppName(identitytest.TenantID, domain.AdminAppID)]
+	adminApp := domain.BuildM2MApp(identitytest.TenantID, "erp", "ERP", "s", env.Directory.Users[partialID].EffectiveScopes)
+	env.Directory.Apps[adminApp.Name()] = adminApp
 	app := domain.Actor{Subject: adminApp.ClientID(), ClientID: adminApp.ClientID(), TenantID: identitytest.TenantID, Caller: auth.CallerApp, Channel: domain.ChannelAPI}
 
 	changes := map[string]func(actor domain.Actor) error{
@@ -167,22 +168,16 @@ func TestTheStoredGrantsFollowTheCatalog(t *testing.T) {
 	env.Directory.Apps[app.Name()] = app
 	platformApp := domain.BuildM2MApp(identitytest.PlatformID, "ops", "Ops", "s", []string{"kagi:keys:write", "kagi:tenants:write", "kagi:users:read"})
 	env.Directory.Apps[platformApp.Name()] = platformApp
-	adminName := domain.BuildAppName(identitytest.PlatformID, domain.AdminAppID)
-	platformAdmin := env.Directory.Apps[adminName]
-	adminScopes := platformAdmin.Scopes
-	platformAdmin.Scopes = append(slices.Clone(adminScopes), "kanri:tenants:read", "kanri:plans:read", "kanri:licenses:read", "kanri:registry:write")
-	env.Directory.Apps[adminName] = platformAdmin
 	env.Store.Audit = nil
 
 	migrate := command.NewMigrateGrants(env.Deps)
-	if updated, err := migrate.Execute(context.Background()); err != nil || updated != 5 {
+	if updated, err := migrate.Execute(context.Background()); err != nil || updated != 4 {
 		t.Fatalf("updated = %d, %v, audit = %v", updated, err, env.Store.ListActions())
 	}
 	for name, c := range map[string]struct{ got, want []string }{
 		"operator":            {env.Directory.Users[operatorID].Scopes, []string{"kagi:domains:release", "kagi:tenants:invite", "kura:retired:read"}},
 		"profile":             {env.Directory.Profiles[identitytest.TenantID]["brand"].Scopes, []string{"kagi:branding:write"}},
 		"app of a customer":   {env.Directory.Apps[app.Name()].Scopes, []string{"kagi:idps:read", "kanri:tenant_licenses:read"}},
-		"admin app of ours":   {env.Directory.Apps[adminName].Scopes, adminScopes},
 		"app of the platform": {env.Directory.Apps[platformApp.Name()].Scopes, []string{"kagi:users:read"}},
 	} {
 		if !slices.Equal(c.got, c.want) {

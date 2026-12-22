@@ -4,11 +4,9 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-storage/go/storage/storagetest"
@@ -71,9 +69,8 @@ func TestProvisionTenantIsIdempotent(t *testing.T) {
 	if console.Kind != domain.AppKindConsole || !console.Enabled || console.Lockout.MaxFailedSignins != 5 || len(console.RedirectURIs) != 1 {
 		t.Fatalf("console = %+v", console)
 	}
-	adminApp := env.Directory.Apps[domain.BuildAppName(identitytest.TenantID, domain.AdminAppID)]
-	if adminApp.Kind != domain.AppKindM2M || !slices.Contains(adminApp.Scopes, "kagi:users:write") {
-		t.Fatalf("admin app = %+v", adminApp)
+	if len(env.Directory.Apps) != 1 {
+		t.Fatalf("a new tenant has more than its console: %+v", env.Directory.Apps)
 	}
 	tenant := env.Store.Tenants[identitytest.TenantID]
 	if !tenant.IsUsable() {
@@ -108,9 +105,6 @@ func TestApplyTenantStateCreatesTheTenantDisabledUntilActive(t *testing.T) {
 	}
 	if stored := env.Store.Tenants[identitytest.TenantID]; !stored.IsProvisioned() || stored.Status != domain.StatusProvisioning {
 		t.Fatalf("stored = %+v", stored)
-	}
-	if _, ok := env.Directory.Apps[domain.BuildAppName(identitytest.TenantID, domain.AdminAppID)]; !ok {
-		t.Fatal("admin app not created")
 	}
 	checkEnabled(t, env, false)
 
@@ -268,32 +262,28 @@ func TestReconcileProfilesSkipsAFailingTenant(t *testing.T) {
 	}
 }
 
-func TestPlatformAdminAppTakesTheSecretFromTheSettings(t *testing.T) {
+func TestTheGeneralAdminAppsAreRetired(t *testing.T) {
 	env := newEnv()
-	env.Deps.Settings.PlatformAdminSecret = "from-the-environment"
 	provision(t, env, identitytest.PlatformID)
 	provision(t, env, identitytest.TenantID)
-
-	platformAdmin := env.Directory.Apps[domain.BuildAppName(identitytest.PlatformID, domain.AdminAppID)]
-	tenantAdmin := env.Directory.Apps[domain.BuildAppName(identitytest.TenantID, domain.AdminAppID)]
-	if platformAdmin.ClientSecret != "from-the-environment" {
-		t.Fatalf("platform admin secret = %q", platformAdmin.ClientSecret)
-	}
-	if tenantAdmin.ClientSecret == "from-the-environment" {
-		t.Fatal("another tenant's admin app got the platform secret")
-	}
-	for _, app := range []domain.App{platformAdmin, tenantAdmin} {
-		kanri := slices.DeleteFunc(slices.Clone(app.Scopes), func(scope string) bool { return !strings.HasPrefix(scope, "kanri:") })
-		if !slices.Equal(kanri, []string{"kanri:tenant_licenses:read"}) {
-			t.Errorf("%s has %v of the Kanri", app.ClientID(), kanri)
+	general := domain.BuildM2MApp(identitytest.TenantID, domain.RetiredAdminAppID, "Tenant admin", "s", []string{"kagi:users:write"})
+	own := domain.BuildM2MApp(identitytest.TenantID, "erp", "ERP", "s", []string{"kagi:users:read"})
+	env.Directory.Apps[general.Name()], env.Directory.Apps[own.Name()] = general, own
+	env.Store.Audit = nil
+	retire := command.NewRetireAdminApps(env.Deps)
+	for _, want := range []int{1, 0} {
+		if retired, err := retire.Execute(context.Background()); err != nil || retired != want {
+			t.Fatalf("retired = %d, %v, want %d", retired, err, want)
 		}
 	}
-	for _, app := range []domain.App{platformAdmin, tenantAdmin} {
-		for _, scope := range app.Scopes {
-			if s, _ := env.Deps.Catalog.FindScope(scope); len(s.Callers) > 0 && !slices.Contains(s.Callers, auth.CallerApp) {
-				t.Errorf("%s has %s, which takes no app", app.ClientID(), scope)
-			}
-		}
+	if _, ok := env.Directory.Apps[general.Name()]; ok {
+		t.Error("the general admin app stays")
+	}
+	if _, ok := env.Directory.Apps[own.Name()]; !ok {
+		t.Error("an app the tenant created is gone")
+	}
+	if got := env.Store.ListActions(); !slices.Equal(got, []string{"app.deleted:success"}) || len(env.Store.Revocations) != 1 {
+		t.Errorf("audit = %v, revocations = %v", got, env.Store.Revocations)
 	}
 }
 

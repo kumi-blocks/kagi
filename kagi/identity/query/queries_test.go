@@ -101,7 +101,7 @@ func TestGetUserAndAppsHideOtherKinds(t *testing.T) {
 	env := identitytest.NewEnv()
 	for _, app := range []domain.App{
 		domain.BuildConsoleApp(identitytest.TenantID, "s", nil, domain.Lockout{}),
-		domain.BuildM2MApp(identitytest.TenantID, domain.AdminAppID, "admin", "s", nil),
+		domain.BuildM2MApp(identitytest.TenantID, "erp", "ERP", "s", nil),
 	} {
 		env.Directory.Apps[app.Name()] = app
 	}
@@ -112,8 +112,8 @@ func TestGetUserAndAppsHideOtherKinds(t *testing.T) {
 	if _, err := q.GetApp(tenantCtx(), domain.ConsoleAppID); !errs.HasCode(err, errs.NotFound) {
 		t.Fatalf("console answered as an app: %v", err)
 	}
-	app, err := q.GetApp(tenantCtx(), domain.AdminAppID)
-	if err != nil || app.AppID != domain.AdminAppID {
+	app, err := q.GetApp(tenantCtx(), "erp")
+	if err != nil || app.AppID != "erp" {
 		t.Fatalf("app = %+v, %v", app, err)
 	}
 	apps := readAll(t, q.ListApps, 10)

@@ -46,7 +46,6 @@ func TestADeploymentInsideAClusterPassesItsValidation(t *testing.T) {
 		"KAGI_CONSOLE_URL": "https://console.dev.kumi.example", "KAGI_CONSOLE_REDIRECT_URIS": "https://console.dev.kumi.example/bff/callback",
 		"KAGI_CONSOLE_JWKS_URI":         "http://platform-mado-server.kumi.svc.cluster.local:8080/bff/jwks",
 		"KAGI_SERVICES":                 "kanri=http://platform-kanri-server.kumi.svc.cluster.local:8080/.well-known/jwks.json",
-		"KAGI_PLATFORM_ADMIN_SECRET":    "a",
 		"KAGI_BOOTSTRAP_ADMIN_USERNAME": "root", "KAGI_BOOTSTRAP_ADMIN_EMAIL": "root@dev.kumi.example", "KAGI_BOOTSTRAP_ADMIN_PASSWORD": "c",
 		"AUDIT_ACCESS_READS": "kiroku",
 	} {

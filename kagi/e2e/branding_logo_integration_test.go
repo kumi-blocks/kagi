@@ -99,7 +99,7 @@ func TestTheBrandingLogoOnMinIO(t *testing.T) {
 	}
 
 	f.restart(t)
-	waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:users:read")
+	waitForPlatformToken(t, f, "kagi:users:read")
 	readLogo(t, f, token, "light", replaced.Logo.Version, 100)
 
 	callAPI(t, f.api, token, http.MethodDelete, "/v1/branding/logo/dark", "", http.StatusNoContent, nil)

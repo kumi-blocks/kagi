@@ -97,7 +97,7 @@ type updateUserAccessInput struct {
 }
 
 type appPath struct {
-	AppID string `path:"app_id" pattern:"^(admin|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$" doc:"App id"`
+	AppID string `path:"app_id" pattern:"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" doc:"App id"`
 }
 
 // AppBody is exported for the contract: huma leaves an unexported type out when the answer with the secret embeds it.
@@ -139,14 +139,14 @@ type createAppInput struct {
 }
 
 type rotateAppSecretInput struct {
-	AppID string `path:"app_id" pattern:"^(admin|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$" doc:"App id"`
+	AppID string `path:"app_id" pattern:"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" doc:"App id"`
 	Body  *struct {
 		OverlapSeconds *int64 `json:"overlap_seconds,omitempty" minimum:"0" maximum:"604800" default:"86400" doc:"How long the current secret still works; 0 ends it at once"`
 	} `required:"false"`
 }
 
 type replaceAppScopesInput struct {
-	AppID string `path:"app_id" pattern:"^(admin|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$" doc:"App id"`
+	AppID string `path:"app_id" pattern:"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" doc:"App id"`
 	Body  struct {
 		Scopes []string `json:"scopes" maxItems:"200"`
 	}

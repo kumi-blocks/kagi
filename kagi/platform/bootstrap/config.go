@@ -43,8 +43,7 @@ type Config struct {
 	ConsoleRedirectURIs   []string      `env:"KAGI_CONSOLE_REDIRECT_URIS"`
 	// ConsoleJWKSURI is where the console publishes the keys of its private_key_jwt (ADR 29 point C); empty keeps
 	// the console's client secret.
-	ConsoleJWKSURI      string `env:"KAGI_CONSOLE_JWKS_URI"`
-	PlatformAdminSecret string `env:"KAGI_PLATFORM_ADMIN_SECRET"`
+	ConsoleJWKSURI string `env:"KAGI_CONSOLE_JWKS_URI"`
 	// Services are the services of Kumi that call Kagi with their own key, as name=address of the JWKS, separated by
 	// commas (ADR 42 section 3). Their apps follow this list at every start. Without the Kanri there, the only caller of
 	// PUT /v1/tenants/{tenant_id}, everybody is refused on that route.
@@ -278,9 +277,6 @@ func (c Config) Validate() error {
 	}
 	if len(c.KafkaBrokers) == 0 {
 		problems = append(problems, errors.New("KAFKA_BROKERS is required: Kagi publishes its events through the outbox"))
-	}
-	if c.PlatformAdminSecret == "" {
-		problems = append(problems, errors.New("KAGI_PLATFORM_ADMIN_SECRET is required"))
 	}
 	if c.Issuer == "" {
 		problems = append(problems, errors.New("AUTH_ISSUER is required"))

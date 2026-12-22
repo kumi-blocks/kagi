@@ -30,8 +30,6 @@ type Settings struct {
 	ConsoleRedirectURIs []string
 	// ConsoleJWKSURI holds the keys the console signs its private_key_jwt with; empty keeps the console's secret.
 	ConsoleJWKSURI string
-	// PlatformAdminSecret is the client secret of the platform tenant's admin app, from the environment.
-	PlatformAdminSecret string
 	// Services are the services of Kumi of this installation: the address of the public keys of each one, by name (ADR 42
 	// section 3). Without the Kanri there, nobody applies the state of tenants.
 	Services map[string]string

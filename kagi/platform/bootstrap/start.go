@@ -215,7 +215,6 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 			Lockout:              domain.Lockout{MaxFailedSignins: cfg.LockoutAttempts, Duration: cfg.LockoutDuration},
 			ConsoleRedirectURIs:  cfg.ConsoleRedirectURIs,
 			ConsoleJWKSURI:       cfg.ConsoleJWKSURI,
-			PlatformAdminSecret:  cfg.PlatformAdminSecret,
 			Services:             cfg.Services,
 			Installation:         cfg.Installation,
 			TemporaryPasswordTTL: cfg.TemporaryPasswordTTL,
@@ -381,6 +380,11 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 		}
 		a.Logger().InfoContext(ctx, "access columns backfilled", "users", users, "applications", apps)
 		if err := command.NewProvisionTenant(deps).Execute(ctx, platform); err != nil {
+			return err
+		}
+		retired, err := command.NewRetireAdminApps(deps).Execute(ctx)
+		a.Logger().InfoContext(ctx, "general admin apps retired", "apps", retired)
+		if err != nil {
 			return err
 		}
 		// before the reconciliation, which computes what each person holds from the stored grants

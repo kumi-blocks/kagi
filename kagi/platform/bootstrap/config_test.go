@@ -54,7 +54,7 @@ func TestConfigNeedsThePlatformTenantAndTheSchema(t *testing.T) {
 	valid := Config{
 		Installation:     auth.InstallationSaaS,
 		PlatformTenantID: "01990000-0000-7000-8000-0000000000ff", Schema: "kumi",
-		KafkaBrokers: []string{"localhost:9092"}, PlatformAdminSecret: "s", Issuer: "https://idp.kumi.test", APIDocs: "protected",
+		KafkaBrokers: []string{"localhost:9092"}, Issuer: "https://idp.kumi.test", APIDocs: "protected",
 		RetireAfter: 10 * time.Minute, TemporaryPasswordTTL: 72 * time.Hour, InvitationTTL: 72 * time.Hour, SecondOperator: SecondOperatorRequired, Environment: "production",
 		BootstrapAdmin: BootstrapAdmin{Username: "ana", Email: "ana@kumi.test", Password: "first"},
 		SignIn: SignInConfig{

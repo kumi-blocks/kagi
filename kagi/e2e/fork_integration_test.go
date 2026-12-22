@@ -39,7 +39,6 @@ import (
 )
 
 const (
-	platformSecret = "platform-admin-secret-for-the-e2e"
 	bootstrapAdmin = "root"
 	bootstrapEmail = "root@example.com"
 	bootstrapPass  = "correct horse battery staple"
@@ -81,7 +80,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks,
 		"OTEL_SDK_DISABLED=false", "OTEL_EXPORTER_OTLP_ENDPOINT="+traces.endpoint)})
 
-	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:users:read")
+	platformToken := waitForPlatformToken(t, f, "kagi:users:read")
 	checkOneAPI(t, f.idp, f.platform)
 	checkTraces(t, f, traces, platformToken)
 	checkOneDatabaseTwoSchemas(t, f)
@@ -258,7 +257,6 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 		"DATABASE_APP_ROLE="+pgtest.AppRole,
 		"KAFKA_BROKERS="+strings.Join(broker.Seeds, ","),
 		"KUMI_INSTALLATION=saas",
-		"KAGI_PLATFORM_ADMIN_SECRET="+platformSecret,
 		"KAGI_SERVICES=kanri="+kanri.jwks,
 		"KAGI_KEYS_RECONCILE_EVERY=2s",
 		"KAGI_KEYS_ACTIVATION_DELAY=3s",
@@ -550,7 +548,7 @@ func provisionTenant(t *testing.T, f startedFork, tenant ids.UUID) {
 // issueKanriToken signs in as the only service that applies the state of tenants, by its key, as the Kanri does.
 func issueKanriToken(t *testing.T, f startedFork) string {
 	t.Helper()
-	waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:users:read")
+	waitForPlatformToken(t, f, "kagi:users:read")
 	var token string
 	waitFor(t, "the token of the Kanri", func() error {
 		if token = f.kanri.issueServiceToken(t, f, f.platform.String()+".kanri", "kagi:tenants:apply").AccessToken; token == "" {

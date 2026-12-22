@@ -18,7 +18,7 @@ O convite é um link de uso único que o Kagi manda para o email da pessoa. Ela 
 
 Convidar, reenviar e cancelar funcionam só até alguém entrar no tenant, por senha ou por SSO. O Kagi grava a primeira entrada uma vez em `tenants.entered_at`, e dali em diante responde 409 (`KAGI-0047`), mesmo que a pessoa seja desativada ou removida. Na subida, o Kagi encerra as senhas temporárias que a plataforma emitia antes dos convites: quem nunca entrou é removido, e o mesmo email pode ser convidado de novo.
 
-O app `admin` que o Kagi cria em cada tenant tem um segredo gerado que nenhuma rota responde; só o da plataforma vem da configuração.
+O Kagi não cria app de uso geral em nenhum tenant, nem no da plataforma: todo app é de quem o criou ou de um serviço da Kumi. Uma automação de uma instalação BYOC usa um app que o admin dela cria.
 
 ## Origem
 
@@ -197,7 +197,6 @@ O motor lê `conf/app.conf`. A parte da Kumi lê variáveis de ambiente (`kagi/p
 | `AUTH_TRUSTED_PROXIES` | — | CIDRs ou endereços dos proxies na frente do Kagi. O IP de quem chama a `/v1` só sai do `X-Forwarded-For` atrás deles; o do login no console vem na asserção do Mado |
 | `AUTH_REVOCATION_BROKERS`, `AUTH_REVOCATION_TOPIC`, `AUTH_REVOCATION_LOOKBACK` | `KAFKA_BROKERS`, `kagi.access.v1`, `20m` | tópico das revogações e janela relida na subida |
 | `KAFKA_BROKERS` | obrigatória | brokers dos tópicos (o Kagi publica pelo outbox) |
-| `KAGI_PLATFORM_ADMIN_SECRET` | obrigatória | segredo com que o app de administração da plataforma é criado. Depois disso, quem o troca é a rota de [troca do segredo](#o-segredo-de-um-app) |
 | `KAGI_SERVICES` | | os serviços da Kumi que chamam o Kagi com a própria chave (`private_key_jwt`), como `nome=endereço do JWKS`, separados por vírgula: `kanri=https://kanri.example.com/.well-known/jwks.json`. O endereço segue a regra do `KAGI_CONSOLE_JWKS_URI`. Um nome que o Kagi não conhece para a subida. O Kanri é o único que chama `PUT /v1/tenants/{tenant_id}`: uma instalação sem ele (BYOC) não o põe na lista, e a rota não existe |
 | `KAGI_WORKERS` | `relay,rotation` | laços que o processo roda |
 | `KEYS_PROVIDER`, `KEYS_SIGNING_RING`, `KEYS_*` | `KEYS_PROVIDER` e `KEYS_SIGNING_RING` obrigatórias | provedor das chaves de assinatura (`kumi-keys`: local, Vault ou KMS) |

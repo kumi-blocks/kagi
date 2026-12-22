@@ -72,10 +72,10 @@ func (d Deps) ensureIdentity(ctx context.Context, tenant domain.Tenant) error {
 	if err != nil {
 		return err
 	}
-	return d.ensureApps(ctx, tenant)
+	return d.ensureConsole(ctx, tenant)
 }
 
-func (d Deps) ensureApps(ctx context.Context, tenant domain.Tenant) error {
+func (d Deps) ensureConsole(ctx context.Context, tenant domain.Tenant) error {
 	secret, err := d.generateSecret()
 	if err != nil {
 		return err
@@ -86,25 +86,8 @@ func (d Deps) ensureApps(ctx context.Context, tenant domain.Tenant) error {
 	if err = d.ensureApp(ctx, console); err != nil {
 		return err
 	}
-	if _, err = d.updateConsole(ctx, tenant.ID); err != nil {
-		return err
-	}
-	if secret, err = d.generateSecret(); err != nil {
-		return err
-	}
-	admin, _ := d.Catalog.FindProfile(domain.ProfileTenantAdmin)
-	scopes := admin.Scopes
-	platform := d.isPlatform(tenant.ID)
-	if platform {
-		operator, _ := d.Catalog.FindProfile(domain.ProfilePlatformOperator)
-		scopes = append(slices.Clone(scopes), operator.Scopes...)
-		if d.Settings.PlatformAdminSecret != "" {
-			secret = d.Settings.PlatformAdminSecret
-		}
-	}
-	app := domain.BuildM2MApp(tenant.ID, domain.AdminAppID, "Tenant admin", secret, d.Catalog.KeepHeldBy(scopes, domain.BuildAppHolder(platform)))
-	app.Enabled = tenant.IsActive()
-	return d.ensureApp(ctx, app)
+	_, err = d.updateConsole(ctx, tenant.ID)
+	return err
 }
 
 func (d Deps) ensureApp(ctx context.Context, app domain.App) error {
@@ -359,6 +342,40 @@ func (uc *ReconcileConsoleApps) Execute(ctx context.Context) (updated int, err e
 		}
 		if len(tenants) < reconcilePageSize {
 			return updated, nil
+		}
+		after = tenants[len(tenants)-1].ID
+	}
+}
+
+// RetireAdminApps deletes the general admin app Kagi used to create in every tenant (ADR 42, decision 4): an app has an
+// owner, the person who created it or a service of Kumi.
+type RetireAdminApps struct{ d Deps }
+
+func NewRetireAdminApps(d Deps) *RetireAdminApps { return &RetireAdminApps{d: d} }
+
+// Execute answers how many it deleted. A tenant that fails is logged and skipped; the next start tries again.
+func (uc *RetireAdminApps) Execute(ctx context.Context) (retired int, err error) {
+	ctx, span := startSpan(ctx, "retire_admin_apps")
+	defer func() { endSpan(span, err) }()
+
+	platform := uc.d.WithTenant(ctx, uc.d.Settings.PlatformTenantID)
+	after := ids.Nil
+	for {
+		tenants, err := uc.d.Tenants.ListProvisionedTenants(platform, after, reconcilePageSize)
+		if err != nil {
+			return retired, err
+		}
+		for _, tenant := range tenants {
+			err := NewDeleteApp(uc.d).retire(uc.d.WithTenant(ctx, tenant.ID))
+			switch {
+			case err == nil:
+				retired++
+			case !errs.HasCode(err, errs.NotFound):
+				uc.d.Logger.WarnContext(ctx, "admin app not retired", "tenant_id", tenant.ID.String(), "error", err)
+			}
+		}
+		if len(tenants) < reconcilePageSize {
+			return retired, nil
 		}
 		after = tenants[len(tenants)-1].ID
 	}

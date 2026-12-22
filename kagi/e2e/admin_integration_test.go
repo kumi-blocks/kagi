@@ -3,7 +3,9 @@
 package e2e
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -12,10 +14,12 @@ import (
 	"time"
 
 	"github.com/go-jose/go-jose/v4"
+	"github.com/jackc/pgx/v5"
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-events/go/cloudevent"
 
+	"github.com/kumi-blocks/kagi/kagi/identity/adapters/catalog"
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 )
 
@@ -25,14 +29,75 @@ type appCredentials struct {
 	ClientSecret string `json:"client_secret"`
 }
 
-// seedAdminApp answers credentials of the app a tenant is provisioned with, which holds the whole tenant-admin profile.
-// Kagi generates its secret and tells nobody, so the test writes one of its own in the engine's database. The path of a
-// real customer is enterFirstAdmin.
+const (
+	seededAppID     = "0199aaaa-0000-7000-8000-0000000000e2"
+	seededAppSecret = "seeded-app-secret-for-the-e2e"
+)
+
+// seedAdminApp writes an app of the test straight in the engine's database, as a copy of the tenant's console with every
+// scope of the tenant-admin that takes an app. A second call finds the one of the first. The path of a real customer is
+// enterFirstAdmin, who creates the apps.
 func seedAdminApp(t *testing.T, f startedFork, tenant ids.UUID) appCredentials {
 	t.Helper()
-	app := appCredentials{ClientID: tenant.String() + "." + domain.AdminAppID, ClientSecret: ids.NewV7().String()}
-	execEngineSQL(t, f, "update application set client_secret = $1 where client_id = $2", app.ClientSecret, app.ClientID)
-	return app
+	loaded, err := catalog.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile, _ := loaded.FindProfile(domain.ProfileTenantAdmin)
+	app := domain.BuildM2MApp(tenant, seededAppID, "Seeded", seededAppSecret, loaded.KeepHeldBy(profile.Scopes, domain.BuildAppHolder(tenant == f.platform)))
+	scopes := make([]map[string]string, 0, len(app.Scopes))
+	for _, scope := range app.Scopes {
+		scopes = append(scopes, map[string]string{"name": scope, "displayName": scope, "description": scope})
+	}
+	columns := encodeJSON(t, map[string]string{
+		"name": app.Name(), "display_name": app.DisplayName, "client_id": app.ClientID(), "client_secret": app.ClientSecret, "scopes": encodeJSON(t, scopes),
+		"tags": `["m2m"]`, "grant_types": `["client_credentials"]`, "redirect_uris": "[]", "providers": "[]", "signin_methods": "[]",
+		"token_attributes": "[]", "federated_credentials": "[]", "token_endpoint_auth_method": "",
+	})
+	for deadline := time.Now().Add(3 * time.Minute); ; time.Sleep(time.Second) {
+		err = copyConsole(t.Context(), f.engineDB, tenant, app.ClientID(), columns)
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the console of %s never came: %v", tenant, err)
+		}
+	}
+	return appCredentials{ID: seededAppID, ClientID: app.ClientID(), ClientSecret: app.ClientSecret}
+}
+
+func copyConsole(ctx context.Context, engineDB string, tenant ids.UUID, clientID, columns string) error {
+	conn, err := pgx.Connect(ctx, engineDB)
+	if err != nil {
+		return err
+	}
+	defer conn.Close(context.Background())
+	if _, err = conn.Exec(ctx, `INSERT INTO application SELECT (jsonb_populate_record(a, $1::jsonb)).* FROM application a WHERE client_id = $2
+		ON CONFLICT DO NOTHING`, columns, tenant.String()+".console"); err != nil {
+		return err
+	}
+	var copied bool
+	err = conn.QueryRow(ctx, "SELECT EXISTS (SELECT FROM application WHERE client_id = $1)", clientID).Scan(&copied)
+	if err == nil && !copied {
+		err = errors.New("the tenant is not provisioned yet")
+	}
+	return err
+}
+
+func encodeJSON(t *testing.T, value any) string {
+	t.Helper()
+	raw, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+// waitForPlatformToken waits for the platform tenant and answers a token of an app of it.
+func waitForPlatformToken(t *testing.T, f startedFork, scope string) string {
+	t.Helper()
+	app := seedAdminApp(t, f, f.platform)
+	return waitForToken(t, f.idp, app.ClientID, app.ClientSecret, scope)
 }
 
 const (
@@ -239,7 +304,7 @@ func createAdminApp(t *testing.T, f startedFork, person personAPI) appCredential
 		Scopes []string `json:"scopes"`
 	}
 	callKagiAs(t, f, person, http.MethodGet, "/v1/profiles/"+domain.ProfileTenantAdmin, "", http.StatusOK, &profile)
-	var catalog struct {
+	var scopeCatalog struct {
 		Modules []struct {
 			Scopes []struct {
 				Name    string   `json:"name"`
@@ -247,9 +312,9 @@ func createAdminApp(t *testing.T, f startedFork, person personAPI) appCredential
 			} `json:"scopes"`
 		} `json:"modules"`
 	}
-	callKagiAs(t, f, person, http.MethodGet, "/v1/scopes", "", http.StatusOK, &catalog)
+	callKagiAs(t, f, person, http.MethodGet, "/v1/scopes", "", http.StatusOK, &scopeCatalog)
 	var scopes []string
-	for _, module := range catalog.Modules {
+	for _, module := range scopeCatalog.Modules {
 		for _, scope := range module.Scopes {
 			takesApps := len(scope.Callers) == 0 || slices.Contains(scope.Callers, "app")
 			if takesApps && slices.Contains(profile.Scopes, scope.Name) {

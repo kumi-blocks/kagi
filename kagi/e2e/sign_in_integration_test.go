@@ -173,7 +173,7 @@ func TestConsoleSignInEndToEnd(t *testing.T) {
 		"KAGI_CONSOLE_JWKS_URI=" + bff.jwks,
 		"KAGI_SIGN_IN_CODE_TTL=" + signInCodeTTL.String(),
 	}})
-	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:users:read")
+	platformToken := waitForPlatformToken(t, f, "kagi:users:read")
 	waitForLog(t, f, backfilledLine)
 
 	tenant := ids.NewV7()
@@ -612,7 +612,7 @@ func restartAndBackfill(t *testing.T, f startedFork, platformToken string) {
 			t.Fatal("the restarted fork never backfilled the sign-in emails")
 		}
 	}
-	waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:users:read")
+	waitForPlatformToken(t, f, "kagi:users:read")
 }
 
 func queryEngineSQL(t *testing.T, f startedFork, sql string) string {

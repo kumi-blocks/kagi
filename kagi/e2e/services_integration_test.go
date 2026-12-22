@@ -24,7 +24,7 @@ func TestServicesAndCallersEndToEnd(t *testing.T) {
 	const scope = "kagi:tenants:apply"
 	kanriID := f.platform.String() + ".kanri"
 	kanriToken := issueKanriToken(t, f)
-	platformApp := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:users:read")
+	platformApp := waitForPlatformToken(t, f, "kagi:users:read")
 	for name, tc := range map[string]struct{ token, want string }{
 		"the Kanri":              {kanriToken, "service:kanri"},
 		"an app of the platform": {platformApp, "app"},
@@ -71,7 +71,7 @@ func TestAServiceOutOfTheConfigurationStops(t *testing.T) {
 	execEngineSQL(t, f, `UPDATE kumi_identity.initial_credentials SET issued_by_tenant = $1
 		WHERE user_id::text = (SELECT id FROM "user" WHERE name = 'by-platform')`, f.platform.String())
 	f.restart(t, "KAGI_SERVICES=")
-	waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:users:read")
+	waitForPlatformToken(t, f, "kagi:users:read")
 	deadline := time.Now().Add(2 * time.Minute)
 	for {
 		if f.kanri.issueServiceToken(t, f, f.platform.String()+".kanri", "kagi:tenants:apply").AccessToken == "" {

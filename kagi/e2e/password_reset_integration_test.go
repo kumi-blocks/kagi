@@ -206,7 +206,7 @@ func TestPasswordResetThroughThePlatformProviderEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	bff := startConsoleBFF(t)
 	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("platform"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks, "KUMI_INSTALLATION=byoc", "KAGI_SERVICES=")})
-	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:policies:write kagi:users:read")
+	platformToken := waitForPlatformToken(t, f, "kagi:policies:write kagi:users:read")
 	const rootEmail = "root@example.com"
 
 	if got := bff.signIn(t, f, "discover", resetIP, map[string]any{"email": rootEmail}).expect(t, http.StatusOK, ""); got.body["password_reset"] != false {

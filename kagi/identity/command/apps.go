@@ -180,6 +180,14 @@ func (uc *DeleteApp) Execute(ctx context.Context, in DeleteAppInput) (err error)
 	})
 }
 
+// retire deletes the admin app of the tenant of ctx, or answers NotFound without an audit entry.
+func (uc *DeleteApp) retire(ctx context.Context) error {
+	if _, err := findM2MApp(ctx, uc.d, domain.RetiredAdminAppID); err != nil {
+		return err
+	}
+	return uc.Execute(ctx, DeleteAppInput{Actor: domain.BuildSystemActor(domain.SubjectKagi, domain.ChannelWorker), AppID: domain.RetiredAdminAppID})
+}
+
 func addM2MApp(ctx context.Context, d Deps, tenantID ids.UUID, name string, scopes []string) (domain.App, error) {
 	id, err := d.IDs.NewV7()
 	if err != nil {

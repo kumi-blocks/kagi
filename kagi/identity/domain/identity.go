@@ -9,8 +9,9 @@ import (
 )
 
 const (
-	AdminAppID   = "admin"
 	ConsoleAppID = "console"
+	// RetiredAdminAppID is the app every tenant had before ADR 42, which the start deletes.
+	RetiredAdminAppID = "admin"
 )
 
 type AppKind string

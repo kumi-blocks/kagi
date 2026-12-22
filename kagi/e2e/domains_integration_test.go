@@ -33,7 +33,7 @@ func TestTenantsProveTheirEmailDomainsThroughDNS(t *testing.T) {
 	dnsServer := dnstest.Start(t)
 	bff := startConsoleBFF(t)
 	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("env"), "KAGI_DNS_SERVER="+dnsServer.Addr, "KAGI_CONSOLE_JWKS_URI="+bff.jwks)})
-	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:users:read")
+	platformToken := waitForPlatformToken(t, f, "kagi:users:read")
 	operator := enterOperator(t, f, bff)
 	adminA, tenantA := startDomainAdmin(t, f, bff, operator, "admin.a@acme.test")
 	adminB, _ := startDomainAdmin(t, f, bff, operator, "admin.b@acme.test")

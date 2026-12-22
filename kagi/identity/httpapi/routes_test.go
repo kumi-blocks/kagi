@@ -545,9 +545,9 @@ func TestNoRouteCreatesAnAppInAnotherTenant(t *testing.T) {
 	path := "/v1/tenants/" + identitytest.TenantID.String() + "/admin-apps"
 	apps := len(s.env.Directory.Apps)
 	for name, token := range map[string]string{
-		"an operator":              s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:apply", "kagi:tenants:invite", "kagi:apps:write"),
-		"the platform's admin app": s.signApp(identitytest.PlatformID, domain.AdminAppID, "kagi:tenants:apply", "kagi:apps:write"),
-		"the Kanri's app":          s.signKanri("kagi:tenants:apply"),
+		"an operator":            s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:apply", "kagi:tenants:invite", "kagi:apps:write"),
+		"an app of the platform": s.signApp(identitytest.PlatformID, "ops", "kagi:tenants:apply", "kagi:apps:write"),
+		"the Kanri's app":        s.signKanri("kagi:tenants:apply"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			s.call("POST", path, `{"name":"Acme admin"}`, token).expect(t, 404, "KUMI-0005")
@@ -649,7 +649,7 @@ func TestApplyTenantStateAPI(t *testing.T) {
 		"a customer":                         s.sign(identitytest.TenantID, "x", "kagi:tenants:apply"),
 		"a customer's app of the same name":  s.signApp(identitytest.TenantID, domain.ServiceKanri, "kagi:tenants:apply"),
 		"the Kanri's app without the scope":  s.signKanri("kagi:users:write"),
-		"the platform's admin app":           s.signApp(identitytest.PlatformID, domain.AdminAppID, "kagi:tenants:apply"),
+		"an app of the platform":             s.signApp(identitytest.PlatformID, "ops", "kagi:tenants:apply"),
 		"an operator with the second factor": s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:apply"),
 	} {
 		t.Run(name, func(t *testing.T) {
