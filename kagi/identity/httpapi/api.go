@@ -72,6 +72,8 @@ type UseCases struct {
 	ResetUserMFA            *command.ResetUserMFA
 	CreateApp               *command.CreateApp
 	ReplaceAppScopes        *command.ReplaceAppScopes
+	RotateAppSecret         *command.RotateAppSecret
+	EndPreviousAppSecret    *command.EndPreviousAppSecret
 	DeleteApp               *command.DeleteApp
 	InviteFirstAdmin        *command.InviteFirstAdmin
 	ResendInvitation        *command.ResendInvitation

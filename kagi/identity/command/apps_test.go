@@ -3,7 +3,9 @@ package command_test
 import (
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/command"
@@ -59,6 +61,70 @@ func TestReplaceAppScopesAndDeleteApp(t *testing.T) {
 	err = command.NewDeleteApp(env.Deps).Execute(tenantCtx(), command.DeleteAppInput{Actor: admin, AppID: app.AppID})
 	if !errs.HasCode(err, errs.NotFound) {
 		t.Fatalf("second delete: %v", err)
+	}
+}
+
+func TestASecretThatEndsAtOnceTakesTheTokensOfTheAppWithIt(t *testing.T) {
+	env := newEnv()
+	app, err := command.NewCreateApp(env.Deps).Execute(tenantCtx(), command.CreateAppInput{Actor: admin, Name: "x", Scopes: []string{"kura:ledgers:read"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rotate := func(secret string, overlap time.Duration) {
+		t.Helper()
+		env.Deps.GenerateSecret = func() (string, error) { return secret, nil }
+		rotated, err := command.NewRotateAppSecret(env.Deps).Execute(tenantCtx(), command.RotateAppSecretInput{Actor: admin, AppID: app.AppID, Overlap: overlap})
+		if err != nil || rotated.ClientSecret != secret || rotated.PreviousSecretExpiresAt.IsZero() != (overlap == 0) {
+			t.Fatalf("rotated = %+v, %v", rotated, err)
+		}
+		if stored := env.Directory.Apps[app.Name()]; stored.ClientSecret != secret || !stored.PreviousSecretExpiresAt.Equal(rotated.PreviousSecretExpiresAt) {
+			t.Fatalf("stored = %+v", stored)
+		}
+	}
+	checkRevocations := func(when string, want int) {
+		t.Helper()
+		if len(env.Store.Revocations) != want {
+			t.Fatalf("%s: %d revocations, want %d", when, len(env.Store.Revocations), want)
+		}
+		for _, r := range env.Store.Revocations {
+			if r.ClientID != app.ClientID() || r.Subject != "" {
+				t.Fatalf("revocation = %+v", r)
+			}
+		}
+	}
+
+	rotate("second", time.Hour)
+	checkRevocations("with an overlap", 0)
+	rotate("third", time.Hour)
+	checkRevocations("the first secret ended before its time", 1)
+	if err = command.NewEndPreviousAppSecret(env.Deps).Execute(tenantCtx(), command.EndPreviousAppSecretInput{Actor: admin, AppID: app.AppID}); err != nil {
+		t.Fatal(err)
+	}
+	if stored := env.Directory.Apps[app.Name()]; stored.ClientSecret != "third" || !stored.PreviousSecretExpiresAt.IsZero() {
+		t.Fatalf("stored = %+v", stored)
+	}
+	checkRevocations("the previous secret ended", 2)
+	rotate("fourth", 0)
+	checkRevocations("without an overlap", 3)
+	want := []string{"app.created:success", "app.secret_rotated:success", "app.secret_rotated:success", "app.previous_secret_ended:success", "app.secret_rotated:success"}
+	if got := env.Store.ListActions(); !slices.Equal(got, want) {
+		t.Fatalf("audit = %v", got)
+	}
+}
+
+func TestRotatingASecretTakesTheScopesOfTheApp(t *testing.T) {
+	env := newEnv()
+	target := domain.BuildM2MApp(identitytest.TenantID, "payments", "Payments", "first", []string{"kura:ledgers:read", "kura:transactions:write"})
+	holder := domain.BuildM2MApp(identitytest.TenantID, "erp", "ERP", "s", []string{"kagi:apps:write", "kura:ledgers:read"})
+	env.Directory.Apps[target.Name()], env.Directory.Apps[holder.Name()] = target, holder
+	actor := domain.Actor{Subject: holder.ClientID(), ClientID: holder.ClientID(), TenantID: identitytest.TenantID, Caller: auth.CallerApp, Channel: domain.ChannelAPI}
+
+	rotated, err := command.NewRotateAppSecret(env.Deps).Execute(tenantCtx(), command.RotateAppSecretInput{Actor: actor, AppID: target.AppID, Overlap: time.Hour})
+	if !errs.HasCode(err, domain.ErrScopeNotHeld) || rotated.ClientSecret != "" || env.Directory.Apps[target.Name()].ClientSecret != "first" {
+		t.Fatalf("rotated = %+v, %v", rotated, err)
+	}
+	if _, err = command.NewRotateAppSecret(env.Deps).Execute(tenantCtx(), command.RotateAppSecretInput{Actor: admin, AppID: target.AppID}); err != nil {
+		t.Fatal(err)
 	}
 }
 

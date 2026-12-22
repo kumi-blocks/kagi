@@ -23,6 +23,8 @@ const (
 	staticValue   = "Static Value"
 	existingField = "Existing Field"
 	refreshHours  = 8
+	// keepClientSecret makes the engine leave the stored secret, which a rotation may change at the same time.
+	keepClientSecret = "***"
 )
 
 func (d *Directory) FindApp(_ context.Context, tenantID ids.UUID, appID string) (domain.App, error) {
@@ -95,6 +97,7 @@ func (d *Directory) UpdateApp(_ context.Context, app domain.App) error {
 		return errs.Newf(errs.NotFound, "app %s not found", app.AppID)
 	}
 	applyApp(existing, app)
+	existing.ClientSecret = keepClientSecret
 	if app.ClientSecret != "" {
 		existing.ClientSecret = app.ClientSecret
 	}
@@ -111,6 +114,23 @@ func (d *Directory) DeleteApp(_ context.Context, tenantID ids.UUID, appID string
 		return errs.Newf(errs.NotFound, "app %s not found", appID)
 	}
 	_, err = object.DeleteApplication(existing)
+	return err
+}
+
+func (d *Directory) RotateAppSecret(_ context.Context, app domain.App, secret string, previousUntil time.Time) error {
+	found, err := object.RotateApplicationSecret(buildID(app.Name()), secret, previousUntil)
+	return checkAppFound(app, found, err)
+}
+
+func (d *Directory) EndPreviousAppSecret(_ context.Context, app domain.App) error {
+	found, err := object.EndPreviousApplicationSecret(buildID(app.Name()))
+	return checkAppFound(app, found, err)
+}
+
+func checkAppFound(app domain.App, found bool, err error) error {
+	if err == nil && !found {
+		return errs.Newf(errs.NotFound, "app %s not found", app.AppID)
+	}
 	return err
 }
 
@@ -229,6 +249,7 @@ func parseApp(tenantID ids.UUID, o *object.Application) (domain.App, bool) {
 	app.Lockout.MaxFailedSignins = o.FailedSigninLimit
 	app.Lockout.Duration = time.Duration(o.FailedSigninFrozenTime) * time.Minute
 	app.CreatedAt = parseTime(o.CreatedTime)
+	app.PreviousSecretExpiresAt = o.ReadPreviousSecretExpiry()
 	return app, true
 }
 

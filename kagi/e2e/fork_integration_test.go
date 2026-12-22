@@ -137,6 +137,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	watched := startWatchedProduct(t, f)
 	checkTokenSecurity(t, f, bff, watched, adminToken, settingsToken)
 
+	m2m.ClientSecret = checkAppSecretRotation(t, f, watched, adminApp, m2m.appCredentials)
 	live := issueToken(t, f.idp, m2m.ClientID, m2m.ClientSecret, kuraScope)
 	watched.accept(t, live)
 	applyTenantState(t, f, tenant, "suspended", 3, http.StatusOK)
@@ -155,6 +156,33 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 		}
 		time.Sleep(time.Second)
 	}
+}
+
+// checkAppSecretRotation changes the secret of the app: both work during the overlap, and ending the old one also ends
+// the token it got. It answers the new secret, once the product takes its tokens.
+func checkAppSecretRotation(t *testing.T, f startedFork, watched watchedProduct, admin, app appCredentials) string {
+	t.Helper()
+	adminToken := issueToken(t, f.idp, admin.ClientID, admin.ClientSecret, "kagi:apps:write")
+	path := "/v1/apps/" + app.ID + "/secret/"
+	var rotated appCredentials
+	callAPI(t, f.api, adminToken, http.MethodPost, path+"rotate", "", http.StatusOK, &rotated)
+	if rotated.ClientSecret == "" || rotated.ClientSecret == app.ClientSecret || rotated.ClientID != app.ClientID {
+		t.Fatal("the rotation answers no new secret of the app")
+	}
+	issueToken(t, f.idp, app.ClientID, rotated.ClientSecret, kuraScope)
+	old := issueToken(t, f.idp, app.ClientID, app.ClientSecret, kuraScope)
+	watched.accept(t, old)
+
+	callAPI(t, f.api, adminToken, http.MethodDelete, path+"previous", "", http.StatusNoContent, nil)
+	if status, body := requestToken(t, f.idp, app.ClientID, app.ClientSecret, kuraScope); readAccessToken(status, body) != "" {
+		t.Fatalf("the ended secret still gets a token: %d", status)
+	}
+	watched.refuseAsRevoked(t, old)
+	waitFor(t, "the product to accept a token of the new secret", func() error {
+		_, err := watched.verifier.Verify(context.Background(), issueToken(t, f.idp, app.ClientID, rotated.ClientSecret, kuraScope))
+		return err
+	})
+	return rotated.ClientSecret
 }
 
 type startedFork struct {

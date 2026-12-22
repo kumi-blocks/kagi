@@ -114,6 +114,9 @@ func TestNoAppRouteReachesTheAppOfAService(t *testing.T) {
 	if err = command.NewDeleteApp(env.Deps).Execute(platformCtx(), command.DeleteAppInput{Actor: operator, AppID: domain.ServiceKanri}); err == nil {
 		t.Error("the Kanri's app was deleted")
 	}
+	if _, err = command.NewRotateAppSecret(env.Deps).Execute(platformCtx(), command.RotateAppSecretInput{Actor: operator, AppID: domain.ServiceKanri}); err == nil {
+		t.Error("the secret of the Kanri's app was answered")
+	}
 	if _, ok := env.Directory.Apps[kanriAppName]; !ok {
 		t.Fatal("the Kanri's app is gone")
 	}

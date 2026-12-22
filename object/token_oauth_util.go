@@ -683,7 +683,7 @@ func checkRefreshClientSecret(application *Application, token *Token, clientSecr
 		return nil
 	}
 
-	if application.ClientSecret != clientSecret {
+	if !application.IsClientSecret(clientSecret) {
 		return &TokenError{
 			Error:            InvalidClient,
 			ErrorDescription: "client_secret is invalid",

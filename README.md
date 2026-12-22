@@ -58,6 +58,7 @@ O `kumi-auth` decide cada chamada da `/v1` pelo contrato, antes do comando (ADR 
 | Um escopo só vai para um tipo que está em `callers` | ao conceder a uma pessoa, a um app ou a um profile, no cálculo do que alguém tem e em cada emissão de token | 403 `KAGI-0050` |
 | Quem concede precisa ter o que concede | pessoas, apps e profiles | 403 `KAGI-0011` |
 | Mudar o meio de entrar de outra pessoa exige ter os escopos dela | senha, segundo fator, vínculo do SSO e acesso de emergência | 403 `KAGI-0011` |
+| Trocar o segredo de um app exige ter os escopos dele | `POST /v1/apps/{app_id}/secret/rotate` | 403 `KAGI-0011` |
 | Mudar como o tenant inteiro entra exige todos os escopos do `tenant-admin`, e é ato de uma pessoa | provedores de login, domínios, provedores de mensagem, política de MFA e de SSO | 403 `KAGI-0011` para uma pessoa, `KUMI-0004` para um app |
 
 Com `KUMI_INSTALLATION=byoc` não existe outro tenant: as rotas dos escopos com `tenant: customers` respondem 404, e ninguém recebe esses escopos.
@@ -75,6 +76,17 @@ Na subida, o Kagi ajusta o que está guardado em profiles, pessoas e apps: troca
 Todo token de acesso leva `kumi_caller` (ADR 42): `person`, `operator` (uma pessoa do tenant da plataforma), `app` ou `service:<nome>` (um serviço da Kumi). O Kagi calcula o valor num ponto só da emissão, depois dos atributos do app, e não assina um token de acesso sem ele.
 
 Os serviços da Kumi têm um app cada no tenant da plataforma (`<tenant da plataforma>.<nome>`), que só a configuração cria e muda: a cada subida o Kagi compara os apps com `KAGI_SERVICES` e `KAGI_KANRI_SECRET`, dá a cada um os escopos que o citam em `callers` e desativa o de um serviço que saiu da lista. Trocar o endereço das chaves ou o segredo revoga os tokens já emitidos para ele. `/v1/apps` não lista nem muda esses apps.
+
+### O segredo de um app
+
+| Rota | O que faz |
+|---|---|
+| `POST /v1/apps/{app_id}/secret/rotate` | cria um segredo novo e o devolve uma única vez. O atual segue valendo por `overlap_seconds`: 1 dia sem o campo, 7 dias no máximo, `0` o encerra na hora |
+| `DELETE /v1/apps/{app_id}/secret/previous` | encerra o segredo anterior antes do prazo |
+
+Os dois segredos só coexistem durante esse prazo: uma nova troca encerra na hora o que ainda sobrava da anterior. `previous_secret_expires_at` diz, em `GET /v1/apps/{app_id}`, até quando o anterior vale.
+
+Um segredo encerrado na hora leva junto os tokens do app, porque um token não diz com qual segredo saiu. O app pede outro com o segredo atual. No fim normal do prazo nada é revogado: o último token do segredo anterior vence em até 5 minutos. A trilha registra `app.secret_rotated` e `app.previous_secret_ended`.
 
 ### Segundo fator nas chamadas
 
@@ -157,7 +169,7 @@ O motor lê `conf/app.conf`. A parte da Kumi lê variáveis de ambiente (`kagi/p
 | `AUTH_TRUSTED_PROXIES` | — | CIDRs ou endereços dos proxies na frente do Kagi. O IP de quem chama a `/v1` só sai do `X-Forwarded-For` atrás deles; o do login no console vem na asserção do Mado |
 | `AUTH_REVOCATION_BROKERS`, `AUTH_REVOCATION_TOPIC`, `AUTH_REVOCATION_LOOKBACK` | `KAFKA_BROKERS`, `kagi.access.v1`, `20m` | tópico das revogações e janela relida na subida |
 | `KAFKA_BROKERS` | obrigatória | brokers dos tópicos (o Kagi publica pelo outbox) |
-| `KAGI_PLATFORM_ADMIN_SECRET` | obrigatória | segredo do app de administração da plataforma |
+| `KAGI_PLATFORM_ADMIN_SECRET` | obrigatória | segredo com que o app de administração da plataforma é criado. Depois disso, quem o troca é a rota de [troca do segredo](#o-segredo-de-um-app) |
 | `KAGI_SERVICES` | | os serviços da Kumi que chamam o Kagi com a própria chave (`private_key_jwt`), como `nome=endereço do JWKS`, separados por vírgula: `kanri=https://kanri.example.com/.well-known/jwks.json`. O endereço segue a regra do `KAGI_CONSOLE_JWKS_URI`. Um nome que o Kagi não conhece para a subida |
 | `KAGI_KANRI_SECRET` | | segredo do app do Kanri, aceito junto com a chave dele ou sozinho. O Kanri é o único que chama `PUT /v1/tenants/{tenant_id}`. Uma instalação sem o Kanri (BYOC) não define esta variável nem o põe em `KAGI_SERVICES`: a rota recusa todos. Não pode repetir o `KAGI_PLATFORM_ADMIN_SECRET` |
 | `KAGI_WORKERS` | `relay,rotation` | laços que o processo roda |

@@ -241,6 +241,31 @@ func (c *Directory) FindApp(_ context.Context, tenantID ids.UUID, appID string) 
 	return app, nil
 }
 
+func (c *Directory) RotateAppSecret(_ context.Context, app domain.App, secret string, previousUntil time.Time) error {
+	return c.changeAppSecret("RotateAppSecret", app, func(stored *domain.App) {
+		stored.ClientSecret, stored.PreviousSecretExpiresAt = secret, previousUntil
+	})
+}
+
+func (c *Directory) EndPreviousAppSecret(_ context.Context, app domain.App) error {
+	return c.changeAppSecret("EndPreviousAppSecret", app, func(stored *domain.App) { stored.PreviousSecretExpiresAt = time.Time{} })
+}
+
+func (c *Directory) changeAppSecret(call string, app domain.App, change func(stored *domain.App)) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.record(call); err != nil {
+		return err
+	}
+	stored, ok := c.Apps[app.Name()]
+	if !ok {
+		return errs.Newf(errs.NotFound, "app %s not found", app.AppID)
+	}
+	change(&stored)
+	c.Apps[app.Name()] = stored
+	return nil
+}
+
 func (c *Directory) IsAppSecret(_ context.Context, tenantID ids.UUID, appID, secret string) (bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

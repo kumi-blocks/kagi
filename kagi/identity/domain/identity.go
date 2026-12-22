@@ -52,12 +52,14 @@ type App struct {
 	Kind         AppKind
 	DisplayName  string
 	ClientSecret string
-	Scopes       []string
-	Enabled      bool
-	RedirectURIs []string
-	Providers    []string
-	Lockout      Lockout
-	CreatedAt    time.Time
+	// PreviousSecretExpiresAt is until when the secret from before the last rotation still works; zero without one.
+	PreviousSecretExpiresAt time.Time
+	Scopes                  []string
+	Enabled                 bool
+	RedirectURIs            []string
+	Providers               []string
+	Lockout                 Lockout
+	CreatedAt               time.Time
 	// ClientJWKSURI makes a console or a service authenticate with private_key_jwt by the keys at this address (ADR 29
 	// point C, ADR 42 section 3).
 	ClientJWKSURI string
@@ -66,6 +68,9 @@ type App struct {
 	// EmitsName puts the user's display name in the console's tokens, as the OIDC name claim (ADR 27 point A).
 	EmitsName bool
 }
+
+// DefaultSecretOverlap is the one of the signing secrets of Nagare.
+const DefaultSecretOverlap = 24 * time.Hour
 
 type Lockout struct {
 	MaxFailedSignins int

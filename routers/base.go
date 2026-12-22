@@ -87,7 +87,7 @@ func getUsernameByBasicAuth(ctx *context.Context) (string, error) {
 	}
 
 	application, err := object.GetApplicationByClientId(clientId)
-	if err != nil || application == nil || application.ClientSecret != clientSecret {
+	if err != nil || application == nil || !application.IsClientSecret(clientSecret) {
 		return "", err
 	}
 	return object.GetAppUserId(application), nil

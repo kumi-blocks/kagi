@@ -256,14 +256,14 @@ func TestKumiWriteFailsClosedWhenThePortIsDown(t *testing.T) {
 
 func TestKumiApplicationProviderAndTokenSecretsRoundTrip(t *testing.T) {
 	useKumiFakePort(t)
-	application := &Application{Owner: "admin", Name: "payments", Organization: kumiTestTenant, ClientSecret: "app-secret"}
+	application := &Application{Owner: "admin", Name: "payments", Organization: kumiTestTenant, ClientSecret: "app-secret", PreviousClientSecret: "app-secret-0"}
 	provider := &Provider{Owner: kumiTestTenant, Name: "okta", ClientSecret: "idp-secret", ClientSecret2: "idp-secret-2"}
 	token := &Token{Owner: "admin", Name: "t1", Organization: kumiTestTenant, AccessToken: "a.b.c", RefreshToken: "d.e.f", IdToken: "g.h.i"}
 
 	application.BeforeInsert()
 	provider.BeforeUpdate()
 	token.BeforeInsert()
-	for _, value := range []string{application.ClientSecret, provider.ClientSecret, provider.ClientSecret2, token.AccessToken, token.RefreshToken, token.IdToken} {
+	for _, value := range []string{application.ClientSecret, application.PreviousClientSecret, provider.ClientSecret, provider.ClientSecret2, token.AccessToken, token.RefreshToken, token.IdToken} {
 		if !kumi.IsCiphertext(value) {
 			t.Fatalf("%q was written in plaintext", value)
 		}
@@ -275,7 +275,7 @@ func TestKumiApplicationProviderAndTokenSecretsRoundTrip(t *testing.T) {
 	application.AfterLoad()
 	provider.AfterLoad()
 	token.AfterLoad()
-	if application.ClientSecret != "app-secret" || provider.ClientSecret2 != "idp-secret-2" || token.IdToken != "g.h.i" {
+	if application.ClientSecret != "app-secret" || application.PreviousClientSecret != "app-secret-0" || provider.ClientSecret2 != "idp-secret-2" || token.IdToken != "g.h.i" {
 		t.Fatalf("application = %q, provider = %q, token = %q", application.ClientSecret, provider.ClientSecret2, token.IdToken)
 	}
 
@@ -283,6 +283,30 @@ func TestKumiApplicationProviderAndTokenSecretsRoundTrip(t *testing.T) {
 	partial.BeforeUpdate()
 	if partial.AccessToken != "" {
 		t.Fatal("an empty token was encrypted")
+	}
+}
+
+func TestThePreviousClientSecretWorksOnlyUntilItsTime(t *testing.T) {
+	now := time.Now().Unix()
+	for name, c := range map[string]struct {
+		previous string
+		expires  int64
+		secret   string
+		want     bool
+	}{
+		"current":                      {"old", now + 60, "new", true},
+		"previous in the overlap":      {"old", now + 60, "old", true},
+		"previous after the overlap":   {"old", now - 1, "old", false},
+		"never rotated":                {"", 0, "old", false},
+		"no secret":                    {"", now + 60, "", false},
+		"another":                      {"old", now + 60, "other", false},
+		"current after the overlap":    {"old", now - 1, "new", true},
+		"previous without a set limit": {"old", 0, "old", false},
+	} {
+		application := &Application{ClientSecret: "new", PreviousClientSecret: c.previous, PreviousSecretExpireTime: c.expires}
+		if got := application.IsClientSecret(c.secret); got != c.want {
+			t.Errorf("%s = %v", name, got)
+		}
 	}
 }
 

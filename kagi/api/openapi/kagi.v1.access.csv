@@ -1,6 +1,8 @@
 route,caller,scope,tenant,grants,second_factor
 DELETE /v1/apps/{app_id},app,kagi:apps:write,own,credential,step_up
 DELETE /v1/apps/{app_id},person,kagi:apps:write,own,credential,step_up
+DELETE /v1/apps/{app_id}/secret/previous,app,kagi:apps:write,own,credential,step_up
+DELETE /v1/apps/{app_id}/secret/previous,person,kagi:apps:write,own,credential,step_up
 DELETE /v1/branding/logo/{variant},app,kagi:branding:write,own,,step_up
 DELETE /v1/branding/logo/{variant},person,kagi:branding:write,own,,step_up
 DELETE /v1/identity-domains/{domain},person,kagi:idps:write,own,credential,fresh_mfa
@@ -57,6 +59,8 @@ GET /v1/users/{user_id}/federated-identities,app,kagi:users:read,own,,
 GET /v1/users/{user_id}/federated-identities,person,kagi:users:read,own,,
 POST /v1/apps,app,kagi:apps:write,own,credential,step_up
 POST /v1/apps,person,kagi:apps:write,own,credential,step_up
+POST /v1/apps/{app_id}/secret/rotate,app,kagi:apps:write,own,credential,step_up
+POST /v1/apps/{app_id}/secret/rotate,person,kagi:apps:write,own,credential,step_up
 POST /v1/identity-domains,person,kagi:idps:write,own,credential,fresh_mfa
 POST /v1/identity-domains/{domain}/verify,person,kagi:idps:write,own,credential,fresh_mfa
 POST /v1/identity-providers,person,kagi:idps:write,own,credential,fresh_mfa

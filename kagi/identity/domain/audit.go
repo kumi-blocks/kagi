@@ -56,6 +56,8 @@ const (
 	ActionProfileDeleted      = "profile.deleted"
 	ActionAppCreated          = "app.created"
 	ActionAppScopesUpdated    = "app.scopes_updated"
+	ActionAppSecretRotated    = "app.secret_rotated"
+	ActionAppSecretEnded      = "app.previous_secret_ended"
 	ActionAppDeleted          = "app.deleted"
 	ActionConsoleUpdated      = "console.trust_updated"
 	ActionServiceUpdated      = "service.trust_updated"

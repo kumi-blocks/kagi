@@ -254,6 +254,8 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		ResetUserMFA:            command.NewResetUserMFA(deps),
 		CreateApp:               command.NewCreateApp(deps),
 		ReplaceAppScopes:        command.NewReplaceAppScopes(deps),
+		RotateAppSecret:         command.NewRotateAppSecret(deps),
+		EndPreviousAppSecret:    command.NewEndPreviousAppSecret(deps),
 		DeleteApp:               command.NewDeleteApp(deps),
 		InviteFirstAdmin:        command.NewInviteFirstAdmin(deps),
 		ResendInvitation:        command.NewResendInvitation(deps),

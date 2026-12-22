@@ -100,6 +100,10 @@ type Directory interface {
 	AddApp(ctx context.Context, app App) error
 	UpdateApp(ctx context.Context, app App) error
 	DeleteApp(ctx context.Context, tenantID ids.UUID, appID string) error
+	// RotateAppSecret changes the secret of the app; the one it replaces still works until previousUntil, and a zero time
+	// ends it at once. A secret from an earlier rotation ends in any case.
+	RotateAppSecret(ctx context.Context, app App, secret string, previousUntil time.Time) error
+	EndPreviousAppSecret(ctx context.Context, app App) error
 	// IsAppSecret says the secret is the one of the app.
 	IsAppSecret(ctx context.Context, tenantID ids.UUID, appID, secret string) (bool, error)
 

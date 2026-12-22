@@ -196,6 +196,11 @@ type Application struct {
 	// of Kagi's services writes it (ADR 42).
 	KumiService string `xorm:"varchar(32)" json:"-"`
 
+	// PreviousClientSecret is the secret from before the last rotation, which works until PreviousSecretExpireTime; only
+	// RotateApplicationSecret and EndPreviousApplicationSecret write them.
+	PreviousClientSecret     string `xorm:"varchar(1000)" json:"-"`
+	PreviousSecretExpireTime int64  `json:"-"`
+
 	// LogoObject and LogoDarkObject are the tenant's logos in Kagi's branding bucket (ADR 33); only
 	// UpdateApplicationBrandImage writes them.
 	LogoObject     *BrandImage `xorm:"json" json:"-"`
@@ -467,9 +472,9 @@ func UpdateApplication(id string, application *Application, isGlobalAdmin bool, 
 		session = session.AllCols()
 	}
 	if application.ClientSecret == "***" {
-		session = session.Omit("client_secret")
+		session = session.Omit(clientSecretColumn)
 	}
-	session = session.Omit(LogoObjectColumn, LogoDarkObjectColumn)
+	session = session.Omit(LogoObjectColumn, LogoDarkObjectColumn, previousClientSecretColumn, previousSecretExpireTimeColumn)
 	affected, err := session.Update(application)
 	if err != nil {
 		return false, err

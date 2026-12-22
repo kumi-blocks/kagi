@@ -179,7 +179,7 @@ func GetAuthorizationCodeToken(application *Application, clientSecret string, co
 	}
 
 	// with PKCE the client secret can be empty, but if it is provided, it must be accurate
-	if clientSecret != "" && application.ClientSecret != clientSecret {
+	if clientSecret != "" && !application.IsClientSecret(clientSecret) {
 		return nil, &TokenError{
 			Error:            InvalidClient,
 			ErrorDescription: fmt.Sprintf("client_secret is invalid for application: [%s]", application.GetId()),
@@ -237,7 +237,7 @@ func GetAuthorizationCodeToken(application *Application, clientSecret string, co
 
 // GetClientCredentialsToken handles the Client Credentials Grant flow.
 func GetClientCredentialsToken(application *Application, clientSecret string, scope string, resource string, dpopJkt string, host string, clientIp string) (*Token, *TokenError, error) {
-	if application.ClientSecret != clientSecret {
+	if !application.IsClientSecret(clientSecret) {
 		return nil, &TokenError{
 			Error:            InvalidClient,
 			ErrorDescription: "client_secret is invalid",

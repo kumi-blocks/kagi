@@ -107,6 +107,8 @@ type appBody struct {
 	Scopes    []string  `json:"scopes"`
 	Audiences []string  `json:"audiences" doc:"The blocks the scopes target"`
 	CreatedAt time.Time `json:"created_at"`
+	// PreviousSecretExpiresAt is absent when only the current secret works.
+	PreviousSecretExpiresAt *time.Time `json:"previous_secret_expires_at,omitempty" doc:"Until when the secret from before the last rotation still works; absent when only the current one does"`
 }
 
 type appOutput struct {
@@ -133,6 +135,13 @@ type createAppInput struct {
 		Name   string   `json:"name" minLength:"1" maxLength:"100"`
 		Scopes []string `json:"scopes" maxItems:"200"`
 	}
+}
+
+type rotateAppSecretInput struct {
+	AppID string `path:"app_id" pattern:"^(admin|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$" doc:"App id"`
+	Body  *struct {
+		OverlapSeconds *int64 `json:"overlap_seconds,omitempty" minimum:"0" maximum:"604800" default:"86400" doc:"How long the current secret still works; 0 ends it at once"`
+	} `required:"false"`
 }
 
 type replaceAppScopesInput struct {
@@ -546,6 +555,31 @@ func (r registrar) registerApps() {
 		return &appOutput{Body: r.toApp(app)}, nil
 	})
 	register(r, operation{
+		id: "rotateAppSecret", method: http.MethodPost, path: "/v1/apps/{app_id}/secret/rotate", summary: "Issue a new secret for an app",
+		description: "The new secret works from now on and is answered only here. The current one still works until " +
+			"`previous_secret_expires_at`, so the app can switch without stopping. Rotating again ends any older secret at once. " +
+			"A secret that ends at once, by this or by `overlap_seconds` 0, takes the app's access tokens with it.",
+		tag: tagApps, scope: "kagi:apps:write", surface: surfaceWrite, errors: []errs.Definition{errcodes.ScopeNotHeld, errs.NotFound},
+	}, func(ctx context.Context, in *rotateAppSecretInput) (*appWithSecretOutput, error) {
+		overlap := domain.DefaultSecretOverlap
+		if in.Body != nil && in.Body.OverlapSeconds != nil {
+			overlap = time.Duration(*in.Body.OverlapSeconds) * time.Second
+		}
+		app, err := r.uc.RotateAppSecret.Execute(ctx, command.RotateAppSecretInput{Actor: readActor(ctx), AppID: in.AppID, Overlap: overlap})
+		if err != nil {
+			return nil, err
+		}
+		return r.toAppWithSecret(app), nil
+	})
+	register(r, operation{
+		id: "endPreviousAppSecret", method: http.MethodDelete, path: "/v1/apps/{app_id}/secret/previous", summary: "End the previous secret of an app",
+		description: "Ends the secret from before the last rotation without waiting for `previous_secret_expires_at`, and the app's access " +
+			"tokens with it; the app gets others with its current secret.",
+		tag: tagApps, scope: "kagi:apps:write", surface: surfaceWrite, status: http.StatusNoContent, errors: []errs.Definition{errs.NotFound},
+	}, func(ctx context.Context, in *appPath) (*noContent, error) {
+		return nil, r.uc.EndPreviousAppSecret.Execute(ctx, command.EndPreviousAppSecretInput{Actor: readActor(ctx), AppID: in.AppID})
+	})
+	register(r, operation{
 		id: "deleteApp", method: http.MethodDelete, path: "/v1/apps/{app_id}", summary: "Delete an app", tag: tagApps,
 		scope: "kagi:apps:write", surface: surfaceWrite, status: http.StatusNoContent, errors: []errs.Definition{errs.NotFound},
 	}, func(ctx context.Context, in *appPath) (*noContent, error) {
@@ -722,6 +756,7 @@ func (r registrar) toApp(app domain.App) appBody {
 	return appBody{
 		AppID: app.AppID, Name: app.DisplayName, ClientID: app.ClientID(), Scopes: orEmpty(app.Scopes),
 		Audiences: orEmpty(r.uc.Catalog.ListAudiences(app.Scopes)), CreatedAt: toTimestamp(app.CreatedAt),
+		PreviousSecretExpiresAt: toOptionalTimestamp(&app.PreviousSecretExpiresAt),
 	}
 }
 

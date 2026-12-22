@@ -361,6 +361,18 @@ func TestAppsAPI(t *testing.T) {
 	}
 	s.call("PUT", "/v1/apps/"+appID+"/scopes", `{"scopes":["nope:x:y"]}`, token).expect(t, 400, "KAGI-0003")
 	s.call("PUT", "/v1/apps/"+appID+"/scopes", `{"scopes":["kura:holds:read"]}`, token).expect(t, 200, "")
+	rotated := s.call("POST", "/v1/apps/"+appID+"/secret/rotate", "", token).expect(t, 200, "")
+	if rotated.header.Get("Cache-Control") != "no-store" || rotated.body["client_secret"] != "secret" || rotated.body["previous_secret_expires_at"] == nil {
+		t.Fatalf("rotated = %v %v", rotated.header, rotated.body)
+	}
+	if read = s.call("GET", "/v1/apps/"+appID, "", token).expect(t, 200, ""); read.body["previous_secret_expires_at"] != rotated.body["previous_secret_expires_at"] || read.body["client_secret"] != nil {
+		t.Fatalf("read = %v", read.body)
+	}
+	s.call("DELETE", "/v1/apps/"+appID+"/secret/previous", "", token).expect(t, 204, "")
+	if read = s.call("GET", "/v1/apps/"+appID, "", token).expect(t, 200, ""); read.body["previous_secret_expires_at"] != nil {
+		t.Fatalf("read = %v", read.body)
+	}
+	s.call("POST", "/v1/apps/"+appID+"/secret/rotate", `{"overlap_seconds":604801}`, token).expect(t, 400, "KUMI-0001")
 	s.call("DELETE", "/v1/apps/"+appID, "", token).expect(t, 204, "")
 	s.call("DELETE", "/v1/apps/"+appID, "", token).expect(t, 404, "KUMI-0005")
 }
