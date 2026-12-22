@@ -225,6 +225,7 @@ type SignInWithPasswordInput struct {
 	CodeChallenge string
 	Nonce         string
 	DPoPJkt       string
+	StepUp        bool
 }
 
 type SignInWithPassword struct{ d Deps }
@@ -305,8 +306,8 @@ func (uc *SignInWithPassword) openFlow(ctx context.Context, in SignInWithPasswor
 	}
 	flow := domain.SignInFlow{
 		IDHash: domain.HashSignInKey(token), Stage: domain.SignInStagePasswordChange, TenantID: account.TenantID, UserID: account.UserID,
-		FirstFactor: domain.FirstFactorPassword, CodeChallenge: in.CodeChallenge, Nonce: in.Nonce, DPoPJkt: in.DPoPJkt, ClientIP: in.Client.IP,
-		ExpiresAt: uc.d.Clock.Now().Add(uc.d.Settings.SignIn.FlowTTL),
+		FirstFactor: domain.FirstFactorPassword, CodeChallenge: in.CodeChallenge, Nonce: in.Nonce, DPoPJkt: in.DPoPJkt, StepUp: in.StepUp,
+		ClientIP: in.Client.IP, ExpiresAt: uc.d.Clock.Now().Add(uc.d.Settings.SignIn.FlowTTL),
 	}
 	if !mustChange {
 		return uc.d.moveToSecondFactor(ctx, flow, token, account, in.Client)
@@ -317,11 +318,10 @@ func (uc *SignInWithPassword) openFlow(ctx context.Context, in SignInWithPasswor
 	return SignInStep{Next: flow.Stage, FlowToken: token, Methods: []string{domain.TotpMethod}}, nil
 }
 
-// moveToSecondFactor sends the flow to the code, or to the enrolment of one, when the tenant requires the second
-// factor; with it off the flow ends here, also for who enrolled one (ADR 32), with the amr of the first factor only.
-// The emergency access of a tenant that requires SSO always proves the second factor (ADR 34 point 4).
+// moveToSecondFactor sends the flow to the code, or to the enrolment of one, when the second factor is required;
+// otherwise the flow ends here, also for who enrolled one (ADR 32), with the amr of the first factor only.
 func (d Deps) moveToSecondFactor(ctx context.Context, flow domain.SignInFlow, token string, account domain.SignInAccount, client domain.SignInClient) (SignInStep, error) {
-	policy, err := d.Directory.FindMFAPolicy(ctx, account.TenantID)
+	required, err := d.isSecondFactorRequired(ctx, flow, account)
 	if err != nil {
 		return SignInStep{}, err
 	}
@@ -332,16 +332,7 @@ func (d Deps) moveToSecondFactor(ctx context.Context, flow domain.SignInFlow, to
 	if err = d.saveSignInFlow(ctx, flow); err != nil {
 		return SignInStep{}, err
 	}
-	if policy == domain.MFAPolicyOptional && account.BreakGlass {
-		required, err := d.readSSORequired(ctx, account.TenantID)
-		if err != nil {
-			return SignInStep{}, err
-		}
-		if required {
-			policy = domain.MFAPolicyRequired
-		}
-	}
-	if policy == domain.MFAPolicyOptional {
+	if !required {
 		code, err := d.finishSignIn(ctx, flow, account, client, false)
 		if err != nil {
 			return SignInStep{}, err
@@ -349,6 +340,25 @@ func (d Deps) moveToSecondFactor(ctx context.Context, flow domain.SignInFlow, to
 		return SignInStep{Next: domain.SignInStageDone, Methods: []string{}, Code: code}, nil
 	}
 	return SignInStep{Next: flow.Stage, FlowToken: token, Methods: []string{domain.TotpMethod}}, nil
+}
+
+// isSecondFactorRequired says whether the flow proves the second factor: always in a step-up (ADR 40) and for the
+// emergency access of a tenant that requires SSO (ADR 34 point 4), and by the tenant's policy for everyone else.
+func (d Deps) isSecondFactorRequired(ctx context.Context, flow domain.SignInFlow, account domain.SignInAccount) (bool, error) {
+	if flow.StepUp {
+		return true, nil
+	}
+	policy, err := d.Directory.FindMFAPolicy(ctx, account.TenantID)
+	if err != nil {
+		return false, err
+	}
+	if policy != domain.MFAPolicyOptional {
+		return true, nil
+	}
+	if !account.BreakGlass {
+		return false, nil
+	}
+	return d.readSSORequired(ctx, account.TenantID)
 }
 
 // checkAllowlist lets the person in only from the networks of the tenant's console allowlist (ADR 32); the browser's

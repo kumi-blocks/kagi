@@ -14,7 +14,9 @@ import (
 )
 
 const (
-	signInPrefix      = "/v1/sign-in/"
+	signInPrefix = "/v1/sign-in/"
+	stepUpSignIn = "With step_up the flow proves Kagi's second factor, or enrols it, also in a tenant that turned it off and " +
+		"for a person of the provider, so it never ends at done without it; no session the person has stands for it. "
 	signInDescription = "Only the console's BFF calls it, with its client assertion; the browser's IP is the assertion's " +
 		"client_ip, never X-Forwarded-For."
 )
@@ -106,6 +108,7 @@ type signInWithPasswordInput struct {
 		CodeChallenge string `json:"code_challenge" pattern:"^[A-Za-z0-9_-]{43}$" doc:"S256 PKCE challenge of the BFF, which the code is bound to"`
 		Nonce         string `json:"nonce" minLength:"1" maxLength:"255" doc:"Nonce of the id token"`
 		DPoPJkt       string `json:"dpop_jkt" pattern:"^[A-Za-z0-9_-]{43}$" doc:"RFC 7638 thumbprint of the console's DPoP key: only a proof of that key redeems the code (RFC 9449 section 10)"`
+		StepUp        bool   `json:"step_up,omitempty" doc:"True when the sign-in answers a product's insufficient_user_authentication challenge with max_age (RFC 9470): asks the second factor whatever the tenant's policy, and the token's auth_time is its moment"`
 	}
 }
 
@@ -115,6 +118,7 @@ type startSsoSignInInput struct {
 		CodeChallenge string `json:"code_challenge" pattern:"^[A-Za-z0-9_-]{43}$" doc:"S256 PKCE challenge of the BFF, which the code is bound to"`
 		Nonce         string `json:"nonce" minLength:"1" maxLength:"255" doc:"Nonce of the id token"`
 		DPoPJkt       string `json:"dpop_jkt" pattern:"^[A-Za-z0-9_-]{43}$" doc:"RFC 7638 thumbprint of the console's DPoP key: only a proof of that key redeems the code"`
+		StepUp        bool   `json:"step_up,omitempty" doc:"True when the sign-in answers a product's insufficient_user_authentication challenge with max_age (RFC 9470): asks the second factor whatever the tenant's policy, and the token's auth_time is its moment"`
 	}
 }
 
@@ -237,13 +241,14 @@ func (r registrar) registerSignIn() {
 	register(r, operation{
 		id: "signInWithPassword", method: http.MethodPost, path: signInPrefix + "password", summary: "Sign in with the email and the password",
 		description: "Kagi finds the tenant by the email. A wrong password and an unknown email answer the same sign_in_failed; an expired " +
-			"temporary password and an unavailable tenant are told only after the right password. " + signInDescription,
+			"temporary password and an unavailable tenant are told only after the right password. " + stepUpSignIn + signInDescription,
 		tag: tagSignIn, surface: surfaceWrite, client: true,
 		errors: []errs.Definition{errcodes.SignInFailed, errcodes.SignInLocked, errcodes.TemporaryPasswordExpiry, errcodes.TenantUnavailable, errcodes.IPNotAllowed, errs.NotFound},
 	}, func(ctx context.Context, in *signInWithPasswordInput) (*signInStepOutput, error) {
 		b := in.Body
 		step, err := r.uc.SignInWithPassword.Execute(ctx, command.SignInWithPasswordInput{
 			Client: readSignInClient(ctx), Email: b.Email, Password: b.Password, CodeChallenge: b.CodeChallenge, Nonce: b.Nonce, DPoPJkt: b.DPoPJkt,
+			StepUp: b.StepUp,
 		})
 		if err != nil {
 			return nil, err
@@ -313,13 +318,13 @@ func (r registrar) registerSsoSignIn() {
 		id: "startSsoSignIn", method: http.MethodPost, path: signInPrefix + "sso/start", summary: "Start a sign-in through the tenant's identity provider",
 		description: "Kagi finds the provider of the email's verified domain again and opens a flow at sso; a domain without SSO answers " +
 			"sso_unavailable, the same for every email. The provider sends the browser back to the console's /bff/sso/callback. " +
-			"Counts in the discover limit of the IP. " + signInDescription,
+			"Counts in the discover limit of the IP. " + stepUpSignIn + signInDescription,
 		tag: tagSignIn, surface: surfaceWrite, client: true,
 		errors: []errs.Definition{errcodes.SSOUnavailable, errcodes.SignInLocked, errs.NotFound},
 	}, func(ctx context.Context, in *startSsoSignInInput) (*startSsoSignInOutput, error) {
 		b := in.Body
 		start, err := r.uc.StartSsoSignIn.Execute(ctx, command.StartSsoSignInInput{
-			Client: readSignInClient(ctx), Email: b.Email, CodeChallenge: b.CodeChallenge, Nonce: b.Nonce, DPoPJkt: b.DPoPJkt,
+			Client: readSignInClient(ctx), Email: b.Email, CodeChallenge: b.CodeChallenge, Nonce: b.Nonce, DPoPJkt: b.DPoPJkt, StepUp: b.StepUp,
 		})
 		if err != nil {
 			return nil, err
@@ -332,8 +337,8 @@ func (r registrar) registerSsoSignIn() {
 		id: "finishSsoSignIn", method: http.MethodPost, path: signInPrefix + "sso/finish", summary: "Finish a sign-in through the tenant's identity provider",
 		description: "Takes the state once, redeems the code at the provider and checks its id token, then finds the person: by the " +
 			"subject linked before or, the first time, by an email the provider confirms in a verified domain of the tenant. Only people " +
-			"who already exist sign in. Then the tenant's allowlist with this call's IP and the second factor of the tenant's policy, as " +
-			"after the password: next mfa, mfa_setup or done with the code. A refusal of the provider or of the person is sign_in_failed. " +
+			"who already exist sign in. Then the tenant's allowlist with this call's IP and the second factor of the tenant's policy, or of " +
+			"the start's step_up, as after the password: next mfa, mfa_setup or done with the code. A refusal of the provider or of the person is sign_in_failed. " +
 			signInDescription,
 		tag: tagSignIn, surface: surfaceWrite, client: true,
 		errors: []errs.Definition{errcodes.SignInFailed, errcodes.FlowExpired, errcodes.SignInLocked, errcodes.TenantUnavailable, errcodes.IPNotAllowed, errs.NotFound},

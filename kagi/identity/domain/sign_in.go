@@ -40,6 +40,9 @@ type SignInFlow struct {
 	Nonce         string
 	// DPoPJkt is the thumbprint of the console's DPoP key, which the code is bound to (ADR 31, RFC 9449 section 10).
 	DPoPJkt string
+	// StepUp says the console answers a product's challenge for a recent second factor: the flow asks it whatever the
+	// tenant's policy (ADR 40).
+	StepUp bool
 	// ProviderName, SSODomain, IdPStateHash, IdPNonce and IdPVerifier are the request to the tenant's provider of a
 	// flow at sso: the provider, the verified domain of the email, the hash of the state, which is taken once, the
 	// nonce of the id token and the sealed PKCE verifier (ADR 34 point 1).

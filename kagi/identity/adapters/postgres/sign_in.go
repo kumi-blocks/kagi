@@ -15,17 +15,17 @@ import (
 var _ domain.SignInRepository = (*Store)(nil)
 
 const signInFlowColumns = "id_hash, stage, tenant_id, user_id, first_factor, code_challenge, nonce, dpop_jkt, pending_secret, host(client_ip), attempts, " +
-	"expires_at, coalesce(provider_name, ''), coalesce(sso_domain, ''), idp_state_hash, coalesce(idp_nonce, ''), idp_verifier"
+	"expires_at, coalesce(provider_name, ''), coalesce(sso_domain, ''), idp_state_hash, coalesce(idp_nonce, ''), idp_verifier, step_up"
 
 func (s *Store) SaveSignInFlow(ctx context.Context, f domain.SignInFlow) error {
 	return s.runOperation(ctx, "save_sign_in_flow", func(ctx context.Context, tx pgx.Tx) error {
 		_, err := tx.Exec(ctx,
 			`INSERT INTO sign_in_flows (id_hash, stage, tenant_id, user_id, first_factor, code_challenge, nonce, dpop_jkt, pending_secret, client_ip, attempts,
-			 expires_at, provider_name, sso_domain, idp_state_hash, idp_nonce, idp_verifier)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::inet, $11, $12, NULLIF($13, ''), NULLIF($14, ''), $15, NULLIF($16, ''), $17)
+			 expires_at, provider_name, sso_domain, idp_state_hash, idp_nonce, idp_verifier, step_up)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::inet, $11, $12, NULLIF($13, ''), NULLIF($14, ''), $15, NULLIF($16, ''), $17, $18)
 			 ON CONFLICT (id_hash) DO UPDATE SET stage = EXCLUDED.stage, user_id = EXCLUDED.user_id, pending_secret = EXCLUDED.pending_secret`,
 			f.IDHash, string(f.Stage), nullID(f.TenantID), nullID(f.UserID), f.FirstFactor, f.CodeChallenge, f.Nonce, f.DPoPJkt, f.PendingSecret,
-			f.ClientIP, f.Attempts, f.ExpiresAt, f.ProviderName, f.SSODomain, f.IdPStateHash, f.IdPNonce, f.IdPVerifier)
+			f.ClientIP, f.Attempts, f.ExpiresAt, f.ProviderName, f.SSODomain, f.IdPStateHash, f.IdPNonce, f.IdPVerifier, f.StepUp)
 		return err
 	})
 }
@@ -115,7 +115,7 @@ func (s *Store) readSignInFlow(ctx context.Context, operation, statement string,
 		var tenantID, userID *ids.UUID
 		err := tx.QueryRow(ctx, statement, args...).Scan(&f.IDHash, &stage, &tenantID, &userID, &f.FirstFactor, &f.CodeChallenge,
 			&f.Nonce, &f.DPoPJkt, &f.PendingSecret, &f.ClientIP, &f.Attempts, &f.ExpiresAt, &f.ProviderName, &f.SSODomain, &f.IdPStateHash,
-			&f.IdPNonce, &f.IdPVerifier)
+			&f.IdPNonce, &f.IdPVerifier, &f.StepUp)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errs.New(errs.NotFound, "sign-in flow not found or expired")
 		}

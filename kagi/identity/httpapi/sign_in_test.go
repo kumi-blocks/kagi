@@ -214,3 +214,18 @@ func TestPasswordResetAPIAcceptsEveryEmailAndSetsThePasswordOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestSignInAPITakesTheStepUpOfTheConsole(t *testing.T) {
+	for body, want := range map[string]string{
+		signInBody: "done",
+		strings.Replace(signInBody, `{"email"`, `{"step_up":true,"email"`, 1):  "mfa_setup",
+		strings.Replace(signInBody, `{"email"`, `{"step_up":false,"email"`, 1): "done",
+	} {
+		s := newSignInServer(t, consoleVerifier{}, 0)
+		s.env.Directory.MFAPolicies[identitytest.TenantID] = domain.MFAPolicyOptional
+		s.env.SignIn.People[0].MustChange = false
+		if step := s.call("password", body, goodAssertion).expect(t, 200, ""); step.body["next"] != want {
+			t.Errorf("%s: step = %v, want %s", body, step.body, want)
+		}
+	}
+}

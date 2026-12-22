@@ -33,9 +33,12 @@ func newSSOEnv(t *testing.T, ana identitytest.SignInPerson) signInEnv {
 
 func (e signInEnv) startSSO(t *testing.T, email string) command.SSOStart {
 	t.Helper()
-	start, err := command.NewStartSsoSignIn(e.Deps).Execute(context.Background(), command.StartSsoSignInInput{
-		Client: browser, Email: email, CodeChallenge: challenge, Nonce: "nonce-1", DPoPJkt: consoleJkt,
-	})
+	return e.startSSOWith(t, command.StartSsoSignInInput{Client: browser, Email: email, CodeChallenge: challenge, Nonce: "nonce-1", DPoPJkt: consoleJkt})
+}
+
+func (e signInEnv) startSSOWith(t *testing.T, in command.StartSsoSignInInput) command.SSOStart {
+	t.Helper()
+	start, err := command.NewStartSsoSignIn(e.Deps).Execute(context.Background(), in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,6 +137,31 @@ func TestSsoSignInAsksTheSecondFactorWhenThePolicyRequiresIt(t *testing.T) {
 	issued := env.SignIn.Codes[len(env.SignIn.Codes)-1]
 	if result.Code.Code == "" || !issued.SecondFactor || issued.FirstFactor != domain.FirstFactorFederated || issued.DPoPJkt != consoleJkt {
 		t.Fatalf("code request = %+v", issued)
+	}
+}
+
+// TestStepUpThroughSSOAsksKagisSecondFactor follows ADR 40: the provider may answer with the session it already has, so
+// only Kagi's own second factor proves a recent one, also with the tenant's turned off.
+func TestStepUpThroughSSOAsksKagisSecondFactor(t *testing.T) {
+	for enrolled, want := range map[bool]domain.SignInStage{true: domain.SignInStageMFA, false: domain.SignInStageMFASetup} {
+		env := newSSOEnv(t, identitytest.SignInPerson{Account: domain.SignInAccount{MFAEnrolled: enrolled}})
+		env.Directory.MFAPolicies[identitytest.TenantID] = domain.MFAPolicyOptional
+		env.SSO.Claims["code-1"] = anaClaims("sub-ana", anaEmail)
+
+		common, err := env.finishSSO(env.startSSO(t, anaEmail), "code-1")
+		if err != nil || common.Next != domain.SignInStageDone {
+			t.Fatalf("common sign-in = %+v, %v", common, err)
+		}
+		start := env.startSSOWith(t, command.StartSsoSignInInput{
+			Client: browser, Email: anaEmail, CodeChallenge: challenge, Nonce: "nonce-1", DPoPJkt: consoleJkt, StepUp: true,
+		})
+		step, err := env.finishSSO(start, "code-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if step.Next != want || step.Code.Code != "" || len(env.SignIn.Codes) != 1 {
+			t.Fatalf("enrolled %v: step = %+v, codes = %d", enrolled, step, len(env.SignIn.Codes))
+		}
 	}
 }
 

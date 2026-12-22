@@ -4,7 +4,7 @@ O Kagi é o serviço de identidade da Kumi. Ele emite os tokens que todo produto
 
 ## Objetivo
 
-- Ser o único emissor de token da Kumi: OAuth 2.0 e OIDC, com `aud` por recurso, DPoP nos escopos de dinheiro e `amr` com a MFA (ADR 16).
+- Ser o único emissor de token da Kumi: OAuth 2.0 e OIDC, com `aud` por recurso, DPoP nos escopos de dinheiro, e `amr` e `auth_time` com a MFA (ADRs 16 e 40).
 - Dar ao console uma API de login: descoberta pelo email, senha, MFA, SSO do tenant e recuperação de senha (ADRs 30 e 34).
 - Guardar a identidade de cada tenant: pessoas, apps M2M, profiles, escopos, domínios verificados, provedores de SSO, lista de IPs e marca (ADRs 26, 29 e 32).
 - Publicar os fatos de auditoria para o Kiroku (ADR 23), e as revogações e a rotação das chaves para os produtos.
@@ -34,6 +34,19 @@ A `/v1` tem estes grupos: `apps`, `audit`, `branding`, `identity-domains`, `iden
 O contrato sai do código (ADR 10). `TestCommittedSpecIsWhatTheCodeServes` falha quando `kagi/api/openapi/kagi.v1.yaml` diverge do que o código serve.
 
 O catálogo de escopos dos produtos sai do bloco `x-kumi-scopes` do contrato de cada produto (ADR 32). `make contracts` regrava os arquivos de `kagi/identity/adapters/catalog/products`, e `make contracts-check` falha quando eles divergem. Os dois leem os contratos dos produtos em `PRODUCTS_DIR` (padrão `..`).
+
+### Segundo fator nas chamadas
+
+O token de uma pessoa diz como (`amr`) e quando (`auth_time`) ela provou o segundo fator. O refresh copia os dois do login e nunca renova o `auth_time` (ADR 40).
+
+| Marca do escopo | Pessoa | App | Tenant com MFA opcional |
+|---|---|---|---|
+| `step_up` | `amr` com `mfa`, ou 403 `KAGI-0012` nos escopos do Kagi | passa | dispensa a pessoa |
+| `fresh_mfa` | `amr` com `mfa` e `auth_time` recente | recusado | não dispensa |
+
+O Kagi confere o `step_up` em cada comando (`checkStepUp`), e um teste percorre todas as rotas de escrita marcadas. Nenhum escopo do Kagi usa `fresh_mfa`: a marca existe no catálogo para os contratos dos produtos.
+
+Quando um produto pede um segundo fator recente (`insufficient_user_authentication` com `max_age`), o console abre um login novo com `"step_up": true` em `POST /v1/sign-in/password` ou `POST /v1/sign-in/sso/start`. Esse login sempre pede o TOTP do Kagi, ou o cadastra, também com a MFA opcional e pelo SSO do tenant.
 
 ## Eventos
 
@@ -118,3 +131,4 @@ O motor lê `conf/app.conf`. A parte da Kumi lê variáveis de ambiente (`kagi/p
 - [32: Escopos, profiles e áreas do console](https://github.com/kumi-blocks/architecture/blob/develop/adr/32-escopos-perfis-e-areas-do-console.md)
 - [33: `kumi-storage`, object storage unificado](https://github.com/kumi-blocks/architecture/blob/develop/adr/33-kumi-storage-object-storage-unificado.md)
 - [34: Login no console pelo SSO do tenant](https://github.com/kumi-blocks/architecture/blob/develop/adr/34-login-no-console-pelo-sso-do-tenant.md)
+- [40: MFA recente em contrato, planos e licenças](https://github.com/kumi-blocks/architecture/blob/develop/adr/40-mfa-recente-imposta-pela-api.md)

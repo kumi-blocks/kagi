@@ -77,6 +77,7 @@ type StartSsoSignInInput struct {
 	CodeChallenge string
 	Nonce         string
 	DPoPJkt       string
+	StepUp        bool
 }
 
 // SSOStart is where the browser goes and what the console keeps to bring it back: the flow token and the state.
@@ -121,8 +122,8 @@ func (uc *StartSsoSignIn) Execute(ctx context.Context, in StartSsoSignInInput) (
 	}
 	flow := domain.SignInFlow{
 		IDHash: domain.HashSignInKey(token), Stage: domain.SignInStageSSO, TenantID: target.tenantID, FirstFactor: domain.FirstFactorFederated,
-		CodeChallenge: in.CodeChallenge, Nonce: in.Nonce, DPoPJkt: in.DPoPJkt, ClientIP: in.Client.IP,
-		ExpiresAt: uc.d.Clock.Now().Add(limits.FlowTTL), ProviderName: target.provider.Name, SSODomain: target.domain,
+		CodeChallenge: in.CodeChallenge, Nonce: in.Nonce, DPoPJkt: in.DPoPJkt, StepUp: in.StepUp,
+		ClientIP: in.Client.IP, ExpiresAt: uc.d.Clock.Now().Add(limits.FlowTTL), ProviderName: target.provider.Name, SSODomain: target.domain,
 		IdPStateHash: domain.HashSignInKey(request.State), IdPNonce: request.Nonce, IdPVerifier: request.SealedVerifier,
 	}
 	if err = uc.d.saveSignInFlow(ctx, flow); err != nil {
@@ -145,8 +146,8 @@ type FinishSsoSignIn struct{ d Deps }
 func NewFinishSsoSignIn(d Deps) *FinishSsoSignIn { return &FinishSsoSignIn{d: d} }
 
 // Execute takes the flow's state once, redeems the code at the provider, checks the id token and finds the person;
-// then the tenant, the allowlist with the finish's IP and the second factor of the tenant's policy, as the password
-// does (ADR 34 points 1, 5 and 8). Every refusal of the provider or of the person answers sign_in_failed and goes to
+// then the tenant, the allowlist with the finish's IP and the second factor when it is required, as the password does
+// (ADR 34 points 1, 5 and 8). Every refusal of the provider or of the person answers sign_in_failed and goes to
 // the tenant's audit with its reason; a failed finish counts against the browser's IP.
 func (uc *FinishSsoSignIn) Execute(ctx context.Context, in FinishSsoSignInInput) (step SignInStep, err error) {
 	ctx, span := startSpan(ctx, "finish_sso_sign_in")

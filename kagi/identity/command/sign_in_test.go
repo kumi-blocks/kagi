@@ -47,6 +47,13 @@ func (e signInEnv) signIn(email, password string, client domain.SignInClient) (c
 	})
 }
 
+// stepUp signs ana in to answer a product's challenge for a recent second factor.
+func (e signInEnv) stepUp() (command.SignInStep, error) {
+	return command.NewSignInWithPassword(e.Deps).Execute(context.Background(), command.SignInWithPasswordInput{
+		Client: browser, Email: anaEmail, Password: anaPassword, CodeChallenge: challenge, Nonce: "nonce-1", DPoPJkt: consoleJkt, StepUp: true,
+	})
+}
+
 func (e signInEnv) verify(token, passcode, recovery string) (command.SignInResult, error) {
 	return command.NewVerifySignInMfa(e.Deps).Execute(context.Background(), command.VerifySignInMfaInput{
 		Client: browser, FlowToken: token, Passcode: passcode, RecoveryCode: recovery,
@@ -405,5 +412,70 @@ func TestSignInEndsAtThePasswordWhenTheTenantTurnedTheSecondFactorOff(t *testing
 		if env.countAudit(domain.ActionSignInSucceeded, domain.ResultSuccess) != 1 {
 			t.Fatal("sign-in not audited")
 		}
+	}
+}
+
+// TestStepUpSignInAsksTheSecondFactorWithTheTenantsTurnedOff follows ADR 40: the sign-in that answers a product's
+// challenge never ends at the password, and who has no second factor enrols one.
+func TestStepUpSignInAsksTheSecondFactorWithTheTenantsTurnedOff(t *testing.T) {
+	for enrolled, want := range map[bool]domain.SignInStage{true: domain.SignInStageMFA, false: domain.SignInStageMFASetup} {
+		env := newSignInEnv(t, identitytest.SignInPerson{Account: domain.SignInAccount{MFAEnrolled: enrolled}})
+		env.Directory.MFAPolicies[identitytest.TenantID] = domain.MFAPolicyOptional
+
+		step, err := env.stepUp()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if step.Next != want || step.Code.Code != "" || len(env.SignIn.Codes) != 0 {
+			t.Fatalf("enrolled %v: step = %+v, codes = %d", enrolled, step, len(env.SignIn.Codes))
+		}
+	}
+}
+
+// TestALiveSessionDoesNotAnswerAStepUp signs in twice with the second factor: the person who has just proved it proves
+// it again, and the flow of the first sign-in ends nothing more.
+func TestALiveSessionDoesNotAnswerAStepUp(t *testing.T) {
+	env := newSignInEnv(t, identitytest.SignInPerson{Account: domain.SignInAccount{MFAEnrolled: true}})
+	env.Directory.MFAPolicies[identitytest.TenantID] = domain.MFAPolicyOptional
+	first, err := env.stepUp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = env.verify(first.FlowToken, identitytest.Passcode, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	second, err := env.stepUp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Next != domain.SignInStageMFA || second.Code.Code != "" || len(env.SignIn.Codes) != 1 {
+		t.Fatalf("step = %+v, codes = %d", second, len(env.SignIn.Codes))
+	}
+	_, err = env.verify(first.FlowToken, identitytest.Passcode, "")
+	expectCode(t, err, domain.ErrFlowExpired)
+	if _, err = env.verify(second.FlowToken, identitytest.Passcode, ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(env.SignIn.Codes) != 2 || !env.SignIn.Codes[1].SecondFactor {
+		t.Fatalf("codes = %+v", env.SignIn.Codes)
+	}
+}
+
+func TestStepUpSignInKeepsAskingAfterThePasswordChange(t *testing.T) {
+	env := newSignInEnv(t, identitytest.SignInPerson{MustChange: true})
+	env.Directory.MFAPolicies[identitytest.TenantID] = domain.MFAPolicyOptional
+	step, err := env.stepUp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	step, err = command.NewChangeSignInPassword(env.Deps).Execute(context.Background(), command.ChangeSignInPasswordInput{
+		Client: browser, FlowToken: step.FlowToken, NewPassword: "a brand new passphrase",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if step.Next != domain.SignInStageMFASetup || len(env.SignIn.Codes) != 0 {
+		t.Fatalf("step = %+v", step)
 	}
 }

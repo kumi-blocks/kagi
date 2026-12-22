@@ -160,9 +160,14 @@ func (p *testIdP) follow(t *testing.T, authorizeURL string) (string, string) {
 // ssoSignIn runs the BFF's part of a sign-in through the provider and answers the finish.
 func (c consoleBFF) ssoSignIn(t *testing.T, f startedFork, provider *testIdP, email string, p pkce) signInAnswer {
 	t.Helper()
-	start := c.signIn(t, f, "sso/start", ssoIP, map[string]any{
+	return c.ssoSignInWith(t, f, provider, map[string]any{
 		"email": email, "code_challenge": p.challenge, "nonce": "e2e-nonce", "dpop_jkt": p.key.jkt,
-	}).expect(t, http.StatusOK, "")
+	})
+}
+
+func (c consoleBFF) ssoSignInWith(t *testing.T, f startedFork, provider *testIdP, body map[string]any) signInAnswer {
+	t.Helper()
+	start := c.signIn(t, f, "sso/start", ssoIP, body).expect(t, http.StatusOK, "")
 	authorizeURL, _ := start.body["authorize_url"].(string)
 	code, state := provider.follow(t, authorizeURL)
 	if state != start.body["state"] {
@@ -311,6 +316,17 @@ func TestConsoleSSOSignInEndToEnd(t *testing.T) {
 		claims := readKumiClaims(t, bff.finishSignIn(t, f, done, p).grant.AccessToken)
 		if !slices.Equal(claims.AMR, []string{"fed"}) || claims.KumiMFA != "optional" {
 			t.Fatalf("amr = %v, kumi_mfa = %q", claims.AMR, claims.KumiMFA)
+		}
+	})
+	t.Run("a step-up asks the second factor with it off and through the provider", func(t *testing.T) {
+		p := newPKCE()
+		provider.signInAs("sub-ana", anaEmail, true)
+		step := bff.ssoSignInWith(t, f, provider, map[string]any{
+			"email": anaEmail, "code_challenge": p.challenge, "nonce": "e2e-nonce", "dpop_jkt": p.key.jkt, "step_up": true,
+		}).expect(t, http.StatusOK, "")
+		claims := readKumiClaims(t, bff.finishSignIn(t, f, bff.verifyTOTP(t, f, step, anaSecret), p).grant.AccessToken)
+		if !slices.Equal(claims.AMR, []string{"fed", "otp", "mfa"}) || claims.AuthTime == 0 {
+			t.Fatalf("claims = %+v", claims)
 		}
 	})
 

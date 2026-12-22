@@ -110,7 +110,7 @@ func toIPAllowlist(allowlist domain.IPAllowlist) ipAllowlistBody {
 }
 
 type mfaPolicyBody struct {
-	MFA string `json:"mfa" enum:"required,optional" doc:"required asks the second factor at sign-in and step-up; optional asks it of nobody, also of who enrolled one"`
+	MFA string `json:"mfa" enum:"required,optional" doc:"required asks the second factor at sign-in and step-up; optional asks it of nobody, also of who enrolled one, but in a sign-in with step_up"`
 }
 
 type mfaPolicyOutput struct {
@@ -392,7 +392,7 @@ func (r registrar) registerLoginSettings() {
 	register(r, operation{
 		id: "updateMfaPolicy", method: http.MethodPut, path: "/v1/mfa-policy", summary: "Turn the second factor of the tenant on or off",
 		description: "Required by default. Turning it off needs a person's token with amr mfa and is refused in the platform tenant; " +
-			"off, the console sign-in ends at the password (next done), the step_up scopes ask nothing, the " +
+			"off, the console sign-in ends at the password (next done) unless it sends step_up, the step_up scopes ask nothing, the " +
 			"fresh_mfa ones still ask, and the people's tokens carry " +
 			"kumi_mfa optional, which lets the products take their money calls without amr mfa, still bound to DPoP. Turning it on " +
 			"asks the second factor of everyone again from their next sign-in.",
