@@ -47,10 +47,12 @@ type invitationBody struct {
 	Username    string     `json:"username"`
 	DisplayName string     `json:"display_name,omitempty" doc:"Left out once a person entered the tenant"`
 	Email       string     `json:"email,omitempty" doc:"Left out once a person entered the tenant"`
-	Status      string     `json:"status" enum:"pending,expired,accepted,cancelled,closed" doc:"accepted: the person chose a password and may not have entered yet. closed: a person entered the tenant before the link was used"`
-	SentBy      string     `json:"sent_by" doc:"Subject of the operator who sent the current link"`
-	SentAt      time.Time  `json:"sent_at"`
-	ExpiresAt   time.Time  `json:"expires_at" doc:"When the current link stops working"`
+	Status      string     `json:"status" enum:"awaiting_confirmation,pending,expired,accepted,cancelled,closed" doc:"awaiting_confirmation: another operator confirms the email before the link goes out. accepted: the person chose a password and may not have entered yet. closed: a person entered the tenant before the link was used"`
+	RequestedBy string     `json:"requested_by" doc:"Subject of the operator who asked for the invitation, who cannot confirm it"`
+	RequestedAt time.Time  `json:"requested_at"`
+	SentBy      string     `json:"sent_by,omitempty" doc:"Subject of the operator who confirmed the invitation or sent the current link again; absent before the first link"`
+	SentAt      *time.Time `json:"sent_at,omitempty"`
+	ExpiresAt   time.Time  `json:"expires_at" doc:"When the current link stops working or, before there is one, when the request does"`
 	AcceptedAt  *time.Time `json:"accepted_at,omitempty"`
 	CancelledAt *time.Time `json:"cancelled_at,omitempty"`
 }
@@ -70,7 +72,8 @@ type invitationListOutput struct {
 func (r registrar) registerInvitations() {
 	register(r, operation{
 		id: "inviteFirstAdmin", method: http.MethodPost, path: invitationsPath, summary: "Invite the first admin of a customer tenant",
-		description: "Sends a single-use link to the email, where the person chooses a password and becomes a tenant-admin. " + invitationSecrecy +
+		description: "Asks for the invitation; another operator confirms the email within 24 hours and only then the single-use link goes to it, " +
+			"where the person chooses a password and becomes a tenant-admin. An installation with KAGI_SECOND_OPERATOR=off sends it at once. " + invitationSecrecy +
 			"A tenant has one invitation: a new one cancels the former and removes the person who accepted it without entering. " +
 			invitationEnd + invitationDescription,
 		tag: tagTenants, scope: invitationsScope, surface: surfaceWrite, status: http.StatusCreated,
@@ -104,12 +107,25 @@ func (r registrar) registerInvitations() {
 		return out, nil
 	})
 	register(r, operation{
+		id: "confirmInvitation", method: http.MethodPost, path: invitationsPath + "/{invitation_id}/confirm",
+		summary: "Confirm an invitation another operator asked for",
+		description: "Sends the link. Whoever asked for it is refused, and so is a request older than 24 hours, which is asked again. " +
+			invitationSecrecy + invitationEnd + invitationDescription,
+		tag: tagTenants, scope: invitationsScope, surface: surfaceWrite,
+		errors: []errs.Definition{
+			errcodes.NotConfirmable, errcodes.InvitationClosed, errcodes.TenantEntered, errcodes.EmailUnavailable, errcodes.InvitationEmailOff,
+			errcodes.MessagingDeliveryFailed, errs.Conflict, errs.NotFound,
+		},
+	}, func(ctx context.Context, in *invitationPath) (*invitationOutput, error) {
+		return toInvitationOutput(r.uc.ConfirmInvitation.Execute(ctx, in.toAction(ctx)))
+	})
+	register(r, operation{
 		id: "resendInvitation", method: http.MethodPost, path: invitationsPath + "/{invitation_id}/resend",
 		summary:     "Send a new link of an invitation",
-		description: "Only while nobody accepted it; the previous link stops working and the expiry starts again. " + invitationSecrecy + invitationEnd + invitationDescription,
+		description: "Only of a confirmed invitation nobody accepted; the previous link stops working and the expiry starts again. " + invitationSecrecy + invitationEnd + invitationDescription,
 		tag:         tagTenants, scope: invitationsScope, surface: surfaceWrite,
 		errors: []errs.Definition{
-			errcodes.InvitationClosed, errcodes.TenantEntered, errcodes.InvitationEmailOff, errcodes.MessagingDeliveryFailed, errs.NotFound,
+			errcodes.InvitationClosed, errcodes.NotConfirmable, errcodes.TenantEntered, errcodes.InvitationEmailOff, errcodes.MessagingDeliveryFailed, errs.NotFound,
 		},
 	}, func(ctx context.Context, in *invitationPath) (*invitationOutput, error) {
 		return toInvitationOutput(r.uc.ResendInvitation.Execute(ctx, in.toAction(ctx)))
@@ -139,8 +155,8 @@ func toInvitationOutput(invitation domain.Invitation, err error) (*invitationOut
 
 func toInvitation(i domain.Invitation, status domain.InvitationStatus) invitationBody {
 	return invitationBody{
-		ID: i.ID.String(), Username: i.Username, DisplayName: i.DisplayName, Email: i.Email, Status: string(status), SentBy: i.SentBy,
-		SentAt: toTimestamp(i.SentAt), ExpiresAt: toTimestamp(i.ExpiresAt),
+		ID: i.ID.String(), Username: i.Username, DisplayName: i.DisplayName, Email: i.Email, Status: string(status),
+		RequestedBy: i.RequestedBy, RequestedAt: toTimestamp(i.RequestedAt), SentBy: i.SentBy, SentAt: toOptionalTimestamp(&i.SentAt), ExpiresAt: toTimestamp(i.ExpiresAt),
 		AcceptedAt: toOptionalTimestamp(i.AcceptedAt), CancelledAt: toOptionalTimestamp(i.CancelledAt),
 	}
 }

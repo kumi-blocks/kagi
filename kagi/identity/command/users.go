@@ -22,6 +22,8 @@ type CreateUserInput struct {
 	InitialCredential string
 	Profiles          []string
 	Scopes            []string
+	// Configured says the person comes from the installation's configuration, which confirms their operator access.
+	Configured bool
 }
 
 // InitialCredentialSSO is the person who signs in only through the tenant's provider (ADR 34 decision 3).
@@ -80,7 +82,12 @@ func (uc *CreateUser) createUser(ctx context.Context, in CreateUserInput) (domai
 		return domain.User{}, err
 	}
 	in.Profiles, in.Scopes = profiles, scopes
-	return addUser(ctx, uc.d, set, tenantID, id, in)
+	user := domain.User{ID: id}
+	err = uc.d.runAccessChange(ctx, tenantID, func(ctx context.Context) error {
+		user, err = addUser(ctx, uc.d, set, tenantID, id, in)
+		return err
+	})
+	return user, err
 }
 
 // drawUnusablePassword answers a random password nobody is told, for a person whose email is in a verified domain of
@@ -122,6 +129,12 @@ func (d Deps) saveInitialCredential(ctx context.Context, user domain.User, actor
 
 // addUser adds the user with validated access; without a password it issues a temporary one and answers it.
 func addUser(ctx context.Context, d Deps, set domain.ProfileSet, tenantID, id ids.UUID, in CreateUserInput) (domain.User, error) {
+	effective, err := d.applyAccess(ctx, set, tenantID, in.Actor, accessChange{
+		stored: domain.User{ID: id, TenantID: tenantID}, profiles: in.Profiles, scopes: in.Scopes, configured: in.Configured,
+	})
+	if err != nil {
+		return domain.User{ID: id}, err
+	}
 	user := domain.User{
 		ID:              id,
 		TenantID:        tenantID,
@@ -132,7 +145,7 @@ func addUser(ctx context.Context, d Deps, set domain.ProfileSet, tenantID, id id
 		Enabled:         true,
 		Profiles:        in.Profiles,
 		Scopes:          in.Scopes,
-		EffectiveScopes: set.ComputeEffectiveScopes(in.Profiles, in.Scopes, d.isPlatform(tenantID)),
+		EffectiveScopes: effective,
 		CreatedAt:       d.Clock.Now(),
 	}
 	if in.Password == "" {
@@ -167,15 +180,17 @@ func (uc *UpdateUserAccess) Execute(ctx context.Context, in UpdateUserAccessInpu
 	defer func() { endSpan(span, err) }()
 
 	c := change{actor: in.Actor, action: domain.ActionUserAccessUpdated, targetType: domain.TargetUser, targetID: in.UserID.String()}
-	user, err = uc.updateAccess(ctx, in)
+	tenantID, err := readTenantID(ctx)
+	if err == nil {
+		err = uc.d.runAccessChange(ctx, tenantID, func(ctx context.Context) error {
+			user, err = uc.updateAccess(ctx, tenantID, in)
+			return err
+		})
+	}
 	return user, uc.d.finish(ctx, c, err, nil)
 }
 
-func (uc *UpdateUserAccess) updateAccess(ctx context.Context, in UpdateUserAccessInput) (domain.User, error) {
-	tenantID, err := readTenantID(ctx)
-	if err != nil {
-		return domain.User{}, err
-	}
+func (uc *UpdateUserAccess) updateAccess(ctx context.Context, tenantID ids.UUID, in UpdateUserAccessInput) (domain.User, error) {
 	user, err := uc.d.Directory.FindUser(ctx, tenantID, in.UserID)
 	if err != nil {
 		return domain.User{}, err
@@ -201,8 +216,11 @@ func (uc *UpdateUserAccess) updateAccess(ctx context.Context, in UpdateUserAcces
 			return domain.User{}, err
 		}
 	}
-	user.Profiles, user.Scopes = profiles, scopes
-	user.EffectiveScopes = set.ComputeEffectiveScopes(profiles, scopes, uc.d.isPlatform(user.TenantID))
+	effective, err := uc.d.applyAccess(ctx, set, user.TenantID, in.Actor, accessChange{stored: user, profiles: profiles, scopes: scopes})
+	if err != nil {
+		return domain.User{}, err
+	}
+	user.Profiles, user.Scopes, user.EffectiveScopes = profiles, scopes, effective
 	return user, uc.d.Directory.UpdateUserAccess(ctx, user)
 }
 
@@ -260,6 +278,7 @@ type EnableUser struct{ d Deps }
 func NewEnableUser(d Deps) *EnableUser { return &EnableUser{d: d} }
 
 // Execute lets a disabled user sign in again, for who holds their scopes; the tokens revoked at the disable stay revoked.
+// An operator comes back without the operator scopes until a second operator confirms them.
 func (uc *EnableUser) Execute(ctx context.Context, in UserActionInput) (user domain.User, err error) {
 	ctx, span := startSpan(ctx, "enable_user")
 	defer func() { endSpan(span, err) }()
@@ -270,8 +289,15 @@ func (uc *EnableUser) Execute(ctx context.Context, in UserActionInput) (user dom
 		err = uc.d.checkOutranks(ctx, in.Actor, user)
 	}
 	if err == nil {
-		err = uc.d.Directory.EnableUser(ctx, user)
-		user.Enabled = true
+		err = uc.d.runAccessChange(ctx, user.TenantID, func(ctx context.Context) error {
+			if !user.Enabled {
+				if user, err = uc.d.restartOperatorAccess(ctx, in.Actor, user); err != nil {
+					return err
+				}
+			}
+			return uc.d.Directory.EnableUser(ctx, user)
+		})
+		user.Enabled = err == nil
 	}
 	return user, uc.d.finish(ctx, c, err, nil)
 }
@@ -282,6 +308,7 @@ func NewResetUserMFA(d Deps) *ResetUserMFA { return &ResetUserMFA{d: d} }
 
 // Execute clears the user's second factor so the next sign-in enrols a new one, and revokes its tokens, for who holds
 // the user's scopes. An admin cannot reset its own MFA: that would let a stolen session replace the factor that protects it.
+// An operator with a new second factor waits for a second operator to confirm the operator scopes again.
 func (uc *ResetUserMFA) Execute(ctx context.Context, in UserActionInput) (user domain.User, err error) {
 	ctx, span := startSpan(ctx, "reset_user_mfa")
 	defer func() { endSpan(span, err) }()
@@ -298,7 +325,12 @@ func (uc *ResetUserMFA) Execute(ctx context.Context, in UserActionInput) (user d
 		err = uc.d.checkOutranks(ctx, in.Actor, user)
 	}
 	if err == nil {
-		err = uc.d.Directory.ResetUserMFA(ctx, user)
+		err = uc.d.runAccessChange(ctx, tenantID, func(ctx context.Context) error {
+			if user, err = uc.d.restartOperatorAccess(ctx, in.Actor, user); err != nil {
+				return err
+			}
+			return uc.d.Directory.ResetUserMFA(ctx, user)
+		})
 		user.MFAEnrolled = false
 	}
 	return user, uc.d.finish(ctx, c, err, func(ctx context.Context) error {

@@ -268,6 +268,7 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 		fmt.Sprintf("KAGI_PASSWORD_RESET_SMTP_PORT=%d", mail.smtpPort),
 		"KAGI_PASSWORD_RESET_FROM_ADDRESS="+resetFrom,
 		"KAGI_IDP_PRIVATE_HOSTS=true",
+		"KAGI_SECOND_OPERATOR=off",
 		"KAGI_BOOTSTRAP_ADMIN_USERNAME="+bootstrapAdmin,
 		"KAGI_BOOTSTRAP_ADMIN_EMAIL="+bootstrapEmail,
 		"KAGI_BOOTSTRAP_ADMIN_PASSWORD="+bootstrapPass,

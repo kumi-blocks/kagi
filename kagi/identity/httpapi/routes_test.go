@@ -156,7 +156,9 @@ func buildServer(t *testing.T, signer keys.Signer, logos domain.LogoStore) *serv
 			UpdatePasswordPolicy: command.NewUpdatePasswordPolicy(d), SigningKeys: signingKeys,
 			ClaimIdentityDomain: command.NewClaimIdentityDomain(d), VerifyIdentityDomain: command.NewVerifyIdentityDomain(d),
 			DeleteIdentityDomain: command.NewDeleteIdentityDomain(d), ReleaseTenantDomain: command.NewReleaseTenantDomain(d),
-			InviteFirstAdmin: command.NewInviteFirstAdmin(d), ResendInvitation: command.NewResendInvitation(d), CancelInvitation: command.NewCancelInvitation(d),
+			InviteFirstAdmin: command.NewInviteFirstAdmin(d), ConfirmInvitation: command.NewConfirmInvitation(d), ConfirmOperator: command.NewConfirmOperator(d),
+			Operators:        query.NewOperators(d.Directory, d.Operators, d.Catalog, !d.Settings.SecondOperatorOff, d.Clock),
+			ResendInvitation: command.NewResendInvitation(d), CancelInvitation: command.NewCancelInvitation(d),
 			Invitations: query.NewInvitations(d.Tenants, d.Invitations, d.Settings.IsPlatform, d.Clock), UpdateUserBreakGlass: command.NewUpdateUserBreakGlass(d),
 			UnlinkFederatedIdentity: command.NewUnlinkFederatedIdentity(d), UpdateSignInPolicy: command.NewUpdateSignInPolicy(d),
 			Domains: query.NewDomains(d.Domains),
@@ -682,9 +684,10 @@ func TestApplyTenantStateAPI(t *testing.T) {
 func TestEveryPlatformWriteInATenantIsAnOperatorAct(t *testing.T) {
 	bodies := map[string]string{
 		"PUT /v1/tenants/{tenant_id}":                                     `{"status":"active","products":["kiroku"],"version":1}`,
-		"POST /v1/tenants/{tenant_id}/invitations":                        `{"username":"bia","email":"bia@acme.test"}`,
-		"POST /v1/tenants/{tenant_id}/invitations/{invitation_id}/resend": "",
-		"POST /v1/tenants/{tenant_id}/invitations/{invitation_id}/cancel": "",
+		"POST /v1/tenants/{tenant_id}/invitations":                         `{"username":"bia","email":"bia@acme.test"}`,
+		"POST /v1/tenants/{tenant_id}/invitations/{invitation_id}/confirm": "",
+		"POST /v1/tenants/{tenant_id}/invitations/{invitation_id}/resend":  "",
+		"POST /v1/tenants/{tenant_id}/invitations/{invitation_id}/cancel":  "",
 		"POST /v1/tenants/{tenant_id}/identity-domains/{domain}/release":  "",
 	}
 	spec, err := httpapi.ExportSpec(loadCatalog(t))

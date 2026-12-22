@@ -38,6 +38,7 @@ GET /v1/messaging/sms,app,kagi:messaging:read,own,,
 GET /v1/messaging/sms,person,kagi:messaging:read,own,,
 GET /v1/mfa-policy,app,kagi:policies:read,own,,
 GET /v1/mfa-policy,person,kagi:policies:read,own,,
+GET /v1/operators,operator,kagi:operators:read,installation,,
 GET /v1/password-policy,app,kagi:policies:read,own,,
 GET /v1/password-policy,person,kagi:policies:read,own,,
 GET /v1/password-recovery,app,kagi:policies:read,own,,
@@ -67,6 +68,7 @@ POST /v1/identity-providers,person,kagi:idps:write,own,credential,fresh_mfa
 POST /v1/keys/rotate,operator,kagi:keys:write,installation,,step_up
 POST /v1/messaging/email/test,person,kagi:messaging:write,own,credential,fresh_mfa
 POST /v1/messaging/sms/test,person,kagi:messaging:write,own,credential,fresh_mfa
+POST /v1/operators/requests/{request_id}/confirm,operator,kagi:operators:confirm,installation,credential,fresh_mfa
 POST /v1/profiles,app,kagi:profiles:write,own,credential,step_up
 POST /v1/profiles,person,kagi:profiles:write,own,credential,step_up
 POST /v1/sign-in/discover,console,,,,
@@ -83,6 +85,7 @@ POST /v1/sign-in/sso/start,console,,,,
 POST /v1/tenants/{tenant_id}/identity-domains/{domain}/release,operator,kagi:domains:release,customers,,fresh_mfa
 POST /v1/tenants/{tenant_id}/invitations,operator,kagi:tenants:invite,customers,invitation,fresh_mfa
 POST /v1/tenants/{tenant_id}/invitations/{invitation_id}/cancel,operator,kagi:tenants:invite,customers,invitation,fresh_mfa
+POST /v1/tenants/{tenant_id}/invitations/{invitation_id}/confirm,operator,kagi:tenants:invite,customers,invitation,fresh_mfa
 POST /v1/tenants/{tenant_id}/invitations/{invitation_id}/resend,operator,kagi:tenants:invite,customers,invitation,fresh_mfa
 POST /v1/users,app,kagi:users:write,own,credential,step_up
 POST /v1/users,person,kagi:users:write,own,credential,step_up

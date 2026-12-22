@@ -310,16 +310,13 @@ func (uc *ReconcileProfiles) reconcileTenant(ctx context.Context, tenantID ids.U
 	}
 	updated := 0
 	for _, user := range users {
-		effective := set.ComputeEffectiveScopes(user.Profiles, user.Scopes, uc.d.isPlatform(tenantID))
-		if slices.Equal(effective, user.EffectiveScopes) {
-			continue
-		}
-		user.EffectiveScopes = effective
-		c := change{actor: domain.BuildSystemActor(domain.SubjectKagi, domain.ChannelWorker), action: domain.ActionUserScopesRecompute, targetType: domain.TargetUser, targetID: user.ID.String()}
-		if err = uc.d.finish(ctx, c, uc.d.Directory.UpdateUserAccess(ctx, user), nil); err != nil {
+		changed, err := uc.d.recomputeAccess(ctx, set, user, domain.BuildSystemActor(domain.SubjectKagi, domain.ChannelWorker))
+		if err != nil {
 			return updated, err
 		}
-		updated++
+		if changed {
+			updated++
+		}
 	}
 	return updated, nil
 }

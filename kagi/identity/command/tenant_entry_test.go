@@ -152,7 +152,8 @@ func TestTheListForgetsThePersonOnceSomeoneEntered(t *testing.T) {
 func TestAnInvitationNobodyUsedIsClosedByAnEntry(t *testing.T) {
 	now := identitytest.Start
 	done := now.Add(-time.Hour)
-	open := domain.Invitation{ExpiresAt: now.Add(time.Hour)}
+	open := domain.Invitation{SentAt: done, ExpiresAt: now.Add(time.Hour)}
+	awaiting := domain.Invitation{ExpiresAt: now.Add(time.Hour)}
 	expired, accepted, cancelled := open, open, open
 	expired.ExpiresAt, accepted.AcceptedAt, cancelled.AcceptedAt, cancelled.CancelledAt = now, &done, &done, &done
 	for _, tc := range []struct {
@@ -160,6 +161,7 @@ func TestAnInvitationNobodyUsedIsClosedByAnEntry(t *testing.T) {
 		before, after domain.InvitationStatus
 	}{
 		{open, domain.InvitationPending, domain.InvitationClosed},
+		{awaiting, domain.InvitationAwaiting, domain.InvitationClosed},
 		{expired, domain.InvitationExpired, domain.InvitationClosed},
 		{accepted, domain.InvitationAccepted, domain.InvitationAccepted},
 		{cancelled, domain.InvitationCancelled, domain.InvitationCancelled},

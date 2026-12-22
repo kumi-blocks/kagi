@@ -47,12 +47,12 @@ func NewEnv() Env {
 	return Env{
 		Directory: c, Store: s, Clock: clk, SignIn: signIn, SignIns: signIns, Discovery: discovery, DNS: dns, Mailer: mailer, SSO: sso, Links: links,
 		Deps: command.Deps{
-			UoW: s, Tenants: s, Audit: s, Events: s, InitialCredentials: s, Invitations: s, Directory: c, Discovery: discovery, Catalog: scopes,
+			UoW: s, Tenants: s, Audit: s, Events: s, InitialCredentials: s, Invitations: s, Operators: s, Directory: c, Discovery: discovery, Catalog: scopes,
 			SignIn: signIn, SignIns: signIns, Domains: s, DNS: dns, Mailer: mailer, SSO: sso, FederatedIdentities: links,
 			IDs: ids.NewGenerator(clk), Clock: clk, Logger: slog.New(slog.DiscardHandler),
 			GenerateSecret: func() (string, error) { return "secret", nil },
 			Settings: command.Settings{
-				PlatformTenantID: PlatformID, MinPasswordLength: 12, MaxProfiles: 50,
+				PlatformTenantID: PlatformID, MinPasswordLength: 12, MaxProfiles: 50, SecondOperatorOff: true,
 				Services:             map[string]string{domain.ServiceKanri: "https://kanri.kumi.test/.well-known/jwks.json"},
 				Lockout:              domain.Lockout{MaxFailedSignins: 5, Duration: 15 * time.Minute},
 				ConsoleRedirectURIs:  []string{"https://console.kumi.test/callback"},

@@ -13,8 +13,9 @@ type BootstrapAdminInput struct {
 	Password string
 }
 
-// BootstrapAdmin creates the first console admin of the platform tenant from Kagi's configuration, never from the
-// identity provider's own administration (ADR 06). A user with that name already there is kept as it is.
+// BootstrapAdmin creates an operator of the platform tenant from Kagi's configuration, never from the identity
+// provider's own administration (ADR 06): the first one, and the second who confirms with them (ADR 42 section 5). A user
+// with that name already there is kept as it is, confirmed or not: another operator may have created it.
 type BootstrapAdmin struct {
 	d      Deps
 	create *CreateUser
@@ -39,7 +40,7 @@ func (uc *BootstrapAdmin) Execute(ctx context.Context, in BootstrapAdminInput) (
 	_, err = uc.create.Execute(uc.d.WithTenant(ctx, platform), CreateUserInput{
 		Actor:    domain.BuildSystemActor(domain.SubjectKagi, domain.ChannelWorker),
 		Username: in.Username, DisplayName: in.Username, Email: in.Email, Password: in.Password,
-		Profiles: []string{domain.ProfileTenantAdmin, domain.ProfilePlatformOperator},
+		Profiles: []string{domain.ProfileTenantAdmin, domain.ProfilePlatformOperator}, Configured: true,
 	})
 	return err == nil, err
 }

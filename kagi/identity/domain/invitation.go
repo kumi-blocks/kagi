@@ -12,6 +12,8 @@ import (
 type InvitationStatus string
 
 const (
+	// InvitationAwaiting has no link yet: a second operator confirms the email before it goes out.
+	InvitationAwaiting  InvitationStatus = "awaiting_confirmation"
 	InvitationPending   InvitationStatus = "pending"
 	InvitationExpired   InvitationStatus = "expired"
 	InvitationAccepted  InvitationStatus = "accepted"
@@ -29,14 +31,21 @@ type Invitation struct {
 	Username    string
 	DisplayName string
 	Email       string
+	// RequestedBy is the subject of the operator who asked for the invitation, and never of who confirms it.
+	RequestedBy string
+	RequestedAt time.Time
 	TokenHash   []byte
-	// SentBy is the subject of the operator who sent the current link.
-	SentBy      string
-	SentAt      time.Time
+	// SentBy is the subject of the operator who confirmed the invitation or sent the current link again. SentAt is zero
+	// until then.
+	SentBy string
+	SentAt time.Time
+	// ExpiresAt is when the current link stops working, or when the request does before there is a link.
 	ExpiresAt   time.Time
 	AcceptedAt  *time.Time
 	CancelledAt *time.Time
 }
+
+func (i Invitation) IsSent() bool { return !i.SentAt.IsZero() }
 
 // ReadStatus reads the invitation in a tenant that a person entered, or not yet.
 func (i Invitation) ReadStatus(entered bool, now time.Time) InvitationStatus {
@@ -49,6 +58,8 @@ func (i Invitation) ReadStatus(entered bool, now time.Time) InvitationStatus {
 		return InvitationClosed
 	case !now.Before(i.ExpiresAt):
 		return InvitationExpired
+	case !i.IsSent():
+		return InvitationAwaiting
 	default:
 		return InvitationPending
 	}

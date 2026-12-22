@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
@@ -12,32 +13,39 @@ import (
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 )
 
-const invitationColumns = "id, tenant_id, username, display_name, email, token_hash, sent_by, sent_at, expires_at, accepted_at, cancelled_at"
+const (
+	invitationColumns = "id, tenant_id, username, display_name, email, requested_by, requested_at, token_hash, sent_by, sent_at, expires_at, accepted_at, cancelled_at"
+	invitationFields  = "id, tenant_id, username, display_name, email, requested_by, requested_at, token_hash, coalesce(sent_by, ''), sent_at, expires_at, accepted_at, cancelled_at"
+)
 
 func (s *Store) SaveInvitation(ctx context.Context, i domain.Invitation) error {
 	return s.runOperation(ctx, "save_invitation", func(ctx context.Context, tx pgx.Tx) error {
+		var sentAt *time.Time
+		if i.IsSent() {
+			sentAt = &i.SentAt
+		}
 		_, err := tx.Exec(ctx,
-			"INSERT INTO invitations ("+invitationColumns+`) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+			"INSERT INTO invitations ("+invitationColumns+`) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), $10, $11, $12, $13)
 			 ON CONFLICT (id) DO UPDATE SET token_hash = EXCLUDED.token_hash, sent_by = EXCLUDED.sent_by, sent_at = EXCLUDED.sent_at,
 			   expires_at = EXCLUDED.expires_at, accepted_at = EXCLUDED.accepted_at, cancelled_at = EXCLUDED.cancelled_at, updated_at = now()`,
-			i.ID, i.TenantID, i.Username, i.DisplayName, i.Email, i.TokenHash, i.SentBy, i.SentAt, i.ExpiresAt, i.AcceptedAt, i.CancelledAt)
+			i.ID, i.TenantID, i.Username, i.DisplayName, i.Email, i.RequestedBy, i.RequestedAt, i.TokenHash, i.SentBy, sentAt, i.ExpiresAt, i.AcceptedAt, i.CancelledAt)
 		return err
 	})
 }
 
 // FindInvitation relies on RLS for the tenant.
 func (s *Store) FindInvitation(ctx context.Context, id ids.UUID) (domain.Invitation, error) {
-	return s.queryInvitation(ctx, "find_invitation", "SELECT "+invitationColumns+" FROM invitations WHERE id = $1", id)
+	return s.queryInvitation(ctx, "find_invitation", "SELECT "+invitationFields+" FROM invitations WHERE id = $1", id)
 }
 
 // FindCurrentInvitation relies on RLS for the tenant.
 func (s *Store) FindCurrentInvitation(ctx context.Context) (domain.Invitation, error) {
-	return s.queryInvitation(ctx, "find_current_invitation", "SELECT "+invitationColumns+" FROM invitations WHERE cancelled_at IS NULL")
+	return s.queryInvitation(ctx, "find_current_invitation", "SELECT "+invitationFields+" FROM invitations WHERE cancelled_at IS NULL")
 }
 
 // FindInvitationByToken reads through find_invitation_by_token, which sees the row of the token in any tenant.
 func (s *Store) FindInvitationByToken(ctx context.Context, tokenHash []byte) (domain.Invitation, error) {
-	return s.queryInvitation(ctx, "find_invitation_by_token", "SELECT "+invitationColumns+" FROM find_invitation_by_token($1)", tokenHash)
+	return s.queryInvitation(ctx, "find_invitation_by_token", "SELECT "+invitationFields+" FROM find_invitation_by_token($1)", tokenHash)
 }
 
 func (s *Store) queryInvitation(ctx context.Context, operation, sql string, args ...any) (domain.Invitation, error) {
@@ -62,7 +70,7 @@ func (s *Store) ListInvitations(ctx context.Context, req page.Request) ([]domain
 			after = req.After.ID
 		}
 		rows, err := tx.Query(ctx,
-			"SELECT "+invitationColumns+" FROM invitations WHERE ($1::uuid IS NULL OR id < $1) ORDER BY id DESC LIMIT $2", after, req.FetchLimit())
+			"SELECT "+invitationFields+" FROM invitations WHERE ($1::uuid IS NULL OR id < $1) ORDER BY id DESC LIMIT $2", after, req.FetchLimit())
 		if err != nil {
 			return err
 		}
@@ -74,6 +82,10 @@ func (s *Store) ListInvitations(ctx context.Context, req page.Request) ([]domain
 
 func scanInvitation(row pgx.Row) (domain.Invitation, error) {
 	var i domain.Invitation
-	err := row.Scan(&i.ID, &i.TenantID, &i.Username, &i.DisplayName, &i.Email, &i.TokenHash, &i.SentBy, &i.SentAt, &i.ExpiresAt, &i.AcceptedAt, &i.CancelledAt)
+	var sentAt *time.Time
+	err := row.Scan(&i.ID, &i.TenantID, &i.Username, &i.DisplayName, &i.Email, &i.RequestedBy, &i.RequestedAt, &i.TokenHash, &i.SentBy, &sentAt, &i.ExpiresAt, &i.AcceptedAt, &i.CancelledAt)
+	if sentAt != nil {
+		i.SentAt = *sentAt
+	}
 	return i, err
 }

@@ -36,6 +36,8 @@ modules:
       - {name: "kagi:audit:read", description: "Read the audit log of the tenant", label: {en: "Audit trail", pt: "Trilha de auditoria"}, callers: [person, app], tenant: own}
       - {name: "kagi:tenants:apply", description: "Apply the state of a tenant from the Kanri", label: {en: "Tenants", pt: "Tenants"}, callers: ["service:kanri"], tenant: customers}
       - {name: "kagi:tenants:invite", description: "Invite the first admin of a customer tenant and follow the invitation", label: {en: "Tenants", pt: "Tenants"}, callers: [operator], tenant: customers, grants: invitation, fresh_mfa: true}
+      - {name: "kagi:operators:read", description: "Read the operators of the installation and the requests that wait for a second operator", label: {en: "Operators", pt: "Operadores"}, callers: [operator], tenant: installation}
+      - {name: "kagi:operators:confirm", description: "Confirm the operator access another operator asked for", label: {en: "Operators", pt: "Operadores"}, callers: [operator], tenant: installation, grants: credential, fresh_mfa: true}
       - {name: "kagi:domains:release", description: "Release an email domain a customer tenant verified, in a dispute", label: {en: "Tenants", pt: "Tenants"}, callers: [operator], tenant: customers, fresh_mfa: true}
       - {name: "kagi:keys:read", description: "List the access token signing keys", label: {en: "Signing keys", pt: "Chaves de assinatura"}, callers: [operator], tenant: installation}
       - {name: "kagi:keys:write", description: "Rotate the access token signing key", label: {en: "Signing keys", pt: "Chaves de assinatura"}, callers: [operator], tenant: installation, step_up: true}

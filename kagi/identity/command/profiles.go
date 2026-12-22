@@ -74,7 +74,7 @@ func (uc *ReplaceProfile) Execute(ctx context.Context, in ProfileInput) (profile
 	if err = uc.d.finish(ctx, c, err, nil); err != nil {
 		return profile, err
 	}
-	if err = recomputeProfile(ctx, uc.d, tenantID, profile); err != nil {
+	if err = recomputeProfile(ctx, uc.d, tenantID, in.Actor, profile); err != nil {
 		uc.d.Logger.WarnContext(ctx, "profile recompute left pending", "profile", profile.Name, "error", err)
 		return profile, nil
 	}
@@ -177,15 +177,16 @@ func (uc *RecomputePendingProfiles) recomputeTenant(ctx context.Context, tenantI
 		if !p.RecomputePending {
 			continue
 		}
-		if err = recomputeProfile(ctx, uc.d, tenantID, p); err != nil {
+		if err = recomputeProfile(ctx, uc.d, tenantID, domain.BuildSystemActor(domain.SubjectKagi, domain.ChannelWorker), p); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// recomputeProfile gives the people who have the profile its current scopes, then clears its pending mark.
-func recomputeProfile(ctx context.Context, d Deps, tenantID ids.UUID, profile domain.TenantProfile) error {
+// recomputeProfile gives the people who have the profile its current scopes, then clears its pending mark. The operator
+// scopes the actor added to it wait for a second operator, person by person.
+func recomputeProfile(ctx context.Context, d Deps, tenantID ids.UUID, actor domain.Actor, profile domain.TenantProfile) error {
 	set, err := d.loadProfiles(ctx, tenantID)
 	if err != nil {
 		return err
@@ -198,18 +199,29 @@ func recomputeProfile(ctx context.Context, d Deps, tenantID ids.UUID, profile do
 		if !slices.Contains(user.Profiles, profile.Name) {
 			continue
 		}
-		effective := set.ComputeEffectiveScopes(user.Profiles, user.Scopes, d.isPlatform(tenantID))
-		if slices.Equal(effective, user.EffectiveScopes) {
-			continue
-		}
-		user.EffectiveScopes = effective
-		c := change{actor: domain.BuildSystemActor(domain.SubjectKagi, domain.ChannelWorker), action: domain.ActionUserScopesRecompute, targetType: domain.TargetUser, targetID: user.ID.String()}
-		if err = d.finish(ctx, c, d.Directory.UpdateUserAccess(ctx, user), nil); err != nil {
+		if _, err = d.recomputeAccess(ctx, set, user, actor); err != nil {
 			return err
 		}
 	}
 	profile.RecomputePending = false
 	return d.Directory.UpdateProfile(ctx, tenantID, profile)
+}
+
+// recomputeAccess writes the effective scopes the person has now, and answers whether they changed.
+func (d Deps) recomputeAccess(ctx context.Context, set domain.ProfileSet, user domain.User, actor domain.Actor) (changed bool, err error) {
+	err = d.runAccessChange(ctx, user.TenantID, func(ctx context.Context) error {
+		effective, err := d.applyAccess(ctx, set, user.TenantID, actor, accessChange{stored: user, profiles: user.Profiles, scopes: user.Scopes})
+		if err != nil || slices.Equal(effective, user.EffectiveScopes) {
+			return err
+		}
+		changed, user.EffectiveScopes = true, effective
+		return d.Directory.UpdateUserAccess(ctx, user)
+	})
+	if err == nil && !changed {
+		return false, nil
+	}
+	c := change{actor: domain.BuildSystemActor(domain.SubjectKagi, domain.ChannelWorker), action: domain.ActionUserScopesRecompute, targetType: domain.TargetUser, targetID: user.ID.String()}
+	return changed, d.finish(ctx, c, err, nil)
 }
 
 // checkProfileScopes answers the scopes a tenant's profile may have: from the catalog, none baseline, none

@@ -48,6 +48,8 @@ var (
 	ErrInvitationEmailOff      = errcodes.InvitationEmailOff
 	ErrInvitationExpired       = errcodes.InvitationExpired
 	ErrScopeCallerRefused      = errcodes.ScopeCallerRefused
+	ErrNotConfirmable          = errcodes.NotConfirmable
+	ErrOperatorNotReady        = errcodes.OperatorNotReady
 )
 
 // ProfileInUseError refuses to delete a profile people have; the caller gets how many.

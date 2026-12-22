@@ -82,6 +82,13 @@ type Config struct {
 	// BootstrapAdmin is the first console admin of the platform tenant, created at the start when missing. The
 	// identity provider has no administration of its own to create it from.
 	BootstrapAdmin BootstrapAdmin
+	// SecondBootstrapAdmin is the operator who confirms with the first one, created as they are.
+	SecondBootstrapAdmin SecondBootstrapAdmin
+	// SecondOperator says whether the invitation of a customer's first admin and the access of an operator need another
+	// operator to confirm them (ADR 42 section 5). Off, whoever asks confirms, only where one person runs everything:
+	// Environment local or dev.
+	SecondOperator string `env:"KAGI_SECOND_OPERATOR" envDefault:"required"`
+	Environment    string `env:"DEPLOYMENT_ENV" envDefault:"local"`
 
 	// SigningCert is the identity provider's cert that signs every tenant's tokens with the key ring KEYS_SIGNING_RING.
 	SigningCert string `env:"KAGI_KEYS_CERT" envDefault:"cert-kumi"`
@@ -127,6 +134,22 @@ type BootstrapAdmin struct {
 	Email    string `env:"KAGI_BOOTSTRAP_ADMIN_EMAIL"`
 	Password string `env:"KAGI_BOOTSTRAP_ADMIN_PASSWORD"`
 }
+
+type SecondBootstrapAdmin struct {
+	Username string `env:"KAGI_BOOTSTRAP_SECOND_OPERATOR_USERNAME"`
+	Email    string `env:"KAGI_BOOTSTRAP_SECOND_OPERATOR_EMAIL"`
+	Password string `env:"KAGI_BOOTSTRAP_SECOND_OPERATOR_PASSWORD"`
+}
+
+func (b SecondBootstrapAdmin) toAdmin() BootstrapAdmin { return BootstrapAdmin(b) }
+
+const (
+	SecondOperatorRequired = "required"
+	SecondOperatorOff      = "off"
+)
+
+// singlePersonEnvironments are where one person may be both operators.
+var singlePersonEnvironments = []string{"local", "dev"}
 
 type SignInConfig struct {
 	FlowTTL          time.Duration `env:"KAGI_SIGN_IN_FLOW_TTL" envDefault:"5m"`
@@ -268,6 +291,9 @@ func (c Config) Validate() error {
 	if c.BootstrapAdmin.isSet() && (c.BootstrapAdmin.Username == "" || c.BootstrapAdmin.Password == "") {
 		problems = append(problems, errors.New("KAGI_BOOTSTRAP_ADMIN_USERNAME and KAGI_BOOTSTRAP_ADMIN_PASSWORD go together"))
 	}
+	if err := c.checkOperators(); err != nil {
+		problems = append(problems, err)
+	}
 	if !slices.Contains([]string{httpapi.DocsPublic, httpapi.DocsProtected, httpapi.DocsOff}, c.APIDocs) {
 		problems = append(problems, errors.New("KAGI_API_DOCS must be public, protected or off"))
 	}
@@ -299,6 +325,27 @@ func (c Config) Validate() error {
 	}
 	if c.RetireAfter < kumi.MaxAccessTokenSeconds*time.Second+c.Leeway {
 		problems = append(problems, errors.New("KAGI_KEYS_RETIRE_AFTER must cover the 5m access token and AUTH_LEEWAY"))
+	}
+	return errors.Join(problems...)
+}
+
+func (c Config) checkOperators() error {
+	var problems []error
+	switch {
+	case c.SecondOperator != SecondOperatorRequired && c.SecondOperator != SecondOperatorOff:
+		problems = append(problems, errors.New("KAGI_SECOND_OPERATOR must be required or off"))
+	case c.SecondOperator == SecondOperatorOff && !slices.Contains(singlePersonEnvironments, c.Environment):
+		problems = append(problems, fmt.Errorf("KAGI_SECOND_OPERATOR=off is only for DEPLOYMENT_ENV local or dev, not %q", c.Environment))
+	}
+	first, second := c.BootstrapAdmin, c.SecondBootstrapAdmin
+	if !second.toAdmin().isSet() {
+		return errors.Join(problems...)
+	}
+	if second.Username == "" || second.Email == "" || second.Password == "" {
+		problems = append(problems, errors.New("KAGI_BOOTSTRAP_SECOND_OPERATOR_USERNAME, KAGI_BOOTSTRAP_SECOND_OPERATOR_EMAIL and KAGI_BOOTSTRAP_SECOND_OPERATOR_PASSWORD go together"))
+	}
+	if second.Username == first.Username || domain.NormalizeEmail(second.Email) == domain.NormalizeEmail(first.Email) || second.Password == first.Password {
+		problems = append(problems, errors.New("the second operator must be another person: KAGI_BOOTSTRAP_SECOND_OPERATOR_* and KAGI_BOOTSTRAP_ADMIN_* cannot repeat the username, the email or the password"))
 	}
 	return errors.Join(problems...)
 }

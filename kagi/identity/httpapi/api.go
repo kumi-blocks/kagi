@@ -42,6 +42,7 @@ const (
 	tagKeys      = "Signing keys"
 	tagSignIn    = "Sign-in"
 	tagProfiles  = "Profiles"
+	tagOperators = "Operators"
 )
 
 const (
@@ -66,6 +67,7 @@ type UseCases struct {
 	UnlockUser              *command.UnlockUser
 	DisableUser             *command.DisableUser
 	EnableUser              *command.EnableUser
+	ConfirmOperator         *command.ConfirmOperator
 	CreateProfile           *command.CreateProfile
 	ReplaceProfile          *command.ReplaceProfile
 	DeleteProfile           *command.DeleteProfile
@@ -76,6 +78,7 @@ type UseCases struct {
 	EndPreviousAppSecret    *command.EndPreviousAppSecret
 	DeleteApp               *command.DeleteApp
 	InviteFirstAdmin        *command.InviteFirstAdmin
+	ConfirmInvitation       *command.ConfirmInvitation
 	ResendInvitation        *command.ResendInvitation
 	CancelInvitation        *command.CancelInvitation
 	AcceptInvitation        *command.AcceptInvitation
@@ -114,6 +117,7 @@ type UseCases struct {
 	SigningKeys             *command.SigningKeys
 	Queries                 *query.Queries
 	Invitations             *query.Invitations
+	Operators               *query.Operators
 	Logos                   *query.Logos
 	Domains                 *query.Domains
 	FederatedIdentities     *query.FederatedIdentities
@@ -146,6 +150,7 @@ func NewConfig(scopes []domain.ScopeEntry) huma.Config {
 		{Name: tagProfiles, Description: "Profiles of the tenant: named sets of scopes given to its users."},
 		{Name: tagProviders, Description: "Identity providers (OpenID Connect, Google, Microsoft Entra ID) federated into the tenant's login."},
 		{Name: tagTenants, Description: "Platform operations on other tenants."},
+		{Name: tagOperators, Description: "The operators of the installation and the requests that wait for a second operator (platform tenant only)."},
 		{Name: tagCatalog, Description: "The scope catalog and the audit log of the tenant."},
 		{Name: tagMessaging, Description: "The tenant's email and SMS providers. The platform tenant's email provider sends the console's reset links and the invitations when KAGI_PASSWORD_RESET_EMAIL is platform, as in BYOC."},
 		{Name: tagLogin, Description: "Password recovery, password policy and branding of the tenant."},
@@ -198,6 +203,7 @@ func NewAPI(mux humago.Mux, uc UseCases, logger *slog.Logger) huma.API {
 	r.registerIdentityDomains()
 	r.registerTenants()
 	r.registerInvitations()
+	r.registerOperators()
 	r.registerCatalog()
 	r.registerProfiles()
 	r.registerMessaging()

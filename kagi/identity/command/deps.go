@@ -42,6 +42,8 @@ type Settings struct {
 	PasswordReset domain.PasswordResetSettings
 	// Invitation is the invitation of a customer tenant's first admin (ADR 42 section 5).
 	Invitation domain.InvitationSettings
+	// SecondOperatorOff lets whoever asks for a confirmation be who gives it, for an installation of one person.
+	SecondOperatorOff bool
 	// MaxProfiles is how many profiles of its own a tenant may have (ADR 32 point 4).
 	MaxProfiles int
 	// ProviderRedirectURI is where the identity providers send the person back, which the admin registers there.
@@ -62,6 +64,7 @@ type Deps struct {
 	Events             domain.EventRecorder
 	InitialCredentials domain.InitialCredentialRepository
 	Invitations        domain.InvitationRepository
+	Operators          domain.OperatorRepository
 	Directory          domain.Directory
 	Discovery          domain.IssuerDiscovery
 	SignIn             domain.SignInAuthority

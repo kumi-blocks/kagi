@@ -660,22 +660,29 @@ components:
           description: Left out once a person entered the tenant
           type: string
         expires_at:
-          description: When the current link stops working
+          description: When the current link stops working or, before there is one, when the request does
           format: date-time
           type: string
         id:
           description: Also the user id the person gets when they accept
           format: uuid
           type: string
+        requested_at:
+          format: date-time
+          type: string
+        requested_by:
+          description: Subject of the operator who asked for the invitation, who cannot confirm it
+          type: string
         sent_at:
           format: date-time
           type: string
         sent_by:
-          description: Subject of the operator who sent the current link
+          description: Subject of the operator who confirmed the invitation or sent the current link again; absent before the first link
           type: string
         status:
-          description: "accepted: the person chose a password and may not have entered yet. closed: a person entered the tenant before the link was used"
+          description: "awaiting_confirmation: another operator confirms the email before the link goes out. accepted: the person chose a password and may not have entered yet. closed: a person entered the tenant before the link was used"
           enum:
+            - awaiting_confirmation
             - pending
             - expired
             - accepted
@@ -688,8 +695,8 @@ components:
         - id
         - username
         - status
-        - sent_by
-        - sent_at
+        - requested_by
+        - requested_at
         - expires_at
       type: object
     InvitationListOutputBody:
@@ -795,6 +802,123 @@ components:
         - module
         - block
         - scopes
+      type: object
+    OperatorBody:
+      additionalProperties: false
+      properties:
+        active:
+          description: A part of the operator access is confirmed and in force
+          type: boolean
+        confirmed_alone:
+          description: Whoever gave the access also confirmed it, with KAGI_SECOND_OPERATOR=off
+          type: boolean
+        confirmed_at:
+          format: date-time
+          type: string
+        confirmed_by:
+          description: Subject of the operator who confirmed last, or configuration
+          type: string
+        display_name:
+          type: string
+        email:
+          type: string
+        enabled:
+          type: boolean
+        mfa_enrolled:
+          description: Nobody confirms a person before they register their own second factor
+          type: boolean
+        missing_scopes:
+          description: Operator scopes of the person that are not in force
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        request:
+          $ref: "#/components/schemas/OperatorRequestBody"
+        status:
+          description: "unconfirmed: something nobody confirmed or asked for; an operator who holds it asks by saving the person's access again"
+          enum:
+            - confirmed
+            - awaiting_confirmation
+            - expired
+            - unconfirmed
+          type: string
+        user_id:
+          format: uuid
+          type: string
+        username:
+          type: string
+      required:
+        - user_id
+        - username
+        - enabled
+        - mfa_enrolled
+        - status
+        - active
+        - confirmed_alone
+        - missing_scopes
+      type: object
+    OperatorListOutputBody:
+      additionalProperties: false
+      properties:
+        data:
+          items:
+            $ref: "#/components/schemas/OperatorBody"
+          type:
+            - array
+            - "null"
+        second_operator:
+          description: "off: whoever asks for an invitation or for an operator confirms it alone"
+          enum:
+            - required
+            - "off"
+          type: string
+      required:
+        - second_operator
+        - data
+      type: object
+    OperatorRequestBody:
+      additionalProperties: false
+      properties:
+        expires_at:
+          format: date-time
+          type: string
+        profiles:
+          description: System profiles with an operator scope
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        request_id:
+          description: Changes when what it asks for does
+          format: uuid
+          type: string
+        requested_at:
+          format: date-time
+          type: string
+        requested_by:
+          description: Subjects of everyone who asked for a part of it; none of them confirms it
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        scopes:
+          description: "Operator scopes that come from elsewhere: given one by one or through a profile of the tenant"
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+      required:
+        - request_id
+        - profiles
+        - scopes
+        - requested_by
+        - requested_at
+        - expires_at
       type: object
     PasswordPolicyBody:
       additionalProperties: false
@@ -9297,6 +9421,413 @@ paths:
         - KUMI-0014
         - KUMI-0015
       x-kumi-surface: write
+  /v1/operators:
+    get:
+      description: Everyone of the platform tenant with a scope only an operator holds, whatever gave it, and the requests that wait for a second operator.
+      operationId: listOperators
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperatorListOutputBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0001:
+                  summary: Validation failed
+                  value:
+                    code: KUMI-0001
+                    status: 400
+                    title: Validation failed
+                    type: https://kumi.dev/errors/KUMI-0001
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0001
+                        type: string
+                    type: object
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0002:
+                  summary: Unauthenticated
+                  value:
+                    code: KUMI-0002
+                    status: 401
+                    title: Unauthenticated
+                    type: https://kumi.dev/errors/KUMI-0002
+                KUMI-0013:
+                  summary: Tenant not resolved
+                  value:
+                    code: KUMI-0013
+                    status: 401
+                    title: Tenant not resolved
+                    type: https://kumi.dev/errors/KUMI-0013
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0002
+                          - KUMI-0013
+                        type: string
+                    type: object
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
+                KUMI-0004:
+                  summary: Insufficient scope
+                  value:
+                    code: KUMI-0004
+                    status: 403
+                    title: Insufficient scope
+                    type: https://kumi.dev/errors/KUMI-0004
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0003
+                          - KUMI-0004
+                        type: string
+                    type: object
+          description: Forbidden
+        "429":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0012:
+                  summary: Quota exceeded
+                  value:
+                    code: KUMI-0012
+                    status: 429
+                    title: Quota exceeded
+                    type: https://kumi.dev/errors/KUMI-0012
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0012
+                        type: string
+                    type: object
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0014:
+                  summary: Internal error
+                  value:
+                    code: KUMI-0014
+                    status: 500
+                    title: Internal error
+                    type: https://kumi.dev/errors/KUMI-0014
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0014
+                        type: string
+                    type: object
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0015:
+                  summary: Service unavailable
+                  value:
+                    code: KUMI-0015
+                    status: 503
+                    title: Service unavailable
+                    type: https://kumi.dev/errors/KUMI-0015
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0015
+                        type: string
+                    type: object
+          description: Service Unavailable
+      security:
+        - bearerAuth:
+            - kagi:operators:read
+      summary: List the operators of the installation
+      tags:
+        - Operators
+      x-kumi-error-codes:
+        - KUMI-0001
+        - KUMI-0002
+        - KUMI-0003
+        - KUMI-0004
+        - KUMI-0012
+        - KUMI-0013
+        - KUMI-0014
+        - KUMI-0015
+      x-kumi-surface: query
+  /v1/operators/requests/{request_id}/confirm:
+    post:
+      description: Until then the person has the profile or the scope and it gives nothing. Whoever asked, the person themselves and a request older than 24 hours are refused, and so is a person who has not registered their second factor. It takes a caller who holds every scope the request asks for.
+      operationId: confirmOperator
+      parameters:
+        - in: path
+          name: request_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0001:
+                  summary: Validation failed
+                  value:
+                    code: KUMI-0001
+                    status: 400
+                    title: Validation failed
+                    type: https://kumi.dev/errors/KUMI-0001
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0001
+                        type: string
+                    type: object
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0002:
+                  summary: Unauthenticated
+                  value:
+                    code: KUMI-0002
+                    status: 401
+                    title: Unauthenticated
+                    type: https://kumi.dev/errors/KUMI-0002
+                KUMI-0013:
+                  summary: Tenant not resolved
+                  value:
+                    code: KUMI-0013
+                    status: 401
+                    title: Tenant not resolved
+                    type: https://kumi.dev/errors/KUMI-0013
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0002
+                          - KUMI-0013
+                        type: string
+                    type: object
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0011:
+                  summary: Scope or profile the caller does not hold
+                  value:
+                    code: KAGI-0011
+                    status: 403
+                    title: Scope or profile the caller does not hold
+                    type: https://kumi.dev/errors/KAGI-0011
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
+                KUMI-0004:
+                  summary: Insufficient scope
+                  value:
+                    code: KUMI-0004
+                    status: 403
+                    title: Insufficient scope
+                    type: https://kumi.dev/errors/KUMI-0004
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0011
+                          - KUMI-0003
+                          - KUMI-0004
+                        type: string
+                    type: object
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0005:
+                  summary: Resource not found
+                  value:
+                    code: KUMI-0005
+                    status: 404
+                    title: Resource not found
+                    type: https://kumi.dev/errors/KUMI-0005
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0005
+                        type: string
+                    type: object
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0051:
+                  summary: Another operator confirms the request before it expires
+                  value:
+                    code: KAGI-0051
+                    status: 409
+                    title: Another operator confirms the request before it expires
+                    type: https://kumi.dev/errors/KAGI-0051
+                KAGI-0052:
+                  summary: The person signs in and registers their own second factor before anyone confirms them
+                  value:
+                    code: KAGI-0052
+                    status: 409
+                    title: The person signs in and registers their own second factor before anyone confirms them
+                    type: https://kumi.dev/errors/KAGI-0052
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0051
+                          - KAGI-0052
+                        type: string
+                    type: object
+          description: Conflict
+        "429":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0012:
+                  summary: Quota exceeded
+                  value:
+                    code: KUMI-0012
+                    status: 429
+                    title: Quota exceeded
+                    type: https://kumi.dev/errors/KUMI-0012
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0012
+                        type: string
+                    type: object
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0014:
+                  summary: Internal error
+                  value:
+                    code: KUMI-0014
+                    status: 500
+                    title: Internal error
+                    type: https://kumi.dev/errors/KUMI-0014
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0014
+                        type: string
+                    type: object
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0015:
+                  summary: Service unavailable
+                  value:
+                    code: KUMI-0015
+                    status: 503
+                    title: Service unavailable
+                    type: https://kumi.dev/errors/KUMI-0015
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0015
+                        type: string
+                    type: object
+          description: Service Unavailable
+      security:
+        - bearerAuth:
+            - kagi:operators:confirm
+      summary: Confirm the operator access another operator asked for
+      tags:
+        - Operators
+      x-kumi-error-codes:
+        - KAGI-0011
+        - KAGI-0051
+        - KAGI-0052
+        - KUMI-0001
+        - KUMI-0002
+        - KUMI-0003
+        - KUMI-0004
+        - KUMI-0005
+        - KUMI-0012
+        - KUMI-0013
+        - KUMI-0014
+        - KUMI-0015
+      x-kumi-surface: write
   /v1/password-policy:
     get:
       operationId: getPasswordPolicy
@@ -15147,7 +15678,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     post:
-      description: "Sends a single-use link to the email, where the person chooses a password and becomes a tenant-admin. The link goes only in the email: no answer, audit entry or log has it. A tenant has one invitation: a new one cancels the former and removes the person who accepted it without entering. It works only until a person enters the tenant, by password or by SSO: after that the answer is KAGI-0047, whatever becomes of that person. The audit goes to the platform tenant and to the customer tenant."
+      description: "Asks for the invitation; another operator confirms the email within 24 hours and only then the single-use link goes to it, where the person chooses a password and becomes a tenant-admin. An installation with KAGI_SECOND_OPERATOR=off sends it at once. The link goes only in the email: no answer, audit entry or log has it. A tenant has one invitation: a new one cancels the former and removes the person who accepted it without entering. It works only until a person enters the tenant, by password or by SSO: after that the answer is KAGI-0047, whatever becomes of that person. The audit goes to the platform tenant and to the customer tenant."
       operationId: inviteFirstAdmin
       parameters:
         - description: Customer tenant
@@ -15659,9 +16190,304 @@ paths:
         - KUMI-0014
         - KUMI-0015
       x-kumi-surface: write
+  /v1/tenants/{tenant_id}/invitations/{invitation_id}/confirm:
+    post:
+      description: "Sends the link. Whoever asked for it is refused, and so is a request older than 24 hours, which is asked again. The link goes only in the email: no answer, audit entry or log has it. It works only until a person enters the tenant, by password or by SSO: after that the answer is KAGI-0047, whatever becomes of that person. The audit goes to the platform tenant and to the customer tenant."
+      operationId: confirmInvitation
+      parameters:
+        - description: Customer tenant
+          in: path
+          name: tenant_id
+          required: true
+          schema:
+            description: Customer tenant
+            format: uuid
+            type: string
+        - in: path
+          name: invitation_id
+          required: true
+          schema:
+            format: uuid
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0001:
+                  summary: Validation failed
+                  value:
+                    code: KUMI-0001
+                    status: 400
+                    title: Validation failed
+                    type: https://kumi.dev/errors/KUMI-0001
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0001
+                        type: string
+                    type: object
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0002:
+                  summary: Unauthenticated
+                  value:
+                    code: KUMI-0002
+                    status: 401
+                    title: Unauthenticated
+                    type: https://kumi.dev/errors/KUMI-0002
+                KUMI-0013:
+                  summary: Tenant not resolved
+                  value:
+                    code: KUMI-0013
+                    status: 401
+                    title: Tenant not resolved
+                    type: https://kumi.dev/errors/KUMI-0013
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0002
+                          - KUMI-0013
+                        type: string
+                    type: object
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0003:
+                  summary: Module not contracted
+                  value:
+                    code: KUMI-0003
+                    status: 403
+                    title: Module not contracted
+                    type: https://kumi.dev/errors/KUMI-0003
+                KUMI-0004:
+                  summary: Insufficient scope
+                  value:
+                    code: KUMI-0004
+                    status: 403
+                    title: Insufficient scope
+                    type: https://kumi.dev/errors/KUMI-0004
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0003
+                          - KUMI-0004
+                        type: string
+                    type: object
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0005:
+                  summary: Resource not found
+                  value:
+                    code: KUMI-0005
+                    status: 404
+                    title: Resource not found
+                    type: https://kumi.dev/errors/KUMI-0005
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0005
+                        type: string
+                    type: object
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0013:
+                  summary: The invitation was already accepted or cancelled
+                  value:
+                    code: KAGI-0013
+                    status: 409
+                    title: The invitation was already accepted or cancelled
+                    type: https://kumi.dev/errors/KAGI-0013
+                KAGI-0020:
+                  summary: The email is not available
+                  value:
+                    code: KAGI-0020
+                    status: 409
+                    title: The email is not available
+                    type: https://kumi.dev/errors/KAGI-0020
+                KAGI-0047:
+                  summary: "Someone already entered the tenant: from then on its own admin manages its people"
+                  value:
+                    code: KAGI-0047
+                    status: 409
+                    title: "Someone already entered the tenant: from then on its own admin manages its people"
+                    type: https://kumi.dev/errors/KAGI-0047
+                KAGI-0048:
+                  summary: The installation has no email provider to send the invitation
+                  value:
+                    code: KAGI-0048
+                    status: 409
+                    title: The installation has no email provider to send the invitation
+                    type: https://kumi.dev/errors/KAGI-0048
+                KAGI-0051:
+                  summary: Another operator confirms the request before it expires
+                  value:
+                    code: KAGI-0051
+                    status: 409
+                    title: Another operator confirms the request before it expires
+                    type: https://kumi.dev/errors/KAGI-0051
+                KUMI-0006:
+                  summary: Conflict
+                  value:
+                    code: KUMI-0006
+                    status: 409
+                    title: Conflict
+                    type: https://kumi.dev/errors/KUMI-0006
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0013
+                          - KAGI-0020
+                          - KAGI-0047
+                          - KAGI-0048
+                          - KAGI-0051
+                          - KUMI-0006
+                        type: string
+                    type: object
+          description: Conflict
+        "429":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0012:
+                  summary: Quota exceeded
+                  value:
+                    code: KUMI-0012
+                    status: 429
+                    title: Quota exceeded
+                    type: https://kumi.dev/errors/KUMI-0012
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0012
+                        type: string
+                    type: object
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0014:
+                  summary: Internal error
+                  value:
+                    code: KUMI-0014
+                    status: 500
+                    title: Internal error
+                    type: https://kumi.dev/errors/KUMI-0014
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0014
+                        type: string
+                    type: object
+          description: Internal Server Error
+        "502":
+          content:
+            application/problem+json:
+              examples:
+                KAGI-0008:
+                  summary: The messaging provider refused the message
+                  value:
+                    code: KAGI-0008
+                    status: 502
+                    title: The messaging provider refused the message
+                    type: https://kumi.dev/errors/KAGI-0008
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KAGI-0008
+                        type: string
+                    type: object
+          description: Bad Gateway
+        "503":
+          content:
+            application/problem+json:
+              examples:
+                KUMI-0015:
+                  summary: Service unavailable
+                  value:
+                    code: KUMI-0015
+                    status: 503
+                    title: Service unavailable
+                    type: https://kumi.dev/errors/KUMI-0015
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum:
+                          - KUMI-0015
+                        type: string
+                    type: object
+          description: Service Unavailable
+      security:
+        - bearerAuth:
+            - kagi:tenants:invite
+      summary: Confirm an invitation another operator asked for
+      tags:
+        - Tenants
+      x-kumi-error-codes:
+        - KAGI-0008
+        - KAGI-0013
+        - KAGI-0020
+        - KAGI-0047
+        - KAGI-0048
+        - KAGI-0051
+        - KUMI-0001
+        - KUMI-0002
+        - KUMI-0003
+        - KUMI-0004
+        - KUMI-0005
+        - KUMI-0006
+        - KUMI-0012
+        - KUMI-0013
+        - KUMI-0014
+        - KUMI-0015
+      x-kumi-surface: write
   /v1/tenants/{tenant_id}/invitations/{invitation_id}/resend:
     post:
-      description: "Only while nobody accepted it; the previous link stops working and the expiry starts again. The link goes only in the email: no answer, audit entry or log has it. It works only until a person enters the tenant, by password or by SSO: after that the answer is KAGI-0047, whatever becomes of that person. The audit goes to the platform tenant and to the customer tenant."
+      description: "Only of a confirmed invitation nobody accepted; the previous link stops working and the expiry starts again. The link goes only in the email: no answer, audit entry or log has it. It works only until a person enters the tenant, by password or by SSO: after that the answer is KAGI-0047, whatever becomes of that person. The audit goes to the platform tenant and to the customer tenant."
       operationId: resendInvitation
       parameters:
         - description: Customer tenant
@@ -15810,6 +16636,13 @@ paths:
                     status: 409
                     title: The installation has no email provider to send the invitation
                     type: https://kumi.dev/errors/KAGI-0048
+                KAGI-0051:
+                  summary: Another operator confirms the request before it expires
+                  value:
+                    code: KAGI-0051
+                    status: 409
+                    title: Another operator confirms the request before it expires
+                    type: https://kumi.dev/errors/KAGI-0051
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -15819,6 +16652,7 @@ paths:
                           - KAGI-0013
                           - KAGI-0047
                           - KAGI-0048
+                          - KAGI-0051
                         type: string
                     type: object
           description: Conflict
@@ -15917,6 +16751,7 @@ paths:
         - KAGI-0013
         - KAGI-0047
         - KAGI-0048
+        - KAGI-0051
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -18353,6 +19188,8 @@ tags:
     name: Identity providers
   - description: Platform operations on other tenants.
     name: Tenants
+  - description: The operators of the installation and the requests that wait for a second operator (platform tenant only).
+    name: Operators
   - description: The scope catalog and the audit log of the tenant.
     name: Scopes and audit
   - description: The tenant's email and SMS providers. The platform tenant's email provider sends the console's reset links and the invitations when KAGI_PASSWORD_RESET_EMAIL is platform, as in BYOC.
@@ -18520,6 +19357,14 @@ x-kumi-errors:
     name: scope_caller_refused
     status: 403
     title: The scope is not for this kind of caller
+  - code: KAGI-0051
+    name: not_confirmable
+    status: 409
+    title: Another operator confirms the request before it expires
+  - code: KAGI-0052
+    name: operator_not_ready
+    status: 409
+    title: The person signs in and registers their own second factor before anyone confirms them
   - code: KUMI-0001
     name: validation_failed
     status: 400
@@ -18767,6 +19612,25 @@ x-kumi-scopes:
         - operator
       tenant: customers
       grants: invitation
+      marks:
+        - fresh_mfa
+    - name: kagi:operators:read
+      description: Read the operators of the installation and the requests that wait for a second operator
+      label:
+        en: Operators
+        pt: Operadores
+      callers:
+        - operator
+      tenant: installation
+    - name: kagi:operators:confirm
+      description: Confirm the operator access another operator asked for
+      label:
+        en: Operators
+        pt: Operadores
+      callers:
+        - operator
+      tenant: installation
+      grants: credential
       marks:
         - fresh_mfa
     - name: kagi:domains:release

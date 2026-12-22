@@ -60,6 +60,17 @@ type InvitationRepository interface {
 	ListInvitations(ctx context.Context, req page.Request) ([]Invitation, error)
 }
 
+// OperatorRepository keeps what a second operator confirmed of the people of the platform tenant, and the open requests.
+type OperatorRepository interface {
+	// LockOperators serializes the changes of operator access until the transaction ends.
+	LockOperators(ctx context.Context) error
+	FindOperatorAccess(ctx context.Context, userID ids.UUID) (OperatorAccess, error)
+	// FindOperatorRequest answers the access whose request has the id, expired or not, or NotFound.
+	FindOperatorRequest(ctx context.Context, requestID ids.UUID) (OperatorAccess, error)
+	ListOperatorAccess(ctx context.Context) ([]OperatorAccess, error)
+	SaveOperatorAccess(ctx context.Context, access OperatorAccess) error
+}
+
 type EventRecorder interface {
 	RecordRevocation(ctx context.Context, revocation Revocation) error
 	RecordKeyRotation(ctx context.Context, rotation KeyRotation) error

@@ -55,7 +55,8 @@ func TestConfigNeedsThePlatformTenantAndTheSchema(t *testing.T) {
 		Installation:     auth.InstallationSaaS,
 		PlatformTenantID: "01990000-0000-7000-8000-0000000000ff", Schema: "kumi",
 		KafkaBrokers: []string{"localhost:9092"}, PlatformAdminSecret: "s", Issuer: "https://idp.kumi.test", APIDocs: "protected",
-		RetireAfter: 10 * time.Minute, TemporaryPasswordTTL: 72 * time.Hour, InvitationTTL: 72 * time.Hour,
+		RetireAfter: 10 * time.Minute, TemporaryPasswordTTL: 72 * time.Hour, InvitationTTL: 72 * time.Hour, SecondOperator: SecondOperatorRequired, Environment: "production",
+		BootstrapAdmin: BootstrapAdmin{Username: "ana", Email: "ana@kumi.test", Password: "first"},
 		SignIn: SignInConfig{
 			FlowTTL: 5 * time.Minute, CodeTTL: time.Minute, AssertionMaxAge: time.Minute, IPWindow: 5 * time.Minute,
 			EmailWindow: 15 * time.Minute, DiscoverWindow: time.Minute, PurgeEvery: time.Minute, FlowMFAAttempts: 5,
@@ -78,6 +79,11 @@ func TestConfigNeedsThePlatformTenantAndTheSchema(t *testing.T) {
 	}
 	platformSender := offReset
 	platformSender.Email, platformSender.ConsoleURL = "platform", "https://console.kumi.test"
+	onePerson := valid
+	onePerson.SecondOperator, onePerson.Environment = SecondOperatorOff, "dev"
+	if err := onePerson.Validate(); err != nil {
+		t.Fatalf("a dev installation of one person refused: %v", err)
+	}
 	byoc := valid
 	byoc.Installation, byoc.PasswordReset = auth.InstallationBYOC, platformSender
 	if err := byoc.Validate(); err != nil {
@@ -89,9 +95,14 @@ func TestConfigNeedsThePlatformTenantAndTheSchema(t *testing.T) {
 		"KAGI_INVITATION_TTL":                                    func(c *Config) { c.InvitationTTL = 8 * 24 * time.Hour },
 		`KAGI_SERVICES has "billing"`:                            func(c *Config) { c.Services = map[string]string{"billing": "https://billing.kumi.test/jwks"} },
 		"the address of kanri in KAGI_SERVICES must be":          func(c *Config) { c.Services = map[string]string{"kanri": "http://kanri.kumi.test/jwks"} },
-		"TENANCY_TENANT_ID":                                      func(c *Config) { c.PlatformTenantID = "platform" },
-		"DATABASE_SCHEMA":                                        func(c *Config) { c.Schema = "public" },
-		"KAGI_BRANDING_BUCKET":                                   func(c *Config) { c.BrandingBucket = "Kagi_Branding" },
+		"KAGI_SECOND_OPERATOR=off is only for":                   func(c *Config) { c.SecondOperator = SecondOperatorOff },
+		"KAGI_SECOND_OPERATOR must be":                           func(c *Config) { c.SecondOperator = "no" },
+		"the second operator must be another person": func(c *Config) {
+			c.SecondBootstrapAdmin = SecondBootstrapAdmin{Username: "bruno", Email: "Ana@kumi.test", Password: "second"}
+		},
+		"TENANCY_TENANT_ID":    func(c *Config) { c.PlatformTenantID = "platform" },
+		"DATABASE_SCHEMA":      func(c *Config) { c.Schema = "public" },
+		"KAGI_BRANDING_BUCKET": func(c *Config) { c.BrandingBucket = "Kagi_Branding" },
 	} {
 		cfg := valid
 		change(&cfg)

@@ -77,6 +77,21 @@ Todo token de acesso leva `kumi_caller` (ADR 42): `person`, `operator` (uma pess
 
 Os serviços da Kumi têm um app cada no tenant da plataforma (`<tenant da plataforma>.<nome>`), que só a configuração cria e muda: a cada subida o Kagi compara os apps com `KAGI_SERVICES`, dá a cada um os escopos que o citam em `callers` e desativa o de um serviço que saiu da lista. Um serviço só prova quem é com a própria chave, e trocar o endereço das chaves revoga os tokens já emitidos para ele. `/v1/apps` não lista nem muda esses apps.
 
+### O segundo operador
+
+Dois atos de um operador só valem depois que **outro** operador confirma, em até 24 horas. Vencido o prazo, pede-se de novo.
+
+| O que se pede | Enquanto ninguém confirma | Quem confirma |
+|---|---|---|
+| O convite do primeiro admin de um cliente (`POST /v1/tenants/{tenant_id}/invitations`) | o convite fica em `awaiting_confirmation`, e nenhum email sai | `POST .../invitations/{invitation_id}/confirm` |
+| Acesso de operador a uma pessoa: todo escopo que só um operador tem | a pessoa guarda o profile ou o escopo, e ele não entra no token | `POST /v1/operators/requests/{request_id}/confirm` |
+
+A regra do acesso de operador fica no cálculo dos escopos de cada pessoa, e não em cada rota: vale para o profile, o escopo avulso, um profile do tenant que mudou, uma pessoa reativada e a que teve o segundo fator redefinido. Quem pediu qualquer parte não confirma, nem a própria pessoa. Ela precisa antes ter entrado e cadastrado o segundo fator. `GET /v1/operators` mostra quem opera a instalação e o que está à espera.
+
+**Os dois primeiros operadores vêm da configuração**, `KAGI_BOOTSTRAP_ADMIN_*` e `KAGI_BOOTSTRAP_SECOND_OPERATOR_*`, e já nascem confirmados. É também a saída quando não há quem confirme: um `username` novo na configuração cria outro operador na próxima subida. Um `username` que já existe não muda.
+
+`KAGI_SECOND_OPERATOR=off` deixa quem pede confirmar sozinho, para uma instalação de uma pessoa só. O Kagi só aceita `off` com `DEPLOYMENT_ENV` `local` ou `dev`, avisa no log a cada subida, responde `second_operator: off` em `GET /v1/operators` e marca na trilha o que foi confirmado assim (`confirmed_alone`). Quando a instalação volta a `required`, quem foi confirmado sozinho perde o acesso de operador até um segundo operador confirmar.
+
 ### O segredo de um app
 
 | Rota | O que faz |
@@ -97,7 +112,7 @@ O token de uma pessoa diz como (`amr`) e quando (`auth_time`) ela provou o segun
 | `step_up` | `amr` com `mfa` | passa | dispensa a pessoa |
 | `fresh_mfa` | `amr` com `mfa` e `auth_time` dos últimos 10 minutos | recusado | não dispensa |
 
-Quem não prova o segundo fator recebe 401 com `insufficient_user_authentication`. No Kagi, `fresh_mfa` vale para `kagi:idps:write`, `kagi:messaging:write`, `kagi:users:mfa`, `kagi:tenants:invite` e `kagi:domains:release`. Desligar a MFA do tenant responde 403 `KAGI-0012` quando o segundo fator da pessoa já não conta.
+Quem não prova o segundo fator recebe 401 com `insufficient_user_authentication`. No Kagi, `fresh_mfa` vale para `kagi:idps:write`, `kagi:messaging:write`, `kagi:users:mfa`, `kagi:tenants:invite`, `kagi:operators:confirm` e `kagi:domains:release`. Desligar a MFA do tenant responde 403 `KAGI-0012` quando o segundo fator da pessoa já não conta.
 
 Quando um serviço pede um segundo fator recente (`insufficient_user_authentication` com `max_age`), o console abre um login novo com `"step_up": true` em `POST /v1/sign-in/password` ou `POST /v1/sign-in/sso/start`. Esse login sempre pede o TOTP do Kagi, ou o cadastra, também com a MFA opcional e pelo SSO do tenant.
 
@@ -179,7 +194,9 @@ O motor lê `conf/app.conf`. A parte da Kumi lê variáveis de ambiente (`kagi/p
 | `KAGI_PASSWORD_RESET_*` | `KAGI_PASSWORD_RESET_EMAIL=off` | envio dos emails do console, a recuperação de senha e o convite: `off`, `env` (o servidor SMTP destas variáveis) ou `platform` (o provedor do tenant da plataforma). Com `KUMI_INSTALLATION=saas`, `platform` para a subida |
 | `KAGI_INVITATION_TTL` | `72h` | validade do link do convite, de `1h` a `168h` |
 | `KAGI_TEMPORARY_PASSWORD_TTL` | `72h` | validade da senha temporária que o admin de um tenant dá às pessoas dele |
-| `KAGI_BOOTSTRAP_ADMIN_*` | | a primeira pessoa do tenant da plataforma |
+| `KAGI_BOOTSTRAP_ADMIN_*` | | o primeiro operador da instalação: `USERNAME`, `EMAIL` e `PASSWORD` |
+| `KAGI_BOOTSTRAP_SECOND_OPERATOR_*` | | o segundo operador, com os mesmos três valores. Não pode repetir nenhum deles |
+| `KAGI_SECOND_OPERATOR` | `required` | `off` dispensa o [segundo operador](#o-segundo-operador). Só com `DEPLOYMENT_ENV` `local` ou `dev` |
 | `KAGI_BRANDING_BUCKET` | | bucket do logo do tenant (`kumi-storage`) |
 | `KAGI_API_DOCS` | `protected` | página `/v1/docs` |
 

@@ -203,7 +203,7 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 	}
 	scopes = scopes.ForInstallation(cfg.Installation)
 	return command.Deps{
-		UoW: store, Tenants: store, Audit: store, Events: store, InitialCredentials: store, Invitations: store, Directory: admin, SignIns: store, Catalog: scopes,
+		UoW: store, Tenants: store, Audit: store, Events: store, InitialCredentials: store, Invitations: store, Operators: store, Directory: admin, SignIns: store, Catalog: scopes,
 		Domains: store, DNS: dns.NewResolver(cfg.DNSServer), FederatedIdentities: store, SSO: directory.NewSSO(cfg.readProviderRedirectURI(), cfg.IdPPrivateHosts),
 		Discovery: directory.NewIssuerDiscovery(cfg.IdPPrivateHosts),
 		IDs:       ids.NewGenerator(clock.System()), Clock: clock.System(), Logger: logger,
@@ -211,6 +211,7 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 			PlatformTenantID:     platform,
 			MinPasswordLength:    cfg.MinPasswordLength,
 			MaxProfiles:          cfg.MaxProfiles,
+			SecondOperatorOff:    cfg.SecondOperator == SecondOperatorOff,
 			Lockout:              domain.Lockout{MaxFailedSignins: cfg.LockoutAttempts, Duration: cfg.LockoutDuration},
 			ConsoleRedirectURIs:  cfg.ConsoleRedirectURIs,
 			ConsoleJWKSURI:       cfg.ConsoleJWKSURI,
@@ -244,6 +245,7 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		UnlockUser:              command.NewUnlockUser(deps),
 		DisableUser:             command.NewDisableUser(deps),
 		EnableUser:              command.NewEnableUser(deps),
+		ConfirmOperator:         command.NewConfirmOperator(deps),
 		CreateProfile:           command.NewCreateProfile(deps),
 		ReplaceProfile:          command.NewReplaceProfile(deps),
 		DeleteProfile:           command.NewDeleteProfile(deps),
@@ -257,6 +259,7 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		EndPreviousAppSecret:    command.NewEndPreviousAppSecret(deps),
 		DeleteApp:               command.NewDeleteApp(deps),
 		InviteFirstAdmin:        command.NewInviteFirstAdmin(deps),
+		ConfirmInvitation:       command.NewConfirmInvitation(deps),
 		ResendInvitation:        command.NewResendInvitation(deps),
 		CancelInvitation:        command.NewCancelInvitation(deps),
 		AcceptInvitation:        command.NewAcceptInvitation(deps),
@@ -295,6 +298,7 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		Domains:                 query.NewDomains(deps.Domains),
 		FederatedIdentities:     query.NewFederatedIdentities(deps.Directory, deps.FederatedIdentities),
 		Invitations:             query.NewInvitations(deps.Tenants, deps.Invitations, deps.Settings.IsPlatform, deps.Clock),
+		Operators:               query.NewOperators(deps.Directory, deps.Operators, deps.Catalog, !deps.Settings.SecondOperatorOff, deps.Clock),
 		Catalog:                 deps.Catalog,
 		IsPlatform:              deps.Settings.IsPlatform,
 		ProviderRedirectURI:     deps.Settings.ProviderRedirectURI,
@@ -378,6 +382,11 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 		if err != nil {
 			return err
 		}
+		// before the reconciliation, which takes the operator scopes nobody confirmed
+		operators, err := command.NewReconcileOperators(deps).Execute(ctx)
+		if err != nil {
+			return err
+		}
 		services, err := command.NewReconcileServices(deps).Execute(ctx)
 		a.Logger().InfoContext(ctx, "services reconciled", "services_updated", services)
 		if err != nil {
@@ -390,14 +399,11 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 		}
 		consoles, err := command.NewReconcileConsoleApps(deps).Execute(ctx)
 		a.Logger().InfoContext(ctx, "console apps reconciled", "consoles_updated", consoles)
-		if err != nil || !cfg.BootstrapAdmin.isSet() {
+		if err != nil {
 			return err
 		}
-		admin := cfg.BootstrapAdmin
-		created, err := command.NewBootstrapAdmin(deps).Execute(ctx, command.BootstrapAdminInput{Username: admin.Username, Email: admin.Email, Password: admin.Password})
-		if created {
-			a.Logger().InfoContext(ctx, "bootstrap admin created", "username", admin.Username)
-		}
+		created, err := createConfiguredOperators(ctx, cfg, deps, a.Logger())
+		reportOperators(ctx, cfg, operators+created, a.Logger())
 		return err
 	}))
 	a.AddWorker(newStartupTask("sign-in-emails", a.Logger(), func(ctx context.Context) error {
@@ -430,6 +436,35 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 		a.AddWorker(app.NewPollingLoop("signing-key-rotation", cfg.RotationEvery, a.Logger(), rotate.Execute))
 	}
 	return closeRelay, nil
+}
+
+// createConfiguredOperators creates the operators of the configuration that are missing: the first, and the second who
+// confirms with them. It answers how many it created.
+func createConfiguredOperators(ctx context.Context, cfg Config, deps command.Deps, logger *slog.Logger) (int, error) {
+	created := 0
+	for _, operator := range []BootstrapAdmin{cfg.BootstrapAdmin, cfg.SecondBootstrapAdmin.toAdmin()} {
+		if !operator.isSet() {
+			continue
+		}
+		isNew, err := command.NewBootstrapAdmin(deps).Execute(ctx, command.BootstrapAdminInput{Username: operator.Username, Email: operator.Email, Password: operator.Password})
+		if err != nil {
+			return created, err
+		}
+		if isNew {
+			created++
+			logger.InfoContext(ctx, "operator of the configuration created", "username", operator.Username)
+		}
+	}
+	return created, nil
+}
+
+func reportOperators(ctx context.Context, cfg Config, confirmed int, logger *slog.Logger) {
+	switch {
+	case cfg.SecondOperator == SecondOperatorOff:
+		logger.WarnContext(ctx, "the second operator is off: whoever asks for an invitation or for an operator confirms it alone", "variable", "KAGI_SECOND_OPERATOR")
+	case confirmed < 2:
+		logger.WarnContext(ctx, "nobody confirms what an operator asks for: the installation has fewer than two operators", "operators", confirmed, "variable", "KAGI_BOOTSTRAP_SECOND_OPERATOR_USERNAME")
+	}
 }
 
 // backfillSignInEmails gives the people from before the unique sign-in email theirs (ADR 30 point 2, ADR 31). While

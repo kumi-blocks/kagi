@@ -28,7 +28,7 @@ func TestAnInvitationIsOfItsTenantAndIsFoundByItsToken(t *testing.T) {
 	build := func(tenantID ids.UUID, token string) domain.Invitation {
 		return domain.Invitation{
 			ID: ids.NewV7(), TenantID: tenantID, Username: "bia", DisplayName: "Bia", Email: "bia@acme.test", TokenHash: domain.HashSignInKey(token),
-			SentBy: "operator", SentAt: at, ExpiresAt: at.Add(time.Hour),
+			RequestedBy: "asker", RequestedAt: at, SentBy: "operator", SentAt: at, ExpiresAt: at.Add(time.Hour),
 		}
 	}
 	other := ids.NewV7()
@@ -71,13 +71,14 @@ func TestAnInvitationIsOfItsTenantAndIsFoundByItsToken(t *testing.T) {
 
 	first.CancelledAt = &at
 	second := build(identitytest.TenantID, "second")
+	second.TokenHash, second.SentBy, second.SentAt = nil, "", time.Time{}
 	for _, invitation := range []domain.Invitation{first, second} {
 		if err = h.saveInvitation(invitation); err != nil {
 			t.Fatal(err)
 		}
 	}
 	current, err := h.store.FindCurrentInvitation(ctx)
-	if err != nil || current.ID != second.ID {
+	if err != nil || current.ID != second.ID || current.IsSent() || current.RequestedBy != "asker" || len(current.TokenHash) != 0 {
 		t.Fatalf("current = %+v, %v", current, err)
 	}
 	list, err := h.store.ListInvitations(ctx, page.Request{Limit: 1})
