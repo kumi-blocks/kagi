@@ -59,13 +59,22 @@ func readKumiSubject(application *Application, user *User) string {
 	return user.Id
 }
 
-// readKumiTokenAuthMethods answers the amr of an access token the fork issued, for its refresh
-func readKumiTokenAuthMethods(accessToken string) []string {
+// readKumiTokenAuthentication answers the amr and the auth_time of an access token the fork issued, for its refresh: a
+// refresh authenticates nobody, so it keeps how and when the person did (ADR 40)
+func readKumiTokenAuthentication(accessToken string) ([]string, int64) {
 	claims := jwt.MapClaims{}
 	if _, _, err := jwt.NewParser().ParseUnverified(accessToken, claims); err != nil {
-		return nil
+		return nil, 0
 	}
-	return kumi.ReadAuthMethods(claims)
+	return kumi.ReadAuthMethods(claims), kumi.ReadAuthTime(claims)
+}
+
+// buildKumiRefreshOptions answers what the tokens of a refresh keep of the grant's token
+func buildKumiRefreshOptions(token *Token, grantScope string, dpopJkt string) jwtTokenOptions {
+	authMethods, authTime := readKumiTokenAuthentication(token.AccessToken)
+	return jwtTokenOptions{
+		RefreshScope: grantScope, SessionId: token.SessionId, Actor: token.GetActor(), DPoPJkt: dpopJkt, AuthMethods: authMethods, AuthTime: authTime,
+	}
 }
 
 func checkKumiResource(resource string) *TokenError {

@@ -675,6 +675,14 @@ type jwtTokenOptions struct {
 	AuthMethods []string
 }
 
+// buildAuthTime answers the auth_time of the tokens, none when it is unknown
+func buildAuthTime(seconds int64) *jwt.NumericDate {
+	if seconds <= 0 {
+		return nil
+	}
+	return jwt.NewNumericDate(time.Unix(seconds, 0))
+}
+
 // getOidcHash returns the left-most half of the hash of value, base64url encoded, using the hash
 // algorithm of the JWS signing algorithm, as required for at_hash and c_hash
 func getOidcHash(value string, method jwt.SigningMethod) string {
@@ -736,9 +744,7 @@ func generateJwtTokenWithOptions(application *Application, user *User, provider 
 		},
 	}
 
-	if options.AuthTime > 0 {
-		claims.AuthTime = jwt.NewNumericDate(time.Unix(options.AuthTime, 0))
-	}
+	claims.AuthTime = buildAuthTime(options.AuthTime)
 	claims.Amr = readKumiAuthMethods(user, options.AuthMethods)
 	kumiMfa, err := readKumiMfaPolicy(user)
 	if err != nil {

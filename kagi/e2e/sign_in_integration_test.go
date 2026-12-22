@@ -385,12 +385,15 @@ func (c consoleBFF) refreshToken(t *testing.T, f startedFork, clientID, refreshT
 
 // checkRefusedResourceKeepsTheGrant asks a resource the person holds no scope of: the refusal must leave the refresh
 // token usable, or one product the profile lacks would end the console session. The Kanri is never refused: every
-// person reads their own tenant, though the auditor profile does not list kanri:tenant:read.
+// person reads their own tenant, though the auditor profile does not list kanri:tenant:read. The auth_time of every
+// token is the moment of the second factor, which no refresh renews (ADR 40).
 func checkRefusedResourceKeepsTheGrant(t *testing.T, f startedFork, bff consoleBFF, email, password, secret string) {
 	t.Helper()
 	const ip = "198.51.100.25"
 	p := newPKCE()
 	step := bff.startSignIn(t, f, ip, email, password, p).expect(t, http.StatusOK, "")
+	passwordAt := time.Now().Unix()
+	time.Sleep(1100 * time.Millisecond)
 	done := bff.signIn(t, f, "mfa/verify", ip, map[string]any{"flow_token": step.body["flow_token"], "passcode": readTOTP(t, secret)}).expect(t, http.StatusOK, "")
 	clientID := done.body["client_id"].(string)
 	key := p.key
@@ -398,6 +401,11 @@ func checkRefusedResourceKeepsTheGrant(t *testing.T, f startedFork, bff consoleB
 	if grant.RefreshToken == "" {
 		t.Fatalf("exchange = %+v", grant)
 	}
+	authTime := readKumiClaims(t, grant.AccessToken).AuthTime
+	if authTime <= passwordAt {
+		t.Fatalf("auth_time = %d, the password was checked at %d", authTime, passwordAt)
+	}
+	time.Sleep(1100 * time.Millisecond)
 	if refused := bff.refreshToken(t, f, clientID, grant.RefreshToken, "urn:kumi:kura", key); refused.Error != "invalid_target" {
 		t.Fatalf("refresh for a resource without scope = %+v", refused)
 	}
@@ -409,8 +417,14 @@ func checkRefusedResourceKeepsTheGrant(t *testing.T, f startedFork, bff consoleB
 	if kanri.RefreshToken != "" {
 		refreshToken = kanri.RefreshToken
 	}
-	if renewed := bff.refreshToken(t, f, clientID, refreshToken, "urn:kumi:kiroku", key); renewed.AccessToken == "" {
+	renewed := bff.refreshToken(t, f, clientID, refreshToken, "urn:kumi:kiroku", key)
+	if renewed.AccessToken == "" {
 		t.Fatalf("a refresh after the Kanri's = %+v", renewed)
+	}
+	for _, token := range []string{kanri.AccessToken, renewed.AccessToken} {
+		if got := readKumiClaims(t, token).AuthTime; got != authTime {
+			t.Fatalf("a refresh moved the auth_time from %d to %d", authTime, got)
+		}
 	}
 }
 

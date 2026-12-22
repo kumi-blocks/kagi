@@ -598,7 +598,7 @@ func RefreshToken(application *Application, grantType string, refreshToken strin
 		return nil, err
 	}
 
-	newAccessToken, newRefreshToken, newIdToken, tokenName, err := generateJwtTokenWithOptions(application, user, "", "", "", scope, resource, host, jwtTokenOptions{RefreshScope: oldTokenScope, SessionId: token.SessionId, Actor: token.GetActor(), DPoPJkt: dpopJkt, AuthMethods: readKumiTokenAuthMethods(token.AccessToken)})
+	newAccessToken, newRefreshToken, newIdToken, tokenName, err := generateJwtTokenWithOptions(application, user, "", "", "", scope, resource, host, buildKumiRefreshOptions(token, oldTokenScope, dpopJkt))
 	if err != nil {
 		return &TokenError{
 			Error:            EndpointError,

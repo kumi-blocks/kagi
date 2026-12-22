@@ -31,9 +31,10 @@ type problemBody struct {
 }
 
 type kumiClaims struct {
-	Scope   string   `json:"scope"`
-	AMR     []string `json:"amr"`
-	KumiMFA string   `json:"kumi_mfa"`
+	Scope    string   `json:"scope"`
+	AMR      []string `json:"amr"`
+	AuthTime int64    `json:"auth_time"`
+	KumiMFA  string   `json:"kumi_mfa"`
 }
 
 func readKumiClaims(t *testing.T, raw string) kumiClaims {

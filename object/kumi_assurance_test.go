@@ -112,13 +112,32 @@ func TestKumiResourceMustNameAProduct(t *testing.T) {
 	}
 }
 
-func TestKumiRefreshKeepsTheAuthMethodsOfTheGrant(t *testing.T) {
-	raw := signKumiTestToken(t, jwt.MapClaims{"amr": []string{"fed", "otp", "mfa"}})
-	if got := readKumiTokenAuthMethods(raw); !slices.Equal(got, []string{"fed", "otp", "mfa"}) {
-		t.Fatalf("amr = %v", got)
+// TestKumiRefreshKeepsWhenAndHowThePersonSignedIn runs refresh after refresh over the claims each token really gets: a
+// refresh authenticates nobody, so the auth_time stays the one of the sign-in (ADR 40).
+func TestKumiRefreshKeepsWhenAndHowThePersonSignedIn(t *testing.T) {
+	const signedInAt = 1766400000
+	issue := func(options jwtTokenOptions) string {
+		claims := Claims{User: &User{}, Amr: options.AuthMethods, OidcIdTokenClaims: OidcIdTokenClaims{AuthTime: buildAuthTime(options.AuthTime)}}
+		return signKumiTestToken(t, getClaimsCustom(claims, nil, nil))
 	}
-	if readKumiTokenAuthMethods(signKumiTestToken(t, jwt.MapClaims{})) != nil || readKumiTokenAuthMethods("garbage") != nil {
-		t.Fatal("an app's token and garbage have no amr")
+	accessToken := issue(jwtTokenOptions{AuthTime: signedInAt, AuthMethods: []string{"fed", "otp", "mfa"}})
+	for refresh := range 3 {
+		options := buildKumiRefreshOptions(&Token{AccessToken: accessToken, SessionId: "session"}, "openid", "thumbprint")
+		if options.AuthTime != signedInAt || !slices.Equal(options.AuthMethods, []string{"fed", "otp", "mfa"}) {
+			t.Fatalf("refresh %d: auth_time = %d, amr = %v", refresh+1, options.AuthTime, options.AuthMethods)
+		}
+		if options.RefreshScope != "openid" || options.DPoPJkt != "thumbprint" || options.SessionId != "session" {
+			t.Fatalf("options = %+v", options)
+		}
+		accessToken = issue(options)
+	}
+}
+
+func TestKumiRefreshInventsNoAuthentication(t *testing.T) {
+	for name, accessToken := range map[string]string{"an app's token": signKumiTestToken(t, jwt.MapClaims{}), "garbage": "garbage"} {
+		if options := buildKumiRefreshOptions(&Token{AccessToken: accessToken}, "", ""); options.AuthMethods != nil || options.AuthTime != 0 {
+			t.Errorf("%s: options = %+v", name, options)
+		}
 	}
 }
 

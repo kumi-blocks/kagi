@@ -101,3 +101,18 @@ func TestBuildAuthMethodsNamesTheFactors(t *testing.T) {
 		t.Fatalf("an empty amr is a person's token: %v", got)
 	}
 }
+
+func TestReadAuthTime(t *testing.T) {
+	for name, tc := range map[string]struct {
+		claims map[string]any
+		want   int64
+	}{
+		"a signed token":    {map[string]any{"auth_time": float64(1700000000)}, 1700000000},
+		"an app's token":    {map[string]any{}, 0},
+		"not a NumericDate": {map[string]any{"auth_time": "yesterday"}, 0},
+	} {
+		if got := ReadAuthTime(tc.claims); got != tc.want {
+			t.Errorf("%s: %d, want %d", name, got, tc.want)
+		}
+	}
+}

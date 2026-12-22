@@ -13,6 +13,7 @@ const (
 	ResourcePrefix = "urn:kumi:"
 
 	AuthMethodsClaim  = "amr"
+	AuthTimeClaim     = "auth_time"
 	AuthMethodPwd     = "pwd"
 	AuthMethodFed     = "fed"
 	AuthMethodOtp     = "otp"
@@ -87,6 +88,12 @@ func ReadAuthMethods(claims map[string]any) []string {
 		return nil
 	}
 	return append([]string{}, splitScopes(readString(value))...)
+}
+
+// ReadAuthTime answers when the person of the claims authenticated, in Unix seconds, 0 when the token does not say
+func ReadAuthTime(claims map[string]any) int64 {
+	seconds, _ := readSeconds(claims[AuthTimeClaim])
+	return seconds
 }
 
 // CheckIssuedToken checks the access token the fork is about to hand out, after its DPoP binding: a money scope
