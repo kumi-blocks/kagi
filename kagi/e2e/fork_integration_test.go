@@ -94,13 +94,14 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	callAPI(t, f.api, platformToken, http.MethodPut, "/v1/tenants/"+tenant.String(), `{"status":"active","products":["kura"],"version":1}`, http.StatusForbidden, nil)
 	provisionTenant(t, f, tenant)
 
-	adminApp := createAdminApp(t, f, onboardFirstAdmin(t, f, bff, tenant))
+	person := onboardFirstAdmin(t, f, bff, tenant)
+	adminApp := createAdminApp(t, f, person)
+	checkAppCreatedFact(t, f, tenant, adminApp.ID, readPersonActor(t, f, person))
 	adminToken := issueToken(t, f.idp, adminApp.ClientID, adminApp.ClientSecret, "kagi:apps:write kagi:idps:write kagi:idps:read")
 
 	var m2m struct {
-		ClientID     string   `json:"client_id"`
-		ClientSecret string   `json:"client_secret"`
-		Audiences    []string `json:"audiences"`
+		appCredentials
+		Audiences []string `json:"audiences"`
 	}
 	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/apps", `{"name":"kura client","scopes":["`+kuraScope+`"]}`, http.StatusCreated, &m2m)
 	token := issueToken(t, f.idp, m2m.ClientID, m2m.ClientSecret, kuraScope)
@@ -108,7 +109,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	if adminActor != (cloudevent.Actor{ID: adminApp.ClientID, Type: cloudevent.ActorApp}) {
 		t.Fatalf("an app acts as %+v, want the app %s", adminActor, adminApp.ClientID)
 	}
-	checkAuditFact(t, f, tenant, domain.ActionAppCreated, adminActor)
+	checkAppCreatedFact(t, f, tenant, m2m.ID, adminActor)
 
 	verifier, err := auth.NewVerifier(auth.NewRemoteKeySet(f.idp+"/.well-known/access-token-jwks"), f.idp, m2m.Audiences[0], 30*time.Second)
 	if err != nil {
@@ -278,14 +279,24 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 // readEventActor answers the actor kumi-auth reads from the token, which the audit fact of its change must carry.
 func readEventActor(t *testing.T, f startedFork, token string) cloudevent.Actor {
 	t.Helper()
+	claims, err := newKagiVerifier(t, f).Verify(context.Background(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return buildEventActor(t, claims)
+}
+
+func newKagiVerifier(t *testing.T, f startedFork) *auth.Verifier {
+	t.Helper()
 	verifier, err := auth.NewVerifier(auth.NewRemoteKeySet(f.idp+"/.well-known/access-token-jwks"), f.idp, "kagi", 30*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	claims, err := verifier.Verify(context.Background(), token)
-	if err != nil {
-		t.Fatal(err)
-	}
+	return verifier
+}
+
+func buildEventActor(t *testing.T, claims auth.Claims) cloudevent.Actor {
+	t.Helper()
 	actor, ok := auth.ReadEventActor(auth.WithClaims(context.Background(), claims))
 	if !ok || actor.ID == "" {
 		t.Fatalf("no actor in the token: %+v", claims)
@@ -301,6 +312,17 @@ func checkAuditFact(t *testing.T, f startedFork, tenant ids.UUID, action string,
 }
 
 func checkAuditFactBy(t *testing.T, f startedFork, tenant ids.UUID, action string, actor cloudevent.Actor, byOperator bool) {
+	t.Helper()
+	checkFirstFact(t, f, tenant, action, func(auditfact.Fact) bool { return true }, actor, byOperator)
+}
+
+// checkAppCreatedFact finds the fact by the app, because the tenant has one for each app created in it.
+func checkAppCreatedFact(t *testing.T, f startedFork, tenant ids.UUID, appID string, actor cloudevent.Actor) {
+	t.Helper()
+	checkFirstFact(t, f, tenant, domain.ActionAppCreated, func(fact auditfact.Fact) bool { return fact.TargetID == appID }, actor, false)
+}
+
+func checkFirstFact(t *testing.T, f startedFork, tenant ids.UUID, action string, isWanted func(auditfact.Fact) bool, actor cloudevent.Actor, byOperator bool) {
 	t.Helper()
 	client, err := kgo.NewClient(kgo.SeedBrokers(f.broker.Seeds...), kgo.ConsumeTopics(auditfact.BuildTopic("kagi")),
 		kgo.ConsumeResetOffset(kgo.NewOffset().AtStart()))
@@ -318,7 +340,7 @@ func checkAuditFactBy(t *testing.T, f startedFork, tenant ids.UUID, action strin
 		for _, record := range fetches.Records() {
 			headers := kafkatest.ReadHeaders(record)
 			fact, err := auditfact.ParseFact(record.Value)
-			if err != nil || headers[cloudevent.HeaderTenantID] != tenant.String() || fact.Action != action {
+			if err != nil || headers[cloudevent.HeaderTenantID] != tenant.String() || fact.Action != action || !isWanted(fact) {
 				continue
 			}
 			if headers[cloudevent.HeaderType] != auditfact.BuildType("kagi") || fact.Result != auditfact.ResultSuccess ||

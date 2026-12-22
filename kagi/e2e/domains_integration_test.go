@@ -76,7 +76,7 @@ func TestTenantsProveTheirEmailDomainsThroughDNS(t *testing.T) {
 	waitForLog(t, f, backfilledLine)
 	operator := openKagiAPI(t, f, bff, signInWithTOTP(t, f, bff, bootstrapEmail, bootstrapPass))
 	callKagiAs(t, f, operator, http.MethodPost, release, "", http.StatusNoContent, nil)
-	checkAuditFactBy(t, f, tenantA, domain.ActionDomainReleased, readEventActor(t, f, operator.token), true)
+	checkAuditFactBy(t, f, tenantA, domain.ActionDomainReleased, readPersonActor(t, f, operator), true)
 	var listA struct {
 		Data []identityDomain `json:"data"`
 	}

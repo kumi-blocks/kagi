@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	"github.com/kumi-blocks/libs/kumi-events/go/cloudevent"
 
@@ -14,6 +15,7 @@ import (
 )
 
 type appCredentials struct {
+	ID           string `json:"app_id"`
 	ClientID     string `json:"client_id"`
 	ClientSecret string `json:"client_secret"`
 }
@@ -42,7 +44,7 @@ func onboardFirstAdmin(t *testing.T, f startedFork, bff consoleBFF, tenant ids.U
 	}
 	callKagiAs(t, f, operator, http.MethodPost, "/v1/tenants/"+tenant.String()+"/onboarding/people",
 		`{"username":"first-admin","email":"`+email+`","profile":"tenant-admin"}`, http.StatusCreated, &onboarded)
-	actor := readEventActor(t, f, operator.token)
+	actor := readPersonActor(t, f, operator)
 	checkAuditFactBy(t, f, tenant, domain.ActionOnboardingCreated, actor, true)
 	checkAuditFactBy(t, f, f.platform, domain.ActionOnboardingCreated, actor, false)
 
@@ -53,7 +55,7 @@ func onboardFirstAdmin(t *testing.T, f startedFork, bff consoleBFF, tenant ids.U
 	}
 	bff.signIn(t, f, "password-change", resetIP, map[string]any{"flow_token": step.body["flow_token"], "new_password": password}).expect(t, http.StatusOK, "")
 	person := openKagiAPI(t, f, bff, signInWithTOTP(t, f, bff, email, password))
-	if got := readEventActor(t, f, person.token); got != (cloudevent.Actor{ID: onboarded.UserID, Type: cloudevent.ActorUser}) {
+	if got := readPersonActor(t, f, person); got != (cloudevent.Actor{ID: onboarded.UserID, Type: cloudevent.ActorUser}) {
 		t.Fatalf("the first admin acts as %+v, want the person %s", got, onboarded.UserID)
 	}
 
@@ -79,6 +81,26 @@ func openKagiAPI(t *testing.T, f startedFork, bff consoleBFF, session consoleSes
 		t.Fatalf("no token for Kagi: %+v", grant)
 	}
 	return personAPI{token: grant.AccessToken, key: session.key}
+}
+
+// readPersonActor is readEventActor for the token of a person, which is DPoP-bound and passes only with a proof.
+func readPersonActor(t *testing.T, f startedFork, person personAPI) cloudevent.Actor {
+	t.Helper()
+	proofs, err := auth.NewProofVerifier(auth.ProofConfig{Origins: []string{f.api}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest(http.MethodGet, f.api+"/v1/users", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "DPoP "+person.token)
+	req.Header.Set("DPoP", person.key.prove(t, req.Method, req.URL.String(), person.token))
+	claims, _, err := newKagiVerifier(t, f).VerifyRequest(req, proofs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return buildEventActor(t, claims)
 }
 
 // createAdminApp has the tenant's admin create an app with every scope of its own profile.
