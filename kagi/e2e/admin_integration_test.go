@@ -4,7 +4,9 @@ package e2e
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -44,13 +46,42 @@ type invitation struct {
 	Status string `json:"status"`
 }
 
+// enterOperator enrols the second factor of the person of the configuration, once in each fork, and answers a token of
+// theirs for Kagi.
+func enterOperator(t *testing.T, f startedFork, bff consoleBFF) personAPI {
+	t.Helper()
+	waitForLog(t, f, backfilledLine)
+	return openKagiAPI(t, f, bff, signInWithTOTP(t, f, bff, bootstrapEmail, bootstrapPass))
+}
+
+// enteredAdmin is a tenant-admin in the console, with the second factor just proved.
+type enteredAdmin struct {
+	personAPI
+	id      string
+	session consoleSession
+	secret  string
+}
+
+// inviteAdmin is the short path of enterFirstAdmin, for the tests about something else: the invitation, the password and
+// the second factor. The password is userPassword.
+func inviteAdmin(t *testing.T, f startedFork, bff consoleBFF, operator personAPI, tenant ids.UUID, email string) enteredAdmin {
+	t.Helper()
+	var invited invitation
+	body := fmt.Sprintf(`{"username":"first-admin","email":%q}`, email)
+	callKagiAs(t, f, operator, http.MethodPost, "/v1/tenants/"+tenant.String()+"/invitations", body, http.StatusCreated, &invited)
+	token := readInvitationToken(t, readMail(t, f.mailpit, email))
+	bff.signIn(t, f, "invitation/accept", inviteeIP, map[string]any{"invitation_token": token, "new_password": userPassword}).expect(t, http.StatusNoContent, "")
+	admin := enteredAdmin{id: invited.ID}
+	admin.session, admin.secret = enrolWithTOTP(t, f, bff, email, userPassword)
+	admin.personAPI = openKagiAPI(t, f, bff, admin.session)
+	return admin
+}
+
 // enterFirstAdmin gives the tenant its first admin as ADR 42 section 5 does: the operator proves the second factor and
 // invites the person, who opens the link of the email, chooses the password, enrols a second factor and gets a token of
 // its own. From then on the platform invites nobody else. The fork needs resetEnv("env").
-func enterFirstAdmin(t *testing.T, f startedFork, bff consoleBFF, tenant ids.UUID) personAPI {
+func enterFirstAdmin(t *testing.T, f startedFork, bff consoleBFF, operator personAPI, tenant ids.UUID) personAPI {
 	t.Helper()
-	waitForLog(t, f, backfilledLine)
-	operator := openKagiAPI(t, f, bff, signInWithTOTP(t, f, bff, bootstrapEmail, bootstrapPass))
 	actor := readPersonActor(t, f, operator)
 	if caller := readKumiClaims(t, operator.token).Caller; caller != "operator" {
 		t.Fatalf("a person of the platform calls as %q", caller)
@@ -171,14 +202,32 @@ func readPersonActor(t *testing.T, f startedFork, person personAPI) cloudevent.A
 	return buildEventActor(t, claims)
 }
 
-// createAdminApp has the tenant's admin create an app with every scope of its own profile.
+// createAdminApp has the tenant's admin create an app with every scope of its own profile that takes an app.
 func createAdminApp(t *testing.T, f startedFork, person personAPI) appCredentials {
 	t.Helper()
 	var profile struct {
 		Scopes []string `json:"scopes"`
 	}
 	callKagiAs(t, f, person, http.MethodGet, "/v1/profiles/"+domain.ProfileTenantAdmin, "", http.StatusOK, &profile)
-	body, err := json.Marshal(map[string]any{"name": "tenant admin", "scopes": profile.Scopes})
+	var catalog struct {
+		Modules []struct {
+			Scopes []struct {
+				Name    string   `json:"name"`
+				Callers []string `json:"callers"`
+			} `json:"scopes"`
+		} `json:"modules"`
+	}
+	callKagiAs(t, f, person, http.MethodGet, "/v1/scopes", "", http.StatusOK, &catalog)
+	var scopes []string
+	for _, module := range catalog.Modules {
+		for _, scope := range module.Scopes {
+			takesApps := len(scope.Callers) == 0 || slices.Contains(scope.Callers, "app")
+			if takesApps && slices.Contains(profile.Scopes, scope.Name) {
+				scopes = append(scopes, scope.Name)
+			}
+		}
+	}
+	body, err := json.Marshal(map[string]any{"name": "tenant admin", "scopes": scopes})
 	if err != nil {
 		t.Fatal(err)
 	}

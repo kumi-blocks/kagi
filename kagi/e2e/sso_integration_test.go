@@ -9,7 +9,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -207,39 +206,34 @@ func TestConsoleSSOSignInEndToEnd(t *testing.T) {
 	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("env"),
 		"KAGI_CONSOLE_JWKS_URI="+bff.jwks, "KAGI_DNS_SERVER="+dnsServer.Addr, "trustedProxies=127.0.0.1,::1",
 	)})
-	waitForLog(t, f, backfilledLine)
+	operator := enterOperator(t, f, bff)
 
 	tenant := ids.NewV7()
 	provisionTenant(t, f, tenant)
+	anaEmail, rootEmail, carlEmail := "ana@"+ssoDomain, "root@"+ssoDomain, "carl@"+ssoDomain
+	root := inviteAdmin(t, f, bff, operator, tenant, rootEmail)
 	app := seedAdminApp(t, f, tenant)
-	adminToken := waitForToken(t, f.idp, app.ClientID, app.ClientSecret,
-		"kagi:idps:read kagi:idps:write kagi:users:read kagi:users:write kagi:policies:read kagi:policies:write kagi:audit:read")
+	appToken := issueToken(t, f.idp, app.ClientID, app.ClientSecret, "kagi:users:write")
 
 	var claim identityDomain
-	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/identity-domains", `{"domain":"`+ssoDomain+`"}`, http.StatusCreated, &claim)
+	callKagiAs(t, f, root.personAPI, http.MethodPost, "/v1/identity-domains", `{"domain":"`+ssoDomain+`"}`, http.StatusCreated, &claim)
 	dnsServer.SetTXT(claim.TXTName, claim.TXTValue)
-	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/identity-domains/"+ssoDomain+"/verify", "", http.StatusOK, nil)
-	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/identity-providers",
+	callKagiAs(t, f, root.personAPI, http.MethodPost, "/v1/identity-domains/"+ssoDomain+"/verify", "", http.StatusOK, nil)
+	callKagiAs(t, f, root.personAPI, http.MethodPost, "/v1/identity-providers",
 		`{"name":"corp-sso","type":"oidc","issuer":"`+provider.server.URL+`","client_id":"`+ssoClientID+`","client_secret":"`+ssoClientSecret+`"}`, http.StatusCreated, nil)
 
-	anaEmail, rootEmail, carlEmail := "ana@"+ssoDomain, "root@"+ssoDomain, "carl@"+ssoDomain
 	var ana struct {
 		UserID            string `json:"user_id"`
 		TemporaryPassword string `json:"temporary_password"`
 	}
-	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/users",
+	callKagiAs(t, f, root.personAPI, http.MethodPost, "/v1/users",
 		`{"username":"ana","email":"`+anaEmail+`","initial_credential":"sso","profiles":["auditor"]}`, http.StatusCreated, &ana)
 	if ana.TemporaryPassword != "" {
 		t.Fatal("an sso person got a temporary password")
 	}
-	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/users",
+	callKagiAs(t, f, root.personAPI, http.MethodPost, "/v1/users",
 		`{"username":"other","email":"other@elsewhere.test","initial_credential":"sso"}`, http.StatusBadRequest, nil)
-	var root struct {
-		UserID string `json:"user_id"`
-	}
-	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/users",
-		fmt.Sprintf(`{"username":"root","email":%q,"password":%q,"profiles":["tenant-admin"]}`, rootEmail, userPassword), http.StatusCreated, &root)
-	createPerson(t, f, adminToken, "carl", carlEmail)
+	createPerson(t, f, appToken, "carl", carlEmail)
 
 	t.Run("discover answers the provider of the domain", func(t *testing.T) {
 		options := bff.signIn(t, f, "discover", ssoIP, map[string]any{"email": anaEmail}).expect(t, http.StatusOK, "")
@@ -286,25 +280,18 @@ func TestConsoleSSOSignInEndToEnd(t *testing.T) {
 				LastEmail   string `json:"last_email"`
 			} `json:"items"`
 		}
-		callAPI(t, f.api, adminToken, http.MethodGet, "/v1/users/"+ana.UserID+"/federated-identities", "", http.StatusOK, &links)
+		callKagiAs(t, f, root.personAPI, http.MethodGet, "/v1/users/"+ana.UserID+"/federated-identities", "", http.StatusOK, &links)
 		if len(links.Items) != 1 || links.Items[0].EmailAtLink != anaEmail || links.Items[0].LastEmail != "ana.renamed@"+ssoDomain {
 			t.Fatalf("links = %+v", links.Items)
 		}
 	})
 
-	var rootSecret string
 	t.Run("with the second factor off the provider is enough", func(t *testing.T) {
-		p := newPKCE()
-		step := bff.startSignIn(t, f, ssoIP, rootEmail, userPassword, p).expect(t, http.StatusOK, "")
-		var done signInAnswer
-		done, rootSecret = bff.enrolTOTP(t, f, step)
-		session := bff.finishSignIn(t, f, done, p)
-		withMFA := bff.refreshFrom(t, f, session, ssoIP)
-		callKagiAs(t, f, personAPI{token: withMFA.AccessToken, key: session.key}, http.MethodPut, "/v1/mfa-policy", `{"mfa":"optional"}`, http.StatusOK, nil)
+		callKagiAs(t, f, root.personAPI, http.MethodPut, "/v1/mfa-policy", `{"mfa":"optional"}`, http.StatusOK, nil)
 
-		p = newPKCE()
+		p := newPKCE()
 		provider.signInAs("sub-ana", anaEmail, true)
-		done = bff.ssoSignIn(t, f, provider, anaEmail, p).expect(t, http.StatusOK, "")
+		done := bff.ssoSignIn(t, f, provider, anaEmail, p).expect(t, http.StatusOK, "")
 		if done.body["next"] != "done" {
 			t.Fatalf("step = %s", done.raw)
 		}
@@ -327,18 +314,18 @@ func TestConsoleSSOSignInEndToEnd(t *testing.T) {
 
 	t.Run("sso required leaves the password to the emergency access", func(t *testing.T) {
 		var locked problemCode
-		callAPI(t, f.api, adminToken, http.MethodPut, "/v1/sign-in-policy", `{"sso":"required"}`, http.StatusConflict, &locked)
+		callKagiAs(t, f, root.personAPI, http.MethodPut, "/v1/sign-in-policy", `{"sso":"required"}`, http.StatusConflict, &locked)
 		if locked.Code != "KAGI-0045" {
 			t.Fatalf("without an emergency access = %+v", locked)
 		}
-		callAPI(t, f.api, adminToken, http.MethodPut, "/v1/users/"+root.UserID+"/break-glass", `{"break_glass":true}`, http.StatusOK, nil)
+		callKagiAs(t, f, root.personAPI, http.MethodPut, "/v1/users/"+root.id+"/break-glass", `{"break_glass":true}`, http.StatusOK, nil)
 		var policy struct {
 			SSO              string   `json:"sso"`
 			BreakGlass       []string `json:"break_glass"`
 			PasswordsToClear int      `json:"passwords_to_clear"`
 		}
-		callAPI(t, f.api, adminToken, http.MethodPut, "/v1/sign-in-policy", `{"sso":"required"}`, http.StatusOK, &policy)
-		if policy.SSO != "required" || !slices.Equal(policy.BreakGlass, []string{root.UserID}) || policy.PasswordsToClear != 2 {
+		callKagiAs(t, f, root.personAPI, http.MethodPut, "/v1/sign-in-policy", `{"sso":"required"}`, http.StatusOK, &policy)
+		if policy.SSO != "required" || !slices.Equal(policy.BreakGlass, []string{root.id}) || policy.PasswordsToClear != 2 {
 			t.Fatalf("policy = %+v", policy)
 		}
 
@@ -347,7 +334,7 @@ func TestConsoleSSOSignInEndToEnd(t *testing.T) {
 			t.Fatalf("discover = %s", options.raw)
 		}
 		bff.startSignIn(t, f, ssoIP, carlEmail, userPassword, newPKCE()).expect(t, http.StatusUnauthorized, "KAGI-0014")
-		callAPI(t, f.api, adminToken, http.MethodPut, "/v1/password-recovery", `{"enabled":true}`, http.StatusOK, nil)
+		callKagiAs(t, f, root.personAPI, http.MethodPut, "/v1/password-recovery", `{"enabled":true}`, http.StatusOK, nil)
 		bff.signIn(t, f, "password-reset", ssoIP, map[string]any{"email": carlEmail}).expect(t, http.StatusAccepted, "")
 		time.Sleep(2 * time.Second)
 		if n := countMail(t, f.mailpit, carlEmail); n != 0 {
@@ -356,18 +343,18 @@ func TestConsoleSSOSignInEndToEnd(t *testing.T) {
 
 		p := newPKCE()
 		step := bff.startSignIn(t, f, ssoIP, rootEmail, userPassword, p).expect(t, http.StatusOK, "")
-		claims := readKumiClaims(t, bff.finishSignIn(t, f, bff.verifyTOTP(t, f, step, rootSecret), p).grant.AccessToken)
+		claims := readKumiClaims(t, bff.finishSignIn(t, f, bff.verifyTOTP(t, f, step, root.secret), p).grant.AccessToken)
 		if !slices.Equal(claims.AMR, []string{"pwd", "otp", "mfa"}) || claims.KumiMFA == "optional" {
 			t.Fatalf("emergency amr = %v, kumi_mfa = %q", claims.AMR, claims.KumiMFA)
 		}
-		callAPI(t, f.api, adminToken, http.MethodPut, "/v1/users/"+root.UserID+"/break-glass", `{"break_glass":false}`, http.StatusConflict, nil)
+		callKagiAs(t, f, root.personAPI, http.MethodPut, "/v1/users/"+root.id+"/break-glass", `{"break_glass":false}`, http.StatusConflict, nil)
 
 		var audit struct {
 			Data []struct {
 				Action string `json:"action"`
 			} `json:"data"`
 		}
-		callAPI(t, f.api, adminToken, http.MethodGet, "/v1/audit?limit=100", "", http.StatusOK, &audit)
+		callKagiAs(t, f, root.personAPI, http.MethodGet, "/v1/audit?limit=100", "", http.StatusOK, &audit)
 		seen := map[string]int{}
 		for _, entry := range audit.Data {
 			seen[entry.Action]++

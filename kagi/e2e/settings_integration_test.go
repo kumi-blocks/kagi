@@ -50,12 +50,12 @@ func startMailpit(t *testing.T, ctx context.Context) mailpit {
 // checkLoginSettings configures the tenant's login settings through /v1 and checks them where the engine keeps them:
 // the email provider delivers to Mailpit, the recovery takes the installation's provider before the tenant has its own,
 // the policy refuses a short password and the branding reaches the tenant's console application.
-func checkLoginSettings(t *testing.T, f startedFork, tenant ids.UUID, token string) {
+func checkLoginSettings(t *testing.T, f startedFork, tenant ids.UUID, token string, admin personAPI) {
 	t.Helper()
 	callAPI(t, f.api, token, http.MethodPut, "/v1/password-recovery", `{"enabled":true}`, http.StatusOK, nil)
 	email := `{"host":"` + f.mailpit.host + `","port":` + strconv.Itoa(f.mailpit.smtpPort) + `,"from_address":"no-reply@acme.test","from_name":"Acme","tls":"starttls"}`
-	callAPI(t, f.api, token, http.MethodPut, "/v1/messaging/email", email, http.StatusOK, nil)
-	callAPI(t, f.api, token, http.MethodPost, "/v1/messaging/email/test", `{"to":"ops@acme.test"}`, http.StatusNoContent, nil)
+	callKagiAs(t, f, admin, http.MethodPut, "/v1/messaging/email", email, http.StatusOK, nil)
+	callKagiAs(t, f, admin, http.MethodPost, "/v1/messaging/email/test", `{"to":"ops@acme.test"}`, http.StatusNoContent, nil)
 	waitForMail(t, f.mailpit, "ops@acme.test")
 
 	policy := `{"min_length":16,"require_mixed_case_and_digit":true,"require_special":false,"forbid_repeated_characters":false,"max_age_days":90}`
@@ -82,16 +82,15 @@ func checkLoginSettings(t *testing.T, f startedFork, tenant ids.UUID, token stri
 
 // checkSigningKeys lists the access token ring through /v1 and asks for a rotation, which the local key provider
 // refuses: its next version is a file the operator adds.
-func checkSigningKeys(t *testing.T, f startedFork) {
+func checkSigningKeys(t *testing.T, f startedFork, operator personAPI) {
 	t.Helper()
-	token := issueToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:keys:read kagi:keys:write")
 	var list struct {
 		Data []struct {
 			KID    string `json:"kid"`
 			Status string `json:"status"`
 		} `json:"data"`
 	}
-	callAPI(t, f.api, token, http.MethodGet, "/v1/keys", "", http.StatusOK, &list)
+	callKagiAs(t, f, operator, http.MethodGet, "/v1/keys", "", http.StatusOK, &list)
 	signing := 0
 	for _, k := range list.Data {
 		if k.Status == "signing" {
@@ -104,7 +103,7 @@ func checkSigningKeys(t *testing.T, f startedFork) {
 	var problem struct {
 		Code string `json:"code"`
 	}
-	callAPI(t, f.api, token, http.MethodPost, "/v1/keys/rotate", "", http.StatusConflict, &problem)
+	callKagiAs(t, f, operator, http.MethodPost, "/v1/keys/rotate", "", http.StatusConflict, &problem)
 	if problem.Code != "KAGI-0007" {
 		t.Fatalf("rotation = %+v", problem)
 	}

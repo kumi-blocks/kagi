@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 )
 
@@ -153,6 +154,13 @@ func TestPasswordResetEndToEnd(t *testing.T) {
 // signInWithTOTP enrols the person's second factor on its first sign-in and answers the console's session.
 func signInWithTOTP(t *testing.T, f startedFork, bff consoleBFF, email, password string) consoleSession {
 	t.Helper()
+	session, _ := enrolWithTOTP(t, f, bff, email, password)
+	return session
+}
+
+// enrolWithTOTP is signInWithTOTP that also answers the secret of the second factor.
+func enrolWithTOTP(t *testing.T, f startedFork, bff consoleBFF, email, password string) (consoleSession, string) {
+	t.Helper()
 	p := newPKCE()
 	step := bff.startSignIn(t, f, resetIP, email, password, p).expect(t, http.StatusOK, "")
 	if step.body["next"] != "mfa_setup" {
@@ -162,7 +170,7 @@ func signInWithTOTP(t *testing.T, f startedFork, bff consoleBFF, email, password
 	setup := bff.signIn(t, f, "mfa/setup", resetIP, map[string]any{"flow_token": flow, "type": "app"}).expect(t, http.StatusOK, "")
 	secret, _ := setup.body["secret"].(string)
 	done := bff.signIn(t, f, "mfa/confirm", resetIP, map[string]any{"flow_token": flow, "passcode": readTOTP(t, secret)}).expect(t, http.StatusOK, "")
-	return bff.finishSignIn(t, f, done, p)
+	return bff.finishSignIn(t, f, done, p), secret
 }
 
 func checkResetAudit(t *testing.T, f startedFork, adminToken string) {
@@ -197,8 +205,8 @@ func checkResetAudit(t *testing.T, f startedFork, adminToken string) {
 func TestPasswordResetThroughThePlatformProviderEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	bff := startConsoleBFF(t)
-	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("platform"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks)})
-	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:messaging:write kagi:policies:write")
+	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("platform"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks, "KUMI_INSTALLATION=byoc")})
+	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:policies:write kagi:users:read")
 	const rootEmail = "root@example.com"
 
 	if got := bff.signIn(t, f, "discover", resetIP, map[string]any{"email": rootEmail}).expect(t, http.StatusOK, ""); got.body["password_reset"] != false {
@@ -206,7 +214,9 @@ func TestPasswordResetThroughThePlatformProviderEndToEnd(t *testing.T) {
 	}
 	callAPI(t, f.api, platformToken, http.MethodPut, "/v1/password-recovery", `{"enabled":true}`, http.StatusConflict, nil)
 	provider := `{"host":"` + f.mailpit.host + `","port":` + strconv.Itoa(f.mailpit.smtpPort) + `,"from_address":"` + platformFrom + `","from_name":"Customer","tls":"starttls"}`
-	callAPI(t, f.api, platformToken, http.MethodPut, "/v1/messaging/email", provider, http.StatusOK, nil)
+	operator := enterOperator(t, f, bff)
+	callKagiAs(t, f, operator, http.MethodPut, "/v1/messaging/email", provider, http.StatusOK, nil)
+	checkNoRouteOnCustomers(t, f, operator)
 	callAPI(t, f.api, platformToken, http.MethodPut, "/v1/password-recovery", `{"enabled":true}`, http.StatusOK, nil)
 	if got := bff.signIn(t, f, "discover", resetIP, map[string]any{"email": "ghost@acme.test"}).expect(t, http.StatusOK, ""); got.body["password_reset"] != true {
 		t.Fatalf("discover with the platform's provider = %s", got.raw)
@@ -220,4 +230,19 @@ func TestPasswordResetThroughThePlatformProviderEndToEnd(t *testing.T) {
 	bff.signIn(t, f, "password-reset/confirm", resetIP, map[string]any{"reset_token": readResetToken(t, msg), "new_password": resetPassword}).
 		expect(t, http.StatusNoContent, "")
 	bff.startSignIn(t, f, resetIP, rootEmail, resetPassword, newPKCE()).expect(t, http.StatusOK, "")
+}
+
+// checkNoRouteOnCustomers follows ADR 42: the installation of one customer has no other tenant to act on.
+func checkNoRouteOnCustomers(t *testing.T, f startedFork, operator personAPI) {
+	t.Helper()
+	tenant := "/v1/tenants/" + f.platform.String()
+	for path, method := range map[string]string{
+		tenant: http.MethodPut, tenant + "/invitations": http.MethodPost, tenant + "/identity-domains/acme.test/release": http.MethodPost,
+	} {
+		var absent problemCode
+		callKagiAs(t, f, operator, method, path, `{}`, http.StatusNotFound, &absent)
+		if absent.Code != string(errs.NotFound.Code) {
+			t.Errorf("%s %s = %+v", method, path, absent)
+		}
+	}
 }

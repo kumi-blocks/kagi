@@ -21,10 +21,10 @@ func TestServicesAndCallersEndToEnd(t *testing.T) {
 	bff := startConsoleBFF(t)
 	kanri := startConsoleBFF(t)
 	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("env"),
-		"KAGI_CONSOLE_JWKS_URI="+bff.jwks, "KAGI_SERVICES=kanri="+kanri.jwks, "KUMI_INSTALLATION=saas",
+		"KAGI_CONSOLE_JWKS_URI="+bff.jwks, "KAGI_SERVICES=kanri="+kanri.jwks,
 	)})
 
-	const scope = "kagi:tenants:write"
+	const scope = "kagi:tenants:apply"
 	kanriID := f.platform.String() + ".kanri"
 	bySecret := issueKanriToken(t, f)
 	byKeys := kanri.issueServiceToken(t, f, kanriID, scope)
@@ -41,7 +41,7 @@ func TestServicesAndCallersEndToEnd(t *testing.T) {
 
 	tenant := ids.NewV7()
 	callAPI(t, f.api, byKeys.AccessToken, http.MethodPut, "/v1/tenants/"+tenant.String(), `{"status":"active","products":["kura"],"version":1}`, http.StatusOK, nil)
-	person := enterFirstAdmin(t, f, bff, tenant)
+	person := enterFirstAdmin(t, f, bff, enterOperator(t, f, bff), tenant)
 	if got := readKumiClaims(t, person.token).Caller; got != "person" {
 		t.Errorf("the admin of a customer calls as %q", got)
 	}
@@ -78,7 +78,7 @@ func TestAServiceOutOfTheConfigurationStops(t *testing.T) {
 	f.restart(t, "KAGI_KANRI_SECRET=")
 	deadline := time.Now().Add(2 * time.Minute)
 	for {
-		status, body := tryToken(f.idp, f.platform.String()+".kanri", kanriSecret, "kagi:tenants:write")
+		status, body := tryToken(f.idp, f.platform.String()+".kanri", kanriSecret, "kagi:tenants:apply")
 		if status != 0 && readAccessToken(status, body) == "" {
 			break
 		}

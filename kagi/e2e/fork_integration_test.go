@@ -79,7 +79,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks,
 		"OTEL_SDK_DISABLED=false", "OTEL_EXPORTER_OTLP_ENDPOINT="+traces.endpoint)})
 
-	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write kagi:users:read")
+	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:users:read")
 	checkOneAPI(t, f.idp, f.platform)
 	checkTraces(t, f, traces, platformToken)
 	checkOneDatabaseTwoSchemas(t, f)
@@ -97,10 +97,11 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	callAPI(t, f.api, platformToken, http.MethodPut, "/v1/tenants/"+tenant.String(), `{"status":"active","products":["kura"],"version":1}`, http.StatusForbidden, nil)
 	provisionTenant(t, f, tenant)
 
-	person := enterFirstAdmin(t, f, bff, tenant)
+	operator := enterOperator(t, f, bff)
+	person := enterFirstAdmin(t, f, bff, operator, tenant)
 	adminApp := createAdminApp(t, f, person)
 	checkAppCreatedFact(t, f, tenant, adminApp.ID, readPersonActor(t, f, person))
-	adminToken := issueToken(t, f.idp, adminApp.ClientID, adminApp.ClientSecret, "kagi:apps:write kagi:idps:write kagi:idps:read")
+	adminToken := issueToken(t, f.idp, adminApp.ClientID, adminApp.ClientSecret, "kagi:apps:write")
 
 	var m2m struct {
 		appCredentials
@@ -126,13 +127,13 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 		t.Fatalf("claims = %+v", claims)
 	}
 
-	checkIdentityProviders(t, f, tenant, adminToken)
+	checkIdentityProviders(t, f, tenant, person)
 
 	settingsToken := issueToken(t, f.idp, adminApp.ClientID, adminApp.ClientSecret,
-		"kagi:messaging:read kagi:messaging:write kagi:policies:read kagi:policies:write kagi:branding:read kagi:branding:write kagi:users:write")
-	checkLoginSettings(t, f, tenant, settingsToken)
+		"kagi:policies:read kagi:policies:write kagi:branding:write kagi:users:write")
+	checkLoginSettings(t, f, tenant, settingsToken, person)
 	checkLogoUploadOff(t, f, settingsToken)
-	checkSigningKeys(t, f)
+	checkSigningKeys(t, f, operator)
 	watched := startWatchedProduct(t, f)
 	checkTokenSecurity(t, f, bff, watched, adminToken, settingsToken)
 
@@ -226,6 +227,7 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 		"DATABASE_MIGRATION_URL="+kagiDB.AdminURL,
 		"DATABASE_APP_ROLE="+pgtest.AppRole,
 		"KAFKA_BROKERS="+strings.Join(broker.Seeds, ","),
+		"KUMI_INSTALLATION=saas",
 		"KAGI_PLATFORM_ADMIN_SECRET="+platformSecret,
 		"KAGI_KANRI_SECRET="+kanriSecret,
 		"KAGI_KEYS_RECONCILE_EVERY=2s",
@@ -517,7 +519,7 @@ func provisionTenant(t *testing.T, f startedFork, tenant ids.UUID) {
 // issueKanriToken signs in as the only app that applies the state of tenants.
 func issueKanriToken(t *testing.T, f startedFork) string {
 	t.Helper()
-	return waitForToken(t, f.idp, f.platform.String()+".kanri", kanriSecret, "kagi:tenants:write")
+	return waitForToken(t, f.idp, f.platform.String()+".kanri", kanriSecret, "kagi:tenants:apply")
 }
 
 func applyTenantState(t *testing.T, f startedFork, tenant ids.UUID, status string, version int64, want int) {
@@ -609,7 +611,7 @@ func startIssuer(t *testing.T, answered string) *httptest.Server {
 
 // checkIdentityProviders saves an oidc provider with the endpoints of its issuer's discovery and a google one, on
 // the engine's own Custom and Google providers, and refuses an issuer that names another one without writing it.
-func checkIdentityProviders(t *testing.T, f startedFork, tenant ids.UUID, adminToken string) {
+func checkIdentityProviders(t *testing.T, f startedFork, tenant ids.UUID, admin personAPI) {
 	t.Helper()
 	issuer, impostor := startIssuer(t, ""), startIssuer(t, "https://someone-else.example.com")
 	var types struct {
@@ -618,7 +620,7 @@ func checkIdentityProviders(t *testing.T, f startedFork, tenant ids.UUID, adminT
 		} `json:"data"`
 		RedirectURI string `json:"redirect_uri"`
 	}
-	callAPI(t, f.api, adminToken, http.MethodGet, "/v1/identity-provider-types", "", http.StatusOK, &types)
+	callKagiAs(t, f, admin, http.MethodGet, "/v1/identity-provider-types", "", http.StatusOK, &types)
 	if types.RedirectURI != consoleSSOCallback || len(types.Data) != 3 || types.Data[0].Type != "oidc" || types.Data[1].Type != "google" || types.Data[2].Type != "microsoft" {
 		t.Fatalf("provider types = %+v", types.Data)
 	}
@@ -629,13 +631,13 @@ func checkIdentityProviders(t *testing.T, f startedFork, tenant ids.UUID, adminT
 		RedirectURI string `json:"redirect_uri"`
 	}
 	provider := `{"name":"corp-oidc","type":"oidc","issuer":"` + issuer.URL + `","client_id":"kumi","client_secret":"federation-secret"}`
-	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/identity-providers", provider, http.StatusCreated, &created)
+	callKagiAs(t, f, admin, http.MethodPost, "/v1/identity-providers", provider, http.StatusCreated, &created)
 	if created.Type != "oidc" || created.TokenURL != issuer.URL+"/token" || created.RedirectURI != consoleSSOCallback {
 		t.Fatalf("created = %+v", created)
 	}
-	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/identity-providers",
+	callKagiAs(t, f, admin, http.MethodPost, "/v1/identity-providers",
 		`{"name":"impostor","type":"oidc","issuer":"`+impostor.URL+`","client_id":"kumi","client_secret":"s"}`, http.StatusBadRequest, nil)
-	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/identity-providers",
+	callKagiAs(t, f, admin, http.MethodPost, "/v1/identity-providers",
 		`{"name":"google","type":"google","client_id":"kumi.apps.googleusercontent.com","client_secret":"google-secret"}`, http.StatusCreated, nil)
 
 	rows := queryEngineSQL(t, f, `select string_agg(type || ' ' || custom_token_url, ',' order by name) from provider where name like '`+tenant.String()+`-idp-%'`)
@@ -647,7 +649,7 @@ func checkIdentityProviders(t *testing.T, f startedFork, tenant ids.UUID, adminT
 			Name string `json:"name"`
 		} `json:"data"`
 	}
-	callAPI(t, f.api, adminToken, http.MethodGet, "/v1/identity-providers", "", http.StatusOK, &listed)
+	callKagiAs(t, f, admin, http.MethodGet, "/v1/identity-providers", "", http.StatusOK, &listed)
 	if len(listed.Data) != 2 {
 		t.Fatalf("identity providers = %+v", listed.Data)
 	}

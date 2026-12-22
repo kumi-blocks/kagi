@@ -137,8 +137,8 @@ func (c consoleBFF) finishSignIn(t *testing.T, f startedFork, done signInAnswer,
 func TestConsoleAccessEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	bff := startConsoleBFF(t)
-	f := startForkWith(t, ctx, forkOptions{env: []string{"KAGI_CONSOLE_JWKS_URI=" + bff.jwks, "trustedProxies=127.0.0.1,::1"}})
-	waitForLog(t, f, backfilledLine)
+	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks, "trustedProxies=127.0.0.1,::1")})
+	operator := enterOperator(t, f, bff)
 
 	tenant := ids.NewV7()
 	provisionTenant(t, f, tenant)
@@ -150,9 +150,22 @@ func TestConsoleAccessEndToEnd(t *testing.T) {
 		checkTenantProfiles(t, f, adminToken)
 	})
 
+	t.Run("tenant with only kiroku", func(t *testing.T) {
+		checkTenantWithoutAProduct(t, f, bff, operator, `["kiroku"]`, "bia.byoc@acme.test")
+	})
+	t.Run("tenant with nothing contracted", func(t *testing.T) {
+		checkTenantWithoutAProduct(t, f, bff, operator, `[]`, "caio.empty@acme.test")
+	})
+
 	const anaEmail = "ana.admin@acme.test"
 	body := fmt.Sprintf(`{"username":"ana","email":%q,"password":%q,"profiles":["tenant-admin"]}`, anaEmail, userPassword)
-	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/users", body, http.StatusCreated, nil)
+	var refused problemBody
+	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/users", body, http.StatusForbidden, &refused)
+	if refused.Code != "KAGI-0011" {
+		t.Fatalf("an app gives a profile with scopes no app holds = %s", refused.Code)
+	}
+	first := inviteAdmin(t, f, bff, operator, tenant, "first.admin@acme.test")
+	callKagiAs(t, f, first.personAPI, http.MethodPost, "/v1/users", body, http.StatusCreated, nil)
 	var person personAPI
 	t.Run("second factor turned off", func(t *testing.T) {
 		person = checkSecondFactorOff(t, f, bff, adminToken, anaEmail)
@@ -160,26 +173,16 @@ func TestConsoleAccessEndToEnd(t *testing.T) {
 	t.Run("ip allowlist", func(t *testing.T) {
 		checkIPAllowlist(t, f, bff, adminToken, person, admin.ClientID, admin.ClientSecret, anaEmail)
 	})
-	t.Run("tenant with only kiroku", func(t *testing.T) {
-		checkTenantWithoutAProduct(t, f, bff, `["kiroku"]`, "bia.byoc@acme.test")
-	})
-	t.Run("tenant with nothing contracted", func(t *testing.T) {
-		checkTenantWithoutAProduct(t, f, bff, `[]`, "caio.empty@acme.test")
-	})
 }
 
 // checkTenantWithoutAProduct signs the admin of a tenant with no product in to the console, as a BYOC customer's in our
 // environment (ADR 41 section 7), and reads the Kanri scopes of its own tenant from the token.
-func checkTenantWithoutAProduct(t *testing.T, f startedFork, bff consoleBFF, products, email string) {
+func checkTenantWithoutAProduct(t *testing.T, f startedFork, bff consoleBFF, operator personAPI, products, email string) {
 	t.Helper()
 	tenant := ids.NewV7()
 	callAPI(t, f.api, issueKanriToken(t, f), http.MethodPut, "/v1/tenants/"+tenant.String(), `{"status":"active","products":`+products+`,"version":1}`, http.StatusOK, nil)
-	admin := seedAdminApp(t, f, tenant)
-	adminToken := waitForToken(t, f.idp, admin.ClientID, admin.ClientSecret, "kagi:users:write")
-	body := fmt.Sprintf(`{"username":"owner","email":%q,"password":%q,"profiles":["tenant-admin"]}`, email, userPassword)
-	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/users", body, http.StatusCreated, nil)
 
-	session := signInWithTOTP(t, f, bff, email, userPassword)
+	session := inviteAdmin(t, f, bff, operator, tenant, email).session
 	kanri := bff.refreshToken(t, f, session.clientID, session.grant.RefreshToken, "urn:kumi:kanri", session.key)
 	if kanri.AccessToken == "" {
 		t.Fatalf("no token for the Kanri: %+v", kanri)
@@ -256,7 +259,7 @@ func checkSecondFactorOff(t *testing.T, f startedFork, bff consoleBFF, adminToke
 	t.Helper()
 	var problem problemBody
 	callAPI(t, f.api, adminToken, http.MethodPut, "/v1/mfa-policy", `{"mfa":"optional"}`, http.StatusForbidden, &problem)
-	if problem.Code != "KAGI-0012" {
+	if problem.Code != "KUMI-0004" {
 		t.Fatalf("an app turns the second factor off = %s", problem.Code)
 	}
 

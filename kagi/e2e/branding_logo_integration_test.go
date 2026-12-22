@@ -64,7 +64,7 @@ func TestTheBrandingLogoOnMinIO(t *testing.T) {
 	tenant := ids.NewV7()
 	provisionTenant(t, f, tenant)
 	adminApp := seedAdminApp(t, f, tenant)
-	token := issueToken(t, f.idp, adminApp.ClientID, adminApp.ClientSecret, "kagi:branding:read kagi:branding:write")
+	token := issueToken(t, f.idp, adminApp.ClientID, adminApp.ClientSecret, "kagi:branding:write")
 
 	var before brandingAnswer
 	callAPI(t, f.api, token, http.MethodGet, "/v1/branding", "", http.StatusOK, &before)
@@ -99,7 +99,7 @@ func TestTheBrandingLogoOnMinIO(t *testing.T) {
 	}
 
 	f.restart(t)
-	waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write")
+	waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:users:read")
 	readLogo(t, f, token, "light", replaced.Logo.Version, 100)
 
 	callAPI(t, f.api, token, http.MethodDelete, "/v1/branding/logo/dark", "", http.StatusNoContent, nil)
