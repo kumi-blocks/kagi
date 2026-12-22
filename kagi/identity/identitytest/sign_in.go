@@ -42,6 +42,8 @@ type SignIn struct {
 	mu     sync.Mutex
 	People []*SignInPerson
 	Codes  []domain.SignInCodeRequest
+	// FailCode, when set, is the error of every code asked for.
+	FailCode error
 }
 
 var _ domain.SignInAuthority = (*SignIn)(nil)
@@ -187,6 +189,9 @@ func (s *SignIn) VerifySignInMFA(_ context.Context, account domain.SignInAccount
 func (s *SignIn) IssueSignInCode(_ context.Context, req domain.SignInCodeRequest) (domain.SignInCode, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.FailCode != nil {
+		return domain.SignInCode{}, s.FailCode
+	}
 	s.Codes = append(s.Codes, req)
 	return domain.SignInCode{Code: fmt.Sprintf("code-%d", len(s.Codes)), ClientID: req.Account.TenantID.String() + ".console"}, nil
 }

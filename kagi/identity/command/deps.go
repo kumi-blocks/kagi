@@ -229,14 +229,6 @@ func readErrorCode(cause error) string {
 	return string(errs.Internal.Code)
 }
 
-// finishOnTenant audits in both trails what an operator creates or changes inside a customer tenant (ADR 29 point B);
-// the platform's entry targets the tenant.
-func (d Deps) finishOnTenant(target context.Context, tenantID ids.UUID, c change, err error, effect func(ctx context.Context) error) error {
-	platform := c
-	platform.targetType, platform.targetID = domain.TargetTenant, tenantID.String()
-	return d.finishInBothTrails(target, c, platform, err, effect)
-}
-
 // finishInBothTrails is finish for a platform operation on a customer tenant, the tenant of ctx: own goes to that
 // tenant's trail and platform to the platform's, in one transaction with the effect (ADR 41 section 7). A failure,
 // the effect's included, also goes to both.

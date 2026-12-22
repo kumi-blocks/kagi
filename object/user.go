@@ -360,6 +360,11 @@ func GetUserCount(owner, field, value string, groupName string) (int64, error) {
 	return session.Count(&User{})
 }
 
+// HasUserSignedIn says a user of the owner signed in at least once, a forbidden one included.
+func HasUserSignedIn(owner string) (bool, error) {
+	return ormer.Engine.Where("owner = ? and last_signin_time <> ?", owner, "").Exist(&User{})
+}
+
 func GetUsers(owner string) ([]*User, error) {
 	users := []*User{}
 	err := ormer.Engine.Desc("created_time").Find(&users, &User{Owner: owner})

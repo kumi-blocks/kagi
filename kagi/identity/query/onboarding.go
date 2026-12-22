@@ -68,7 +68,7 @@ func (q *Onboardings) ListOnboardings(ctx context.Context, in ListOnboardingsInp
 		}
 		status := c.ReadStatus(user, found, q.clock.Now())
 		if status == domain.OnboardingActivated {
-			user = domain.User{ID: user.ID, TenantID: user.TenantID, Username: user.Username, ActivatedAt: user.ActivatedAt}
+			user = domain.User{ID: user.ID, TenantID: user.TenantID, Username: user.Username, ActivatedAt: c.ReadActivatedAt(user)}
 		}
 		onboardings = append(onboardings, domain.Onboarding{Credential: c, User: user, Status: status})
 	}

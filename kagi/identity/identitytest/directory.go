@@ -39,13 +39,15 @@ type Directory struct {
 	SSOPolicies map[ids.UUID]domain.SSOPolicy
 	// ClearedPasswords are the people whose password was made unusable.
 	ClearedPasswords []ids.UUID
+	// SignedIn are the tenants whose people signed in before Kagi recorded it.
+	SignedIn map[ids.UUID]bool
 }
 
 var _ domain.Directory = (*Directory)(nil)
 
 func NewDirectory() *Directory {
 	return &Directory{
-		Orgs: map[ids.UUID]domain.Organization{}, Apps: map[string]domain.App{}, Users: map[ids.UUID]domain.User{},
+		Orgs: map[ids.UUID]domain.Organization{}, SignedIn: map[ids.UUID]bool{}, Apps: map[string]domain.App{}, Users: map[ids.UUID]domain.User{},
 		Providers: map[string]domain.IdentityProvider{}, Certs: map[string]domain.SigningCert{}, failures: map[string]error{},
 		MFAPolicies: map[ids.UUID]domain.MFAPolicy{}, SSOPolicies: map[ids.UUID]domain.SSOPolicy{}, Allowlists: map[ids.UUID]domain.IPAllowlist{}, Systems: map[ids.UUID]domain.SystemSettings{}, Profiles: map[ids.UUID]map[string]domain.TenantProfile{},
 	}
@@ -323,6 +325,15 @@ func (c *Directory) ListUsers(_ context.Context, tenantID ids.UUID) ([]domain.Us
 		}
 	}
 	return users, nil
+}
+
+func (c *Directory) HasSignedIn(_ context.Context, tenantID ids.UUID) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.record("HasSignedIn"); err != nil {
+		return false, err
+	}
+	return c.SignedIn[tenantID], nil
 }
 
 func (c *Directory) AddUser(_ context.Context, user domain.User) error {

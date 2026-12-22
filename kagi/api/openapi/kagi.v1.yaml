@@ -686,7 +686,7 @@ components:
       additionalProperties: false
       properties:
         activated_at:
-          description: When the person changed the temporary password at the first sign-in
+          description: When the person changed the temporary password at the first sign-in or, without that, first entered by SSO
           format: date-time
           type: string
         cancelled_at:
@@ -715,7 +715,7 @@ components:
             - auditor
           type: string
         status:
-          description: Reissue and cancel only while pending or expired
+          description: Reissue and cancel only while pending or expired, and until a person enters the tenant
           enum:
             - pending
             - expired
@@ -14400,7 +14400,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     post:
-      description: Creates a tenant-admin or an auditor of the customer tenant with a temporary password, answered only once. Platform tenant only, with a token that proves MFA (amr mfa); the audit goes to the platform tenant and to the customer tenant.
+      description: "Creates a tenant-admin or an auditor of the customer tenant with a temporary password, answered only once. It works only until a person enters the tenant, by password or by SSO: after that the answer is KAGI-0047, whatever becomes of that person. Platform tenant only, with a token that proves MFA (amr mfa); the audit goes to the platform tenant and to the customer tenant."
       operationId: createOnboardingPerson
       parameters:
         - description: Customer tenant
@@ -14555,6 +14555,13 @@ paths:
                     status: 409
                     title: The email is not available
                     type: https://kumi.dev/errors/KAGI-0020
+                KAGI-0047:
+                  summary: "Someone already entered the tenant: from then on its own admin manages its people"
+                  value:
+                    code: KAGI-0047
+                    status: 409
+                    title: "Someone already entered the tenant: from then on its own admin manages its people"
+                    type: https://kumi.dev/errors/KAGI-0047
                 KUMI-0006:
                   summary: Conflict
                   value:
@@ -14569,6 +14576,7 @@ paths:
                       code:
                         enum:
                           - KAGI-0020
+                          - KAGI-0047
                           - KUMI-0006
                         type: string
                     type: object
@@ -14646,6 +14654,7 @@ paths:
         - KAGI-0004
         - KAGI-0012
         - KAGI-0020
+        - KAGI-0047
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -14659,7 +14668,7 @@ paths:
       x-kumi-surface: write
   /v1/tenants/{tenant_id}/onboarding/people/{user_id}/cancel:
     post:
-      description: "Only before the person's first sign-in: disables the person and revokes its tokens. Platform tenant only, with a token that proves MFA (amr mfa); the audit goes to the platform tenant and to the customer tenant."
+      description: "Only before the person's first sign-in: disables the person and revokes its tokens. It works only until a person enters the tenant, by password or by SSO: after that the answer is KAGI-0047, whatever becomes of that person. Platform tenant only, with a token that proves MFA (amr mfa); the audit goes to the platform tenant and to the customer tenant."
       operationId: cancelOnboarding
       parameters:
         - description: Customer tenant
@@ -14804,6 +14813,13 @@ paths:
                     status: 409
                     title: The person already signed in for the first time or the onboarding was cancelled
                     type: https://kumi.dev/errors/KAGI-0013
+                KAGI-0047:
+                  summary: "Someone already entered the tenant: from then on its own admin manages its people"
+                  value:
+                    code: KAGI-0047
+                    status: 409
+                    title: "Someone already entered the tenant: from then on its own admin manages its people"
+                    type: https://kumi.dev/errors/KAGI-0047
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -14811,6 +14827,7 @@ paths:
                       code:
                         enum:
                           - KAGI-0013
+                          - KAGI-0047
                         type: string
                     type: object
           description: Conflict
@@ -14886,6 +14903,7 @@ paths:
       x-kumi-error-codes:
         - KAGI-0012
         - KAGI-0013
+        - KAGI-0047
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -14898,7 +14916,7 @@ paths:
       x-kumi-surface: write
   /v1/tenants/{tenant_id}/onboarding/people/{user_id}/reissue:
     post:
-      description: Only before the person's first sign-in; the previous temporary password stops signing in. Platform tenant only, with a token that proves MFA (amr mfa); the audit goes to the platform tenant and to the customer tenant.
+      description: "Only before the person's first sign-in; the previous temporary password stops signing in. It works only until a person enters the tenant, by password or by SSO: after that the answer is KAGI-0047, whatever becomes of that person. Platform tenant only, with a token that proves MFA (amr mfa); the audit goes to the platform tenant and to the customer tenant."
       operationId: reissueTemporaryPassword
       parameters:
         - description: Customer tenant
@@ -15055,6 +15073,13 @@ paths:
                     status: 409
                     title: The person already signed in for the first time or the onboarding was cancelled
                     type: https://kumi.dev/errors/KAGI-0013
+                KAGI-0047:
+                  summary: "Someone already entered the tenant: from then on its own admin manages its people"
+                  value:
+                    code: KAGI-0047
+                    status: 409
+                    title: "Someone already entered the tenant: from then on its own admin manages its people"
+                    type: https://kumi.dev/errors/KAGI-0047
               schema:
                 allOf:
                   - $ref: "#/components/schemas/Problem"
@@ -15062,6 +15087,7 @@ paths:
                       code:
                         enum:
                           - KAGI-0013
+                          - KAGI-0047
                         type: string
                     type: object
           description: Conflict
@@ -15138,6 +15164,7 @@ paths:
         - KAGI-0004
         - KAGI-0012
         - KAGI-0013
+        - KAGI-0047
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -17716,6 +17743,10 @@ x-kumi-errors:
     name: last_break_glass
     status: 409
     title: The person is the last emergency access of a tenant that requires SSO
+  - code: KAGI-0047
+    name: tenant_entered
+    status: 409
+    title: "Someone already entered the tenant: from then on its own admin manages its people"
   - code: KUMI-0001
     name: validation_failed
     status: 400

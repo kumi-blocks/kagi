@@ -77,8 +77,12 @@ func (uc *CreateUser) createUser(ctx context.Context, in CreateUserInput) (domai
 	if err = uc.d.checkGrant(ctx, tenantID, in.Actor, set.ExpandScopes(profiles, scopes)); err != nil {
 		return domain.User{}, err
 	}
+	id, err := uc.d.IDs.NewV7()
+	if err != nil {
+		return domain.User{}, err
+	}
 	in.Profiles, in.Scopes = profiles, scopes
-	return addUser(ctx, uc.d, set, tenantID, in)
+	return addUser(ctx, uc.d, set, tenantID, id, in)
 }
 
 // drawUnusablePassword answers a random password nobody is told, for a person whose email is in a verified domain of
@@ -112,11 +116,7 @@ func (uc *CreateUser) checkPassword(ctx context.Context, tenantID ids.UUID, in C
 }
 
 // addUser adds the user with validated access; without a password it issues a temporary one and answers it.
-func addUser(ctx context.Context, d Deps, set domain.ProfileSet, tenantID ids.UUID, in CreateUserInput) (domain.User, error) {
-	id, err := d.IDs.NewV7()
-	if err != nil {
-		return domain.User{}, err
-	}
+func addUser(ctx context.Context, d Deps, set domain.ProfileSet, tenantID, id ids.UUID, in CreateUserInput) (domain.User, error) {
 	user := domain.User{
 		ID:              id,
 		TenantID:        tenantID,
@@ -137,7 +137,7 @@ func addUser(ctx context.Context, d Deps, set domain.ProfileSet, tenantID ids.UU
 		}
 		user.Password, user.TemporaryPasswordExpiresAt = temporary.password, temporary.expiresAt
 	}
-	if err = d.Directory.AddUser(ctx, user); err != nil {
+	if err := d.Directory.AddUser(ctx, user); err != nil {
 		return domain.User{ID: id}, err
 	}
 	if user.TemporaryPasswordExpiresAt.IsZero() {

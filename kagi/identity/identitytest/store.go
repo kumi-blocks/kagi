@@ -19,6 +19,7 @@ import (
 // outbox and RLS, writes need a tenant in the context.
 type Store struct {
 	mu          sync.Mutex
+	locks       map[ids.UUID]*sync.Mutex
 	Tenants     map[ids.UUID]domain.Tenant
 	Audit       []domain.AuditEntry
 	Revocations []domain.Revocation
@@ -45,7 +46,7 @@ var (
 func NewStore() *Store {
 	return &Store{
 		Tenants: map[ids.UUID]domain.Tenant{}, Keys: map[string]domain.SigningKeyState{}, Credentials: map[ids.UUID]domain.InitialCredential{},
-		Domains: map[ids.UUID]map[string]domain.TenantDomain{},
+		Domains: map[ids.UUID]map[string]domain.TenantDomain{}, locks: map[ids.UUID]*sync.Mutex{},
 	}
 }
 
@@ -53,6 +54,7 @@ type txKey struct{}
 
 type pending struct {
 	writes []func()
+	locked []ids.UUID
 }
 
 // scopedTx is the open transaction and the tenant whose rows it may write, as the row level security of the real one.
@@ -70,6 +72,7 @@ func (s *Store) RunInTx(ctx context.Context, fn func(ctx context.Context) error)
 		return fn(context.WithValue(ctx, txKey{}, scopedTx{pending: current.pending, tenantID: tenant.ID}))
 	}
 	tx := &pending{}
+	defer s.unlockTenants(tx)
 	if err := fn(context.WithValue(ctx, txKey{}, scopedTx{pending: tx, tenantID: tenant.ID})); err != nil {
 		return err
 	}
@@ -108,12 +111,51 @@ func (s *Store) GetTenant(_ context.Context, id ids.UUID) (domain.Tenant, error)
 	return t, nil
 }
 
+// LockTenant holds the tenant until the transaction ends, as the row lock of the real one.
 func (s *Store) LockTenant(ctx context.Context, id ids.UUID) (domain.Tenant, error) {
+	if tx, ok := ctx.Value(txKey{}).(scopedTx); ok && !slices.Contains(tx.locked, id) {
+		s.mu.Lock()
+		if s.locks[id] == nil {
+			s.locks[id] = &sync.Mutex{}
+		}
+		lock := s.locks[id]
+		s.mu.Unlock()
+		lock.Lock()
+		tx.locked = append(tx.locked, id)
+	}
 	return s.GetTenant(ctx, id)
 }
 
+func (s *Store) unlockTenants(tx *pending) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, id := range tx.locked {
+		s.locks[id].Unlock()
+	}
+}
+
 func (s *Store) SaveTenant(ctx context.Context, tenant domain.Tenant) error {
-	return s.write(ctx, func() { s.Tenants[tenant.ID] = tenant })
+	return s.write(ctx, func() {
+		tenant.EnteredAt = s.Tenants[tenant.ID].EnteredAt
+		s.Tenants[tenant.ID] = tenant
+	})
+}
+
+// RecordEntry takes the tenant as LockTenant does, so an entry waits for the onboarding that is under way.
+func (s *Store) RecordEntry(ctx context.Context, tenantID, userID ids.UUID, at time.Time) error {
+	if _, err := s.LockTenant(ctx, tenantID); err != nil {
+		return err
+	}
+	return s.write(ctx, func() {
+		if tenant := s.Tenants[tenantID]; !tenant.IsEntered() {
+			tenant.EnteredAt = &at
+			s.Tenants[tenantID] = tenant
+		}
+		if credential, ok := s.Credentials[userID]; ok && credential.EnteredAt == nil {
+			credential.EnteredAt = &at
+			s.Credentials[userID] = credential
+		}
+	})
 }
 
 func (s *Store) ListProvisionedTenants(_ context.Context, after ids.UUID, limit int) ([]domain.Tenant, error) {
@@ -215,7 +257,10 @@ func (s *Store) ListSigningKeys(_ context.Context, ring string) ([]domain.Signin
 }
 
 func (s *Store) SaveInitialCredential(ctx context.Context, credential domain.InitialCredential) error {
-	return s.write(ctx, func() { s.Credentials[credential.UserID] = credential })
+	return s.write(ctx, func() {
+		credential.EnteredAt = s.Credentials[credential.UserID].EnteredAt
+		s.Credentials[credential.UserID] = credential
+	})
 }
 
 func (s *Store) FindInitialCredential(ctx context.Context, userID ids.UUID) (domain.InitialCredential, error) {

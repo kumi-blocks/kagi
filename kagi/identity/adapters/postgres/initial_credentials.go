@@ -12,12 +12,13 @@ import (
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 )
 
-const initialCredentialColumns = "tenant_id, user_id, issued_by_tenant, issued_by_subject, issued_at, expires_at, cancelled_at"
+const initialCredentialColumns = "tenant_id, user_id, issued_by_tenant, issued_by_subject, issued_at, expires_at, cancelled_at, entered_at"
 
 func (s *Store) SaveInitialCredential(ctx context.Context, c domain.InitialCredential) error {
 	return s.runOperation(ctx, "save_initial_credential", func(ctx context.Context, tx pgx.Tx) error {
 		_, err := tx.Exec(ctx,
-			`INSERT INTO initial_credentials (`+initialCredentialColumns+`) VALUES ($1, $2, $3, $4, $5, $6, $7)
+			`INSERT INTO initial_credentials (tenant_id, user_id, issued_by_tenant, issued_by_subject, issued_at, expires_at, cancelled_at)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7)
 			 ON CONFLICT (tenant_id, user_id) DO UPDATE SET issued_by_subject = EXCLUDED.issued_by_subject,
 			   issued_at = EXCLUDED.issued_at, expires_at = EXCLUDED.expires_at, cancelled_at = EXCLUDED.cancelled_at, updated_at = now()`,
 			c.TenantID, c.UserID, c.IssuedByTenant, c.IssuedBySubject, c.IssuedAt, c.ExpiresAt, c.CancelledAt)
@@ -62,6 +63,6 @@ func (s *Store) ListInitialCredentials(ctx context.Context, issuedBy ids.UUID, r
 
 func scanInitialCredential(row pgx.Row) (domain.InitialCredential, error) {
 	var c domain.InitialCredential
-	err := row.Scan(&c.TenantID, &c.UserID, &c.IssuedByTenant, &c.IssuedBySubject, &c.IssuedAt, &c.ExpiresAt, &c.CancelledAt)
+	err := row.Scan(&c.TenantID, &c.UserID, &c.IssuedByTenant, &c.IssuedBySubject, &c.IssuedAt, &c.ExpiresAt, &c.CancelledAt, &c.EnteredAt)
 	return c, err
 }

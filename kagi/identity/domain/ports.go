@@ -15,10 +15,14 @@ type UnitOfWork interface {
 
 type TenantRepository interface {
 	GetTenant(ctx context.Context, id ids.UUID) (Tenant, error)
-	// SaveTenant inserts the tenant or overwrites its status, products, version and provisioning time.
+	// SaveTenant inserts the tenant or overwrites its status, products, version and provisioning time, and keeps
+	// EnteredAt, which only RecordEntry writes.
 	SaveTenant(ctx context.Context, tenant Tenant) error
 	// LockTenant reads the tenant for update; a missing tenant is NotFound.
 	LockTenant(ctx context.Context, id ids.UUID) (Tenant, error)
+	// RecordEntry keeps the first time a person entered the tenant, and the first time userID did in the credential
+	// Kagi issued to it. The first entry of a tenant waits for whoever holds LockTenant.
+	RecordEntry(ctx context.Context, tenantID, userID ids.UUID, at time.Time) error
 	// ListProvisionedTenants answers, in id order after the given one, the provisioned tenants.
 	ListProvisionedTenants(ctx context.Context, after ids.UUID, limit int) ([]Tenant, error)
 	// ListPurgeableTenants answers the closed tenants not purged yet that were closed before closedBefore.
@@ -34,7 +38,8 @@ type AuditRepository interface {
 // InitialCredentialRepository keeps the temporary passwords Kagi issued and who asked for them; RLS keeps each
 // tenant's own.
 type InitialCredentialRepository interface {
-	// SaveInitialCredential inserts the credential or overwrites its issue, expiry and cancellation.
+	// SaveInitialCredential inserts the credential or overwrites its issue, expiry and cancellation, and keeps
+	// EnteredAt, which only TenantRepository.RecordEntry writes.
 	SaveInitialCredential(ctx context.Context, credential InitialCredential) error
 	// FindInitialCredential answers NotFound when Kagi issued none to the user.
 	FindInitialCredential(ctx context.Context, userID ids.UUID) (InitialCredential, error)
@@ -85,6 +90,8 @@ type Directory interface {
 
 	FindUser(ctx context.Context, tenantID, userID ids.UUID) (User, error)
 	ListUsers(ctx context.Context, tenantID ids.UUID) ([]User, error)
+	// HasSignedIn says the engine keeps a sign-in of a person of the tenant, enabled or not.
+	HasSignedIn(ctx context.Context, tenantID ids.UUID) (bool, error)
 	// AddUser with TemporaryPasswordExpiresAt makes the first sign-in change the password.
 	AddUser(ctx context.Context, user User) error
 	// SetTemporaryPassword replaces the password with one the first sign-in must change before expiresAt.

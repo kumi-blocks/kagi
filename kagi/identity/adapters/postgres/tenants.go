@@ -13,7 +13,7 @@ import (
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 )
 
-const tenantColumns = "id, status, products, version, provisioned_at, closed_at, purged_at"
+const tenantColumns = "id, status, products, version, provisioned_at, closed_at, purged_at, entered_at"
 
 func (s *Store) GetTenant(ctx context.Context, id ids.UUID) (domain.Tenant, error) {
 	return s.readTenant(ctx, "get_tenant", "SELECT "+tenantColumns+" FROM tenants WHERE id = $1", id)
@@ -31,6 +31,18 @@ func (s *Store) SaveTenant(ctx context.Context, tenant domain.Tenant) error {
 			 ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, products = EXCLUDED.products, version = EXCLUDED.version,
 			   provisioned_at = EXCLUDED.provisioned_at, closed_at = EXCLUDED.closed_at, purged_at = EXCLUDED.purged_at, updated_at = now()`,
 			tenant.ID, string(tenant.Status), tenant.Products, tenant.Version, tenant.ProvisionedAt, tenant.ClosedAt, tenant.PurgedAt)
+		return err
+	})
+}
+
+func (s *Store) RecordEntry(ctx context.Context, tenantID, userID ids.UUID, at time.Time) error {
+	return s.runOperation(ctx, "record_entry", func(ctx context.Context, tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "UPDATE tenants SET entered_at = $2, updated_at = now() WHERE id = $1 AND entered_at IS NULL", tenantID, at); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx,
+			`UPDATE initial_credentials SET entered_at = $3, updated_at = now()
+			 WHERE tenant_id = $1 AND user_id = $2 AND entered_at IS NULL`, tenantID, userID, at)
 		return err
 	})
 }
@@ -80,7 +92,7 @@ func (s *Store) readTenant(ctx context.Context, operation, statement string, id 
 func scanTenant(row pgx.Row) (domain.Tenant, error) {
 	var t domain.Tenant
 	var status string
-	err := row.Scan(&t.ID, &status, &t.Products, &t.Version, &t.ProvisionedAt, &t.ClosedAt, &t.PurgedAt)
+	err := row.Scan(&t.ID, &status, &t.Products, &t.Version, &t.ProvisionedAt, &t.ClosedAt, &t.PurgedAt, &t.EnteredAt)
 	t.Status = domain.Status(status)
 	return t, err
 }

@@ -30,6 +30,7 @@ func seedAdminApp(t *testing.T, f startedFork, tenant ids.UUID) appCredentials {
 
 // onboardFirstAdmin gives the tenant its first admin as ADR 29 does: the operator proves the second factor and onboards
 // the person, who changes the temporary password, enrols a second factor and gets a token of its own.
+// From then on the platform onboards nobody else.
 func onboardFirstAdmin(t *testing.T, f startedFork, bff consoleBFF, tenant ids.UUID) personAPI {
 	t.Helper()
 	const email = "first.admin@acme.test"
@@ -54,6 +55,19 @@ func onboardFirstAdmin(t *testing.T, f startedFork, bff consoleBFF, tenant ids.U
 	person := openKagiAPI(t, f, bff, signInWithTOTP(t, f, bff, email, password))
 	if got := readEventActor(t, f, person.token); got != (cloudevent.Actor{ID: onboarded.UserID, Type: cloudevent.ActorUser}) {
 		t.Fatalf("the first admin acts as %+v, want the person %s", got, onboarded.UserID)
+	}
+
+	people := "/v1/tenants/" + tenant.String() + "/onboarding/people"
+	for path, body := range map[string]string{
+		people: `{"username":"second-admin","email":"second.admin@acme.test","profile":"tenant-admin"}`,
+		people + "/" + onboarded.UserID + "/reissue": "",
+		people + "/" + onboarded.UserID + "/cancel":  "",
+	} {
+		var refused problemCode
+		callKagiAs(t, f, operator, http.MethodPost, path, body, http.StatusConflict, &refused)
+		if refused.Code != string(domain.ErrTenantEntered.Code) {
+			t.Fatalf("%s after the first admin entered = %+v", path, refused)
+		}
 	}
 	return person
 }

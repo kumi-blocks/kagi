@@ -29,6 +29,39 @@ func (d Deps) startOnboarding(ctx context.Context, actor domain.Actor, tenantID 
 	return d.WithTenant(ctx, tenantID), nil
 }
 
+// finishOnboarding runs effect while it holds the tenant's row, which the first entry of a person also takes, so an
+// onboarding changes before anyone enters the tenant or not at all (ADR 42 section 5). Both trails audit it (ADR 29
+// point B); the platform's entry targets the tenant.
+func (d Deps) finishOnboarding(target context.Context, tenantID ids.UUID, c change, effect func(ctx context.Context) error) error {
+	platform := c
+	platform.targetType, platform.targetID = domain.TargetTenant, tenantID.String()
+	return d.finishInBothTrails(target, c, platform, nil, func(ctx context.Context) error {
+		if err := d.lockBeforeEntry(ctx, tenantID); err != nil {
+			return err
+		}
+		return effect(ctx)
+	})
+}
+
+// lockBeforeEntry holds the tenant until the transaction ends and refuses one a person already entered. The engine
+// also answers for the sign-ins that RecordEntry did not see, from a version of before it.
+func (d Deps) lockBeforeEntry(ctx context.Context, tenantID ids.UUID) error {
+	tenant, err := d.Tenants.LockTenant(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	entered := tenant.IsEntered()
+	if !entered {
+		if entered, err = d.Directory.HasSignedIn(ctx, tenantID); err != nil {
+			return err
+		}
+	}
+	if entered {
+		return errs.Newf(domain.ErrTenantEntered, "a person already entered tenant %s", tenantID)
+	}
+	return nil
+}
+
 func (d Deps) saveInitialCredential(ctx context.Context, user domain.User, issuedBy ids.UUID, actor domain.Actor) error {
 	return d.InitialCredentials.SaveInitialCredential(ctx, domain.InitialCredential{
 		TenantID: user.TenantID, UserID: user.ID, IssuedByTenant: issuedBy, IssuedBySubject: actor.Subject,
@@ -65,8 +98,8 @@ type CreateOnboardingPerson struct{ d Deps }
 
 func NewCreateOnboardingPerson(d Deps) *CreateOnboardingPerson { return &CreateOnboardingPerson{d: d} }
 
-// Execute creates a tenant-admin or an auditor in a customer tenant with a temporary password, answered once. The
-// operator grants into another tenant, so only the target's catalog limits the profile (ADR 26).
+// Execute creates a tenant-admin or an auditor in a customer tenant with a temporary password, answered once, until
+// anyone enters it. The operator grants into another tenant, so only the target's catalog limits the profile (ADR 26).
 func (uc *CreateOnboardingPerson) Execute(ctx context.Context, in CreateOnboardingPersonInput) (onboarding domain.Onboarding, err error) {
 	ctx, span := startSpan(ctx, "create_onboarding_person")
 	defer func() { endSpan(span, err) }()
@@ -75,11 +108,18 @@ func (uc *CreateOnboardingPerson) Execute(ctx context.Context, in CreateOnboardi
 	if err != nil {
 		return domain.Onboarding{}, err
 	}
-	c := change{actor: in.Actor, action: domain.ActionOnboardingCreated, targetType: domain.TargetUser}
-	user, err := uc.createPerson(target, in)
-	c.targetID = user.ID.String()
+	id, err := uc.d.IDs.NewV7()
+	if err != nil {
+		return domain.Onboarding{}, err
+	}
+	c := change{actor: in.Actor, action: domain.ActionOnboardingCreated, targetType: domain.TargetUser, targetID: id.String()}
+	var user domain.User
 	var credential domain.InitialCredential
-	err = uc.d.finishOnTenant(target, in.TenantID, c, err, func(ctx context.Context) error {
+	err = uc.d.finishOnboarding(target, in.TenantID, c, func(ctx context.Context) error {
+		var err error
+		if user, err = uc.createPerson(ctx, id, in); err != nil {
+			return err
+		}
 		credential = domain.InitialCredential{
 			TenantID: user.TenantID, UserID: user.ID, IssuedByTenant: uc.d.Settings.PlatformTenantID, IssuedBySubject: in.Actor.Subject,
 			IssuedAt: uc.d.Clock.Now(), ExpiresAt: user.TemporaryPasswordExpiresAt,
@@ -92,7 +132,7 @@ func (uc *CreateOnboardingPerson) Execute(ctx context.Context, in CreateOnboardi
 	return domain.Onboarding{Credential: credential, User: user, Status: domain.OnboardingPending}, nil
 }
 
-func (uc *CreateOnboardingPerson) createPerson(ctx context.Context, in CreateOnboardingPersonInput) (domain.User, error) {
+func (uc *CreateOnboardingPerson) createPerson(ctx context.Context, id ids.UUID, in CreateOnboardingPersonInput) (domain.User, error) {
 	if !domain.IsOnboardingProfile(in.Profile) {
 		return domain.User{}, errs.Newf(errs.ValidationFailed, "profile %s is not given by onboarding", in.Profile)
 	}
@@ -104,7 +144,7 @@ func (uc *CreateOnboardingPerson) createPerson(ctx context.Context, in CreateOnb
 	if err = uc.d.Catalog.CheckGrantable(set.ExpandScopes(profiles, scopes), false); err != nil {
 		return domain.User{}, err
 	}
-	return addUser(ctx, uc.d, set, in.TenantID, CreateUserInput{
+	return addUser(ctx, uc.d, set, in.TenantID, id, CreateUserInput{
 		Actor: in.Actor, Username: in.Username, DisplayName: in.DisplayName, Email: in.Email, Profiles: profiles, Scopes: scopes,
 	})
 }
@@ -121,8 +161,8 @@ func NewReissueTemporaryPassword(d Deps) *ReissueTemporaryPassword {
 	return &ReissueTemporaryPassword{d: d}
 }
 
-// Execute replaces the temporary password of a person who has not signed in yet with a new one and a new expiry;
-// the previous one stops signing in.
+// Execute replaces the temporary password of a person who has not signed in yet with a new one and a new expiry, until
+// anyone enters the tenant; the previous one stops signing in.
 func (uc *ReissueTemporaryPassword) Execute(ctx context.Context, in OnboardingActionInput) (onboarding domain.Onboarding, err error) {
 	ctx, span := startSpan(ctx, "reissue_temporary_password")
 	defer func() { endSpan(span, err) }()
@@ -132,8 +172,11 @@ func (uc *ReissueTemporaryPassword) Execute(ctx context.Context, in OnboardingAc
 		return domain.Onboarding{}, err
 	}
 	c := change{actor: in.Actor, action: domain.ActionOnboardingReissued, targetType: domain.TargetUser, targetID: in.UserID.String()}
-	onboarding, err = uc.reissue(target, in)
-	err = uc.d.finishOnTenant(target, in.TenantID, c, err, func(ctx context.Context) error {
+	err = uc.d.finishOnboarding(target, in.TenantID, c, func(ctx context.Context) error {
+		var err error
+		if onboarding, err = uc.reissue(ctx, in); err != nil {
+			return err
+		}
 		return uc.d.InitialCredentials.SaveInitialCredential(ctx, onboarding.Credential)
 	})
 	if err != nil {
@@ -166,8 +209,8 @@ type CancelOnboarding struct{ d Deps }
 
 func NewCancelOnboarding(d Deps) *CancelOnboarding { return &CancelOnboarding{d: d} }
 
-// Execute disables a person who has not signed in yet and revokes its tokens; after the first sign-in the person is
-// the customer's and only its tenant-admin disables it.
+// Execute disables a person who has not signed in yet and revokes its tokens; once anyone entered the tenant its people
+// are the customer's and only its tenant-admin disables them.
 func (uc *CancelOnboarding) Execute(ctx context.Context, in OnboardingActionInput) (onboarding domain.Onboarding, err error) {
 	ctx, span := startSpan(ctx, "cancel_onboarding")
 	defer func() { endSpan(span, err) }()
@@ -177,9 +220,12 @@ func (uc *CancelOnboarding) Execute(ctx context.Context, in OnboardingActionInpu
 		return domain.Onboarding{}, err
 	}
 	c := change{actor: in.Actor, action: domain.ActionOnboardingCancelled, targetType: domain.TargetUser, targetID: in.UserID.String()}
-	onboarding, err = uc.cancel(target, in)
-	err = uc.d.finishOnTenant(target, in.TenantID, c, err, func(ctx context.Context) error {
-		if err := uc.d.InitialCredentials.SaveInitialCredential(ctx, onboarding.Credential); err != nil {
+	err = uc.d.finishOnboarding(target, in.TenantID, c, func(ctx context.Context) error {
+		var err error
+		if onboarding, err = uc.cancel(ctx, in); err != nil {
+			return err
+		}
+		if err = uc.d.InitialCredentials.SaveInitialCredential(ctx, onboarding.Credential); err != nil {
 			return err
 		}
 		return uc.d.recordRevocation(ctx, onboarding.User.TenantID, onboarding.User.ID.String(), "")

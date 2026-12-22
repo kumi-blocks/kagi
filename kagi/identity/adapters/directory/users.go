@@ -41,6 +41,10 @@ func (d *Directory) ListUsers(_ context.Context, tenantID ids.UUID) ([]domain.Us
 	return users, nil
 }
 
+func (d *Directory) HasSignedIn(_ context.Context, tenantID ids.UUID) (bool, error) {
+	return object.HasUserSignedIn(tenantID.String())
+}
+
 // AddUser answers Conflict for a username the tenant already has, which the identity provider's unique key would
 // otherwise turn into an internal error.
 func (d *Directory) AddUser(_ context.Context, user domain.User) error {

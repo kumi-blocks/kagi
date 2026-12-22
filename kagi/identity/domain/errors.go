@@ -44,6 +44,7 @@ var (
 	ErrIdPTokenInvalid         = errcodes.IdPTokenInvalid
 	ErrSSOPolicyLocked         = errcodes.SSOPolicyLocked
 	ErrLastBreakGlass          = errcodes.LastBreakGlass
+	ErrTenantEntered           = errcodes.TenantEntered
 )
 
 // ProfileInUseError refuses to delete a profile people have; the caller gets how many.

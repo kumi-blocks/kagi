@@ -28,6 +28,8 @@ type Tenant struct {
 	// ClosedAt is when the tenant entered closed; PurgedAt is when Kagi removed its files after the retention.
 	ClosedAt *time.Time
 	PurgedAt *time.Time
+	// EnteredAt is when a person first entered the tenant, by password or by SSO, and is never cleared.
+	EnteredAt *time.Time
 }
 
 func (t Tenant) IsProvisioned() bool { return t.ProvisionedAt != nil }
@@ -39,6 +41,8 @@ func (t Tenant) IsActive() bool { return t.Status == StatusActive }
 func (t Tenant) AllowsBlock(block string) bool {
 	return t.Version == 0 || block == IdentityBlock || block == ControlPlaneBlock || slices.Contains(t.Products, block)
 }
+
+func (t Tenant) IsEntered() bool { return t.EnteredAt != nil }
 
 func (t Tenant) IsClosed() bool { return t.Status == StatusClosed }
 

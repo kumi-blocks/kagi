@@ -108,7 +108,7 @@ func (d Deps) findSignInFlow(ctx context.Context, token string, stage domain.Sig
 		return domain.SignInFlow{}, domain.SignInAccount{}, err
 	}
 	account, err := d.SignIn.FindSignInAccount(ctx, flow.TenantID, flow.UserID)
-	if errs.HasCode(err, errs.NotFound) {
+	if errs.HasCode(err, errs.NotFound) || (err == nil && account.Disabled) {
 		err = errs.New(domain.ErrFlowExpired, "")
 	}
 	return flow, account, err
@@ -138,22 +138,27 @@ func (d Deps) failSignInMFA(ctx context.Context, flow domain.SignInFlow, account
 	return refused
 }
 
-// finishSignIn ends the flow once and answers the code of the tenant's console, with the amr of the factors checked.
+// finishSignIn ends the flow once and answers the code of the tenant's console, with the amr of the factors checked. The
+// person's entry in the tenant is in the transaction of the code: a sign-in the engine refuses enters nothing.
 func (d Deps) finishSignIn(ctx context.Context, flow domain.SignInFlow, account domain.SignInAccount, client domain.SignInClient, secondFactor bool) (domain.SignInCode, error) {
+	var code domain.SignInCode
 	err := d.UoW.RunInTx(d.signInScope(ctx), func(ctx context.Context) error {
-		_, err := d.SignIns.ConsumeSignInFlow(ctx, flow.IDHash, d.Clock.Now())
+		if _, err := d.SignIns.ConsumeSignInFlow(ctx, flow.IDHash, d.Clock.Now()); err != nil {
+			return err
+		}
+		if err := d.recordEntry(ctx, account); err != nil {
+			return err
+		}
+		var err error
+		code, err = d.SignIn.IssueSignInCode(ctx, domain.SignInCodeRequest{
+			Account: account, CodeChallenge: flow.CodeChallenge, Nonce: flow.Nonce, DPoPJkt: flow.DPoPJkt, FirstFactor: flow.FirstFactor,
+			SecondFactor: secondFactor, ClientIP: client.IP, TTL: d.Settings.SignIn.CodeTTL,
+		})
 		return err
 	})
 	if errs.HasCode(err, errs.NotFound) {
 		err = errs.New(domain.ErrFlowExpired, "")
 	}
-	if err != nil {
-		return domain.SignInCode{}, err
-	}
-	code, err := d.SignIn.IssueSignInCode(ctx, domain.SignInCodeRequest{
-		Account: account, CodeChallenge: flow.CodeChallenge, Nonce: flow.Nonce, DPoPJkt: flow.DPoPJkt, FirstFactor: flow.FirstFactor,
-		SecondFactor: secondFactor, ClientIP: client.IP, TTL: d.Settings.SignIn.CodeTTL,
-	})
 	if err != nil {
 		return domain.SignInCode{}, err
 	}
@@ -163,6 +168,12 @@ func (d Deps) finishSignIn(ctx context.Context, flow domain.SignInFlow, account 
 	}
 	d.auditSignInWith(ctx, account, client, domain.ActionSignInSucceeded, nil, details)
 	return code, nil
+}
+
+func (d Deps) recordEntry(ctx context.Context, account domain.SignInAccount) error {
+	return d.UoW.RunInTx(d.WithTenant(ctx, account.TenantID), func(ctx context.Context) error {
+		return d.Tenants.RecordEntry(ctx, account.TenantID, account.UserID, d.Clock.Now())
+	})
 }
 
 func generateFlowToken() (string, error) {
@@ -431,7 +442,8 @@ type ChangeSignInPassword struct{ d Deps }
 func NewChangeSignInPassword(d Deps) *ChangeSignInPassword { return &ChangeSignInPassword{d: d} }
 
 // Execute replaces the temporary or expired password, which the flow proved, before the second factor: whoever knew
-// the temporary password loses it before enrolling an authenticator (ADR 30 point 1).
+// the temporary password loses it before enrolling an authenticator (ADR 30 point 1). It holds the tenant, so no reissue
+// replaces the password the person chose.
 func (uc *ChangeSignInPassword) Execute(ctx context.Context, in ChangeSignInPasswordInput) (step SignInStep, err error) {
 	ctx, span := startSpan(ctx, "change_sign_in_password")
 	defer func() { endSpan(span, err) }()
@@ -443,7 +455,15 @@ func (uc *ChangeSignInPassword) Execute(ctx context.Context, in ChangeSignInPass
 	if n := uc.d.Settings.MinPasswordLength; utf8.RuneCountInString(in.NewPassword) < n {
 		return SignInStep{}, errs.Newf(domain.ErrPasswordPolicyViolation, "the password must have at least %d characters", n)
 	}
-	violation, err := uc.d.SignIn.ChangeSignInPassword(ctx, account, in.NewPassword)
+	var violation string
+	err = uc.d.UoW.RunInTx(uc.d.WithTenant(ctx, account.TenantID), func(ctx context.Context) error {
+		if _, err := uc.d.Tenants.LockTenant(ctx, account.TenantID); err != nil {
+			return err
+		}
+		var err error
+		violation, err = uc.d.SignIn.ChangeSignInPassword(ctx, account, in.NewPassword)
+		return err
+	})
 	if err == nil && violation != "" {
 		err = errs.New(domain.ErrPasswordPolicyViolation, violation)
 	}

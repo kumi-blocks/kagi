@@ -35,6 +35,8 @@ type InitialCredential struct {
 	IssuedAt        time.Time
 	ExpiresAt       time.Time
 	CancelledAt     *time.Time
+	// EnteredAt is when the person first entered the tenant, by password or by SSO.
+	EnteredAt *time.Time
 }
 
 // Onboarding is a person the platform onboarded into a customer tenant, with its credential's status. While Kagi
@@ -50,13 +52,21 @@ func (c InitialCredential) ReadStatus(user User, found bool, now time.Time) Onbo
 	switch {
 	case c.CancelledAt != nil || !found:
 		return OnboardingCancelled
-	case !user.ActivatedAt.IsZero() || user.TemporaryPasswordExpiresAt.IsZero():
+	case !c.ReadActivatedAt(user).IsZero() || user.TemporaryPasswordExpiresAt.IsZero():
 		return OnboardingActivated
 	case !now.Before(c.ExpiresAt):
 		return OnboardingExpired
 	default:
 		return OnboardingPending
 	}
+}
+
+// ReadActivatedAt is when the person changed the temporary password or, without that, first entered by SSO.
+func (c InitialCredential) ReadActivatedAt(user User) time.Time {
+	if user.ActivatedAt.IsZero() && c.EnteredAt != nil {
+		return *c.EnteredAt
+	}
+	return user.ActivatedAt
 }
 
 // CheckOpen allows reissuing or cancelling only until the person's first sign-in.

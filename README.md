@@ -12,7 +12,7 @@ O Kagi é o serviço de identidade da Kumi. Ele emite os tokens que todo serviç
 
 O Kagi não tem frontend nem página de login. Ele não decide plano nem cota: o Kanri manda o estado de cada tenant por `PUT /v1/tenants/{tenant_id}`, e só o app dele passa: uma pessoa ou outro app da plataforma recebe 403, mesmo com `kagi:tenants:write`, e a recusa fica na trilha da plataforma. O campo `products` traz os produtos contratados e as extensões disponíveis, ligadas ou não (só `kiroku` na conta de um cliente BYOC). Ligar ou desligar uma extensão não muda profiles nem escopos. O tenant da plataforma vem da configuração, e essa rota o recusa com 409.
 
-Nenhuma rota cria um app em outro tenant. A plataforma cria o primeiro admin de um cliente pelas rotas de `onboarding` (ADR 29), e é ele quem cria os apps do próprio tenant em `POST /v1/apps`. O app `admin` que o Kagi cria em cada tenant tem um segredo gerado que nenhuma rota responde; só o da plataforma vem da configuração.
+Nenhuma rota cria um app em outro tenant. A plataforma cria o primeiro admin de um cliente pelas rotas de `onboarding` (ADR 29), e é ele quem cria os apps do próprio tenant em `POST /v1/apps`. Essas rotas criam, reemitem e cancelam só até alguém entrar no tenant, por senha ou por SSO. O Kagi grava a primeira entrada uma vez em `tenants.entered_at`, e dali em diante responde 409 (`KAGI-0047`), mesmo que a pessoa seja desativada ou removida (ADR 42). O app `admin` que o Kagi cria em cada tenant tem um segredo gerado que nenhuma rota responde; só o da plataforma vem da configuração.
 
 ## Origem
 

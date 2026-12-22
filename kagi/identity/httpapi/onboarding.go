@@ -18,6 +18,7 @@ import (
 const (
 	onboardingScope       = "kagi:tenants:onboard"
 	onboardingPeoplePath  = "/v1/tenants/{tenant_id}/onboarding/people"
+	onboardingEnd         = "It works only until a person enters the tenant, by password or by SSO: after that the answer is KAGI-0047, whatever becomes of that person. "
 	onboardingDescription = "Platform tenant only, with a token that proves MFA (amr mfa); the audit goes to the platform " +
 		"tenant and to the customer tenant."
 )
@@ -49,11 +50,11 @@ type onboardingBody struct {
 	DisplayName       string     `json:"display_name,omitempty" doc:"Left out once activated"`
 	Email             string     `json:"email,omitempty" doc:"Left out once activated"`
 	Profile           string     `json:"profile,omitempty" enum:"tenant-admin,auditor" doc:"Left out once activated"`
-	Status            string     `json:"status" enum:"pending,expired,activated,cancelled" doc:"Reissue and cancel only while pending or expired"`
+	Status            string     `json:"status" enum:"pending,expired,activated,cancelled" doc:"Reissue and cancel only while pending or expired, and until a person enters the tenant"`
 	IssuedBy          string     `json:"issued_by" doc:"Subject of the operator who issued the current temporary password"`
 	IssuedAt          time.Time  `json:"issued_at"`
 	ExpiresAt         time.Time  `json:"expires_at" doc:"When the current temporary password stops signing in"`
-	ActivatedAt       *time.Time `json:"activated_at,omitempty" doc:"When the person changed the temporary password at the first sign-in"`
+	ActivatedAt       *time.Time `json:"activated_at,omitempty" doc:"When the person changed the temporary password at the first sign-in or, without that, first entered by SSO"`
 	CancelledAt       *time.Time `json:"cancelled_at,omitempty"`
 	TemporaryPassword string     `json:"temporary_password,omitempty" doc:"Only in the answer of the create and of the reissue, once; the first sign-in must change it"`
 }
@@ -77,9 +78,9 @@ type onboardingListOutput struct {
 func (r registrar) registerOnboarding() {
 	register(r, operation{
 		id: "createOnboardingPerson", method: http.MethodPost, path: onboardingPeoplePath, summary: "Onboard a person into a customer tenant",
-		description: "Creates a tenant-admin or an auditor of the customer tenant with a temporary password, answered only once. " + onboardingDescription,
+		description: "Creates a tenant-admin or an auditor of the customer tenant with a temporary password, answered only once. " + onboardingEnd + onboardingDescription,
 		tag:         tagTenants, scope: onboardingScope, surface: surfaceWrite, status: http.StatusCreated,
-		errors: []errs.Definition{errcodes.MFARequired, errcodes.PasswordPolicyViolation, errcodes.EmailUnavailable, errs.Conflict, errs.NotFound},
+		errors: []errs.Definition{errcodes.MFARequired, errcodes.PasswordPolicyViolation, errcodes.EmailUnavailable, errcodes.TenantEntered, errs.Conflict, errs.NotFound},
 	}, func(ctx context.Context, in *createOnboardingPersonInput) (*onboardingWithPasswordOutput, error) {
 		b := in.Body
 		onboarding, err := r.uc.CreateOnboardingPerson.Execute(ctx, command.CreateOnboardingPersonInput{
@@ -111,9 +112,9 @@ func (r registrar) registerOnboarding() {
 	register(r, operation{
 		id: "reissueTemporaryPassword", method: http.MethodPost, path: onboardingPeoplePath + "/{user_id}/reissue",
 		summary:     "Issue a new temporary password to an onboarded person",
-		description: "Only before the person's first sign-in; the previous temporary password stops signing in. " + onboardingDescription,
+		description: "Only before the person's first sign-in; the previous temporary password stops signing in. " + onboardingEnd + onboardingDescription,
 		tag:         tagTenants, scope: onboardingScope, surface: surfaceWrite,
-		errors: []errs.Definition{errcodes.MFARequired, errcodes.OnboardingClosed, errcodes.PasswordPolicyViolation, errs.NotFound},
+		errors: []errs.Definition{errcodes.MFARequired, errcodes.OnboardingClosed, errcodes.TenantEntered, errcodes.PasswordPolicyViolation, errs.NotFound},
 	}, func(ctx context.Context, in *onboardingPersonPath) (*onboardingWithPasswordOutput, error) {
 		onboarding, err := r.uc.ReissueTemporaryPassword.Execute(ctx, command.OnboardingActionInput{
 			Actor: readActor(ctx), TenantID: parseID(in.TenantID), UserID: parseID(in.UserID),
@@ -126,9 +127,9 @@ func (r registrar) registerOnboarding() {
 	register(r, operation{
 		id: "cancelOnboarding", method: http.MethodPost, path: onboardingPeoplePath + "/{user_id}/cancel",
 		summary:     "Cancel the onboarding of a person",
-		description: "Only before the person's first sign-in: disables the person and revokes its tokens. " + onboardingDescription,
+		description: "Only before the person's first sign-in: disables the person and revokes its tokens. " + onboardingEnd + onboardingDescription,
 		tag:         tagTenants, scope: onboardingScope, surface: surfaceWrite,
-		errors: []errs.Definition{errcodes.MFARequired, errcodes.OnboardingClosed, errs.NotFound},
+		errors: []errs.Definition{errcodes.MFARequired, errcodes.OnboardingClosed, errcodes.TenantEntered, errs.NotFound},
 	}, func(ctx context.Context, in *onboardingPersonPath) (*onboardingOutput, error) {
 		onboarding, err := r.uc.CancelOnboarding.Execute(ctx, command.OnboardingActionInput{
 			Actor: readActor(ctx), TenantID: parseID(in.TenantID), UserID: parseID(in.UserID),
