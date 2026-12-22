@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -124,9 +125,17 @@ func TestEachTypeOfProviderTakesOnlyItsFields(t *testing.T) {
 	}
 }
 
+func buildTenantScope(name string) ScopeEntry {
+	return ScopeEntry{Name: name, Callers: []auth.Caller{auth.CallerPerson, auth.CallerApp}, Tenant: auth.ReachOwn}
+}
+
+func buildPlatformScope(name string) ScopeEntry {
+	return ScopeEntry{Name: name, Callers: []auth.Caller{auth.CallerOperator}, Tenant: auth.ReachInstallation}
+}
+
 func TestCatalogComputesEffectiveScopesAndAudiences(t *testing.T) {
 	c, err := NewCatalog(
-		[]Module{{Name: "kura", Block: "kura", Scopes: []ScopeEntry{{Name: "kura:a:read"}, {Name: "kura:b:read"}}}, {Name: "kagi", Block: "kagi", Scopes: []ScopeEntry{{Name: "kagi:users:read"}}}},
+		[]Module{{Name: "kura", Block: "kura", Scopes: []ScopeEntry{buildTenantScope("kura:a:read"), buildTenantScope("kura:b:read")}}, {Name: "kagi", Block: "kagi", Scopes: []ScopeEntry{buildTenantScope("kagi:users:read")}}},
 		[]Profile{{Name: ProfileTenantAdmin, Scopes: []string{"kagi:users:read"}}},
 	)
 	if err != nil {
@@ -148,10 +157,12 @@ func TestCatalogComputesEffectiveScopesAndAudiences(t *testing.T) {
 }
 
 func TestProfileRulesExpandOverTheCatalog(t *testing.T) {
+	money, separated := buildTenantScope("kura:a:write"), buildTenantScope("kura:a:reverse")
+	money.Money, separated.Separated = true, true
 	c, err := NewCatalog(
 		[]Module{
-			{Name: "kura", Block: "kura", Scopes: []ScopeEntry{{Name: "kura:a:read"}, {Name: "kura:a:write", Money: true}, {Name: "kura:a:reverse", Separated: true}}},
-			{Name: "kanri", Block: "kanri", Scopes: []ScopeEntry{{Name: "kanri:t:read", PlatformOnly: true}, {Name: "kanri:t:write", PlatformOnly: true}}},
+			{Name: "kura", Block: "kura", Scopes: []ScopeEntry{buildTenantScope("kura:a:read"), money, separated}},
+			{Name: "kanri", Block: "kanri", Scopes: []ScopeEntry{buildPlatformScope("kanri:t:read"), buildPlatformScope("kanri:t:write")}},
 		},
 		[]Profile{
 			{Name: ProfileTenantAdmin, Rule: &ProfileRule{Modules: []string{"*"}, ExcludeMarks: []string{MarkPlatformOnly, MarkSeparated}}},
@@ -181,8 +192,10 @@ func TestProfileRulesExpandOverTheCatalog(t *testing.T) {
 }
 
 func TestEveryPersonHoldsTheBaseline(t *testing.T) {
+	baseline := buildTenantScope("kanri:tenant:read")
+	baseline.Baseline = true
 	c, err := NewCatalog(
-		[]Module{{Name: "kanri", Block: "kanri", Scopes: []ScopeEntry{{Name: "kanri:tenant:read", Baseline: true}, {Name: "kanri:tenants:read", PlatformOnly: true}}}, {Name: "kura", Block: "kura", Scopes: []ScopeEntry{{Name: "kura:a:read"}}}},
+		[]Module{{Name: "kanri", Block: "kanri", Scopes: []ScopeEntry{baseline, buildPlatformScope("kanri:tenants:read")}}, {Name: "kura", Block: "kura", Scopes: []ScopeEntry{buildTenantScope("kura:a:read")}}},
 		[]Profile{{Name: ProfileTenantAdmin, Rule: &ProfileRule{ExcludeMarks: []string{MarkPlatformOnly}}}},
 	)
 	if err != nil {
@@ -217,8 +230,6 @@ func TestAScopeGoesOnlyToWhoItTakes(t *testing.T) {
 		own("a:people:write", auth.CallerPerson),
 		{Name: "a:keys:read", Callers: []auth.Caller{auth.CallerOperator}, Tenant: auth.ReachInstallation},
 		{Name: "a:tenants:apply", Callers: []auth.Caller{"service:kanri"}, Tenant: auth.ReachCustomers},
-		{Name: "a:old:read"},
-		{Name: "a:old:write", PlatformOnly: true},
 	}
 	profiles := []Profile{
 		{Name: ProfileTenantAdmin, Rule: &ProfileRule{ExcludeMarks: []string{MarkPlatformOnly}}},
@@ -228,27 +239,25 @@ func TestAScopeGoesOnlyToWhoItTakes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	all := []string{"a:both:read", "a:gone:read", "a:keys:read", "a:old:read", "a:old:write", "a:people:write", "a:tenants:apply"}
+	all := []string{"a:both:read", "a:gone:read", "a:keys:read", "a:people:write", "a:tenants:apply"}
 	for name, tc := range map[string]struct {
 		holder Holder
 		want   []string
 	}{
-		"a person":               {BuildPersonHolder(false), []string{"a:both:read", "a:old:read", "a:people:write"}},
-		"an operator":            {BuildPersonHolder(true), []string{"a:both:read", "a:keys:read", "a:old:read", "a:old:write", "a:people:write"}},
-		"an app":                 {BuildAppHolder(false), []string{"a:both:read", "a:old:read"}},
-		"an app of the platform": {BuildAppHolder(true), []string{"a:both:read", "a:old:read", "a:old:write"}},
-		"the Kanri":              {Holder{Caller: "service:kanri", Platform: true}, []string{"a:old:read", "a:old:write", "a:tenants:apply"}},
+		"a person":               {BuildPersonHolder(false), []string{"a:both:read", "a:people:write"}},
+		"an operator":            {BuildPersonHolder(true), []string{"a:both:read", "a:keys:read", "a:people:write"}},
+		"an app":                 {BuildAppHolder(false), []string{"a:both:read"}},
+		"an app of the platform": {BuildAppHolder(true), []string{"a:both:read"}},
+		"the Kanri":              {Holder{Caller: "service:kanri", Platform: true}, []string{"a:tenants:apply"}},
 	} {
 		if got := c.KeepHeldBy(all, tc.holder); !slices.Equal(got, tc.want) {
 			t.Errorf("%s holds %v, want %v", name, got, tc.want)
 		}
 	}
-	if ops, _ := c.FindProfile("ops"); !slices.Equal(ops.Scopes, []string{"a:keys:read", "a:old:write"}) {
+	if ops, _ := c.FindProfile("ops"); !slices.Equal(ops.Scopes, []string{"a:keys:read"}) {
 		t.Fatalf("a profile has a scope no person holds: %v", ops.Scopes)
 	}
-	wrong := own("a:x:write", auth.CallerPerson)
-	wrong.PlatformOnly = true
-	if _, err = NewCatalog([]Module{{Name: "a", Block: "a", Scopes: []ScopeEntry{wrong}}}, nil); err == nil {
-		t.Fatal("platform_only on a scope of every person was accepted")
+	if _, err = NewCatalog([]Module{{Name: "a", Block: "a", Scopes: []ScopeEntry{{Name: "a:old:read"}}}}, nil); err == nil || !strings.Contains(err.Error(), "declare callers") {
+		t.Fatalf("a scope that does not say who takes it: %v", err)
 	}
 }

@@ -6,7 +6,7 @@
 # app of a service holds the scopes that name it. The marks of a scope: money moves money (DPoP and amr mfa in the
 # products); step_up asks a person for the second factor when the tenant requires it, and lets an app pass; fresh_mfa asks
 # every person for a recent second factor and takes no app (ADR 40); separated stays out of every system profile;
-# platform_only comes out of callers, and only a contract without them declares it (ADR 26 part B). A baseline scope is
+# platform_only, in the rule of a profile, is a scope whose callers take neither a person nor an app. A baseline scope is
 # held by every person of a tenant, whatever their profiles, so no profile lists it and no write grants or revokes it.
 modules:
   - {module: kura, block: kura, contract: kura}

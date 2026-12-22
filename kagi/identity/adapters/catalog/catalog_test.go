@@ -198,6 +198,11 @@ func TestTenantAdminReadsTheEventStream(t *testing.T) {
 	}
 }
 
+// addCallers says who takes each scope the text only names.
+func addCallers(catalog string) string {
+	return strings.ReplaceAll(catalog, ":read'}", ":read', callers: [person, app], tenant: own}")
+}
+
 func TestParseRejectsBrokenCatalogs(t *testing.T) {
 	cases := map[string]string{
 		"yaml":          "modules: [",
@@ -207,23 +212,24 @@ func TestParseRejectsBrokenCatalogs(t *testing.T) {
 		"no admin":      "modules: [{module: a, block: a, scopes: [{name: 'a:b:read'}]}]\nprofiles: [{name: other, scopes: ['a:b:read']}]",
 		"empty rule":    "modules: [{module: a, block: a, scopes: [{name: 'a:b:read'}]}]\nprofiles: [{name: tenant-admin, include: {modules: [z]}}]",
 		"listed base":   "modules: [{module: a, block: a, scopes: [{name: 'a:b:read'}, {name: 'a:c:read'}]}]\nbaseline: ['a:b:read']\nprofiles: [{name: tenant-admin, scopes: ['a:b:read', 'a:c:read']}]",
-		"platform base": "modules: [{module: a, block: a, scopes: [{name: 'a:b:read', platform_only: true}, {name: 'a:c:read'}]}]\nbaseline: ['a:b:read']\nprofiles: [{name: tenant-admin, scopes: ['a:c:read']}]",
+		"platform base": "modules: [{module: a, block: a, scopes: [{name: 'a:b:read', callers: [operator], tenant: installation}, {name: 'a:c:read'}]}]\nbaseline: ['a:b:read']\nprofiles: [{name: tenant-admin, scopes: ['a:c:read']}]",
+		"no callers":    "modules: [{module: a, block: a, scopes: [{name: 'a:b:read', tenant: own}]}]\nprofiles: [{name: tenant-admin, scopes: ['a:b:read']}]",
 		"unknown base":  "modules: [{module: a, block: a, scopes: [{name: 'a:b:read'}]}]\nbaseline: ['a:z:read']\nprofiles: [{name: tenant-admin, scopes: ['a:b:read']}]",
 	}
 	for name, data := range cases {
-		if _, err := Parse([]byte(data), nil); err == nil {
+		if _, err := Parse([]byte(addCallers(data)), nil); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 	}
 }
 
-const handCatalog = "modules: [{module: p, block: p, contract: p}, {module: a, block: a, scopes: [{name: 'a:b:read'}]}]\n" +
+const handCatalog = "modules: [{module: p, block: p, contract: p}, {module: a, block: a, scopes: [{name: 'a:b:read', callers: [person, app], tenant: own}]}]\n" +
 	"baseline: ['p:own:read']\nprofiles: [{name: tenant-admin, include: {modules: ['*'], actions: ['*']}, exclude: {marks: [platform_only]}}]"
 
 const productP = "module: p\nscopes:\n" +
-	"  - {name: 'p:own:read', description: Read your own thing, label: {en: Own, pt: Próprio}}\n" +
-	"  - {name: 'p:things:write', description: Change things, label: {en: Things, pt: Coisas}, marks: [money]}\n" +
-	"  - {name: 'p:all:read', description: Read everything, label: {en: All, pt: Tudo}, marks: [platform_only, step_up]}\n"
+	"  - {name: 'p:own:read', description: Read your own thing, label: {en: Own, pt: Próprio}, callers: [person, app], tenant: own}\n" +
+	"  - {name: 'p:things:write', description: Change things, label: {en: Things, pt: Coisas}, callers: [person, app], tenant: own, marks: [money]}\n" +
+	"  - {name: 'p:all:read', description: Read everything, label: {en: All, pt: Tudo}, callers: [operator], tenant: installation, marks: [step_up]}\n"
 
 func TestParseJoinsTheProductFilesWithTheHandCatalog(t *testing.T) {
 	c, err := Parse([]byte(handCatalog), fstest.MapFS{"p.yaml": {Data: []byte(productP)}})
@@ -234,10 +240,12 @@ func TestParseJoinsTheProductFilesWithTheHandCatalog(t *testing.T) {
 	if len(modules) != 2 || modules[0].Name != "p" || modules[1].Name != "a" {
 		t.Fatalf("modules = %+v", modules)
 	}
+	tenantCallers := []auth.Caller{auth.CallerPerson, auth.CallerApp}
 	want := []domain.ScopeEntry{
-		{Name: "p:own:read", Description: "Read your own thing", Label: domain.ScopeLabel{En: "Own", Pt: "Próprio"}, Baseline: true},
-		{Name: "p:things:write", Description: "Change things", Label: domain.ScopeLabel{En: "Things", Pt: "Coisas"}, Money: true},
-		{Name: "p:all:read", Description: "Read everything", Label: domain.ScopeLabel{En: "All", Pt: "Tudo"}, PlatformOnly: true, StepUp: true},
+		{Name: "p:own:read", Description: "Read your own thing", Label: domain.ScopeLabel{En: "Own", Pt: "Próprio"}, Baseline: true, Callers: tenantCallers, Tenant: auth.ReachOwn},
+		{Name: "p:things:write", Description: "Change things", Label: domain.ScopeLabel{En: "Things", Pt: "Coisas"}, Money: true, Callers: tenantCallers, Tenant: auth.ReachOwn},
+		{Name: "p:all:read", Description: "Read everything", Label: domain.ScopeLabel{En: "All", Pt: "Tudo"}, PlatformOnly: true, StepUp: true,
+			Callers: []auth.Caller{auth.CallerOperator}, Tenant: auth.ReachInstallation},
 	}
 	if !reflect.DeepEqual(modules[0].Scopes, want) {
 		t.Fatalf("scopes of the product = %+v", modules[0].Scopes)
@@ -400,13 +408,13 @@ func TestTheProfilesTakeTheKanriScopesOfTheTenant(t *testing.T) {
 // TestProfileRulesReadTheFreshMFAMark lets a product declare fresh_mfa (ADR 40): the scope keeps its other marks, a rule
 // may include or exclude by it, and the platform-operator still takes it by platform_only.
 func TestProfileRulesReadTheFreshMFAMark(t *testing.T) {
-	const hand = "modules: [{module: p, block: p, contract: p}, {module: a, block: a, scopes: [{name: 'a:b:write', fresh_mfa: true}, {name: 'a:b:read'}]}]\n" +
+	const hand = "modules: [{module: p, block: p, contract: p}, {module: a, block: a, scopes: [{name: 'a:b:write', callers: [person], tenant: own, fresh_mfa: true}, {name: 'a:b:read', callers: [person], tenant: own}]}]\n" +
 		"profiles:\n" +
 		"  - {name: tenant-admin, include: {modules: ['*']}, exclude: {marks: [platform_only, fresh_mfa]}}\n" +
 		"  - {name: platform-operator, include: {marks: [platform_only]}}\n" +
 		"  - {name: fresh, include: {marks: [fresh_mfa]}}"
 	const product = "module: p\nscopes:\n" +
-		"  - {name: 'p:plans:write', description: Change plans, label: {en: Plans, pt: Planos}, marks: [platform_only, fresh_mfa]}\n"
+		"  - {name: 'p:plans:write', description: Change plans, label: {en: Plans, pt: Planos}, callers: [operator], tenant: installation, marks: [fresh_mfa]}\n"
 	c, err := Parse([]byte(hand), fstest.MapFS{"p.yaml": {Data: []byte(product)}})
 	if err != nil {
 		t.Fatal(err)
@@ -424,7 +432,7 @@ func TestProfileRulesReadTheFreshMFAMark(t *testing.T) {
 }
 
 // TestAScopeOfNoPersonAndNoAppStaysInThePlatform reads the callers of ADR 42: a scope that takes neither a person nor an
-// app never reaches a customer, with or without the platform_only mark, and the app of a service gets the ones that name it.
+// app never reaches a customer, and the app of a service gets the ones that name it.
 func TestAScopeOfNoPersonAndNoAppStaysInThePlatform(t *testing.T) {
 	const hand = "modules: [{module: p, block: p, contract: p}]\nprofiles: [{name: tenant-admin, include: {modules: ['*']}, exclude: {marks: [platform_only]}}]"
 	const product = "module: p\nscopes:\n" +

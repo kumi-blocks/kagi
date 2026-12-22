@@ -157,7 +157,11 @@ func startProduct(t *testing.T, f startedFork) *httptest.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	policy, err := auth.NewRoutePolicy(map[string]auth.Permission{"POST " + transfersPath: moneyScope, "GET /kura/v1/ledgers": "kura:ledgers:read"})
+	tenantCallers := []auth.Caller{auth.CallerPerson, auth.CallerApp}
+	policy, err := auth.NewRoutePolicy(map[string]auth.Scope{
+		"POST " + transfersPath: {Name: moneyScope, Callers: tenantCallers, Tenant: auth.ReachOwn},
+		"GET /kura/v1/ledgers":  {Name: "kura:ledgers:read", Callers: tenantCallers, Tenant: auth.ReachOwn},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1451,7 +1451,7 @@ components:
           description: Held by every person of the tenant whatever their profiles; no profile or person write grants or revokes it
           type: boolean
         callers:
-          description: "The kinds of caller that may hold it (ADR 42): person, app, operator or service:<name>; empty while the product's contract does not declare them"
+          description: "The kinds of caller that may hold it (ADR 42): person, app, operator or service:<name>"
           items:
             type: string
           type:

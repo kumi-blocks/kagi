@@ -19,13 +19,19 @@ x-kumi-scopes:
       label: {pt: Coisas, en: Things}
       description: Change things
       name: p:things:write
+      tenant: own
+      callers: [person, app]
     - name: p:plans:write
       description: Change plans
       label: {en: Plans, pt: Planos}
-      marks: [platform_only, fresh_mfa]
+      callers: [operator]
+      tenant: installation
+      marks: [fresh_mfa]
     - name: p:things:read
       description: "Read things: all of them"
       label: {en: Things, pt: Coisas}
+      callers: [person]
+      tenant: own
   module: p
 paths: {}
 `
@@ -38,6 +44,10 @@ scopes:
     label:
       en: Things
       pt: Coisas
+    callers:
+      - person
+      - app
+    tenant: own
     marks:
       - money
       - step_up
@@ -46,14 +56,19 @@ scopes:
     label:
       en: Plans
       pt: Planos
+    callers:
+      - operator
+    tenant: installation
     marks:
-      - platform_only
       - fresh_mfa
   - name: p:things:read
     description: 'Read things: all of them'
     label:
       en: Things
       pt: Coisas
+    callers:
+      - person
+    tenant: own
 `
 
 func TestExtractRendersTheBlockInOneForm(t *testing.T) {
@@ -69,9 +84,12 @@ func TestExtractRendersTheBlockInOneForm(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []domain.ScopeEntry{
-		{Name: "p:things:write", Description: "Change things", Label: domain.ScopeLabel{En: "Things", Pt: "Coisas"}, Money: true, StepUp: true},
-		{Name: "p:plans:write", Description: "Change plans", Label: domain.ScopeLabel{En: "Plans", Pt: "Planos"}, PlatformOnly: true, FreshMFA: true},
-		{Name: "p:things:read", Description: "Read things: all of them", Label: domain.ScopeLabel{En: "Things", Pt: "Coisas"}},
+		{Name: "p:things:write", Description: "Change things", Label: domain.ScopeLabel{En: "Things", Pt: "Coisas"}, Money: true, StepUp: true,
+			Callers: []auth.Caller{auth.CallerPerson, auth.CallerApp}, Tenant: auth.ReachOwn},
+		{Name: "p:plans:write", Description: "Change plans", Label: domain.ScopeLabel{En: "Plans", Pt: "Planos"}, FreshMFA: true,
+			Callers: []auth.Caller{auth.CallerOperator}, Tenant: auth.ReachInstallation},
+		{Name: "p:things:read", Description: "Read things: all of them", Label: domain.ScopeLabel{En: "Things", Pt: "Coisas"},
+			Callers: []auth.Caller{auth.CallerPerson}, Tenant: auth.ReachOwn},
 	}
 	if product.Module != "p" || !reflect.DeepEqual(product.ListScopes(), want) {
 		t.Fatalf("product = %+v", product)
@@ -90,6 +108,7 @@ func TestExtractRejectsBlocksTheCatalogCannotTake(t *testing.T) {
 		"no description":   strings.Replace(document, "      description: Change things\n", "", 1),
 		"no pt label":      strings.Replace(document, "label: {pt: Coisas, en: Things}", "label: {en: Things}", 1),
 		"unknown mark":     strings.Replace(document, "marks: [money, step_up]", "marks: [baseline]", 1),
+		"platform mark":    strings.Replace(document, "marks: [fresh_mfa]", "marks: [platform_only, fresh_mfa]", 1),
 		"repeated mark":    strings.Replace(document, "marks: [money, step_up]", "marks: [money, money]", 1),
 		"unknown field":    strings.Replace(document, "      description: Change things\n", "      description: Change things\n      renamed_from: p:old:write\n", 1),
 		"unknown root key": strings.Replace(document, "  module: p\n", "  module: p\n  profiles: []\n", 1),
@@ -137,7 +156,7 @@ func TestExtractKeepsWhoMayHoldEachScope(t *testing.T) {
 
 func TestExtractRejectsABrokenDeclarationOfAccess(t *testing.T) {
 	cases := map[string]string{
-		"half declared":   strings.Replace(declaredDocument, `, callers: ["service:kanri"], tenant: customers`, "", 1),
+		"no callers":      strings.Replace(declaredDocument, `, callers: ["service:kanri"], tenant: customers`, "", 1),
 		"no tenant":       strings.Replace(declaredDocument, ", tenant: customers", "", 1),
 		"unknown caller":  strings.Replace(declaredDocument, "[person, app]", "[person, robot]", 1),
 		"unknown tenant":  strings.Replace(declaredDocument, "tenant: own", "tenant: any", 1),

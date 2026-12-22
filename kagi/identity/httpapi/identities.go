@@ -271,7 +271,7 @@ type scopeBody struct {
 	StepUp       bool           `json:"step_up" doc:"A person's call needs a token that proves the second factor (amr mfa) when the tenant requires it; an app's passes"`
 	FreshMFA     bool           `json:"fresh_mfa" doc:"A person's call needs a recent second factor (amr mfa and auth_time), whatever the tenant's policy; an app's is refused"`
 	Separated    bool           `json:"separated" doc:"Out of every system profile; granted scope by scope"`
-	Callers      []string       `json:"callers" doc:"The kinds of caller that may hold it (ADR 42): person, app, operator or service:<name>; empty while the product's contract does not declare them"`
+	Callers      []string       `json:"callers" doc:"The kinds of caller that may hold it (ADR 42): person, app, operator or service:<name>"`
 	Tenant       string         `json:"tenant,omitempty" enum:"own,customers,installation" doc:"Whose data it acts on"`
 	Grants       string         `json:"grants,omitempty" enum:"credential,invitation" doc:"What it gives to somebody else: a way to sign in, or an invitation sent only to the invited person"`
 	Baseline     bool           `json:"baseline" doc:"Held by every person of the tenant whatever their profiles; no profile or person write grants or revokes it"`

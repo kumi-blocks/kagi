@@ -46,8 +46,7 @@ type ScopeEntry struct {
 	Name        string
 	Description string
 	Label       ScopeLabel
-	// PlatformOnly scopes are held only in the platform tenant. Callers decides it; a contract without them says it with
-	// the platform_only mark.
+	// PlatformOnly scopes are held only in the platform tenant. ResolveAccess reads it from Callers.
 	PlatformOnly bool
 	// Money scopes move money: the products ask DPoP and amr mfa, the console the second factor.
 	Money bool
@@ -62,7 +61,7 @@ type ScopeEntry struct {
 	// write grants or revokes them.
 	Baseline bool
 	// Callers, Tenant and Grants are who may hold and use the scope, on whose tenant, and what it gives to somebody else
-	// (ADR 42). A contract declares them on every scope or on none.
+	// (ADR 42).
 	Callers []auth.Caller
 	Tenant  auth.Reach
 	Grants  auth.Grant
@@ -73,32 +72,21 @@ func (s ScopeEntry) ToRule() auth.Scope {
 	return auth.Scope{Name: auth.Permission(s.Name), Callers: s.Callers, Tenant: s.Tenant, Grants: s.Grants, Marks: s.ListContractMarks()}
 }
 
-// ListContractMarks answers the marks a contract declares, without the platform_only that callers already say.
+// ListContractMarks answers the marks a contract declares.
 func (s ScopeEntry) ListContractMarks() []string {
 	var marks []string
-	for _, mark := range []string{MarkMoney, MarkStepUp, MarkFreshMFA, MarkPlatformOnly, MarkSeparated} {
-		if s.HasMark(mark) && (mark != MarkPlatformOnly || !s.declaresAccess()) {
+	for _, mark := range []string{MarkMoney, MarkStepUp, MarkFreshMFA, MarkSeparated} {
+		if s.HasMark(mark) {
 			marks = append(marks, mark)
 		}
 	}
 	return marks
 }
 
-func (s ScopeEntry) declaresAccess() bool {
-	return len(s.Callers) > 0 || s.Tenant != "" || s.Grants != ""
-}
-
 // ResolveAccess checks the declared access rule and answers the scope with what it implies: one that takes neither a
-// person nor an app is granted only in the platform tenant. A scope without a rule stays as it is.
+// person nor an app is granted only in the platform tenant.
 func (s ScopeEntry) ResolveAccess() (ScopeEntry, error) {
-	if !s.declaresAccess() {
-		return s, nil
-	}
-	rule := s.ToRule()
-	if s.PlatformOnly {
-		rule.Marks = append(rule.Marks, MarkPlatformOnly)
-	}
-	if err := rule.Validate(); err != nil {
+	if err := s.ToRule().Validate(); err != nil {
 		return ScopeEntry{}, err
 	}
 	for _, caller := range s.Callers {
@@ -133,8 +121,7 @@ func (s ScopeEntry) ReadAction() string {
 	return s.Name[strings.LastIndex(s.Name, ":")+1:]
 }
 
-// Holder is who has scopes: the kind of caller its tokens say, and whether it is of the platform tenant, which still
-// decides the scopes of a contract without callers.
+// Holder is who has scopes: the kind of caller its tokens say, and whether it is of the platform tenant.
 type Holder struct {
 	Caller   auth.Caller
 	Platform bool
@@ -266,7 +253,7 @@ func (c *Catalog) ForInstallation(installation auth.Installation) *Catalog {
 }
 
 func (c *Catalog) isServed(s ScopeEntry) bool {
-	return !s.declaresAccess() || s.ToRule().IsServed(c.installation)
+	return s.ToRule().IsServed(c.installation)
 }
 
 // expandRule gives a profile only what a person may hold, as only people have profiles.
@@ -329,14 +316,12 @@ func (c *Catalog) ListModuleScopes(module string) []ScopeEntry {
 	return slices.Clone(c.modules[i].Scopes)
 }
 
-// ListRules answers the access rules of the scopes that declare one.
+// ListRules answers the access rule of every scope.
 func (c *Catalog) ListRules() []auth.Scope {
 	var rules []auth.Scope
 	for _, m := range c.modules {
 		for _, s := range m.Scopes {
-			if s.declaresAccess() {
-				rules = append(rules, s.ToRule())
-			}
+			rules = append(rules, s.ToRule())
 		}
 	}
 	return rules
@@ -419,13 +404,7 @@ func (c *Catalog) CheckNotBaseline(scopes []string) error {
 // installation serves it. Nobody holds a scope out of the catalog.
 func (c *Catalog) IsHeldBy(scope string, holder Holder) bool {
 	s, ok := c.entries[scope]
-	switch {
-	case !ok || !c.isServed(s):
-		return false
-	case s.declaresAccess():
-		return s.ToRule().Takes(holder.Caller)
-	}
-	return !s.PlatformOnly || holder.Platform
+	return ok && c.isServed(s) && s.ToRule().Takes(holder.Caller)
 }
 
 // KeepHeldBy answers the scopes without the ones the holder may not have.

@@ -29,7 +29,7 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/kumi-blocks/libs/kumi-auth/go v0.1.0-snapshot.1.0.20261222195322-493a5240738e
+	github.com/kumi-blocks/libs/kumi-auth/go v0.1.0-snapshot.1.0.20261222221048-978c2d1568f1
 	github.com/kumi-blocks/libs/kumi-core/go v0.1.0-snapshot.1.0.20261222135753-2b80b99d2f47
 	github.com/kumi-blocks/libs/kumi-events/go v0.1.0-snapshot.1.0.20261222183200-282f7009e2b6
 	github.com/kumi-blocks/libs/kumi-keys/go v0.1.0-snapshot.1
@@ -42,7 +42,7 @@ require (
 	github.com/kumi-blocks/libs/kumi-storage/go/s3 v0.1.0-snapshot.1
 	github.com/kumi-blocks/libs/kumi-store/go v0.1.0-snapshot.1.0.20261222183200-282f7009e2b6
 	github.com/kumi-blocks/libs/kumi-tenancy/go v0.1.0-snapshot.1.0.20261222135753-2b80b99d2f47
-	github.com/kumi-blocks/libs/kumi-testkit/go v0.1.0-snapshot.1.0.20261222180501-82bf93009904
+	github.com/kumi-blocks/libs/kumi-testkit/go v0.1.0-snapshot.1.0.20261222221048-281017974fd0
 	github.com/lib/pq v1.12.3
 	github.com/nyaruka/phonenumbers v1.2.2
 	github.com/pquerna/otp v1.4.0
