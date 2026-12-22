@@ -163,27 +163,33 @@ func TestTheStoredGrantsFollowTheCatalog(t *testing.T) {
 	env.Directory.Profiles[identitytest.TenantID] = map[string]domain.TenantProfile{
 		"brand": {Name: "brand", Scopes: []string{"kagi:branding:read", "kagi:branding:write"}},
 	}
-	app := domain.BuildM2MApp(identitytest.TenantID, "erp", "ERP", "s", []string{"kagi:idps:write", "kagi:idps:read", "kagi:branding:read"})
+	app := domain.BuildM2MApp(identitytest.TenantID, "erp", "ERP", "s", []string{"kagi:idps:write", "kagi:idps:read", "kagi:branding:read", "kanri:extensions:write", "kanri:tenant_licenses:read"})
 	env.Directory.Apps[app.Name()] = app
 	platformApp := domain.BuildM2MApp(identitytest.PlatformID, "ops", "Ops", "s", []string{"kagi:keys:write", "kagi:tenants:write", "kagi:users:read"})
 	env.Directory.Apps[platformApp.Name()] = platformApp
+	adminName := domain.BuildAppName(identitytest.PlatformID, domain.AdminAppID)
+	platformAdmin := env.Directory.Apps[adminName]
+	adminScopes := platformAdmin.Scopes
+	platformAdmin.Scopes = append(slices.Clone(adminScopes), "kanri:tenants:read", "kanri:plans:read", "kanri:licenses:read", "kanri:registry:write")
+	env.Directory.Apps[adminName] = platformAdmin
 	env.Store.Audit = nil
 
 	migrate := command.NewMigrateGrants(env.Deps)
-	if updated, err := migrate.Execute(context.Background()); err != nil || updated != 4 {
+	if updated, err := migrate.Execute(context.Background()); err != nil || updated != 5 {
 		t.Fatalf("updated = %d, %v, audit = %v", updated, err, env.Store.ListActions())
 	}
 	for name, c := range map[string]struct{ got, want []string }{
 		"operator":            {env.Directory.Users[operatorID].Scopes, []string{"kagi:domains:release", "kagi:tenants:invite", "kura:retired:read"}},
 		"profile":             {env.Directory.Profiles[identitytest.TenantID]["brand"].Scopes, []string{"kagi:branding:write"}},
-		"app of a customer":   {env.Directory.Apps[app.Name()].Scopes, []string{"kagi:idps:read"}},
+		"app of a customer":   {env.Directory.Apps[app.Name()].Scopes, []string{"kagi:idps:read", "kanri:tenant_licenses:read"}},
+		"admin app of ours":   {env.Directory.Apps[adminName].Scopes, adminScopes},
 		"app of the platform": {env.Directory.Apps[platformApp.Name()].Scopes, []string{"kagi:users:read"}},
 	} {
 		if !slices.Equal(c.got, c.want) {
 			t.Errorf("%s = %v, want %v", name, c.got, c.want)
 		}
 	}
-	if len(env.Store.Audit) != 4 || env.Store.Audit[0].Actor.Channel != domain.ChannelWorker {
+	if len(env.Store.Audit) != 5 || env.Store.Audit[0].Actor.Channel != domain.ChannelWorker {
 		t.Fatalf("audit = %+v", env.Store.Audit)
 	}
 	if updated, err := migrate.Execute(context.Background()); err != nil || updated != 0 {

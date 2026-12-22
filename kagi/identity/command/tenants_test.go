@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -281,8 +282,11 @@ func TestPlatformAdminAppTakesTheSecretFromTheSettings(t *testing.T) {
 	if tenantAdmin.ClientSecret == "from-the-environment" {
 		t.Fatal("another tenant's admin app got the platform secret")
 	}
-	if !slices.Contains(platformAdmin.Scopes, "kanri:tenants:read") || slices.Contains(tenantAdmin.Scopes, "kanri:tenants:read") {
-		t.Fatalf("platform admin scopes = %v, tenant admin scopes = %v", platformAdmin.Scopes, tenantAdmin.Scopes)
+	for _, app := range []domain.App{platformAdmin, tenantAdmin} {
+		kanri := slices.DeleteFunc(slices.Clone(app.Scopes), func(scope string) bool { return !strings.HasPrefix(scope, "kanri:") })
+		if !slices.Equal(kanri, []string{"kanri:tenant:read", "kanri:tenant_licenses:read"}) {
+			t.Errorf("%s has %v of the Kanri", app.ClientID(), kanri)
+		}
 	}
 	for _, app := range []domain.App{platformAdmin, tenantAdmin} {
 		for _, scope := range app.Scopes {

@@ -6,41 +6,54 @@ scopes:
     label:
       en: Home
       pt: Início
+    callers:
+      - person
+      - app
+    tenant: own
   - name: kanri:tenants:read
     description: Read every tenant, its contract and its state in Kagi
     label:
       en: Tenants
       pt: Tenants
-    marks:
-      - platform_only
+    callers:
+      - operator
+    tenant: customers
   - name: kanri:tenants:write
     description: Create tenants and change their contract
     label:
       en: Tenants
       pt: Tenants
+    callers:
+      - operator
+    tenant: customers
     marks:
-      - platform_only
       - fresh_mfa
   - name: kanri:tenants:lifecycle
     description: Suspend and reactivate tenants and request or approve their closing
     label:
       en: Tenants
       pt: Tenants
+    callers:
+      - operator
+    tenant: customers
     marks:
-      - platform_only
       - fresh_mfa
   - name: kanri:registry:write
     description: Publish the tenant registry again
     label:
       en: Registry
       pt: Registro
-    marks:
-      - platform_only
+    callers:
+      - operator
+    tenant: installation
   - name: kanri:extensions:write
     description: Turn the extensions of your own tenant on and off
     label:
       en: Extensions
       pt: Extensões
+    callers:
+      - person
+    tenant: own
     marks:
       - fresh_mfa
   - name: kanri:plans:read
@@ -48,33 +61,43 @@ scopes:
     label:
       en: Plans
       pt: Planos
-    marks:
-      - platform_only
+    callers:
+      - operator
+    tenant: installation
   - name: kanri:plans:write
     description: Create plans and their versions
     label:
       en: Plans
       pt: Planos
+    callers:
+      - operator
+    tenant: installation
     marks:
-      - platform_only
       - fresh_mfa
   - name: kanri:licenses:read
     description: Read the licenses of every tenant and download their drafts and packages
     label:
       en: Licenses
       pt: Licenças
-    marks:
-      - platform_only
+    callers:
+      - operator
+    tenant: customers
   - name: kanri:licenses:issue
     description: Register and cancel licenses
     label:
       en: Licenses
       pt: Licenças
+    callers:
+      - operator
+    tenant: customers
     marks:
-      - platform_only
       - fresh_mfa
   - name: kanri:tenant_licenses:read
     description: Read and download the licenses of your own tenant
     label:
       en: Licenses
       pt: Licenças
+    callers:
+      - person
+      - app
+    tenant: own
