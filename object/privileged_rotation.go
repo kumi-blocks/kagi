@@ -151,10 +151,7 @@ func RotatePrivilegedAccount(account *PrivilegedAccount, trigger string) error {
 		account.NeedsRotation = false
 	} else {
 		account.RotationState = PamRotationFailed
-		account.RotationMessage = err.Error()
-		if len(account.RotationMessage) > 1000 {
-			account.RotationMessage = account.RotationMessage[:1000]
-		}
+		account.RotationMessage = util.CutString(err.Error(), 1000)
 	}
 	_, updateErr := ormer.Engine.ID(core.PK{account.Owner, account.Name}).
 		Cols("rotation_time", "last_rotated_time", "rotation_state", "rotation_message", "needs_rotation").Update(account)

@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/nyaruka/phonenumbers"
 )
@@ -385,4 +386,15 @@ func InterfaceToEnforceArray2d(arrays [][]interface{}) [][]interface{} {
 		result[i] = InterfaceToEnforceArray(arr)
 	}
 	return result
+}
+
+// CutString answers the text in at most size bytes, without half a character at the end: Postgres refuses it.
+func CutString(s string, size int) string {
+	if len(s) <= size {
+		return s
+	}
+	for size > 0 && !utf8.RuneStart(s[size]) {
+		size--
+	}
+	return s[:size]
 }

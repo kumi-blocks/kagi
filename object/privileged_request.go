@@ -101,10 +101,7 @@ func addPamRecord(owner string, userName string, action string, object interface
 	if failure != "" {
 		record.StatusCode = 500
 		record.Response = fmt.Sprintf("{status:\"error\", msg:\"%s\"}", failure)
-		if len(failure) > 100 {
-			failure = failure[:100]
-		}
-		record.Detail = failure
+		record.Detail = util.CutString(failure, 100)
 	} else {
 		record.Response = "{status:\"ok\", msg:\"\"}"
 	}
