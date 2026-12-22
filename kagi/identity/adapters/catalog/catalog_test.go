@@ -244,8 +244,10 @@ func TestParseJoinsTheProductFilesWithTheHandCatalog(t *testing.T) {
 	want := []domain.ScopeEntry{
 		{Name: "p:own:read", Description: "Read your own thing", Label: domain.ScopeLabel{En: "Own", Pt: "Próprio"}, Baseline: true, Callers: tenantCallers, Tenant: auth.ReachOwn},
 		{Name: "p:things:write", Description: "Change things", Label: domain.ScopeLabel{En: "Things", Pt: "Coisas"}, Money: true, Callers: tenantCallers, Tenant: auth.ReachOwn},
-		{Name: "p:all:read", Description: "Read everything", Label: domain.ScopeLabel{En: "All", Pt: "Tudo"}, PlatformOnly: true, StepUp: true,
-			Callers: []auth.Caller{auth.CallerOperator}, Tenant: auth.ReachInstallation},
+		{
+			Name: "p:all:read", Description: "Read everything", Label: domain.ScopeLabel{En: "All", Pt: "Tudo"}, PlatformOnly: true, StepUp: true,
+			Callers: []auth.Caller{auth.CallerOperator}, Tenant: auth.ReachInstallation,
+		},
 	}
 	if !reflect.DeepEqual(modules[0].Scopes, want) {
 		t.Fatalf("scopes of the product = %+v", modules[0].Scopes)

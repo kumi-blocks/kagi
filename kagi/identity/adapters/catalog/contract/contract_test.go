@@ -84,12 +84,18 @@ func TestExtractRendersTheBlockInOneForm(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []domain.ScopeEntry{
-		{Name: "p:things:write", Description: "Change things", Label: domain.ScopeLabel{En: "Things", Pt: "Coisas"}, Money: true, StepUp: true,
-			Callers: []auth.Caller{auth.CallerPerson, auth.CallerApp}, Tenant: auth.ReachOwn},
-		{Name: "p:plans:write", Description: "Change plans", Label: domain.ScopeLabel{En: "Plans", Pt: "Planos"}, FreshMFA: true,
-			Callers: []auth.Caller{auth.CallerOperator}, Tenant: auth.ReachInstallation},
-		{Name: "p:things:read", Description: "Read things: all of them", Label: domain.ScopeLabel{En: "Things", Pt: "Coisas"},
-			Callers: []auth.Caller{auth.CallerPerson}, Tenant: auth.ReachOwn},
+		{
+			Name: "p:things:write", Description: "Change things", Label: domain.ScopeLabel{En: "Things", Pt: "Coisas"}, Money: true, StepUp: true,
+			Callers: []auth.Caller{auth.CallerPerson, auth.CallerApp}, Tenant: auth.ReachOwn,
+		},
+		{
+			Name: "p:plans:write", Description: "Change plans", Label: domain.ScopeLabel{En: "Plans", Pt: "Planos"}, FreshMFA: true,
+			Callers: []auth.Caller{auth.CallerOperator}, Tenant: auth.ReachInstallation,
+		},
+		{
+			Name: "p:things:read", Description: "Read things: all of them", Label: domain.ScopeLabel{En: "Things", Pt: "Coisas"},
+			Callers: []auth.Caller{auth.CallerPerson}, Tenant: auth.ReachOwn,
+		},
 	}
 	if product.Module != "p" || !reflect.DeepEqual(product.ListScopes(), want) {
 		t.Fatalf("product = %+v", product)
