@@ -27,6 +27,7 @@ import (
 	"github.com/kumi-blocks/libs/kumi-keys/go/keys/keystest"
 	"github.com/kumi-blocks/libs/kumi-storage/go/storage/storagetest"
 	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/adapters/directory"
 	"github.com/kumi-blocks/kagi/kagi/identity/adapters/objectstore"
@@ -545,6 +546,60 @@ func TestApplyTenantStateAPI(t *testing.T) {
 	last := s.env.Store.Audit[len(s.env.Store.Audit)-1]
 	if last.TenantID.String() != tenant || last.Actor.Subject != "kanri" || last.Actor.Channel != domain.ChannelAPI {
 		t.Fatalf("the caller audits on the target tenant: %+v", last)
+	}
+}
+
+// TestEveryPlatformWriteInATenantIsAnOperatorAct walks the writes under /v1/tenants/{tenant_id}: each leaves an entry in
+// the tenant's trail that says an operator acted, which Kiroku keeps with the trail off (ADR 41 section 6).
+func TestEveryPlatformWriteInATenantIsAnOperatorAct(t *testing.T) {
+	bodies := map[string]string{
+		"POST /v1/tenants/{tenant_id}/admin-apps":                          `{"name":"Acme admin"}`,
+		"PUT /v1/tenants/{tenant_id}":                                      `{"status":"active","products":["kiroku"],"version":1}`,
+		"POST /v1/tenants/{tenant_id}/onboarding/people":                   `{"username":"bia","email":"bia@acme.test","profile":"tenant-admin"}`,
+		"POST /v1/tenants/{tenant_id}/onboarding/people/{user_id}/reissue": "",
+		"POST /v1/tenants/{tenant_id}/onboarding/people/{user_id}/cancel":  "",
+		"POST /v1/tenants/{tenant_id}/identity-domains/{domain}/release":   "",
+	}
+	spec, err := httpapi.ExportSpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Paths map[string]map[string]any `yaml:"paths"`
+	}
+	if err = yaml.Unmarshal(spec, &doc); err != nil {
+		t.Fatal(err)
+	}
+	fill := strings.NewReplacer("{tenant_id}", identitytest.TenantID.String(), "{user_id}", ids.NewV7().String(), "{domain}", "acme.com")
+	for path, item := range doc.Paths {
+		for method := range item {
+			if !strings.HasPrefix(path, "/v1/tenants/{tenant_id}") || method == "get" {
+				continue
+			}
+			name := strings.ToUpper(method) + " " + path
+			t.Run(name, func(t *testing.T) {
+				body, ok := bodies[name]
+				if !ok {
+					t.Fatal("no body for the route")
+				}
+				s := newServer(t)
+				s.env.Store.Audit = nil
+				answer := s.call(strings.ToUpper(method), fill.Replace(path), body, s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:tenants:write", "kagi:tenants:onboard"))
+				found := 0
+				for _, entry := range s.env.Store.Audit {
+					if entry.TenantID != identitytest.TenantID {
+						continue
+					}
+					found++
+					if !entry.ByOperator || entry.Actor.Subject != operatorSubject {
+						t.Errorf("entry = %+v", entry)
+					}
+				}
+				if found == 0 {
+					t.Errorf("no entry in the tenant's trail: %d %v", answer.status, answer.body)
+				}
+			})
+		}
 	}
 }
 

@@ -133,13 +133,12 @@ func (uc *ReleaseTenantDomain) Execute(ctx context.Context, in ReleaseTenantDoma
 	}
 	target := uc.d.WithTenant(ctx, in.TenantID)
 	claimed, err := uc.d.Domains.FindTenantDomain(target, name)
-	released := c
-	released.details = map[string]any{"released_by_tenant": caller.String()}
-	if err = uc.d.finish(target, released, err, func(ctx context.Context) error { return uc.d.Domains.DeleteTenantDomain(ctx, claimed.Domain) }); err != nil {
-		return err
-	}
-	c.details = map[string]any{"tenant_id": in.TenantID.String()}
-	return uc.d.finish(ctx, c, nil, nil)
+	own, platform := c, c
+	own.details = map[string]any{"released_by_tenant": caller.String()}
+	platform.details = map[string]any{"tenant_id": in.TenantID.String()}
+	return uc.d.finishInBothTrails(target, own, platform, err, func(ctx context.Context) error {
+		return uc.d.Domains.DeleteTenantDomain(ctx, claimed.Domain)
+	})
 }
 
 type RecheckIdentityDomains struct{ d Deps }

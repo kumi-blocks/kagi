@@ -109,6 +109,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 		t.Fatalf("an app acts as %+v, want the app %s", adminActor, adminApp.ClientID)
 	}
 	checkAuditFact(t, f, tenant, domain.ActionAppCreated, adminActor)
+	checkAuditFact(t, f, tenant, domain.ActionTenantAdminApp, readEventActor(t, f, platformToken))
 
 	verifier, err := auth.NewVerifier(auth.NewRemoteKeySet(f.idp+"/.well-known/access-token-jwks"), f.idp, m2m.Audiences[0], 30*time.Second)
 	if err != nil {
@@ -292,7 +293,8 @@ func readEventActor(t *testing.T, f startedFork, token string) cloudevent.Actor 
 	return actor
 }
 
-// checkAuditFact waits for the relay to publish the audit fact of the action in the tenant, with its actor.
+// checkAuditFact waits for the relay to publish the audit fact of the action in the tenant, with its actor; the fact of
+// an app of the platform in another tenant says an operator acted, in the payload and in the header Kiroku reads first.
 func checkAuditFact(t *testing.T, f startedFork, tenant ids.UUID, action string, actor cloudevent.Actor) {
 	t.Helper()
 	client, err := kgo.NewClient(kgo.SeedBrokers(f.broker.Seeds...), kgo.ConsumeTopics(auditfact.BuildTopic("kagi")),
@@ -303,6 +305,7 @@ func checkAuditFact(t *testing.T, f startedFork, tenant ids.UUID, action string,
 	defer client.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
+	byOperator := tenant != f.platform && strings.HasPrefix(actor.ID, f.platform.String()+".")
 	for {
 		fetches := client.PollFetches(ctx)
 		if ctx.Err() != nil {
@@ -317,6 +320,9 @@ func checkAuditFact(t *testing.T, f startedFork, tenant ids.UUID, action string,
 			if headers[cloudevent.HeaderType] != auditfact.BuildType("kagi") || fact.Result != auditfact.ResultSuccess ||
 				headers[cloudevent.HeaderActorID] != actor.ID || headers[cloudevent.HeaderActorType] != actor.Type {
 				t.Fatalf("audit fact = %+v, headers = %v", fact, headers)
+			}
+			if cloudevent.ReadEnvelope(record).ByOperator != byOperator || (fact.Operator != nil) != byOperator {
+				t.Fatalf("by operator = %v: audit fact = %+v, headers = %v", byOperator, fact, headers)
 			}
 			return
 		}

@@ -174,6 +174,11 @@ func TestThePlatformReleasesATenantsDomain(t *testing.T) {
 	if err := release.Execute(platformCtx(), in); !errs.HasCode(err, errs.NotFound) {
 		t.Fatalf("released twice = %v", err)
 	}
+	refused := env.Store.Audit[audits+2:]
+	if len(refused) != 2 || refused[0].TenantID != identitytest.TenantID || refused[1].TenantID != identitytest.PlatformID ||
+		refused[0].Result != domain.ResultFailure || refused[1].Result != domain.ResultFailure {
+		t.Fatalf("audit of the refusal = %+v", refused)
+	}
 }
 
 // TestAVerifiedDomainIsLostAfterThreeFailedChecks follows ADR 34: the daily check counts the failures in a row, the

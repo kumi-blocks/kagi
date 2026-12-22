@@ -16,8 +16,8 @@ import (
 
 var (
 	adminID  = ids.UUID{0x01, 0x99, 0, 0, 0, 0, 0x70, 0, 0x80, 0, 0, 0, 0, 0, 0xad, 0x01}
-	admin    = domain.Actor{Subject: adminID.String(), ClientID: "tid.console", Channel: domain.ChannelAPI, IP: "10.0.0.1", MFA: true}
-	operator = domain.Actor{Subject: operatorID.String(), ClientID: "platform.console", Channel: domain.ChannelAPI, IP: "10.0.0.3", MFA: true}
+	admin    = domain.Actor{Subject: adminID.String(), ClientID: "tid.console", TenantID: identitytest.TenantID, Channel: domain.ChannelAPI, IP: "10.0.0.1", MFA: true}
+	operator = domain.Actor{Subject: operatorID.String(), ClientID: "platform.console", TenantID: identitytest.PlatformID, Channel: domain.ChannelAPI, IP: "10.0.0.3", MFA: true}
 
 	operatorID = ids.UUID{0x01, 0x99, 0, 0, 0, 0, 0x70, 0, 0x80, 0, 0, 0, 0, 0, 0xad, 0x02}
 )

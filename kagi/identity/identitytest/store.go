@@ -2,6 +2,7 @@ package identitytest
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"sync"
 	"time"
@@ -27,6 +28,8 @@ type Store struct {
 	// Domains are the claimed domains by tenant and name.
 	Domains    map[ids.UUID]map[string]domain.TenantDomain
 	FailWrites error
+	// FailAudit, when set, answers the error of an audit entry.
+	FailAudit func(domain.AuditEntry) error
 }
 
 var (
@@ -52,15 +55,22 @@ type pending struct {
 	writes []func()
 }
 
+// scopedTx is the open transaction and the tenant whose rows it may write, as the row level security of the real one.
+type scopedTx struct {
+	*pending
+	tenantID ids.UUID
+}
+
 func (s *Store) RunInTx(ctx context.Context, fn func(ctx context.Context) error) error {
-	if _, ok := ctx.Value(txKey{}).(*pending); ok {
-		return fn(ctx)
-	}
-	if _, err := tenancy.Require(ctx); err != nil {
+	tenant, err := tenancy.Require(ctx)
+	if err != nil {
 		return err
 	}
+	if current, ok := ctx.Value(txKey{}).(scopedTx); ok {
+		return fn(context.WithValue(ctx, txKey{}, scopedTx{pending: current.pending, tenantID: tenant.ID}))
+	}
 	tx := &pending{}
-	if err := fn(context.WithValue(ctx, txKey{}, tx)); err != nil {
+	if err := fn(context.WithValue(ctx, txKey{}, scopedTx{pending: tx, tenantID: tenant.ID})); err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -78,7 +88,7 @@ func (s *Store) write(ctx context.Context, apply func()) error {
 	if _, err := tenancy.Require(ctx); err != nil {
 		return err
 	}
-	if tx, ok := ctx.Value(txKey{}).(*pending); ok {
+	if tx, ok := ctx.Value(txKey{}).(scopedTx); ok {
 		tx.writes = append(tx.writes, apply)
 		return nil
 	}
@@ -139,6 +149,14 @@ func (s *Store) ListPurgeableTenants(_ context.Context, closedBefore time.Time, 
 }
 
 func (s *Store) RecordAudit(ctx context.Context, entry domain.AuditEntry) error {
+	if tx, ok := ctx.Value(txKey{}).(scopedTx); ok && tx.tenantID != entry.TenantID {
+		return fmt.Errorf("audit entry of tenant %s in a transaction of tenant %s", entry.TenantID, tx.tenantID)
+	}
+	if s.FailAudit != nil {
+		if err := s.FailAudit(entry); err != nil {
+			return err
+		}
+	}
 	return s.write(ctx, func() { s.Audit = append(s.Audit, entry) })
 }
 

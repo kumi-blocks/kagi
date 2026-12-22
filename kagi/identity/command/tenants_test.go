@@ -27,7 +27,7 @@ func platformCtx() context.Context {
 	return identitytest.WithTenant(context.Background(), identitytest.PlatformID)
 }
 
-var kanri = domain.Actor{Subject: "kanri-subject", ClientID: "platform.kanri", Channel: domain.ChannelAPI, IP: "10.0.0.2"}
+var kanri = domain.Actor{Subject: "kanri-subject", ClientID: "platform.kanri", TenantID: identitytest.PlatformID, Channel: domain.ChannelAPI, IP: "10.0.0.2"}
 
 func applyState(env identitytest.Env, status domain.Status, version int64, products ...string) (domain.Tenant, error) {
 	return command.NewApplyTenantState(env.Deps).Execute(platformCtx(), command.ApplyTenantStateInput{

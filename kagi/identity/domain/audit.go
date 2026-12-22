@@ -103,6 +103,8 @@ const (
 type Actor struct {
 	Subject  string
 	ClientID string
+	// TenantID is the tenant of the caller's token; a worker or an event has none.
+	TenantID ids.UUID
 	Channel  Channel
 	IP       string
 	// Label is the display name of the caller, from its token's name claim (ADR 27). It is personal data: it goes
@@ -129,6 +131,9 @@ type AuditEntry struct {
 	Result     Result
 	ErrorCode  string
 	// Details go only in the audit fact, never in Kagi's audit_log, and never hold personal data.
-	Details   map[string]any
-	CreatedAt time.Time
+	Details map[string]any
+	// ByOperator says a token of the platform tenant acted in this customer tenant. It goes only in the audit fact,
+	// which Kiroku then keeps even for a tenant that turned the trail off (ADR 41 section 6).
+	ByOperator bool
+	CreatedAt  time.Time
 }

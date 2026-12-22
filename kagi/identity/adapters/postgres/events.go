@@ -105,8 +105,16 @@ func toAuditFact(e domain.AuditEntry) auditfact.Fact {
 		ClientIP:   e.Actor.IP,
 		Channel:    string(e.Actor.Channel),
 		Details:    e.Details,
+		Operator:   buildOperator(e),
 		OccurredAt: e.CreatedAt,
 	}
+}
+
+func buildOperator(e domain.AuditEntry) *auditfact.Operator {
+	if !e.ByOperator {
+		return nil
+	}
+	return &auditfact.Operator{ID: buildEventActor(e.Actor).ID, Role: auditfact.RoleKumiOperator, MFA: e.Actor.MFA}
 }
 
 // buildEventActor follows auth.BuildEventActor: events and workers act as the system subject, a token without a

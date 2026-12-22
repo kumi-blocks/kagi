@@ -9,45 +9,31 @@ import (
 	"github.com/kumi-blocks/kagi/kagi/identity/domain"
 )
 
-// onboardingScope is a platform operation on a customer tenant: the audit goes to both (ADR 29 point B).
-type onboardingScope struct {
-	platform context.Context
-	target   context.Context
-	tenantID ids.UUID
-}
-
-// startOnboarding lets a platform caller that proved MFA act on a provisioned and active customer tenant.
-func (d Deps) startOnboarding(ctx context.Context, actor domain.Actor, tenantID ids.UUID) (onboardingScope, error) {
+// startOnboarding lets a platform caller that proved MFA act on a provisioned and active customer tenant, and answers
+// the context of that tenant.
+func (d Deps) startOnboarding(ctx context.Context, actor domain.Actor, tenantID ids.UUID) (context.Context, error) {
 	caller, err := readTenantID(ctx)
 	if err != nil {
-		return onboardingScope{}, err
+		return nil, err
 	}
 	if err = domain.CheckPlatformOperator(caller, d.Settings.PlatformTenantID, actor); err != nil {
-		return onboardingScope{}, err
+		return nil, err
 	}
 	target, err := d.Tenants.GetTenant(ctx, tenantID)
 	if err == nil && (!target.IsUsable() || d.isPlatform(tenantID)) {
 		err = errs.Newf(errs.NotFound, "tenant %s is not an active customer tenant", tenantID)
 	}
 	if err != nil {
-		return onboardingScope{}, err
+		return nil, err
 	}
-	return onboardingScope{platform: ctx, target: d.WithTenant(ctx, tenantID), tenantID: tenantID}, nil
+	return d.WithTenant(ctx, tenantID), nil
 }
 
-// finishOnboarding audits the change in the target tenant, with the effect, and then in the platform tenant, whose
-// entry targets the customer tenant.
-func (d Deps) finishOnboarding(op onboardingScope, c change, err error, effect func(ctx context.Context) error) error {
-	err = d.finish(op.target, c, err, effect)
+// finishOnboarding audits the change in both trails (ADR 29 point B); the platform's entry targets the customer tenant.
+func (d Deps) finishOnboarding(target context.Context, tenantID ids.UUID, c change, err error, effect func(ctx context.Context) error) error {
 	platform := c
-	platform.targetType, platform.targetID = domain.TargetTenant, op.tenantID.String()
-	if err != nil {
-		d.recordFailure(op.platform, platform, err)
-		return err
-	}
-	return d.UoW.RunInTx(op.platform, func(ctx context.Context) error {
-		return d.recordAudit(ctx, platform, domain.ResultSuccess, "")
-	})
+	platform.targetType, platform.targetID = domain.TargetTenant, tenantID.String()
+	return d.finishInBothTrails(target, c, platform, err, effect)
 }
 
 func (d Deps) saveInitialCredential(ctx context.Context, user domain.User, issuedBy ids.UUID, actor domain.Actor) error {
@@ -92,15 +78,15 @@ func (uc *CreateOnboardingPerson) Execute(ctx context.Context, in CreateOnboardi
 	ctx, span := startSpan(ctx, "create_onboarding_person")
 	defer func() { endSpan(span, err) }()
 
-	op, err := uc.d.startOnboarding(ctx, in.Actor, in.TenantID)
+	target, err := uc.d.startOnboarding(ctx, in.Actor, in.TenantID)
 	if err != nil {
 		return domain.Onboarding{}, err
 	}
 	c := change{actor: in.Actor, action: domain.ActionOnboardingCreated, targetType: domain.TargetUser}
-	user, err := uc.createPerson(op.target, in)
+	user, err := uc.createPerson(target, in)
 	c.targetID = user.ID.String()
 	var credential domain.InitialCredential
-	err = uc.d.finishOnboarding(op, c, err, func(ctx context.Context) error {
+	err = uc.d.finishOnboarding(target, in.TenantID, c, err, func(ctx context.Context) error {
 		credential = domain.InitialCredential{
 			TenantID: user.TenantID, UserID: user.ID, IssuedByTenant: uc.d.Settings.PlatformTenantID, IssuedBySubject: in.Actor.Subject,
 			IssuedAt: uc.d.Clock.Now(), ExpiresAt: user.TemporaryPasswordExpiresAt,
@@ -148,13 +134,13 @@ func (uc *ReissueTemporaryPassword) Execute(ctx context.Context, in OnboardingAc
 	ctx, span := startSpan(ctx, "reissue_temporary_password")
 	defer func() { endSpan(span, err) }()
 
-	op, err := uc.d.startOnboarding(ctx, in.Actor, in.TenantID)
+	target, err := uc.d.startOnboarding(ctx, in.Actor, in.TenantID)
 	if err != nil {
 		return domain.Onboarding{}, err
 	}
 	c := change{actor: in.Actor, action: domain.ActionOnboardingReissued, targetType: domain.TargetUser, targetID: in.UserID.String()}
-	onboarding, err = uc.reissue(op.target, in)
-	err = uc.d.finishOnboarding(op, c, err, func(ctx context.Context) error {
+	onboarding, err = uc.reissue(target, in)
+	err = uc.d.finishOnboarding(target, in.TenantID, c, err, func(ctx context.Context) error {
 		return uc.d.InitialCredentials.SaveInitialCredential(ctx, onboarding.Credential)
 	})
 	if err != nil {
@@ -193,13 +179,13 @@ func (uc *CancelOnboarding) Execute(ctx context.Context, in OnboardingActionInpu
 	ctx, span := startSpan(ctx, "cancel_onboarding")
 	defer func() { endSpan(span, err) }()
 
-	op, err := uc.d.startOnboarding(ctx, in.Actor, in.TenantID)
+	target, err := uc.d.startOnboarding(ctx, in.Actor, in.TenantID)
 	if err != nil {
 		return domain.Onboarding{}, err
 	}
 	c := change{actor: in.Actor, action: domain.ActionOnboardingCancelled, targetType: domain.TargetUser, targetID: in.UserID.String()}
-	onboarding, err = uc.cancel(op.target, in)
-	err = uc.d.finishOnboarding(op, c, err, func(ctx context.Context) error {
+	onboarding, err = uc.cancel(target, in)
+	err = uc.d.finishOnboarding(target, in.TenantID, c, err, func(ctx context.Context) error {
 		if err := uc.d.InitialCredentials.SaveInitialCredential(ctx, onboarding.Credential); err != nil {
 			return err
 		}

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
 	"github.com/kumi-blocks/libs/kumi-auth/go/rotation"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
@@ -72,7 +73,7 @@ func startHarness(t *testing.T) harness {
 	t.Cleanup(pool.Close)
 	store := postgres.NewStore(pgstore.NewDB(pool, pgstore.WithSchema(baseSchema, migrate.Groups[0])))
 	env := identitytest.NewEnv()
-	env.Deps.UoW, env.Deps.Tenants, env.Deps.Audit, env.Deps.Events = store, store, store, store
+	env.Deps.UoW, env.Deps.Tenants, env.Deps.Audit, env.Deps.Events, env.Deps.InitialCredentials = store, store, store, store, store
 	return harness{env: env, store: store, admin: db.AdminURL}
 }
 
@@ -111,7 +112,12 @@ func (h harness) readAudit(t *testing.T, id string) (auditRow, factRow, int) {
 
 func (h harness) listAuditIDs(t *testing.T) []string {
 	t.Helper()
-	ctx := identitytest.WithTenant(context.Background(), identitytest.TenantID)
+	return h.listAuditIDsOf(t, identitytest.TenantID)
+}
+
+func (h harness) listAuditIDsOf(t *testing.T, tenantID ids.UUID) []string {
+	t.Helper()
+	ctx := identitytest.WithTenant(context.Background(), tenantID)
 	entries, err := h.store.ListAudit(ctx, page.Request{Limit: 50})
 	if err != nil {
 		t.Fatal(err)
@@ -144,7 +150,7 @@ func TestEveryAuditEntryIsAlsoAnAuditFactInTheSameTransaction(t *testing.T) {
 	h.env.Directory.Users[adminID] = domain.User{
 		ID: adminID, TenantID: identitytest.TenantID, Username: "admin", Enabled: true, Profiles: []string{domain.ProfileTenantAdmin}, EffectiveScopes: held,
 	}
-	user := domain.Actor{Subject: adminID.String(), ClientID: "acme.console", Channel: domain.ChannelAPI, IP: "10.0.0.1"}
+	user := domain.Actor{Subject: adminID.String(), ClientID: "acme.console", Channel: domain.ChannelAPI, IP: "10.0.0.1", MFA: true}
 	created, err := command.NewCreateUser(h.env.Deps).Execute(ctx, command.CreateUserInput{
 		Actor: user, Username: "maria", Password: "correct horse battery", Profiles: []string{domain.ProfileTenantAdmin},
 	})
@@ -178,6 +184,126 @@ func TestEveryAuditEntryIsAlsoAnAuditFactInTheSameTransaction(t *testing.T) {
 		t.Fatalf("failure: found %d, audit_log = %+v", found, a)
 	}
 	expectFact(t, f, domain.ActionUserCreated, auditfact.ResultFailure, code, cloudevent.Actor{ID: "acme.admin", Type: cloudevent.ActorApp})
+}
+
+// failingAudit refuses the successes of one tenant's trail.
+type failingAudit struct {
+	domain.AuditRepository
+	tenantID ids.UUID
+}
+
+var errTrailDown = errors.New("trail down")
+
+func (a failingAudit) RecordAudit(ctx context.Context, entry domain.AuditEntry) error {
+	if entry.TenantID == a.tenantID && entry.Result == domain.ResultSuccess {
+		return errTrailDown
+	}
+	return a.AuditRepository.RecordAudit(ctx, entry)
+}
+
+// TestOnboardingWritesBothTrailsInOneTransaction follows ADR 41 section 7, under the row level security of each tenant:
+// one transaction wrote the credential and the two entries, and only the customer's fact says an operator acted.
+func TestOnboardingWritesBothTrailsInOneTransaction(t *testing.T) {
+	h := startHarness(t)
+	if err := command.NewProvisionTenant(h.env.Deps).Execute(context.Background(), identitytest.TenantID); err != nil {
+		t.Fatal(err)
+	}
+	operator := domain.Actor{
+		Subject: ids.NewV7().String(), ClientID: "platform.console", TenantID: identitytest.PlatformID, Channel: domain.ChannelAPI, MFA: true,
+	}
+	onboard := func(username string) error {
+		_, err := command.NewCreateOnboardingPerson(h.env.Deps).Execute(identitytest.WithTenant(context.Background(), identitytest.PlatformID),
+			command.CreateOnboardingPersonInput{
+				Actor: operator, TenantID: identitytest.TenantID, Username: username, Email: username + "@acme.test", Profile: domain.ProfileTenantAdmin,
+			})
+		return err
+	}
+	if err := onboard("bia"); err != nil {
+		t.Fatal(err)
+	}
+	own, platform := h.listAuditIDsOf(t, identitytest.TenantID)[0], h.listAuditIDsOf(t, identitytest.PlatformID)[0]
+	for id, byOperator := range map[string]bool{own: true, platform: false} {
+		_, f, found := h.readAudit(t, id)
+		if found != 2 {
+			t.Fatalf("entry %s: found %d", id, found)
+		}
+		expectFact(t, f, domain.ActionOnboardingCreated, auditfact.ResultSuccess, "", cloudevent.Actor{ID: operator.Subject, Type: cloudevent.ActorUser})
+		if (f.headers[cloudevent.HeaderOperator] == cloudevent.OperatorValue) != byOperator || (f.fact.Operator != nil) != byOperator {
+			t.Errorf("by operator = %v: headers = %v, operator = %+v", byOperator, f.headers, f.fact.Operator)
+		}
+		if byOperator && *f.fact.Operator != (auditfact.Operator{ID: operator.Subject, Role: auditfact.RoleKumiOperator, MFA: true}) {
+			t.Errorf("operator = %+v", f.fact.Operator)
+		}
+	}
+	if n := h.countTransactions(t, own, platform); n != 1 {
+		t.Fatalf("the two entries and the credential came from %d transactions", n)
+	}
+
+	h.env.Deps.Audit = failingAudit{AuditRepository: h.store, tenantID: identitytest.PlatformID}
+	if err := onboard("caio"); !errors.Is(err, errTrailDown) {
+		t.Fatalf("err = %v", err)
+	}
+	credentials, err := h.store.ListInitialCredentials(identitytest.WithTenant(context.Background(), identitytest.TenantID), identitytest.PlatformID, page.Request{Limit: 10})
+	if err != nil || len(credentials) != 1 {
+		t.Fatalf("credentials = %+v, %v", credentials, err)
+	}
+	for _, tenantID := range []ids.UUID{identitytest.TenantID, identitytest.PlatformID} {
+		if a, _, found := h.readAudit(t, h.listAuditIDsOf(t, tenantID)[0]); found != 2 || a.result != string(domain.ResultFailure) {
+			t.Errorf("last entry of %s: found %d, %+v", tenantID, found, a)
+		}
+	}
+}
+
+// TestATransactionWritesOnlyInTheTenantOfItsContext keeps the row level security while one transaction visits another
+// tenant: an entry of a tenant that is not the current one is refused, and the first tenant is back afterwards.
+func TestATransactionWritesOnlyInTheTenantOfItsContext(t *testing.T) {
+	h := startHarness(t)
+	ctx := identitytest.WithTenant(context.Background(), identitytest.TenantID)
+	build := func(tenantID ids.UUID) domain.AuditEntry {
+		return domain.AuditEntry{
+			ID: ids.NewV7(), TenantID: tenantID, Actor: domain.BuildSystemActor(domain.SubjectKagi, domain.ChannelWorker),
+			Action: domain.ActionTenantProvisioned, TargetType: domain.TargetTenant, TargetID: tenantID.String(),
+			Result: domain.ResultSuccess, CreatedAt: identitytest.Start,
+		}
+	}
+	err := h.store.RunInTx(ctx, func(ctx context.Context) error {
+		platform := identitytest.WithTenant(ctx, identitytest.PlatformID)
+		if err := h.store.RunInTx(platform, func(ctx context.Context) error { return h.store.RecordAudit(ctx, build(identitytest.PlatformID)) }); err != nil {
+			return err
+		}
+		return h.store.RecordAudit(ctx, build(identitytest.TenantID))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if own, platform := h.listAuditIDsOf(t, identitytest.TenantID), h.listAuditIDsOf(t, identitytest.PlatformID); len(own) != 1 || len(platform) != 1 {
+		t.Fatalf("own = %v, platform = %v", own, platform)
+	}
+	err = h.store.RunInTx(ctx, func(ctx context.Context) error {
+		return h.store.RecordAudit(identitytest.WithTenant(ctx, identitytest.PlatformID), build(identitytest.PlatformID))
+	})
+	var refused *pgconn.PgError
+	if !errors.As(err, &refused) || refused.Code != "42501" {
+		t.Fatalf("an entry of another tenant = %v", err)
+	}
+}
+
+func (h harness) countTransactions(t *testing.T, auditIDs ...string) int {
+	t.Helper()
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, h.admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	schema := migrate.BuildSchemaName(baseSchema, migrate.Groups[0])
+	var n int
+	err = conn.QueryRow(ctx, "SELECT count(DISTINCT tx) FROM (SELECT xmin::text AS tx FROM "+schema+".audit_log WHERE id::text = ANY($1) "+
+		"UNION ALL SELECT xmin::text FROM "+schema+".initial_credentials) writes", auditIDs).Scan(&n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
 }
 
 func TestARolledBackChangeLeavesNeitherTheEntryNorTheFact(t *testing.T) {

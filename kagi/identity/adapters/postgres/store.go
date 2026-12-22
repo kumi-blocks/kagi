@@ -2,10 +2,14 @@ package postgres
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/kumi-blocks/libs/kumi-core/go/errs"
+	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 	pgstore "github.com/kumi-blocks/libs/kumi-store/go/postgres"
+	"github.com/kumi-blocks/libs/kumi-tenancy/go/tenancy"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
@@ -18,6 +22,12 @@ const instrumentationName = "github.com/kumi-blocks/kagi/kagi/identity/adapters/
 var tracer = otel.Tracer(instrumentationName)
 
 type txKey struct{}
+
+// scopedTx is the open transaction and the tenant its row level security lets through.
+type scopedTx struct {
+	tx       pgx.Tx
+	tenantID ids.UUID
+}
 
 type Store struct {
 	db *pgstore.DB
@@ -36,13 +46,40 @@ func NewStore(db *pgstore.DB) *Store {
 	return &Store{db: db}
 }
 
+// RunInTx joins the transaction of ctx when it has one. When ctx is of another tenant, fn runs in that transaction
+// under this other tenant's row level security, so one transaction writes in the trails of two tenants (ADR 41
+// section 7).
 func (s *Store) RunInTx(ctx context.Context, fn func(ctx context.Context) error) error {
-	if _, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
-		return fn(ctx)
+	tenant, err := tenancy.Require(ctx)
+	if err != nil {
+		return err
 	}
-	return s.db.InTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
-		return fn(context.WithValue(ctx, txKey{}, tx))
-	})
+	current, ok := ctx.Value(txKey{}).(scopedTx)
+	switch {
+	case !ok:
+		return s.db.InTx(ctx, func(ctx context.Context, tx pgx.Tx) error {
+			return fn(context.WithValue(ctx, txKey{}, scopedTx{tx: tx, tenantID: tenant.ID}))
+		})
+	case current.tenantID == tenant.ID:
+		return fn(ctx)
+	default:
+		return runAsTenant(ctx, current, tenant.ID, fn)
+	}
+}
+
+func runAsTenant(ctx context.Context, current scopedTx, tenantID ids.UUID, fn func(ctx context.Context) error) error {
+	if err := setTenant(ctx, current.tx, tenantID); err != nil {
+		return err
+	}
+	err := fn(context.WithValue(ctx, txKey{}, scopedTx{tx: current.tx, tenantID: tenantID}))
+	return errors.Join(err, setTenant(ctx, current.tx, current.tenantID))
+}
+
+func setTenant(ctx context.Context, tx pgx.Tx, tenantID ids.UUID) error {
+	if _, err := tx.Exec(ctx, "SELECT set_config('kumi.tenant_id', $1, true)", tenantID.String()); err != nil {
+		return fmt.Errorf("identity: set tenant scope: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) runOperation(ctx context.Context, operation string, fn func(ctx context.Context, tx pgx.Tx) error) error {
@@ -61,8 +98,8 @@ func (s *Store) runOperation(ctx context.Context, operation string, fn func(ctx 
 }
 
 func (s *Store) runWithTx(ctx context.Context, fn func(ctx context.Context, tx pgx.Tx) error) error {
-	if tx, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
-		return fn(ctx, tx)
+	if current, ok := ctx.Value(txKey{}).(scopedTx); ok {
+		return fn(ctx, current.tx)
 	}
 	return s.db.InTx(ctx, fn, pgstore.WithReadOnly())
 }

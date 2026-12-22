@@ -111,6 +111,10 @@ func (d Deps) WithTenant(ctx context.Context, tenantID ids.UUID) context.Context
 
 func (d Deps) isPlatform(tenantID ids.UUID) bool { return tenantID == d.Settings.PlatformTenantID }
 
+func (d Deps) isOperatorAct(actor domain.Actor, tenantID ids.UUID) bool {
+	return d.isPlatform(actor.TenantID) && !d.isPlatform(tenantID)
+}
+
 // checkGrant refuses to grant, in the tenant, a platform-only scope outside the platform tenant or a scope the actor
 // does not hold (ADR 26). added are the scopes the change gives that the target did not have; a worker or an event
 // acts for Kagi and holds every scope.
@@ -201,16 +205,52 @@ func (d Deps) finish(ctx context.Context, c change, err error, effect func(ctx c
 }
 
 func (d Deps) recordFailure(ctx context.Context, c change, cause error) {
-	code := errs.Internal.Code
-	if e, ok := errs.As(cause); ok {
-		code = e.Code()
-	}
 	err := d.UoW.RunInTx(ctx, func(ctx context.Context) error {
-		return d.recordAudit(ctx, c, domain.ResultFailure, string(code))
+		return d.recordAudit(ctx, c, domain.ResultFailure, readErrorCode(cause))
 	})
 	if err != nil {
 		d.Logger.WarnContext(ctx, "audit of failed change not recorded", "action", c.action, "error", err)
 	}
+}
+
+func readErrorCode(cause error) string {
+	if e, ok := errs.As(cause); ok {
+		return string(e.Code())
+	}
+	return string(errs.Internal.Code)
+}
+
+// finishInBothTrails is finish for a platform operation on a customer tenant, the tenant of ctx: own goes to that
+// tenant's trail and platform to the platform's, in one transaction with the effect (ADR 41 section 7). A failure,
+// the effect's included, also goes to both.
+func (d Deps) finishInBothTrails(ctx context.Context, own, platform change, err error, effect func(ctx context.Context) error) error {
+	if err == nil {
+		err = d.UoW.RunInTx(ctx, func(ctx context.Context) error {
+			if err := effect(ctx); err != nil {
+				return err
+			}
+			return d.recordInBothTrails(ctx, own, platform, domain.ResultSuccess, "")
+		})
+	}
+	if err == nil {
+		return nil
+	}
+	auditErr := d.UoW.RunInTx(ctx, func(ctx context.Context) error {
+		return d.recordInBothTrails(ctx, own, platform, domain.ResultFailure, readErrorCode(err))
+	})
+	if auditErr != nil {
+		d.Logger.WarnContext(ctx, "audit of failed change not recorded", "action", own.action, "error", auditErr)
+	}
+	return err
+}
+
+func (d Deps) recordInBothTrails(ctx context.Context, own, platform change, result domain.Result, code string) error {
+	if err := d.recordAudit(ctx, own, result, code); err != nil {
+		return err
+	}
+	return d.UoW.RunInTx(d.WithTenant(ctx, d.Settings.PlatformTenantID), func(ctx context.Context) error {
+		return d.recordAudit(ctx, platform, result, code)
+	})
 }
 
 func (d Deps) recordAudit(ctx context.Context, c change, result domain.Result, code string) error {
@@ -232,6 +272,7 @@ func (d Deps) recordAudit(ctx context.Context, c change, result domain.Result, c
 		Result:     result,
 		ErrorCode:  code,
 		Details:    c.details,
+		ByOperator: d.isOperatorAct(c.actor, tenantID),
 		CreatedAt:  d.Clock.Now(),
 	})
 }
