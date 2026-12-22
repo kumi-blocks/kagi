@@ -98,8 +98,8 @@ func (r registrar) registerIdentityDomains() {
 	register(r, operation{
 		id: "releaseTenantDomain", method: http.MethodPost, path: "/v1/tenants/{tenant_id}/identity-domains/{domain}/release",
 		summary: "Release the email domain of a tenant",
-		description: "Platform tenant only, for a dispute the support settles: the tenant loses its claim, and both audit logs record it. " +
-			stepUpDescription,
+		description: "For a dispute the support settles: the tenant loses its claim, and both audit logs record it. Only a person of " +
+			"the platform tenant, with a token that proves MFA (amr mfa); an app is refused.",
 		tag: tagTenants, scope: "kagi:tenants:write", surface: surfaceWrite, status: http.StatusNoContent,
 		errors: []errs.Definition{errcodes.MFARequired, errs.NotFound},
 	}, func(ctx context.Context, in *releaseDomainInput) (*noContent, error) {

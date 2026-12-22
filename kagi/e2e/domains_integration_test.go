@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/kumi-blocks/libs/kumi-core/go/errs"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
 
 	"github.com/kumi-blocks/kagi/kagi/identity/adapters/dns/dnstest"
@@ -26,11 +27,12 @@ type problemCode struct {
 
 // TestTenantsProveTheirEmailDomainsThroughDNS runs ADR 34 point 6 on the fork's binary, with KAGI_DNS_SERVER on a DNS
 // server of the test: the TXT record verifies the claim, a public domain is refused, the second tenant to verify the
-// domain gets domain_taken, the platform releases it, and the audit fact of the release is published in the tenant that lost the domain.
+// domain gets domain_taken, a person of the platform releases it, an app does not, and the audit fact of the release is published in the tenant that lost the domain.
 func TestTenantsProveTheirEmailDomainsThroughDNS(t *testing.T) {
 	ctx := context.Background()
 	dnsServer := dnstest.Start(t)
-	f := startForkWith(t, ctx, forkOptions{env: []string{"KAGI_DNS_SERVER=" + dnsServer.Addr}})
+	bff := startConsoleBFF(t)
+	f := startForkWith(t, ctx, forkOptions{env: []string{"KAGI_DNS_SERVER=" + dnsServer.Addr, "KAGI_CONSOLE_JWKS_URI=" + bff.jwks}})
 	platformToken := waitForToken(t, f.idp, f.platform.String()+".admin", platformSecret, "kagi:tenants:write")
 	tokenA, tenantA := startDomainAdmin(t, f)
 	tokenB, _ := startDomainAdmin(t, f)
@@ -65,8 +67,16 @@ func TestTenantsProveTheirEmailDomainsThroughDNS(t *testing.T) {
 		t.Fatalf("second tenant = %+v", taken)
 	}
 
-	callAPI(t, f.api, platformToken, http.MethodPost, "/v1/tenants/"+tenantA.String()+"/identity-domains/acme.test/release", "", http.StatusNoContent, nil)
-	checkAuditFact(t, f, tenantA, domain.ActionDomainReleased, readEventActor(t, f, platformToken))
+	release := "/v1/tenants/" + tenantA.String() + "/identity-domains/acme.test/release"
+	var app problemCode
+	callAPI(t, f.api, platformToken, http.MethodPost, release, "", http.StatusForbidden, &app)
+	if app.Code != string(errs.InsufficientScope.Code) {
+		t.Fatalf("release by an app = %+v", app)
+	}
+	waitForLog(t, f, backfilledLine)
+	operator := openKagiAPI(t, f, bff, signInWithTOTP(t, f, bff, bootstrapEmail, bootstrapPass))
+	callKagiAs(t, f, operator, http.MethodPost, release, "", http.StatusNoContent, nil)
+	checkAuditFactBy(t, f, tenantA, domain.ActionDomainReleased, readEventActor(t, f, operator.token), true)
 	var listA struct {
 		Data []identityDomain `json:"data"`
 	}

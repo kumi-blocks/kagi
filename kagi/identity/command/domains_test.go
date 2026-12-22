@@ -158,6 +158,21 @@ func TestThePlatformReleasesATenantsDomain(t *testing.T) {
 	if err := release.Execute(platformCtx(), command.ReleaseTenantDomainInput{Actor: withoutMFA(operator), TenantID: identitytest.TenantID, Domain: "acme.com"}); !errs.HasCode(err, domain.ErrMFARequired) {
 		t.Fatalf("without mfa = %v", err)
 	}
+	checkLastAudit(t, env, identitytest.PlatformID, domain.ActionDomainReleased, domain.ResultFailure, string(domain.ErrMFARequired.Code))
+	platformAdmin := kanri
+	platformAdmin.Subject = identitytest.PlatformID.String() + "." + domain.AdminAppID
+	platformAdmin.ClientID = platformAdmin.Subject
+	for name, app := range map[string]domain.Actor{"the Kanri's app": kanri, "the platform's admin app": platformAdmin} {
+		if err := release.Execute(platformCtx(), command.ReleaseTenantDomainInput{Actor: app, TenantID: identitytest.TenantID, Domain: "acme.com"}); !errs.HasCode(err, errs.InsufficientScope) {
+			t.Fatalf("%s = %v", name, err)
+		}
+		if last := checkLastAudit(t, env, identitytest.PlatformID, domain.ActionDomainReleased, domain.ResultFailure, string(errs.InsufficientScope.Code)); last.Actor != app {
+			t.Fatalf("%s: audit = %+v", name, last)
+		}
+	}
+	if _, err := env.Store.FindTenantDomain(tenantCtx(), "acme.com"); err != nil {
+		t.Fatalf("after the refusals = %v", err)
+	}
 	audits := len(env.Store.Audit)
 	if err := release.Execute(platformCtx(), in); err != nil {
 		t.Fatal(err)

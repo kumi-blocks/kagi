@@ -13957,7 +13957,7 @@ paths:
       x-kumi-surface: write
   /v1/tenants/{tenant_id}/identity-domains/{domain}/release:
     post:
-      description: "Platform tenant only, for a dispute the support settles: the tenant loses its claim, and both audit logs record it. Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes."
+      description: "For a dispute the support settles: the tenant loses its claim, and both audit logs record it. Only a person of the platform tenant, with a token that proves MFA (amr mfa); an app is refused."
       operationId: releaseTenantDomain
       parameters:
         - description: Tenant that loses the domain
