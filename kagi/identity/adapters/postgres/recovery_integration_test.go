@@ -52,7 +52,7 @@ func TestARecoveryIsFoundByItsTokenAndByItsTenantOnly(t *testing.T) {
 	if err != nil || found.ID != recovery.ID || found.CancelledAt == nil || !found.UsableAt.Equal(recovery.UsableAt) {
 		t.Fatalf("by the token = %+v, %v", found, err)
 	}
-	if err = h.store.DeleteRecoveryContact(own); err != nil {
+	if err = h.store.RunInTx(own, h.store.DeleteRecoveryContact); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = h.store.FindRecoveryContact(own); !errs.HasCode(err, errs.NotFound) {
