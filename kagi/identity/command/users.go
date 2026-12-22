@@ -54,6 +54,9 @@ func (uc *CreateUser) createUser(ctx context.Context, in CreateUserInput) (domai
 	if err != nil {
 		return domain.User{}, err
 	}
+	if err = uc.d.checkStepUp(ctx, tenantID, in.Actor); err != nil {
+		return domain.User{}, err
+	}
 	if in.InitialCredential == InitialCredentialSSO {
 		if in.Password, err = uc.drawUnusablePassword(ctx, tenantID, in); err != nil {
 			return domain.User{}, err
@@ -164,7 +167,14 @@ func (uc *UpdateUserAccess) Execute(ctx context.Context, in UpdateUserAccessInpu
 }
 
 func (uc *UpdateUserAccess) updateAccess(ctx context.Context, in UpdateUserAccessInput) (domain.User, error) {
-	user, err := findUser(ctx, uc.d, in.UserID)
+	tenantID, err := readTenantID(ctx)
+	if err != nil {
+		return domain.User{}, err
+	}
+	if err = uc.d.checkStepUp(ctx, tenantID, in.Actor); err != nil {
+		return domain.User{}, err
+	}
+	user, err := uc.d.Directory.FindUser(ctx, tenantID, in.UserID)
 	if err != nil {
 		return domain.User{}, err
 	}
@@ -271,10 +281,15 @@ func (uc *ResetUserMFA) Execute(ctx context.Context, in UserActionInput) (user d
 	defer func() { endSpan(span, err) }()
 
 	c := change{actor: in.Actor, action: domain.ActionUserMFAReset, targetType: domain.TargetUser, targetID: in.UserID.String()}
-	if in.Actor.Subject == in.UserID.String() {
+	tenantID, err := readTenantID(ctx)
+	if err == nil && in.Actor.Subject == in.UserID.String() {
 		err = errs.New(domain.ErrSelfMfaReset, "an admin cannot reset its own MFA")
-	} else {
-		user, err = findUser(ctx, uc.d, in.UserID)
+	}
+	if err == nil {
+		err = uc.d.checkStepUp(ctx, tenantID, in.Actor)
+	}
+	if err == nil {
+		user, err = uc.d.Directory.FindUser(ctx, tenantID, in.UserID)
 	}
 	if err == nil {
 		err = uc.d.Directory.ResetUserMFA(ctx, user)

@@ -16,7 +16,7 @@ const (
 
 func TestMessagingAPI(t *testing.T) {
 	s := newServer(t)
-	token := s.sign(identitytest.TenantID, adminSubject, allScopes...)
+	token := s.signMFA(identitytest.TenantID, adminSubject, allScopes...)
 
 	s.call("GET", "/v1/messaging/email", "", token).expect(t, 404, "KUMI-0005")
 	s.call("PUT", "/v1/messaging/email", `{"host":"smtp.acme.test","port":0,"from_address":"x","tls":"none"}`, token).expect(t, 400, "KUMI-0001")
@@ -51,7 +51,7 @@ func TestMessagingAPI(t *testing.T) {
 
 func TestPasswordRecoveryAPI(t *testing.T) {
 	s := newServer(t)
-	token := s.sign(identitytest.TenantID, adminSubject, allScopes...)
+	token := s.signMFA(identitytest.TenantID, adminSubject, allScopes...)
 
 	if s.call("GET", "/v1/password-recovery", "", token).expect(t, 200, "").body["enabled"] != false {
 		t.Fatal("recovery starts on")
@@ -71,7 +71,7 @@ func TestPasswordRecoveryAPI(t *testing.T) {
 
 func TestPasswordPolicyAPI(t *testing.T) {
 	s := newServer(t)
-	token := s.sign(identitytest.TenantID, adminSubject, allScopes...)
+	token := s.signMFA(identitytest.TenantID, adminSubject, allScopes...)
 
 	if got := s.call("GET", "/v1/password-policy", "", token).expect(t, 200, "").body["min_length"]; got != float64(12) {
 		t.Fatalf("min_length = %v", got)
@@ -109,7 +109,7 @@ func TestBrandingAPI(t *testing.T) {
 func TestSystemSettingsAPI(t *testing.T) {
 	s := newServer(t)
 	anyone := s.sign(identitytest.TenantID, "reader")
-	write := s.sign(identitytest.TenantID, adminSubject, "kagi:policies:write")
+	write := s.signMFA(identitytest.TenantID, adminSubject, "kagi:policies:write")
 
 	if got := s.call("GET", "/v1/system-settings", "", anyone).expect(t, 200, ""); got.body["time_zone"] != "America/Sao_Paulo" {
 		t.Fatalf("default = %v", got.body)
@@ -128,7 +128,7 @@ func TestSystemSettingsAPI(t *testing.T) {
 
 func TestLoginSettingsStayInTheirTenant(t *testing.T) {
 	s := newServer(t)
-	tenant := s.sign(identitytest.TenantID, adminSubject, allScopes...)
+	tenant := s.signMFA(identitytest.TenantID, adminSubject, allScopes...)
 	other := s.sign(identitytest.PlatformID, operatorSubject, allScopes...)
 	s.env.Mailer.Sends = true
 
@@ -158,8 +158,8 @@ func TestLoginSettingsStayInTheirTenant(t *testing.T) {
 
 func TestSigningKeysAPI(t *testing.T) {
 	s := newServer(t)
-	operator := s.sign(identitytest.PlatformID, operatorSubject, "kagi:keys:read", "kagi:keys:write")
-	tenantAdmin := s.sign(identitytest.TenantID, adminSubject, allScopes...)
+	operator := s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:keys:read", "kagi:keys:write")
+	tenantAdmin := s.signMFA(identitytest.TenantID, adminSubject, allScopes...)
 
 	before := s.call("GET", "/v1/keys", "", operator).expect(t, 200, "").body["data"].([]any)
 	rotated := s.call("POST", "/v1/keys/rotate", "", operator).expect(t, 202, "")
@@ -176,7 +176,7 @@ func TestSigningKeysAPI(t *testing.T) {
 func TestRotatingALocalKeyProviderIsRefused(t *testing.T) {
 	fake := keystest.New()
 	s := newServerWith(t, rejectingSigner{Fake: fake})
-	operator := s.sign(identitytest.PlatformID, operatorSubject, "kagi:keys:write")
+	operator := s.signMFA(identitytest.PlatformID, operatorSubject, "kagi:keys:write")
 
 	s.call("POST", "/v1/keys/rotate", "", operator).expect(t, 409, "KAGI-0007")
 }

@@ -24,16 +24,20 @@ func (uc *CreateIdentityProvider) Execute(ctx context.Context, in IdentityProvid
 	defer func() { endSpan(span, err) }()
 
 	c := change{actor: in.Actor, action: domain.ActionProviderCreated, targetType: domain.TargetIdentityProvider, targetID: in.Provider.Name}
-	provider, err = uc.createProvider(ctx, in.Provider)
+	provider, err = uc.createProvider(ctx, in)
 	return provider, uc.d.finish(ctx, c, err, nil)
 }
 
-func (uc *CreateIdentityProvider) createProvider(ctx context.Context, provider domain.IdentityProvider) (domain.IdentityProvider, error) {
+func (uc *CreateIdentityProvider) createProvider(ctx context.Context, in IdentityProviderInput) (domain.IdentityProvider, error) {
 	tenantID, err := readTenantID(ctx)
 	if err != nil {
 		return domain.IdentityProvider{}, err
 	}
-	if provider, err = discoverEndpoints(ctx, uc.d, provider, true); err != nil {
+	if err = uc.d.checkStepUp(ctx, tenantID, in.Actor); err != nil {
+		return domain.IdentityProvider{}, err
+	}
+	provider, err := discoverEndpoints(ctx, uc.d, in.Provider, true)
+	if err != nil {
 		return domain.IdentityProvider{}, err
 	}
 	provider.TenantID = tenantID
@@ -60,7 +64,7 @@ func (uc *ReplaceIdentityProvider) Execute(ctx context.Context, in IdentityProvi
 	defer func() { endSpan(span, err) }()
 
 	c := change{actor: in.Actor, action: domain.ActionProviderUpdated, targetType: domain.TargetIdentityProvider, targetID: in.Provider.Name}
-	current, err := findProvider(ctx, uc.d, in.Provider.Name)
+	current, err := findProviderForChange(ctx, uc.d, in.Actor, in.Provider.Name)
 	if err == nil {
 		provider, err = discoverEndpoints(ctx, uc.d, in.Provider, false)
 	}
@@ -90,7 +94,7 @@ func (uc *DeleteIdentityProvider) Execute(ctx context.Context, in DeleteIdentity
 	defer func() { endSpan(span, err) }()
 
 	c := change{actor: in.Actor, action: domain.ActionProviderDeleted, targetType: domain.TargetIdentityProvider, targetID: in.Name}
-	provider, err := findProvider(ctx, uc.d, in.Name)
+	provider, err := findProviderForChange(ctx, uc.d, in.Actor, in.Name)
 	if err == nil {
 		err = attachProvider(ctx, uc.d, provider, false)
 	}
@@ -127,9 +131,13 @@ func discoverEndpoints(ctx context.Context, d Deps, provider domain.IdentityProv
 	return provider, nil
 }
 
-func findProvider(ctx context.Context, d Deps, name string) (domain.IdentityProvider, error) {
+// findProviderForChange answers the provider of a change the second factor protects.
+func findProviderForChange(ctx context.Context, d Deps, actor domain.Actor, name string) (domain.IdentityProvider, error) {
 	tenantID, err := readTenantID(ctx)
 	if err != nil {
+		return domain.IdentityProvider{}, err
+	}
+	if err = d.checkStepUp(ctx, tenantID, actor); err != nil {
 		return domain.IdentityProvider{}, err
 	}
 	return d.Directory.FindIdentityProvider(ctx, tenantID, name)

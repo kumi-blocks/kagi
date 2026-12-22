@@ -15,14 +15,14 @@ import (
 	"github.com/kumi-blocks/kagi/kagi/identity/identitytest"
 )
 
-func withMFA(actor domain.Actor) domain.Actor {
-	actor.MFA = true
+func withoutMFA(actor domain.Actor) domain.Actor {
+	actor.MFA = false
 	return actor
 }
 
 func createProfile(t *testing.T, env identitytest.Env, name string, scopes ...string) domain.TenantProfile {
 	t.Helper()
-	p, err := command.NewCreateProfile(env.Deps).Execute(tenantCtx(), command.ProfileInput{Actor: withMFA(admin), Name: name, Description: "ops", Scopes: scopes})
+	p, err := command.NewCreateProfile(env.Deps).Execute(tenantCtx(), command.ProfileInput{Actor: admin, Name: name, Description: "ops", Scopes: scopes})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,14 +50,14 @@ func TestCreateProfileRefusals(t *testing.T) {
 		in   command.ProfileInput
 		code errs.Definition
 	}{
-		"bad name":       {command.ProfileInput{Actor: withMFA(admin), Name: "Ops Team", Scopes: []string{"kura:ledgers:read"}}, errs.ValidationFailed},
-		"system name":    {command.ProfileInput{Actor: withMFA(admin), Name: "viewer", Scopes: []string{"kura:ledgers:read"}}, errs.Conflict},
-		"no scope":       {command.ProfileInput{Actor: withMFA(admin), Name: "empty"}, errs.ValidationFailed},
-		"unknown scope":  {command.ProfileInput{Actor: withMFA(admin), Name: "ops", Scopes: []string{"kagi:roles:read"}}, domain.ErrScopeNotInCatalog},
-		"platform scope": {command.ProfileInput{Actor: withMFA(admin), Name: "ops", Scopes: []string{"kanri:tenants:read"}}, domain.ErrScopePlatformOnly},
-		"baseline scope": {command.ProfileInput{Actor: withMFA(admin), Name: "ops", Scopes: []string{"kura:ledgers:read", "kanri:tenant:read"}}, errs.ValidationFailed},
-		"no mfa":         {command.ProfileInput{Actor: admin, Name: "ops", Scopes: []string{"kura:ledgers:read"}}, domain.ErrMFARequired},
-		"not held":       {command.ProfileInput{Actor: withMFA(seedSupport(env)), Name: "ops", Scopes: []string{"kura:transactions:write"}}, domain.ErrScopeNotHeld},
+		"bad name":       {command.ProfileInput{Actor: admin, Name: "Ops Team", Scopes: []string{"kura:ledgers:read"}}, errs.ValidationFailed},
+		"system name":    {command.ProfileInput{Actor: admin, Name: "viewer", Scopes: []string{"kura:ledgers:read"}}, errs.Conflict},
+		"no scope":       {command.ProfileInput{Actor: admin, Name: "empty"}, errs.ValidationFailed},
+		"unknown scope":  {command.ProfileInput{Actor: admin, Name: "ops", Scopes: []string{"kagi:roles:read"}}, domain.ErrScopeNotInCatalog},
+		"platform scope": {command.ProfileInput{Actor: admin, Name: "ops", Scopes: []string{"kanri:tenants:read"}}, domain.ErrScopePlatformOnly},
+		"baseline scope": {command.ProfileInput{Actor: admin, Name: "ops", Scopes: []string{"kura:ledgers:read", "kanri:tenant:read"}}, errs.ValidationFailed},
+		"no mfa":         {command.ProfileInput{Actor: withoutMFA(admin), Name: "ops", Scopes: []string{"kura:ledgers:read"}}, domain.ErrMFARequired},
+		"not held":       {command.ProfileInput{Actor: seedSupport(env), Name: "ops", Scopes: []string{"kura:transactions:write"}}, domain.ErrScopeNotHeld},
 	}
 	for name, c := range cases {
 		if _, err := uc.Execute(tenantCtx(), c.in); !errs.HasCode(err, c.code) {
@@ -76,11 +76,11 @@ func TestProfilesTakeOnlyContractedProducts(t *testing.T) {
 	env.Store.Tenants[identitytest.TenantID] = domain.Tenant{ID: identitytest.TenantID, Status: domain.StatusActive, Products: []string{"kura"}, Version: 3}
 	uc := command.NewCreateProfile(env.Deps)
 
-	_, err := uc.Execute(tenantCtx(), command.ProfileInput{Actor: withMFA(admin), Name: "events", Scopes: []string{"nagare:events:read"}})
+	_, err := uc.Execute(tenantCtx(), command.ProfileInput{Actor: admin, Name: "events", Scopes: []string{"nagare:events:read"}})
 	if !errs.HasCode(err, errs.ModuleNotContracted) {
 		t.Fatalf("uncontracted product = %v", err)
 	}
-	if _, err = uc.Execute(tenantCtx(), command.ProfileInput{Actor: withMFA(admin), Name: "ops", Scopes: []string{"kura:ledgers:read", "kagi:users:read"}}); err != nil {
+	if _, err = uc.Execute(tenantCtx(), command.ProfileInput{Actor: admin, Name: "ops", Scopes: []string{"kura:ledgers:read", "kagi:users:read"}}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -90,7 +90,7 @@ func TestCreateProfileStopsAtTheLimit(t *testing.T) {
 	env.Deps.Settings.MaxProfiles = 2
 	createProfile(t, env, "one", "kura:ledgers:read")
 	createProfile(t, env, "two", "kura:ledgers:read")
-	_, err := command.NewCreateProfile(env.Deps).Execute(tenantCtx(), command.ProfileInput{Actor: withMFA(admin), Name: "three", Scopes: []string{"kura:ledgers:read"}})
+	_, err := command.NewCreateProfile(env.Deps).Execute(tenantCtx(), command.ProfileInput{Actor: admin, Name: "three", Scopes: []string{"kura:ledgers:read"}})
 	if !errs.HasCode(err, errs.QuotaExceeded) {
 		t.Fatalf("over the limit = %v", err)
 	}
@@ -109,7 +109,7 @@ func TestPeopleGetATenantProfileAndItsChanges(t *testing.T) {
 		t.Fatalf("effective = %v", user.EffectiveScopes)
 	}
 
-	p, err := command.NewReplaceProfile(env.Deps).Execute(tenantCtx(), command.ProfileInput{Actor: withMFA(admin), Name: "ops", Scopes: []string{"kura:accounts:read"}})
+	p, err := command.NewReplaceProfile(env.Deps).Execute(tenantCtx(), command.ProfileInput{Actor: admin, Name: "ops", Scopes: []string{"kura:accounts:read"}})
 	if err != nil || p.RecomputePending {
 		t.Fatalf("replace = %+v, %v", p, err)
 	}
@@ -119,7 +119,7 @@ func TestPeopleGetATenantProfileAndItsChanges(t *testing.T) {
 	if env.Directory.Profiles[identitytest.TenantID]["ops"].RecomputePending {
 		t.Fatal("pending mark left after the recompute")
 	}
-	if _, err = command.NewReplaceProfile(env.Deps).Execute(tenantCtx(), command.ProfileInput{Actor: withMFA(admin), Name: "tenant-admin", Scopes: []string{"kura:accounts:read"}}); !errs.HasCode(err, errs.Conflict) {
+	if _, err = command.NewReplaceProfile(env.Deps).Execute(tenantCtx(), command.ProfileInput{Actor: admin, Name: "tenant-admin", Scopes: []string{"kura:accounts:read"}}); !errs.HasCode(err, errs.Conflict) {
 		t.Fatalf("replace a system profile = %v", err)
 	}
 }
@@ -132,7 +132,7 @@ func TestAFailedRecomputeStaysPendingUntilTheWorker(t *testing.T) {
 	env.Directory.Users[userID] = domain.User{ID: userID, TenantID: identitytest.TenantID, Username: "ana", Enabled: true, Profiles: []string{"ops"}, EffectiveScopes: []string{"kura:ledgers:read"}}
 
 	env.Directory.Fail("UpdateUserAccess", errors.New("directory down"))
-	if _, err := command.NewReplaceProfile(env.Deps).Execute(tenantCtx(), command.ProfileInput{Actor: withMFA(admin), Name: "ops", Scopes: []string{"kura:accounts:read"}}); err != nil {
+	if _, err := command.NewReplaceProfile(env.Deps).Execute(tenantCtx(), command.ProfileInput{Actor: admin, Name: "ops", Scopes: []string{"kura:accounts:read"}}); err != nil {
 		t.Fatalf("the change is saved even when the recompute fails: %v", err)
 	}
 	if !env.Directory.Profiles[identitytest.TenantID]["ops"].RecomputePending {
@@ -155,7 +155,7 @@ func TestDeleteProfileRefusesOneInUse(t *testing.T) {
 	}
 	uc := command.NewDeleteProfile(env.Deps)
 
-	err := uc.Execute(tenantCtx(), command.DeleteProfileInput{Actor: withMFA(admin), Name: "ops"})
+	err := uc.Execute(tenantCtx(), command.DeleteProfileInput{Actor: admin, Name: "ops"})
 	var inUse *domain.ProfileInUseError
 	if !errors.As(err, &inUse) || inUse.UsersCount != 2 || !errs.HasCode(err, domain.ErrProfileInUse) {
 		t.Fatalf("delete in use = %v", err)
@@ -165,16 +165,16 @@ func TestDeleteProfileRefusesOneInUse(t *testing.T) {
 			delete(env.Directory.Users, id)
 		}
 	}
-	if err = uc.Execute(tenantCtx(), command.DeleteProfileInput{Actor: admin, Name: "ops"}); !errs.HasCode(err, domain.ErrMFARequired) {
+	if err = uc.Execute(tenantCtx(), command.DeleteProfileInput{Actor: withoutMFA(admin), Name: "ops"}); !errs.HasCode(err, domain.ErrMFARequired) {
 		t.Fatalf("delete without mfa = %v", err)
 	}
-	if err = uc.Execute(tenantCtx(), command.DeleteProfileInput{Actor: withMFA(admin), Name: "ops"}); err != nil {
+	if err = uc.Execute(tenantCtx(), command.DeleteProfileInput{Actor: admin, Name: "ops"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := env.Directory.Profiles[identitytest.TenantID]["ops"]; ok {
 		t.Fatal("profile not deleted")
 	}
-	if err = uc.Execute(tenantCtx(), command.DeleteProfileInput{Actor: withMFA(admin), Name: "viewer"}); !errs.HasCode(err, errs.Conflict) {
+	if err = uc.Execute(tenantCtx(), command.DeleteProfileInput{Actor: admin, Name: "viewer"}); !errs.HasCode(err, errs.Conflict) {
 		t.Fatalf("delete a system profile = %v", err)
 	}
 }

@@ -12,8 +12,6 @@ import (
 	"github.com/kumi-blocks/kagi/kagi/identity/errcodes"
 )
 
-const domainStepUp = "Asks a token with amr mfa from a person, when the tenant requires the second factor."
-
 type domainPath struct {
 	Domain string `path:"domain" minLength:"1" maxLength:"253" doc:"The domain, as example.com"`
 }
@@ -66,7 +64,7 @@ func (r registrar) registerIdentityDomains() {
 	register(r, operation{
 		id: "claimIdentityDomain", method: http.MethodPost, path: "/v1/identity-domains", summary: "Claim an email domain",
 		description: "The domain is pending until POST /v1/identity-domains/{domain}/verify finds its TXT record. Only the exact " +
-			"domain: each subdomain is claimed apart. Public email domains and public suffixes are refused (KAGI-0041). " + domainStepUp,
+			"domain: each subdomain is claimed apart. Public email domains and public suffixes are refused (KAGI-0041). " + stepUpDescription,
 		tag: tagProviders, scope: "kagi:idps:write", surface: surfaceWrite, status: http.StatusCreated,
 		errors: []errs.Definition{errcodes.DomainRefused, errcodes.MFARequired, errs.Conflict},
 	}, func(ctx context.Context, in *claimDomainInput) (*domainOutput, error) {
@@ -79,7 +77,7 @@ func (r registrar) registerIdentityDomains() {
 	register(r, operation{
 		id: "verifyIdentityDomain", method: http.MethodPost, path: "/v1/identity-domains/{domain}/verify", summary: "Verify an email domain",
 		description: "Kagi reads the TXT record now. A record without the claim's value answers KAGI-0042; a domain another tenant " +
-			"verified first answers KAGI-0040. " + domainStepUp,
+			"verified first answers KAGI-0040. " + stepUpDescription,
 		tag: tagProviders, scope: "kagi:idps:write", surface: surfaceWrite,
 		errors: []errs.Definition{errcodes.DomainUnverified, errcodes.DomainTaken, errcodes.MFARequired, errs.NotFound},
 	}, func(ctx context.Context, in *domainPath) (*domainOutput, error) {
@@ -91,7 +89,7 @@ func (r registrar) registerIdentityDomains() {
 	})
 	register(r, operation{
 		id: "deleteIdentityDomain", method: http.MethodDelete, path: "/v1/identity-domains/{domain}", summary: "Remove an email domain",
-		description: "A verified domain is free for another tenant to verify. " + domainStepUp,
+		description: "A verified domain is free for another tenant to verify. " + stepUpDescription,
 		tag:         tagProviders, scope: "kagi:idps:write", surface: surfaceWrite, status: http.StatusNoContent,
 		errors: []errs.Definition{errcodes.MFARequired, errs.NotFound},
 	}, func(ctx context.Context, in *domainPath) (*noContent, error) {
@@ -101,7 +99,7 @@ func (r registrar) registerIdentityDomains() {
 		id: "releaseTenantDomain", method: http.MethodPost, path: "/v1/tenants/{tenant_id}/identity-domains/{domain}/release",
 		summary: "Release the email domain of a tenant",
 		description: "Platform tenant only, for a dispute the support settles: the tenant loses its claim, and both audit logs record it. " +
-			domainStepUp,
+			stepUpDescription,
 		tag: tagTenants, scope: "kagi:tenants:write", surface: surfaceWrite, status: http.StatusNoContent,
 		errors: []errs.Definition{errcodes.MFARequired, errs.NotFound},
 	}, func(ctx context.Context, in *releaseDomainInput) (*noContent, error) {

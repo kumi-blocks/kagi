@@ -12,10 +12,7 @@ import (
 	"github.com/kumi-blocks/kagi/kagi/identity/identitytest"
 )
 
-var (
-	mariaID = ids.UUID{0x01, 0x99, 0, 0, 0, 0, 0x70, 0, 0x80, 0, 0, 0, 0, 0, 0xa0, 0x02}
-	stepped = domain.Actor{Subject: adminID.String(), ClientID: "tid.console", Channel: domain.ChannelAPI, IP: "10.0.0.1", MFA: true}
-)
+var mariaID = ids.UUID{0x01, 0x99, 0, 0, 0, 0, 0x70, 0, 0x80, 0, 0, 0, 0, 0, 0xa0, 0x02}
 
 // newPolicyEnv is a tenant with SSO, the admin with the emergency mark and the second factor, and maria without it.
 func newPolicyEnv(t *testing.T, ana identitytest.SignInPerson) signInEnv {
@@ -31,7 +28,7 @@ func newPolicyEnv(t *testing.T, ana identitytest.SignInPerson) signInEnv {
 
 func (e signInEnv) requireSSO(t *testing.T) {
 	t.Helper()
-	_, err := command.NewUpdateSignInPolicy(e.Deps).Execute(tenantCtx(), command.UpdateSignInPolicyInput{Actor: stepped, SSO: domain.SSOPolicyRequired})
+	_, err := command.NewUpdateSignInPolicy(e.Deps).Execute(tenantCtx(), command.UpdateSignInPolicyInput{Actor: admin, SSO: domain.SSOPolicyRequired})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +38,7 @@ func TestUpdateSignInPolicyRequiresSSOAndClearsThePasswordsWithoutTheMark(t *tes
 	env := newPolicyEnv(t, identitytest.SignInPerson{})
 	uc := command.NewUpdateSignInPolicy(env.Deps)
 
-	_, err := uc.Execute(tenantCtx(), command.UpdateSignInPolicyInput{Actor: admin, SSO: domain.SSOPolicyRequired})
+	_, err := uc.Execute(tenantCtx(), command.UpdateSignInPolicyInput{Actor: withoutMFA(admin), SSO: domain.SSOPolicyRequired})
 	expectCode(t, err, domain.ErrMFARequired)
 	env.requireSSO(t)
 
@@ -69,7 +66,7 @@ func TestUpdateSignInPolicyRefusesRequiredWithoutAWayIn(t *testing.T) {
 	for name, breakIt := range cases {
 		env := newPolicyEnv(t, identitytest.SignInPerson{})
 		breakIt(env)
-		_, err := command.NewUpdateSignInPolicy(env.Deps).Execute(tenantCtx(), command.UpdateSignInPolicyInput{Actor: stepped, SSO: domain.SSOPolicyRequired})
+		_, err := command.NewUpdateSignInPolicy(env.Deps).Execute(tenantCtx(), command.UpdateSignInPolicyInput{Actor: admin, SSO: domain.SSOPolicyRequired})
 		if err == nil || len(env.Directory.ClearedPasswords) != 0 {
 			t.Fatalf("%s: err = %v, cleared = %v", name, err, env.Directory.ClearedPasswords)
 		}
@@ -128,15 +125,15 @@ func TestTheLastEmergencyAccessOfATenantThatRequiresSSOIsKept(t *testing.T) {
 	env := newPolicyEnv(t, identitytest.SignInPerson{})
 	env.requireSSO(t)
 
-	_, err := command.NewUpdateUserBreakGlass(env.Deps).Execute(tenantCtx(), command.UpdateUserBreakGlassInput{Actor: stepped, UserID: adminID})
+	_, err := command.NewUpdateUserBreakGlass(env.Deps).Execute(tenantCtx(), command.UpdateUserBreakGlassInput{Actor: admin, UserID: adminID})
 	expectCode(t, err, domain.ErrLastBreakGlass)
 	maria := env.Directory.Users[mariaID]
 	maria.Profiles = []string{domain.ProfileTenantAdmin}
 	env.Directory.Users[mariaID] = maria
-	_, err = command.NewDisableUser(env.Deps).Execute(tenantCtx(), command.UserActionInput{Actor: stepped, UserID: adminID})
+	_, err = command.NewDisableUser(env.Deps).Execute(tenantCtx(), command.UserActionInput{Actor: admin, UserID: adminID})
 	expectCode(t, err, domain.ErrLastBreakGlass)
 
-	if _, err = command.NewUpdateUserBreakGlass(env.Deps).Execute(tenantCtx(), command.UpdateUserBreakGlassInput{Actor: stepped, UserID: mariaID, BreakGlass: true}); err != nil {
+	if _, err = command.NewUpdateUserBreakGlass(env.Deps).Execute(tenantCtx(), command.UpdateUserBreakGlassInput{Actor: admin, UserID: mariaID, BreakGlass: true}); err != nil {
 		t.Fatal(err)
 	}
 	if !env.Directory.Users[mariaID].BreakGlass {
@@ -148,7 +145,7 @@ func TestDeletingTheLastProviderTurnsSSOBackToOptional(t *testing.T) {
 	env := newPolicyEnv(t, identitytest.SignInPerson{})
 	env.requireSSO(t)
 
-	err := command.NewDeleteIdentityProvider(env.Deps).Execute(tenantCtx(), command.DeleteIdentityProviderInput{Actor: stepped, Name: ssoProvider})
+	err := command.NewDeleteIdentityProvider(env.Deps).Execute(tenantCtx(), command.DeleteIdentityProviderInput{Actor: admin, Name: ssoProvider})
 	if err != nil {
 		t.Fatal(err)
 	}

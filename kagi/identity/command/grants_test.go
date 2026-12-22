@@ -16,7 +16,7 @@ func seedSupport(env identitytest.Env) domain.Actor {
 	id := ids.NewV7()
 	scopes := []string{"kagi:apps:write", "kagi:users:write", "kura:ledgers:read"}
 	env.Directory.Users[id] = domain.User{ID: id, TenantID: identitytest.TenantID, Username: "support", Scopes: scopes, EffectiveScopes: scopes}
-	return domain.Actor{Subject: id.String(), ClientID: "tid.console", Channel: domain.ChannelAPI}
+	return domain.Actor{Subject: id.String(), ClientID: "tid.console", Channel: domain.ChannelAPI, MFA: true}
 }
 
 // TestNoCallerGrantsAProductScopeItDoesNotHold follows ADR 32 section 2.5: the rule holds for every scope, so an

@@ -257,7 +257,7 @@ func TestAClosedTenantLosesItsLogosAfterTheRetention(t *testing.T) {
 	mustApplyState(t, env, domain.StatusActive, 1)
 	replace := command.NewReplaceLogo(env.Deps)
 	for _, variant := range []domain.LogoVariant{domain.LogoLight, domain.LogoDark} {
-		if _, err := replace.Execute(tenantCtx(), command.ReplaceLogoInput{Actor: withMFA(admin), Variant: variant, Image: buildLogoPNG(t, 10)}); err != nil {
+		if _, err := replace.Execute(tenantCtx(), command.ReplaceLogoInput{Actor: admin, Variant: variant, Image: buildLogoPNG(t, 10)}); err != nil {
 			t.Fatal(err)
 		}
 	}

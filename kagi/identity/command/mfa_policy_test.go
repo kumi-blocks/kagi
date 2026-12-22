@@ -15,7 +15,7 @@ import (
 func TestTheTenantTurnsTheSecondFactorOff(t *testing.T) {
 	env := newEnv()
 	uc := command.NewUpdateMFAPolicy(env.Deps)
-	off := command.UpdateMFAPolicyInput{Actor: admin, Policy: domain.MFAPolicyOptional}
+	off := command.UpdateMFAPolicyInput{Actor: withoutMFA(admin), Policy: domain.MFAPolicyOptional}
 
 	if _, err := uc.Execute(tenantCtx(), off); !errs.HasCode(err, domain.ErrMFARequired) {
 		t.Fatalf("without mfa = %v", err)
@@ -24,10 +24,10 @@ func TestTheTenantTurnsTheSecondFactorOff(t *testing.T) {
 	if _, err := uc.Execute(tenantCtx(), command.UpdateMFAPolicyInput{Actor: app, Policy: domain.MFAPolicyOptional}); !errs.HasCode(err, domain.ErrMFARequired) {
 		t.Fatalf("an app = %v", err)
 	}
-	if _, err := uc.Execute(platformCtx(), command.UpdateMFAPolicyInput{Actor: withMFA(operator), Policy: domain.MFAPolicyOptional}); !errs.HasCode(err, domain.ErrMFAPolicyLocked) {
+	if _, err := uc.Execute(platformCtx(), command.UpdateMFAPolicyInput{Actor: operator, Policy: domain.MFAPolicyOptional}); !errs.HasCode(err, domain.ErrMFAPolicyLocked) {
 		t.Fatalf("platform = %v", err)
 	}
-	off.Actor = withMFA(admin)
+	off.Actor = admin
 	if _, err := uc.Execute(tenantCtx(), off); err != nil {
 		t.Fatal(err)
 	}
@@ -38,10 +38,10 @@ func TestTheTenantTurnsTheSecondFactorOff(t *testing.T) {
 	if last.Action != domain.ActionMFAPolicyUpdated || last.TargetID != "mfa_policy" || last.Result != domain.ResultSuccess {
 		t.Fatalf("audit = %+v", last)
 	}
-	if _, err := command.NewCreateProfile(env.Deps).Execute(tenantCtx(), command.ProfileInput{Actor: admin, Name: "ops", Scopes: []string{"kura:ledgers:read"}}); err != nil {
+	if _, err := command.NewCreateProfile(env.Deps).Execute(tenantCtx(), command.ProfileInput{Actor: withoutMFA(admin), Name: "ops", Scopes: []string{"kura:ledgers:read"}}); err != nil {
 		t.Fatalf("the step-up asks nothing with the second factor off: %v", err)
 	}
-	if _, err := uc.Execute(tenantCtx(), command.UpdateMFAPolicyInput{Actor: admin, Policy: domain.MFAPolicyRequired}); err != nil {
+	if _, err := uc.Execute(tenantCtx(), command.UpdateMFAPolicyInput{Actor: withoutMFA(admin), Policy: domain.MFAPolicyRequired}); err != nil {
 		t.Fatalf("turning it on = %v", err)
 	}
 }

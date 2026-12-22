@@ -14,7 +14,7 @@ func TestReplaceIPAllowlistNormalizesAndAudits(t *testing.T) {
 	env := newEnv()
 	uc := command.NewReplaceIPAllowlist(env.Deps)
 
-	saved, err := uc.Execute(tenantCtx(), command.ReplaceIPAllowlistInput{Actor: withMFA(admin), Allowlist: domain.IPAllowlist{
+	saved, err := uc.Execute(tenantCtx(), command.ReplaceIPAllowlistInput{Actor: admin, Allowlist: domain.IPAllowlist{
 		{CIDR: "203.0.113.9/24", Label: " office ", Key: domain.AllowlistConsole},
 	}})
 	if err != nil {
@@ -37,10 +37,10 @@ func TestReplaceIPAllowlistRefusals(t *testing.T) {
 		in   command.ReplaceIPAllowlistInput
 		code errs.Definition
 	}{
-		"not a cidr":    {command.ReplaceIPAllowlistInput{Actor: withMFA(admin), Allowlist: domain.IPAllowlist{{CIDR: "203.0.113.9", Key: domain.AllowlistConsole}}}, errs.ValidationFailed},
-		"too wide":      {command.ReplaceIPAllowlistInput{Actor: withMFA(admin), Allowlist: domain.IPAllowlist{{CIDR: "0.0.0.0/0", Key: domain.AllowlistAPI}}}, errs.ValidationFailed},
-		"unknown key":   {command.ReplaceIPAllowlistInput{Actor: withMFA(admin), Allowlist: domain.IPAllowlist{{CIDR: "203.0.113.0/24", Key: "vpn"}}}, errs.ValidationFailed},
-		"no mfa":        {command.ReplaceIPAllowlistInput{Actor: admin, Allowlist: domain.IPAllowlist{{CIDR: "203.0.113.0/24", Key: domain.AllowlistConsole}}}, domain.ErrMFARequired},
+		"not a cidr":    {command.ReplaceIPAllowlistInput{Actor: admin, Allowlist: domain.IPAllowlist{{CIDR: "203.0.113.9", Key: domain.AllowlistConsole}}}, errs.ValidationFailed},
+		"too wide":      {command.ReplaceIPAllowlistInput{Actor: admin, Allowlist: domain.IPAllowlist{{CIDR: "0.0.0.0/0", Key: domain.AllowlistAPI}}}, errs.ValidationFailed},
+		"unknown key":   {command.ReplaceIPAllowlistInput{Actor: admin, Allowlist: domain.IPAllowlist{{CIDR: "203.0.113.0/24", Key: "vpn"}}}, errs.ValidationFailed},
+		"no mfa":        {command.ReplaceIPAllowlistInput{Actor: withoutMFA(admin), Allowlist: domain.IPAllowlist{{CIDR: "203.0.113.0/24", Key: domain.AllowlistConsole}}}, domain.ErrMFARequired},
 		"app locks out": {command.ReplaceIPAllowlistInput{Actor: app, Allowlist: domain.IPAllowlist{{CIDR: "203.0.113.0/24", Key: domain.AllowlistAPI}}}, domain.ErrAllowlistLocksOut},
 	}
 	for name, c := range cases {

@@ -94,6 +94,9 @@ func (uc *SigningKeys) Rotate(ctx context.Context, in RotateSigningKeyInput) (ki
 		return "", err
 	}
 	c := change{actor: in.Actor, action: domain.ActionKeyRotationAsked, targetType: domain.TargetSigningKey}
+	if err = uc.d.checkStepUp(ctx, uc.d.Settings.PlatformTenantID, in.Actor); err != nil {
+		return "", uc.d.finish(ctx, c, err, nil)
+	}
 	created, err := uc.signer.Rotate(ctx, uc.settings.Ring)
 	if errors.Is(err, keys.ErrRejected) {
 		err = errs.Wrap(domain.ErrKeyProviderCannotRotate, err, "the key provider does not rotate: add the next key version")

@@ -13,7 +13,6 @@ import (
 )
 
 const (
-	brandingStepUp = "Asks a token with amr mfa from a person, when the tenant requires the second factor."
 	logoCacheKept  = "private, max-age=31536000, immutable"
 	logoCacheCheck = "private, no-cache"
 	// logoPolicy keeps the PNG inert even when opened on its own.
@@ -49,7 +48,7 @@ func (r registrar) registerBrandingLogo() {
 		id: "replaceBrandingLogo", method: http.MethodPut, path: "/v1/branding/logo/{variant}", summary: "Upload a logo of the tenant",
 		description: "The body is the image itself: PNG, JPEG or WebP, told by its content and not by Content-Type; SVG is refused. " +
 			"At most 512 KiB, from 32x32 to 1024x1024 pixels and 1 million pixels. Kagi decodes it and stores it again as PNG, " +
-			"without metadata, in KAGI_BRANDING_BUCKET; the logo it replaces is removed. " + brandingStepUp,
+			"without metadata, in KAGI_BRANDING_BUCKET; the logo it replaces is removed. " + stepUpDescription,
 		tag: tagLogin, scope: "kagi:branding:write", surface: surfaceWrite,
 		requestMedia: []string{"image/png", "image/jpeg", "image/webp"},
 		errors: []errs.Definition{
@@ -67,7 +66,7 @@ func (r registrar) registerBrandingLogo() {
 	})
 	register(r, operation{
 		id: "deleteBrandingLogo", method: http.MethodDelete, path: "/v1/branding/logo/{variant}", summary: "Remove a logo of the tenant",
-		description: "The console shows the name in its place. " + brandingStepUp,
+		description: "The console shows the name in its place. " + stepUpDescription,
 		tag:         tagLogin, scope: "kagi:branding:write", surface: surfaceWrite, status: http.StatusNoContent,
 		errors: []errs.Definition{errcodes.LogoUploadOff, errcodes.MFARequired, errs.NotFound},
 	}, func(ctx context.Context, in *deleteLogoInput) (*struct{}, error) {

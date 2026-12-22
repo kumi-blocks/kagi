@@ -153,6 +153,9 @@ func buildServer(t *testing.T, signer keys.Signer, logos domain.LogoStore) *serv
 			UpdatePasswordPolicy: command.NewUpdatePasswordPolicy(d), SigningKeys: signingKeys,
 			ClaimIdentityDomain: command.NewClaimIdentityDomain(d), VerifyIdentityDomain: command.NewVerifyIdentityDomain(d),
 			DeleteIdentityDomain: command.NewDeleteIdentityDomain(d), ReleaseTenantDomain: command.NewReleaseTenantDomain(d),
+			CreateOnboardingPerson: command.NewCreateOnboardingPerson(d), ReissueTemporaryPassword: command.NewReissueTemporaryPassword(d),
+			CancelOnboarding: command.NewCancelOnboarding(d), UpdateUserBreakGlass: command.NewUpdateUserBreakGlass(d),
+			UnlinkFederatedIdentity: command.NewUnlinkFederatedIdentity(d), UpdateSignInPolicy: command.NewUpdateSignInPolicy(d),
 			Domains: query.NewDomains(d.Domains),
 			Queries: query.New(d.Directory, d.Audit, d.Settings.Lockout, d.Clock), Catalog: d.Catalog,
 			PlatformTenantID: d.Settings.PlatformTenantID, ProviderRedirectURI: providerRedirectURI,
@@ -263,7 +266,7 @@ var allScopes = []string{
 
 func TestUsersAPI(t *testing.T) {
 	s := newServer(t)
-	token := s.sign(identitytest.TenantID, adminSubject, allScopes...)
+	token := s.signMFA(identitytest.TenantID, adminSubject, allScopes...)
 
 	s.call("POST", "/v1/users", `{"username":"maria","email":"maria@acme.test","password":"short"}`, token).expect(t, 400, "KAGI-0004")
 	s.call("POST", "/v1/users", `{"username":"maria","email":"maria@acme.test","password":"correct horse battery","scopes":["kagi:roles:read"]}`, token).expect(t, 400, "KAGI-0003")
@@ -317,7 +320,7 @@ func TestUsersAPI(t *testing.T) {
 
 func TestAppsAPI(t *testing.T) {
 	s := newServer(t)
-	token := s.sign(identitytest.TenantID, adminSubject, allScopes...)
+	token := s.signMFA(identitytest.TenantID, adminSubject, allScopes...)
 
 	created := s.call("POST", "/v1/apps", `{"name":"Ledger sync","scopes":["kura:ledgers:read","nagare:deliveries:read"]}`, token).expect(t, 201, "")
 	if created.header.Get("Cache-Control") != "no-store" || created.body["client_secret"] != "secret" {
@@ -396,7 +399,7 @@ func TestIdentityProviderTypesListTheirFields(t *testing.T) {
 
 func TestOIDCProviderKeepsTheEndpointsOfItsIssuersDiscovery(t *testing.T) {
 	s := newServer(t)
-	token := s.sign(identitytest.TenantID, adminSubject, allScopes...)
+	token := s.signMFA(identitytest.TenantID, adminSubject, allScopes...)
 	issuer := startOIDCIssuer(t, "")
 	body := `{"name":"okta","type":"oidc","issuer":"` + issuer.URL + `","client_id":"c","client_secret":"s"}`
 
@@ -424,7 +427,7 @@ func TestOIDCProviderKeepsTheEndpointsOfItsIssuersDiscovery(t *testing.T) {
 
 func TestOIDCProviderIsRefusedWhenItsIssuerDoesNotAnswerOrIsAnother(t *testing.T) {
 	s := newServer(t)
-	token := s.sign(identitytest.TenantID, adminSubject, allScopes...)
+	token := s.signMFA(identitytest.TenantID, adminSubject, allScopes...)
 	silent := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(silent.Close)
 	other := startOIDCIssuer(t, "https://someone-else.test")
@@ -443,7 +446,7 @@ func TestOIDCProviderIsRefusedWhenItsIssuerDoesNotAnswerOrIsAnother(t *testing.T
 
 func TestGoogleAndMicrosoftProvidersTakeOnlyTheirFields(t *testing.T) {
 	s := newServer(t)
-	token := s.sign(identitytest.TenantID, adminSubject, allScopes...)
+	token := s.signMFA(identitytest.TenantID, adminSubject, allScopes...)
 
 	s.call("POST", "/v1/identity-providers", `{"name":"google","type":"google","issuer":"https://accounts.google.com","client_id":"g","client_secret":"s"}`, token).expect(t, 400, "KUMI-0001")
 	google := s.call("POST", "/v1/identity-providers", `{"name":"google","type":"google","client_id":"g","client_secret":"s"}`, token).expect(t, 201, "")

@@ -18,7 +18,7 @@ var otherTenantID = ids.UUID{0x01, 0x99, 0, 0, 0, 0, 0x70, 0, 0x80, 0, 0, 0, 0, 
 
 func claimDomain(t *testing.T, env identitytest.Env, ctx context.Context, name string) domain.TenantDomain {
 	t.Helper()
-	claimed, err := command.NewClaimIdentityDomain(env.Deps).Execute(ctx, command.IdentityDomainInput{Actor: withMFA(admin), Domain: name})
+	claimed, err := command.NewClaimIdentityDomain(env.Deps).Execute(ctx, command.IdentityDomainInput{Actor: admin, Domain: name})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestADomainIsClaimedAndVerifiedThroughItsTXTRecord(t *testing.T) {
 	checkLastAudit(t, env, identitytest.TenantID, domain.ActionDomainClaimed, domain.ResultSuccess, "")
 
 	verify := command.NewVerifyIdentityDomain(env.Deps)
-	in := command.IdentityDomainInput{Actor: withMFA(admin), Domain: "acme.com"}
+	in := command.IdentityDomainInput{Actor: admin, Domain: "acme.com"}
 	env.DNS.SetTXT(claimed.ChallengeName(), "kumi-verify=someone-else")
 	if _, err := verify.Execute(tenantCtx(), in); !errs.HasCode(err, domain.ErrDomainUnverified) {
 		t.Fatalf("another token = %v", err)
@@ -74,18 +74,18 @@ func TestAClaimRefusesPublicDomainsSuffixesAndRepeats(t *testing.T) {
 	env := newEnv()
 	claim := command.NewClaimIdentityDomain(env.Deps)
 	for _, name := range []string{"gmail.com", "Outlook.com", "com.br", "co.uk", "github.io"} {
-		if _, err := claim.Execute(tenantCtx(), command.IdentityDomainInput{Actor: withMFA(admin), Domain: name}); !errs.HasCode(err, domain.ErrDomainRefused) {
+		if _, err := claim.Execute(tenantCtx(), command.IdentityDomainInput{Actor: admin, Domain: name}); !errs.HasCode(err, domain.ErrDomainRefused) {
 			t.Fatalf("%s = %v", name, err)
 		}
 	}
 	checkLastAudit(t, env, identitytest.TenantID, domain.ActionDomainClaimed, domain.ResultFailure, string(domain.ErrDomainRefused.Code))
 	for _, name := range []string{"", "localhost", "acme..com", "-acme.com", "a b.com"} {
-		if _, err := claim.Execute(tenantCtx(), command.IdentityDomainInput{Actor: withMFA(admin), Domain: name}); !errs.HasCode(err, errs.ValidationFailed) {
+		if _, err := claim.Execute(tenantCtx(), command.IdentityDomainInput{Actor: admin, Domain: name}); !errs.HasCode(err, errs.ValidationFailed) {
 			t.Fatalf("%q = %v", name, err)
 		}
 	}
 	claimDomain(t, env, tenantCtx(), "acme.com")
-	if _, err := claim.Execute(tenantCtx(), command.IdentityDomainInput{Actor: withMFA(admin), Domain: "ACME.com"}); !errs.HasCode(err, errs.Conflict) {
+	if _, err := claim.Execute(tenantCtx(), command.IdentityDomainInput{Actor: admin, Domain: "ACME.com"}); !errs.HasCode(err, errs.Conflict) {
 		t.Fatalf("claimed twice = %v", err)
 	}
 	if international := claimDomain(t, env, tenantCtx(), "Açaí.com.br"); international.Domain != "xn--aa-4iaz.com.br" {
@@ -98,7 +98,7 @@ func TestAClaimRefusesPublicDomainsSuffixesAndRepeats(t *testing.T) {
 
 func TestADomainChangeNeedsTheSecondFactor(t *testing.T) {
 	env := newEnv()
-	in := command.IdentityDomainInput{Actor: admin, Domain: "acme.com"}
+	in := command.IdentityDomainInput{Actor: withoutMFA(admin), Domain: "acme.com"}
 	if _, err := command.NewClaimIdentityDomain(env.Deps).Execute(tenantCtx(), in); !errs.HasCode(err, domain.ErrMFARequired) {
 		t.Fatalf("claim without mfa = %v", err)
 	}
@@ -131,7 +131,7 @@ func TestTheFirstTenantToVerifyADomainKeepsIt(t *testing.T) {
 	}
 	env.DNS.SetTXT(first.ChallengeName(), first.ChallengeValue(), second.ChallengeValue())
 	verify := command.NewVerifyIdentityDomain(env.Deps)
-	if _, err := verify.Execute(tenantCtx(), command.IdentityDomainInput{Actor: withMFA(admin), Domain: "acme.com"}); err != nil {
+	if _, err := verify.Execute(tenantCtx(), command.IdentityDomainInput{Actor: admin, Domain: "acme.com"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := verify.Execute(other, command.IdentityDomainInput{Actor: admin, Domain: "acme.com"}); !errs.HasCode(err, domain.ErrDomainTaken) {
@@ -139,7 +139,7 @@ func TestTheFirstTenantToVerifyADomainKeepsIt(t *testing.T) {
 	}
 	checkLastAudit(t, env, otherTenantID, domain.ActionDomainVerified, domain.ResultFailure, string(domain.ErrDomainTaken.Code))
 
-	if err := command.NewDeleteIdentityDomain(env.Deps).Execute(tenantCtx(), command.IdentityDomainInput{Actor: withMFA(admin), Domain: "acme.com"}); err != nil {
+	if err := command.NewDeleteIdentityDomain(env.Deps).Execute(tenantCtx(), command.IdentityDomainInput{Actor: admin, Domain: "acme.com"}); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := verify.Execute(other, command.IdentityDomainInput{Actor: admin, Domain: "acme.com"}); err != nil || got.Status != domain.DomainVerified {
@@ -151,11 +151,11 @@ func TestThePlatformReleasesATenantsDomain(t *testing.T) {
 	env := newEnv()
 	claimDomain(t, env, tenantCtx(), "acme.com")
 	release := command.NewReleaseTenantDomain(env.Deps)
-	in := command.ReleaseTenantDomainInput{Actor: withMFA(operator), TenantID: identitytest.TenantID, Domain: "acme.com"}
+	in := command.ReleaseTenantDomainInput{Actor: operator, TenantID: identitytest.TenantID, Domain: "acme.com"}
 	if err := release.Execute(tenantCtx(), in); !errs.HasCode(err, errs.InsufficientScope) {
 		t.Fatalf("from the tenant = %v", err)
 	}
-	if err := release.Execute(platformCtx(), command.ReleaseTenantDomainInput{Actor: operator, TenantID: identitytest.TenantID, Domain: "acme.com"}); !errs.HasCode(err, domain.ErrMFARequired) {
+	if err := release.Execute(platformCtx(), command.ReleaseTenantDomainInput{Actor: withoutMFA(operator), TenantID: identitytest.TenantID, Domain: "acme.com"}); !errs.HasCode(err, domain.ErrMFARequired) {
 		t.Fatalf("without mfa = %v", err)
 	}
 	audits := len(env.Store.Audit)
@@ -184,7 +184,7 @@ func TestAVerifiedDomainIsLostAfterThreeFailedChecks(t *testing.T) {
 	claimed := claimDomain(t, env, tenantCtx(), "acme.com")
 	claimDomain(t, env, tenantCtx(), "pending.com")
 	env.DNS.SetTXT(claimed.ChallengeName(), claimed.ChallengeValue())
-	if _, err := command.NewVerifyIdentityDomain(env.Deps).Execute(tenantCtx(), command.IdentityDomainInput{Actor: withMFA(admin), Domain: "acme.com"}); err != nil {
+	if _, err := command.NewVerifyIdentityDomain(env.Deps).Execute(tenantCtx(), command.IdentityDomainInput{Actor: admin, Domain: "acme.com"}); err != nil {
 		t.Fatal(err)
 	}
 	recheck := command.NewRecheckIdentityDomains(env.Deps)

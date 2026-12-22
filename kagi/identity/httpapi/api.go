@@ -44,6 +44,9 @@ const (
 	tagProfiles  = "Profiles"
 )
 
+// stepUpDescription documents the routes of the step_up scopes, whose commands check the second factor (ADR 40).
+const stepUpDescription = "Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes."
+
 var identityTracer = otel.Tracer("github.com/kumi-blocks/kagi/kagi/identity/httpapi")
 
 type UseCases struct {

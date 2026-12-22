@@ -48,7 +48,7 @@ func newLogoEnv(t *testing.T) (identitytest.Env, *storagetest.Fake) {
 func TestALogoIsReplacedAndRemoved(t *testing.T) {
 	env, fake := newLogoEnv(t)
 	replace, remove := command.NewReplaceLogo(env.Deps), command.NewDeleteLogo(env.Deps)
-	actor := withMFA(admin)
+	actor := admin
 
 	first, err := replace.Execute(tenantCtx(), command.ReplaceLogoInput{Actor: actor, Variant: domain.LogoLight, Image: buildLogoPNG(t, 10)})
 	if err != nil {
@@ -102,7 +102,7 @@ func checkLogoAudit(t *testing.T, env identitytest.Env, variant domain.LogoVaria
 
 func TestALogoChangeNeedsTheBucketAndTheSecondFactor(t *testing.T) {
 	off := newEnv()
-	in := command.ReplaceLogoInput{Actor: withMFA(admin), Variant: domain.LogoDark, Image: buildLogoPNG(t, 10)}
+	in := command.ReplaceLogoInput{Actor: admin, Variant: domain.LogoDark, Image: buildLogoPNG(t, 10)}
 	if _, err := command.NewReplaceLogo(off.Deps).Execute(tenantCtx(), in); !errs.HasCode(err, domain.ErrLogoUploadOff) {
 		t.Fatalf("without a bucket = %v", err)
 	}
@@ -114,7 +114,7 @@ func TestALogoChangeNeedsTheBucketAndTheSecondFactor(t *testing.T) {
 	}
 
 	env, fake := newLogoEnv(t)
-	in.Actor = admin
+	in.Actor = withoutMFA(admin)
 	if _, err := command.NewReplaceLogo(env.Deps).Execute(tenantCtx(), in); !errs.HasCode(err, domain.ErrMFARequired) {
 		t.Fatalf("without the second factor = %v", err)
 	}
@@ -134,7 +134,7 @@ func TestALogoChangeNeedsTheBucketAndTheSecondFactor(t *testing.T) {
 func TestALogoTheBrandCannotPointAtLeavesNoFile(t *testing.T) {
 	env, fake := newLogoEnv(t)
 	env.Directory.Fail("SaveLogo", errors.New("directory down"))
-	in := command.ReplaceLogoInput{Actor: withMFA(admin), Variant: domain.LogoLight, Image: buildLogoPNG(t, 10)}
+	in := command.ReplaceLogoInput{Actor: admin, Variant: domain.LogoLight, Image: buildLogoPNG(t, 10)}
 	if _, err := command.NewReplaceLogo(env.Deps).Execute(tenantCtx(), in); err == nil {
 		t.Fatal("the failure was hidden")
 	}
@@ -150,15 +150,15 @@ func TestALogoTheBrandCannotPointAtLeavesNoFile(t *testing.T) {
 
 func TestTheBrandKeepsItsLogosAndNeedsTheSecondFactor(t *testing.T) {
 	env, _ := newLogoEnv(t)
-	logo, err := command.NewReplaceLogo(env.Deps).Execute(tenantCtx(), command.ReplaceLogoInput{Actor: withMFA(admin), Variant: domain.LogoDark, Image: buildLogoPNG(t, 10)})
+	logo, err := command.NewReplaceLogo(env.Deps).Execute(tenantCtx(), command.ReplaceLogoInput{Actor: admin, Variant: domain.LogoDark, Image: buildLogoPNG(t, 10)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	update := command.NewUpdateBranding(env.Deps)
-	if _, err = update.Execute(tenantCtx(), command.UpdateBrandingInput{Actor: admin, Branding: domain.Branding{DisplayName: "Acme"}}); !errs.HasCode(err, domain.ErrMFARequired) {
+	if _, err = update.Execute(tenantCtx(), command.UpdateBrandingInput{Actor: withoutMFA(admin), Branding: domain.Branding{DisplayName: "Acme"}}); !errs.HasCode(err, domain.ErrMFARequired) {
 		t.Fatalf("without the second factor = %v", err)
 	}
-	saved, err := update.Execute(tenantCtx(), command.UpdateBrandingInput{Actor: withMFA(admin), Branding: domain.Branding{DisplayName: "Acme"}})
+	saved, err := update.Execute(tenantCtx(), command.UpdateBrandingInput{Actor: admin, Branding: domain.Branding{DisplayName: "Acme"}})
 	if err != nil || saved.DisplayName != "Acme" || saved.LogoDark == nil || saved.LogoDark.Key != logo.LogoDark.Key {
 		t.Fatalf("saved = %+v, %v", saved, err)
 	}

@@ -26,6 +26,9 @@ func (uc *CreateApp) Execute(ctx context.Context, in CreateAppInput) (app domain
 
 	c := change{actor: in.Actor, action: domain.ActionAppCreated, targetType: domain.TargetApp}
 	tenantID, err := readTenantID(ctx)
+	if err == nil {
+		err = uc.d.checkStepUp(ctx, tenantID, in.Actor)
+	}
 	scopes := domain.NormalizeScopes(in.Scopes)
 	if err == nil {
 		err = uc.d.Catalog.ValidateScopes(scopes)
@@ -56,13 +59,19 @@ func (uc *ReplaceAppScopes) Execute(ctx context.Context, in ReplaceAppScopesInpu
 	defer func() { endSpan(span, err) }()
 
 	c := change{actor: in.Actor, action: domain.ActionAppScopesUpdated, targetType: domain.TargetApp, targetID: in.AppID}
+	tenantID, err := readTenantID(ctx)
+	if err == nil {
+		err = uc.d.checkStepUp(ctx, tenantID, in.Actor)
+	}
 	scopes := domain.NormalizeScopes(in.Scopes)
-	err = uc.d.Catalog.ValidateScopes(scopes)
+	if err == nil {
+		err = uc.d.Catalog.ValidateScopes(scopes)
+	}
 	if err == nil {
 		app, err = findM2MApp(ctx, uc.d, in.AppID)
 	}
 	if err == nil {
-		err = uc.d.checkGrant(ctx, app.TenantID, in.Actor, listAdded(scopes, app.Scopes))
+		err = uc.d.checkGrant(ctx, tenantID, in.Actor, listAdded(scopes, app.Scopes))
 	}
 	if err == nil {
 		app.Scopes = scopes
@@ -85,9 +94,16 @@ func (uc *DeleteApp) Execute(ctx context.Context, in DeleteAppInput) (err error)
 	defer func() { endSpan(span, err) }()
 
 	c := change{actor: in.Actor, action: domain.ActionAppDeleted, targetType: domain.TargetApp, targetID: in.AppID}
-	app, err := findM2MApp(ctx, uc.d, in.AppID)
+	tenantID, err := readTenantID(ctx)
 	if err == nil {
-		err = uc.d.Directory.DeleteApp(ctx, app.TenantID, app.AppID)
+		err = uc.d.checkStepUp(ctx, tenantID, in.Actor)
+	}
+	var app domain.App
+	if err == nil {
+		app, err = findM2MApp(ctx, uc.d, in.AppID)
+	}
+	if err == nil {
+		err = uc.d.Directory.DeleteApp(ctx, tenantID, app.AppID)
 	}
 	return uc.d.finish(ctx, c, err, func(ctx context.Context) error {
 		return uc.d.recordRevocation(ctx, app.TenantID, "", app.ClientID())

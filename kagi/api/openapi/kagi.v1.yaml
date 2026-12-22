@@ -1967,6 +1967,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     post:
+      description: Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
       operationId: createApp
       requestBody:
         content:
@@ -2061,6 +2062,13 @@ paths:
                     status: 403
                     title: Scope or profile the caller does not hold
                     type: https://kumi.dev/errors/KAGI-0011
+                KAGI-0012:
+                  summary: Multi-factor authentication required
+                  value:
+                    code: KAGI-0012
+                    status: 403
+                    title: Multi-factor authentication required
+                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -2083,6 +2091,7 @@ paths:
                         enum:
                           - KAGI-0010
                           - KAGI-0011
+                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -2161,6 +2170,7 @@ paths:
         - KAGI-0003
         - KAGI-0010
         - KAGI-0011
+        - KAGI-0012
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -2172,6 +2182,7 @@ paths:
       x-kumi-surface: write
   /v1/apps/{app_id}:
     delete:
+      description: Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
       operationId: deleteApp
       parameters:
         - description: App id
@@ -2239,6 +2250,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KAGI-0012:
+                  summary: Multi-factor authentication required
+                  value:
+                    code: KAGI-0012
+                    status: 403
+                    title: Multi-factor authentication required
+                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -2259,6 +2277,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -2355,6 +2374,7 @@ paths:
       tags:
         - Apps
       x-kumi-error-codes:
+        - KAGI-0012
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -2565,6 +2585,7 @@ paths:
       x-kumi-surface: query
   /v1/apps/{app_id}/scopes:
     put:
+      description: Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
       operationId: replaceAppScopes
       parameters:
         - description: App id
@@ -2664,6 +2685,13 @@ paths:
                     status: 403
                     title: Scope or profile the caller does not hold
                     type: https://kumi.dev/errors/KAGI-0011
+                KAGI-0012:
+                  summary: Multi-factor authentication required
+                  value:
+                    code: KAGI-0012
+                    status: 403
+                    title: Multi-factor authentication required
+                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -2686,6 +2714,7 @@ paths:
                         enum:
                           - KAGI-0010
                           - KAGI-0011
+                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -2785,6 +2814,7 @@ paths:
         - KAGI-0003
         - KAGI-0010
         - KAGI-0011
+        - KAGI-0012
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -3165,7 +3195,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     put:
-      description: Empty fields fall back to the defaults; the logos stay as they are. Asks a token with amr mfa from a person, when the tenant requires the second factor.
+      description: Empty fields fall back to the defaults; the logos stay as they are. Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
       operationId: updateBranding
       requestBody:
         content:
@@ -3349,7 +3379,7 @@ paths:
       x-kumi-surface: write
   /v1/branding/logo/{variant}:
     delete:
-      description: The console shows the name in its place. Asks a token with amr mfa from a person, when the tenant requires the second factor.
+      description: The console shows the name in its place. Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
       operationId: deleteBrandingLogo
       parameters:
         - in: path
@@ -3801,7 +3831,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     put:
-      description: "The body is the image itself: PNG, JPEG or WebP, told by its content and not by Content-Type; SVG is refused. At most 512 KiB, from 32x32 to 1024x1024 pixels and 1 million pixels. Kagi decodes it and stores it again as PNG, without metadata, in KAGI_BRANDING_BUCKET; the logo it replaces is removed. Asks a token with amr mfa from a person, when the tenant requires the second factor."
+      description: "The body is the image itself: PNG, JPEG or WebP, told by its content and not by Content-Type; SVG is refused. At most 512 KiB, from 32x32 to 1024x1024 pixels and 1 million pixels. Kagi decodes it and stores it again as PNG, without metadata, in KAGI_BRANDING_BUCKET; the logo it replaces is removed. Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes."
       operationId: replaceBrandingLogo
       parameters:
         - description: light for a light background, dark for a dark one
@@ -4273,7 +4303,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     post:
-      description: "The domain is pending until POST /v1/identity-domains/{domain}/verify finds its TXT record. Only the exact domain: each subdomain is claimed apart. Public email domains and public suffixes are refused (KAGI-0041). Asks a token with amr mfa from a person, when the tenant requires the second factor."
+      description: "The domain is pending until POST /v1/identity-domains/{domain}/verify finds its TXT record. Only the exact domain: each subdomain is claimed apart. Public email domains and public suffixes are refused (KAGI-0041). Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes."
       operationId: claimIdentityDomain
       requestBody:
         content:
@@ -4488,7 +4518,7 @@ paths:
       x-kumi-surface: write
   /v1/identity-domains/{domain}:
     delete:
-      description: A verified domain is free for another tenant to verify. Asks a token with amr mfa from a person, when the tenant requires the second factor.
+      description: A verified domain is free for another tenant to verify. Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
       operationId: deleteIdentityDomain
       parameters:
         - description: The domain, as example.com
@@ -4694,7 +4724,7 @@ paths:
       x-kumi-surface: write
   /v1/identity-domains/{domain}/verify:
     post:
-      description: Kagi reads the TXT record now. A record without the claim's value answers KAGI-0042; a domain another tenant verified first answers KAGI-0040. Asks a token with amr mfa from a person, when the tenant requires the second factor.
+      description: Kagi reads the TXT record now. A record without the claim's value answers KAGI-0042; a domain another tenant verified first answers KAGI-0040. Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
       operationId: verifyIdentityDomain
       parameters:
         - description: The domain, as example.com
@@ -5295,7 +5325,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     post:
-      description: An oidc provider is saved only when its issuer answers its discovery document (KAGI-0026 otherwise).
+      description: An oidc provider is saved only when its issuer answers its discovery document (KAGI-0026 otherwise). Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
       operationId: createIdentityProvider
       requestBody:
         content:
@@ -5372,6 +5402,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KAGI-0012:
+                  summary: Multi-factor authentication required
+                  value:
+                    code: KAGI-0012
+                    status: 403
+                    title: Multi-factor authentication required
+                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -5392,6 +5429,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -5488,6 +5526,7 @@ paths:
       tags:
         - Identity providers
       x-kumi-error-codes:
+        - KAGI-0012
         - KAGI-0026
         - KUMI-0001
         - KUMI-0002
@@ -5501,6 +5540,7 @@ paths:
       x-kumi-surface: write
   /v1/identity-providers/{provider_name}:
     delete:
+      description: Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
       operationId: deleteIdentityProvider
       parameters:
         - description: Provider name
@@ -5568,6 +5608,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KAGI-0012:
+                  summary: Multi-factor authentication required
+                  value:
+                    code: KAGI-0012
+                    status: 403
+                    title: Multi-factor authentication required
+                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -5588,6 +5635,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -5684,6 +5732,7 @@ paths:
       tags:
         - Identity providers
       x-kumi-error-codes:
+        - KAGI-0012
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -5893,6 +5942,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     put:
+      description: Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
       operationId: replaceIdentityProvider
       parameters:
         - description: Provider name
@@ -5978,6 +6028,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KAGI-0012:
+                  summary: Multi-factor authentication required
+                  value:
+                    code: KAGI-0012
+                    status: 403
+                    title: Multi-factor authentication required
+                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -5998,6 +6055,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -6094,6 +6152,7 @@ paths:
       tags:
         - Identity providers
       x-kumi-error-codes:
+        - KAGI-0012
         - KAGI-0026
         - KUMI-0001
         - KUMI-0002
@@ -6649,7 +6708,7 @@ paths:
       x-kumi-surface: query
   /v1/keys/rotate:
     post:
-      description: Platform tenant only. The new version is published at once and signs after the activation delay; a key provider that does not rotate answers 409.
+      description: Platform tenant only. The new version is published at once and signs after the activation delay; a key provider that does not rotate answers 409. Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
       operationId: rotateSigningKey
       responses:
         "202":
@@ -6712,6 +6771,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KAGI-0012:
+                  summary: Multi-factor authentication required
+                  value:
+                    code: KAGI-0012
+                    status: 403
+                    title: Multi-factor authentication required
+                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -6732,6 +6798,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -6829,6 +6896,7 @@ paths:
         - Signing keys
       x-kumi-error-codes:
         - KAGI-0007
+        - KAGI-0012
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -8533,7 +8601,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     put:
-      description: Required by default. Turning it off needs a person's token with amr mfa and is refused in the platform tenant; off, the console sign-in ends at the password (next done), the step-up asks nothing, and the people's tokens carry kumi_mfa optional, which lets the products take their money calls without amr mfa, still bound to DPoP. Turning it on asks the second factor of everyone again from their next sign-in.
+      description: Required by default. Turning it off needs a person's token with amr mfa and is refused in the platform tenant; off, the console sign-in ends at the password (next done), the step_up scopes ask nothing, the fresh_mfa ones still ask, and the people's tokens carry kumi_mfa optional, which lets the products take their money calls without amr mfa, still bound to DPoP. Turning it on asks the second factor of everyone again from their next sign-in.
       operationId: updateMfaPolicy
       requestBody:
         content:
@@ -8906,7 +8974,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     put:
-      description: The same rule applies to the API and to the login pages; it is checked when a password is set.
+      description: The same rule applies to the API and to the login pages; it is checked when a password is set. Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
       operationId: updatePasswordPolicy
       requestBody:
         content:
@@ -8975,6 +9043,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KAGI-0012:
+                  summary: Multi-factor authentication required
+                  value:
+                    code: KAGI-0012
+                    status: 403
+                    title: Multi-factor authentication required
+                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -8995,6 +9070,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -9070,6 +9146,7 @@ paths:
       tags:
         - Login settings
       x-kumi-error-codes:
+        - KAGI-0012
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -9248,7 +9325,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     put:
-      description: Turning it on needs the installation's email provider (KAGI_PASSWORD_RESET_EMAIL); a tenant's own provider does not send reset links.
+      description: Turning it on needs the installation's email provider (KAGI_PASSWORD_RESET_EMAIL); a tenant's own provider does not send reset links. Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
       operationId: updatePasswordRecovery
       requestBody:
         content:
@@ -9317,6 +9394,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KAGI-0012:
+                  summary: Multi-factor authentication required
+                  value:
+                    code: KAGI-0012
+                    status: 403
+                    title: Multi-factor authentication required
+                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -9337,6 +9421,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -9434,6 +9519,7 @@ paths:
         - Login settings
       x-kumi-error-codes:
         - KAGI-0006
+        - KAGI-0012
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -13478,6 +13564,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     put:
+      description: Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
       operationId: updateSystemSettings
       requestBody:
         content:
@@ -13546,6 +13633,13 @@ paths:
           content:
             application/problem+json:
               examples:
+                KAGI-0012:
+                  summary: Multi-factor authentication required
+                  value:
+                    code: KAGI-0012
+                    status: 403
+                    title: Multi-factor authentication required
+                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -13566,6 +13660,7 @@ paths:
                   - properties:
                       code:
                         enum:
+                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -13641,6 +13736,7 @@ paths:
       tags:
         - Login settings
       x-kumi-error-codes:
+        - KAGI-0012
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -14092,7 +14188,7 @@ paths:
       x-kumi-surface: write
   /v1/tenants/{tenant_id}/identity-domains/{domain}/release:
     post:
-      description: "Platform tenant only, for a dispute the support settles: the tenant loses its claim, and both audit logs record it. Asks a token with amr mfa from a person, when the tenant requires the second factor."
+      description: "Platform tenant only, for a dispute the support settles: the tenant loses its claim, and both audit logs record it. Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes."
       operationId: releaseTenantDomain
       parameters:
         - description: Tenant that loses the domain
@@ -15476,7 +15572,7 @@ paths:
         - KUMI-0015
       x-kumi-surface: query
     post:
-      description: "Without a password Kagi issues a temporary one, answered only once: the user's first sign-in must change it before temporary_password_expires_at, after which it no longer signs in. With initial_credential sso the person has no usable password and the answer no credential: the first sign-in through the tenant's provider links them."
+      description: "Without a password Kagi issues a temporary one, answered only once: the user's first sign-in must change it before temporary_password_expires_at, after which it no longer signs in. With initial_credential sso the person has no usable password and the answer no credential: the first sign-in through the tenant's provider links them. Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes."
       operationId: createUser
       requestBody:
         content:
@@ -15579,6 +15675,13 @@ paths:
                     status: 403
                     title: Scope or profile the caller does not hold
                     type: https://kumi.dev/errors/KAGI-0011
+                KAGI-0012:
+                  summary: Multi-factor authentication required
+                  value:
+                    code: KAGI-0012
+                    status: 403
+                    title: Multi-factor authentication required
+                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -15601,6 +15704,7 @@ paths:
                         enum:
                           - KAGI-0010
                           - KAGI-0011
+                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -15709,6 +15813,7 @@ paths:
         - KAGI-0004
         - KAGI-0010
         - KAGI-0011
+        - KAGI-0012
         - KAGI-0020
         - KUMI-0001
         - KUMI-0002
@@ -15921,7 +16026,7 @@ paths:
       x-kumi-surface: query
   /v1/users/{user_id}/access:
     put:
-      description: Taking the tenant-admin from the last enabled person who has it answers 409.
+      description: Taking the tenant-admin from the last enabled person who has it answers 409. Asks a token with amr mfa from a person, when the tenant requires the second factor; an app's passes.
       operationId: updateUserAccess
       parameters:
         - description: User id
@@ -16021,6 +16126,13 @@ paths:
                     status: 403
                     title: Scope or profile the caller does not hold
                     type: https://kumi.dev/errors/KAGI-0011
+                KAGI-0012:
+                  summary: Multi-factor authentication required
+                  value:
+                    code: KAGI-0012
+                    status: 403
+                    title: Multi-factor authentication required
+                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -16043,6 +16155,7 @@ paths:
                         enum:
                           - KAGI-0010
                           - KAGI-0011
+                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -16163,6 +16276,7 @@ paths:
         - KAGI-0003
         - KAGI-0010
         - KAGI-0011
+        - KAGI-0012
         - KAGI-0021
         - KUMI-0001
         - KUMI-0002
@@ -17332,6 +17446,13 @@ paths:
                     status: 403
                     title: Cannot reset the caller's own MFA
                     type: https://kumi.dev/errors/KAGI-0005
+                KAGI-0012:
+                  summary: Multi-factor authentication required
+                  value:
+                    code: KAGI-0012
+                    status: 403
+                    title: Multi-factor authentication required
+                    type: https://kumi.dev/errors/KAGI-0012
                 KUMI-0003:
                   summary: Module not contracted
                   value:
@@ -17353,6 +17474,7 @@ paths:
                       code:
                         enum:
                           - KAGI-0005
+                          - KAGI-0012
                           - KUMI-0003
                           - KUMI-0004
                         type: string
@@ -17450,6 +17572,7 @@ paths:
         - Users
       x-kumi-error-codes:
         - KAGI-0005
+        - KAGI-0012
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003

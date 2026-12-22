@@ -337,9 +337,9 @@ func (r registrar) registerUsers() {
 		id: "createUser", method: http.MethodPost, path: "/v1/users", summary: "Create a console user", tag: tagUsers,
 		description: "Without a password Kagi issues a temporary one, answered only once: the user's first sign-in must change it " +
 			"before temporary_password_expires_at, after which it no longer signs in. With initial_credential sso the person has " +
-			"no usable password and the answer no credential: the first sign-in through the tenant's provider links them.",
+			"no usable password and the answer no credential: the first sign-in through the tenant's provider links them. " + stepUpDescription,
 		scope: "kagi:users:write", surface: surfaceWrite, status: http.StatusCreated,
-		errors: []errs.Definition{errcodes.PasswordPolicyViolation, errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld, errcodes.EmailUnavailable, errs.Conflict},
+		errors: []errs.Definition{errcodes.PasswordPolicyViolation, errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld, errcodes.EmailUnavailable, errcodes.MFARequired, errs.Conflict},
 	}, func(ctx context.Context, in *createUserInput) (*createdUserOutput, error) {
 		b := in.Body
 		user, err := r.uc.CreateUser.Execute(ctx, command.CreateUserInput{
@@ -383,9 +383,9 @@ func (r registrar) registerUsers() {
 	})
 	register(r, operation{
 		id: "updateUserAccess", method: http.MethodPut, path: "/v1/users/{user_id}/access", summary: "Replace the profiles and scopes of a user",
-		description: "Taking the tenant-admin from the last enabled person who has it answers 409.",
+		description: "Taking the tenant-admin from the last enabled person who has it answers 409. " + stepUpDescription,
 		tag:         tagUsers, scope: "kagi:users:write", surface: surfaceWrite,
-		errors: []errs.Definition{errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld, errcodes.LastTenantAdmin, errs.NotFound},
+		errors: []errs.Definition{errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld, errcodes.LastTenantAdmin, errcodes.MFARequired, errs.NotFound},
 	}, func(ctx context.Context, in *updateUserAccessInput) (*userOutput, error) {
 		user, err := r.uc.UpdateUserAccess.Execute(ctx, command.UpdateUserAccessInput{
 			Actor: readActor(ctx), UserID: parseID(in.UserID), Profiles: orEmpty(in.Body.Profiles), Scopes: orEmpty(in.Body.Scopes),
@@ -398,7 +398,7 @@ func (r registrar) registerUsers() {
 	r.registerUserAction("unlockUser", "/v1/users/{user_id}/unlock", "Unlock a user", "kagi:users:status", func() userAction { return r.uc.UnlockUser.Execute })
 	r.registerUserAction("disableUser", "/v1/users/{user_id}/disable", "Disable a user", "kagi:users:status", func() userAction { return r.uc.DisableUser.Execute }, errcodes.LastTenantAdmin, errcodes.LastBreakGlass)
 	r.registerUserAction("enableUser", "/v1/users/{user_id}/enable", "Enable a disabled user", "kagi:users:status", func() userAction { return r.uc.EnableUser.Execute })
-	r.registerUserAction("resetUserMfa", "/v1/users/{user_id}/mfa/reset", "Reset the MFA of a user", "kagi:users:mfa", func() userAction { return r.uc.ResetUserMFA.Execute }, errcodes.SelfMfaReset)
+	r.registerUserAction("resetUserMfa", "/v1/users/{user_id}/mfa/reset", "Reset the MFA of a user", "kagi:users:mfa", func() userAction { return r.uc.ResetUserMFA.Execute }, errcodes.SelfMfaReset, errcodes.MFARequired)
 }
 
 type userAction func(ctx context.Context, in command.UserActionInput) (domain.User, error)
@@ -495,8 +495,9 @@ func (r registrar) registerUserAction(id, path, summary, scope string, action fu
 func (r registrar) registerApps() {
 	register(r, operation{
 		id: "createApp", method: http.MethodPost, path: "/v1/apps", summary: "Create an M2M app", tag: tagApps,
-		scope: "kagi:apps:write", surface: surfaceWrite, status: http.StatusCreated,
-		errors: []errs.Definition{errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld},
+		description: stepUpDescription,
+		scope:       "kagi:apps:write", surface: surfaceWrite, status: http.StatusCreated,
+		errors: []errs.Definition{errcodes.MFARequired, errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld},
 	}, func(ctx context.Context, in *createAppInput) (*appWithSecretOutput, error) {
 		app, err := r.uc.CreateApp.Execute(ctx, command.CreateAppInput{Actor: readActor(ctx), Name: in.Body.Name, Scopes: orEmpty(in.Body.Scopes)})
 		if err != nil {
@@ -532,8 +533,9 @@ func (r registrar) registerApps() {
 	})
 	register(r, operation{
 		id: "replaceAppScopes", method: http.MethodPut, path: "/v1/apps/{app_id}/scopes", summary: "Replace the scopes of an app", tag: tagApps,
-		scope: "kagi:apps:write", surface: surfaceWrite,
-		errors: []errs.Definition{errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld, errs.NotFound},
+		description: stepUpDescription,
+		scope:       "kagi:apps:write", surface: surfaceWrite,
+		errors: []errs.Definition{errcodes.MFARequired, errcodes.ScopeNotInCatalog, errcodes.ScopePlatformOnly, errcodes.ScopeNotHeld, errs.NotFound},
 	}, func(ctx context.Context, in *replaceAppScopesInput) (*appOutput, error) {
 		app, err := r.uc.ReplaceAppScopes.Execute(ctx, command.ReplaceAppScopesInput{Actor: readActor(ctx), AppID: in.AppID, Scopes: orEmpty(in.Body.Scopes)})
 		if err != nil {
@@ -543,7 +545,8 @@ func (r registrar) registerApps() {
 	})
 	register(r, operation{
 		id: "deleteApp", method: http.MethodDelete, path: "/v1/apps/{app_id}", summary: "Delete an app", tag: tagApps,
-		scope: "kagi:apps:write", surface: surfaceWrite, status: http.StatusNoContent, errors: []errs.Definition{errs.NotFound},
+		description: stepUpDescription,
+		scope:       "kagi:apps:write", surface: surfaceWrite, status: http.StatusNoContent, errors: []errs.Definition{errcodes.MFARequired, errs.NotFound},
 	}, func(ctx context.Context, in *appPath) (*noContent, error) {
 		return nil, r.uc.DeleteApp.Execute(ctx, command.DeleteAppInput{Actor: readActor(ctx), AppID: in.AppID})
 	})
@@ -567,8 +570,9 @@ func (r registrar) registerIdentityProviders() {
 	})
 	register(r, operation{
 		id: "createIdentityProvider", method: http.MethodPost, path: "/v1/identity-providers", summary: "Federate an identity provider",
-		description: "An oidc provider is saved only when its issuer answers its discovery document (KAGI-0026 otherwise).",
-		tag:         tagProviders, scope: "kagi:idps:write", surface: surfaceWrite, status: http.StatusCreated, errors: []errs.Definition{errs.Conflict, domain.ErrIssuerDiscovery},
+		description: "An oidc provider is saved only when its issuer answers its discovery document (KAGI-0026 otherwise). " + stepUpDescription,
+		tag:         tagProviders, scope: "kagi:idps:write", surface: surfaceWrite, status: http.StatusCreated,
+		errors: []errs.Definition{errs.Conflict, domain.ErrIssuerDiscovery, errcodes.MFARequired},
 	}, func(ctx context.Context, in *createProviderInput) (*providerOutput, error) {
 		provider, err := r.uc.CreateIdentityProvider.Execute(ctx, command.IdentityProviderInput{Actor: readActor(ctx), Provider: in.Body.toDomain()})
 		if err != nil {
@@ -604,7 +608,8 @@ func (r registrar) registerIdentityProviders() {
 	})
 	register(r, operation{
 		id: "replaceIdentityProvider", method: http.MethodPut, path: "/v1/identity-providers/{provider_name}", summary: "Replace an identity provider",
-		tag: tagProviders, scope: "kagi:idps:write", surface: surfaceWrite, errors: []errs.Definition{errs.NotFound, domain.ErrIssuerDiscovery},
+		description: stepUpDescription, tag: tagProviders, scope: "kagi:idps:write", surface: surfaceWrite,
+		errors: []errs.Definition{errs.NotFound, domain.ErrIssuerDiscovery, errcodes.MFARequired},
 	}, func(ctx context.Context, in *replaceProviderInput) (*providerOutput, error) {
 		if in.Body.Name != in.ProviderName {
 			return nil, invalidField("body.name", "must match the path")
@@ -617,7 +622,8 @@ func (r registrar) registerIdentityProviders() {
 	})
 	register(r, operation{
 		id: "deleteIdentityProvider", method: http.MethodDelete, path: "/v1/identity-providers/{provider_name}", summary: "Remove an identity provider",
-		tag: tagProviders, scope: "kagi:idps:write", surface: surfaceWrite, status: http.StatusNoContent, errors: []errs.Definition{errs.NotFound},
+		description: stepUpDescription, tag: tagProviders, scope: "kagi:idps:write", surface: surfaceWrite, status: http.StatusNoContent,
+		errors: []errs.Definition{errs.NotFound, errcodes.MFARequired},
 	}, func(ctx context.Context, in *providerPath) (*noContent, error) {
 		return nil, r.uc.DeleteIdentityProvider.Execute(ctx, command.DeleteIdentityProviderInput{Actor: readActor(ctx), Name: in.ProviderName})
 	})

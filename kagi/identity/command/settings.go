@@ -112,6 +112,9 @@ func (uc *UpdatePasswordRecovery) Execute(ctx context.Context, in UpdatePassword
 	recovery = in.Recovery
 	c := change{actor: in.Actor, action: domain.ActionRecoveryUpdated, targetType: domain.TargetLoginSettings, targetID: "password_recovery"}
 	tenantID, err := readTenantID(ctx)
+	if err == nil {
+		err = uc.d.checkStepUp(ctx, tenantID, in.Actor)
+	}
 	if err == nil && recovery.Enabled {
 		var sends bool
 		if sends, err = uc.d.Mailer.HasPasswordResetProvider(ctx); err == nil && !sends {
@@ -168,6 +171,9 @@ func (uc *UpdatePasswordPolicy) Execute(ctx context.Context, in UpdatePasswordPo
 
 	c := change{actor: in.Actor, action: domain.ActionPolicyUpdated, targetType: domain.TargetLoginSettings, targetID: "password_policy"}
 	tenantID, err := readTenantID(ctx)
+	if err == nil {
+		err = uc.d.checkStepUp(ctx, tenantID, in.Actor)
+	}
 	if floor := uc.d.Settings.MinPasswordLength; err == nil && in.Policy.MinLength < floor {
 		err = errs.New(errs.ValidationFailed, "the request has invalid fields").WithFields(errs.FieldError{
 			Field: "min_length", Code: errs.InvalidField.Code, Message: "must be at least the installation floor, " + strconv.Itoa(floor),
@@ -190,7 +196,8 @@ func NewUpdateMFAPolicy(d Deps) *UpdateMFAPolicy { return &UpdateMFAPolicy{d: d}
 
 // Execute turns the tenant's second factor on or off (ADR 32). Turning it off needs a person whose token proves the
 // second factor while it still counts; the platform tenant keeps it on, as its operators administer every customer.
-// Off, neither the sign-in nor the step-up asks it, and the tokens say kumi_mfa optional.
+// Off, neither the common sign-in nor the step_up scopes ask it, and the tokens say kumi_mfa optional; a step-up
+// sign-in still does (ADR 40).
 func (uc *UpdateMFAPolicy) Execute(ctx context.Context, in UpdateMFAPolicyInput) (policy domain.MFAPolicy, err error) {
 	ctx, span := startSpan(ctx, "update_mfa_policy")
 	defer func() { endSpan(span, err) }()
@@ -269,6 +276,9 @@ func (uc *UpdateSystemSettings) Execute(ctx context.Context, in UpdateSystemSett
 
 	c := change{actor: in.Actor, action: domain.ActionSystemUpdated, targetType: domain.TargetLoginSettings, targetID: "system_settings"}
 	tenantID, err := readTenantID(ctx)
+	if err == nil {
+		err = uc.d.checkStepUp(ctx, tenantID, in.Actor)
+	}
 	if err == nil {
 		err = domain.CheckTimeZone(in.Settings.TimeZone)
 	}
