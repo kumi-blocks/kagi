@@ -47,6 +47,24 @@ func TestApplyTokenRuleLeavesTheAudienceOfAResourceWithoutScopes(t *testing.T) {
 	}
 }
 
+func TestAScopeTheCatalogMarksAsMoneyNeedsABoundToken(t *testing.T) {
+	before := moneyScopes.Load()
+	t.Cleanup(func() { moneyScopes.Store(before) })
+	UseMoneyScopes([]string{"mamori:decisions:write"})
+	for _, scope := range []string{"mamori:decisions:write", "kura:transactions:write"} {
+		claims := map[string]any{"scope": scope}
+		if err := CheckMoneyBinding(claims, ""); !errors.Is(err, ErrUnboundMoney) {
+			t.Errorf("%s unbound: %v", scope, err)
+		}
+		if err := CheckMoneyBinding(claims, "thumbprint"); err != nil {
+			t.Errorf("%s bound: %v", scope, err)
+		}
+	}
+	if err := CheckMoneyBinding(map[string]any{"scope": "mamori:policies:read"}, ""); err != nil {
+		t.Errorf("a read: %v", err)
+	}
+}
+
 func TestApplyTokenRuleDropsMoneyFromAPersonWithoutMFA(t *testing.T) {
 	cases := []struct {
 		name  string

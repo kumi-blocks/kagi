@@ -105,6 +105,7 @@ func Start(ctx context.Context, version string) (*Service, error) {
 		return nil, fmt.Errorf("signing key: %w", err)
 	}
 	kumi.UseScopeRule(newScopeRule(deps))
+	kumi.UseMoneyScopes(deps.Catalog.ListMoneyScopes())
 	deps.SignIn = directory.NewSignIn(cfg.readIssuerHost())
 	deps.Mailer = directory.NewMailer(cfg.PasswordReset.Email, cfg.PasswordReset.toEmailSettings(), platform, a.Logger())
 	if deps.Logos, err = openLogoStore(ctx, cfg, a.Logger()); err != nil {

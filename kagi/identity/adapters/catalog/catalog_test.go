@@ -374,6 +374,12 @@ func TestMoneyPermissionsAreInTheCatalog(t *testing.T) {
 			t.Errorf("money permission %s: %v", p, err)
 		}
 	}
+	want := []string{"kura:holds:write", "kura:transactions:reverse", "kura:transactions:write", "mamori:decisions:write"}
+	got := c.ListMoneyScopes()
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("money scopes = %v, want %v", got, want)
+	}
 }
 
 // TestEveryPersonReadsTheirOwnTenant: the console reads the contract with kanri:tenant:read, so it is a baseline of

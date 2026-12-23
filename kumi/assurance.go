@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 )
@@ -41,8 +42,19 @@ func IsDPoPAlgorithmAllowed(alg string) bool {
 	return slices.Contains(DPoPAlgorithms, alg)
 }
 
+var moneyScopes atomic.Pointer[[]string]
+
+// UseMoneyScopes adds the scopes the catalog marks as money to the ones of kumi-auth.
+func UseMoneyScopes(scopes []string) {
+	moneyScopes.Store(&scopes)
+}
+
 func IsMoneyScope(scope string) bool {
-	return auth.IsMoneyPermission(auth.Permission(scope))
+	if auth.IsMoneyPermission(auth.Permission(scope)) {
+		return true
+	}
+	marked := moneyScopes.Load()
+	return marked != nil && slices.Contains(*marked, scope)
 }
 
 // ReadResourceAudience answers the audience of an RFC 8707 resource, urn:kumi:<audience> for an audience of

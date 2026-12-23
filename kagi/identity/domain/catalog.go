@@ -269,6 +269,19 @@ func (c *Catalog) expandRule(rule ProfileRule) []string {
 	return scopes
 }
 
+// ListMoneyScopes answers the scopes marked as money, which Kagi issues only in a DPoP-bound token (ADR 16 D3).
+func (c *Catalog) ListMoneyScopes() []string {
+	var scopes []string
+	for _, m := range c.modules {
+		for _, s := range m.Scopes {
+			if s.Money {
+				scopes = append(scopes, s.Name)
+			}
+		}
+	}
+	return scopes
+}
+
 // ListModules answers the modules with the scopes a person or an app of the tenant may hold.
 func (c *Catalog) ListModules(platform bool) []Module {
 	modules := make([]Module, 0, len(c.modules))
