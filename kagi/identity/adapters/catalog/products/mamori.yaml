@@ -50,3 +50,13 @@ scopes:
     tenant: own
     marks:
       - fresh_mfa
+  - name: mamori:reviews:write
+    description: Approve and refuse the transactions that wait for a review
+    label:
+      en: Reviews
+      pt: Revisões
+    callers:
+      - person
+    tenant: own
+    marks:
+      - step_up
