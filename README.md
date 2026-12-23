@@ -1,6 +1,6 @@
 # Kagi
 
-O Kagi (鍵, chave) é o serviço de identidade da Kumi. Ele emite os tokens que todo serviço da Kumi aceita (o produto Kura, as extensões Nagare e Kiroku, o Kanri) e guarda as pessoas, os apps, os profiles e as políticas de login de cada tenant. O console (Mado) entra e administra o tenant pela API `/v1` do Kagi.
+O Kagi (鍵, chave) é o serviço de identidade da Kumi. Ele emite os tokens que todo serviço da Kumi aceita (os produtos Kura e Mamori, as extensões Nagare e Kiroku, o Kanri) e guarda as pessoas, os apps, os profiles e as políticas de login de cada tenant. O console (Mado) entra e administra o tenant pela API `/v1` do Kagi.
 
 ## Objetivo
 
@@ -43,7 +43,7 @@ A `/v1` tem estes grupos: `apps`, `audit`, `branding`, `identity-domains`, `iden
 
 O contrato sai do código (ADR 10). `TestCommittedSpecIsWhatTheCodeServes` falha quando `kagi/api/openapi/kagi.v1.yaml` diverge do que o código serve.
 
-O catálogo de escopos do Kura, do Nagare, do Kiroku e do Kanri sai do bloco `x-kumi-scopes` do contrato de cada um (ADR 32). `make contracts` regrava os arquivos de `kagi/identity/adapters/catalog/products`, e `make contracts-check` falha quando eles divergem. Os dois leem os contratos em `PRODUCTS_DIR` (padrão `..`).
+O catálogo de escopos do Kura, do Mamori, do Nagare, do Kiroku e do Kanri sai do bloco `x-kumi-scopes` do contrato de cada um (ADR 32). `make contracts` regrava os arquivos de `kagi/identity/adapters/catalog/products`, e `make contracts-check` falha quando eles divergem. Os dois leem os contratos em `PRODUCTS_DIR` (padrão `..`).
 
 Um escopo declara no contrato quem pode usá-lo (`callers`), em que tenant (`tenant`: `own`, `customers` ou `installation`) e o que ele concede a outro (`grants`), além das marcas (ADR 42). Um bloco declara isso em todos os escopos ou em nenhum, e o leitor recusa uma regra quebrada ou um serviço que o Kagi não conhece.
 

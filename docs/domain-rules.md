@@ -6,7 +6,7 @@ same commit that changes the behavior.
 - Kagi issues tokens and owns identity. Plans, quotas and the tenant lifecycle belong to Kanri, which pushes state with
   `PUT /v1/tenants/{tenant_id}`.
 - Platform-only profiles and scopes never go to a client tenant (ADR 26).
-- Kura is the product; Nagare and Kiroku are extensions the client turns on and off (ADR 41). The state's `products` field has both, on or off.
+- Kura and Mamori are the products; Nagare and Kiroku are extensions the client turns on and off (ADR 41). The state's `products` field also has the extensions, on or off.
 - `audit_log` stays: with Kiroku off it is the only record of access changes (ADR 41). A platform caller that acts in
   another tenant goes through `finishInBothTrails`, and the fact in that tenant says it was an operator.
 - Provisioning creates only the console of a tenant, never a general admin app (ADR 42).

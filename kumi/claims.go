@@ -16,7 +16,7 @@ const (
 	// TenantClaim is the tenant of a token: the organization of the application that asked for it.
 	TenantClaim          = "tid"
 	audienceEnv          = "KUMI_SCOPE_AUDIENCES"
-	defaultAudienceSpecs = "kura=kura,nagare=nagare,kanri=kanri,kagi=kagi,kiroku=kiroku"
+	defaultAudienceSpecs = "kura=kura,nagare=nagare,kanri=kanri,kagi=kagi,kiroku=kiroku,mamori=mamori"
 )
 
 const DeviceCodeGrantType = "urn:ietf:params:oauth:grant-type:device_code"

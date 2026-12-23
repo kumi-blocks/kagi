@@ -26,5 +26,5 @@ jobs:
     uses: kumi-blocks/tools/.github/workflows/go-ci.yml@develop
     with:
       targets: check lint test contracts-check
-      products: kura nagare kanri kiroku
+      products: kura nagare kanri kiroku mamori
       run-on-push: true

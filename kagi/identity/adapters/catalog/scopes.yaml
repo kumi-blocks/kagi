@@ -1,5 +1,5 @@
 # Scope catalog (KUM-104, ADR 32 point 2) and the system profiles built from it (ADR 32 point 3). A scope outside it
-# is refused. The scopes of a product (kura), of an extension (nagare, kiroku) and of the Kanri come from the
+# is refused. The scopes of a product (kura, mamori), of an extension (nagare, kiroku) and of the Kanri come from the
 # x-kumi-scopes block of its contract, generated into products/<contract>.yaml by make contracts; Kagi's own scopes, the
 # baseline and the profiles are kept here, and Kagi's contract takes its x-kumi-scopes block from this file. callers,
 # tenant and grants say who may hold and use the scope, on whose tenant, and what it gives to somebody else (ADR 42); the
@@ -13,6 +13,7 @@ modules:
   - {module: nagare, block: nagare, contract: nagare}
   - {module: kanri, block: kanri, contract: kanri}
   - {module: kiroku, block: kiroku, contract: kiroku}
+  - {module: mamori, block: mamori, contract: mamori}
   - module: kagi
     block: kagi
     scopes:

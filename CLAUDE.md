@@ -12,7 +12,7 @@ must name something an agent would get wrong without it.
 - `make lint`: runs `go mod vendor`, then `golangci-lint` (gofumpt only). `make lint-install` pins the CI version.
 - `make test-integration` and `make e2e`: Testcontainers (Postgres, Kafka). They need Docker.
 - After a `/v1` route or scope change: `go test -tags kumi ./kagi/identity/httpapi -run TestCommitted -update` regenerates `kagi/api/openapi/kagi.v1.yaml` and the access matrix, `kagi.v1.access.csv`.
-- After Kura, Nagare, Kanri or Kiroku changes its `x-kumi-scopes`: `make contracts`, then `make contracts-check`. Both read the contracts from `PRODUCTS_DIR` (default `..`).
+- After Kura, Mamori, Nagare, Kanri or Kiroku changes its `x-kumi-scopes`: `make contracts`, then `make contracts-check`. Both read the contracts from `PRODUCTS_DIR` (default `..`).
 
 # Code style
 

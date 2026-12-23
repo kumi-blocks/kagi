@@ -140,11 +140,11 @@ undeploy: ## Undeploy controller from the K8s cluster specified in ~/.kube/confi
 ##@ Contracts
 
 PRODUCTS_DIR ?= ..
-SCOPE_CONTRACTS := kura=$(PRODUCTS_DIR)/kura/api/openapi/kura.v1.yaml nagare=$(PRODUCTS_DIR)/nagare/api/openapi/nagare.v1.yaml kanri=$(PRODUCTS_DIR)/kanri/api/openapi/kanri.v1.yaml kiroku=$(PRODUCTS_DIR)/kiroku/api/openapi/kiroku.v1.yaml
+SCOPE_CONTRACTS := kura=$(PRODUCTS_DIR)/kura/api/openapi/kura.v1.yaml nagare=$(PRODUCTS_DIR)/nagare/api/openapi/nagare.v1.yaml kanri=$(PRODUCTS_DIR)/kanri/api/openapi/kanri.v1.yaml kiroku=$(PRODUCTS_DIR)/kiroku/api/openapi/kiroku.v1.yaml mamori=$(PRODUCTS_DIR)/mamori/api/openapi/mamori.v1.yaml
 SCOPE_GEN := go run -tags kumi ./kagi/identity/adapters/catalog/gen
 
 .PHONY: contracts
-contracts: ## Generate the files of the scope catalog from the x-kumi-scopes block of the contracts of Kura, Nagare, Kanri and Kiroku (ADR 32).
+contracts: ## Generate the files of the scope catalog from the x-kumi-scopes block of the contracts of Kura, Nagare, Kanri, Kiroku and Mamori (ADR 32).
 	$(SCOPE_GEN) $(SCOPE_CONTRACTS)
 
 .PHONY: contracts-check
