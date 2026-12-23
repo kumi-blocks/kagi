@@ -56,7 +56,7 @@ O `kumi-auth` decide cada chamada da `/v1` pelo contrato, antes do comando (ADR 
 | Regra | Onde vale | Recusa |
 |---|---|---|
 | Um escopo só vai para um tipo que está em `callers` | ao conceder a uma pessoa, a um app ou a um profile, no cálculo do que alguém tem e em cada emissão de token | 403 `KAGI-0050` |
-| Quem concede precisa ter o que concede | pessoas, apps e profiles | 403 `KAGI-0011` |
+| Quem concede precisa ter o que concede. Um escopo que só aceita apps é concedido por quem tem todos os escopos do `tenant-admin` | pessoas, apps e profiles | 403 `KAGI-0011` |
 | Mudar o meio de entrar de outra pessoa exige ter os escopos dela | senha, segundo fator, vínculo do SSO e acesso de emergência | 403 `KAGI-0011` |
 | Trocar o segredo de um app exige ter os escopos dele | `POST /v1/apps/{app_id}/secret/rotate` | 403 `KAGI-0011` |
 | Mudar como o tenant inteiro entra exige todos os escopos do `tenant-admin`, e é ato de uma pessoa | provedores de login, domínios, provedores de mensagem, política de MFA e de SSO | 403 `KAGI-0011` para uma pessoa, `KUMI-0004` para um app |

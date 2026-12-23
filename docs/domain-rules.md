@@ -14,6 +14,8 @@ same commit that changes the behavior.
   creates the tenant's apps. An e2e that needs a customer's credential uses `enterFirstAdmin`, or `seedAdminApp` when
   the invitation is not under test.
 - The link of an invitation goes only in the email. No answer, audit entry or log has it, nor a password of a customer.
+- Who grants a scope holds it. A scope that takes only apps, which no person can hold, is granted by who holds every scope
+  of the tenant-admin (ADR 42 rule 8). A scope of a Kumi service or a separated one has no such exception.
 - The platform invites, resends and cancels only until a person enters the tenant (ADR 42). `finishSignIn` records the
   first entry in `tenants.entered_at`, which nothing clears. A command that depends on it holds `LockTenant` for all its
   effects, the engine's included.

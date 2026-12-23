@@ -93,14 +93,37 @@ func TestTenantAdminHoldsEveryScopeButThePlatformOnes(t *testing.T) {
 	}
 	for _, m := range c.ListModules(true) {
 		for _, s := range m.Scopes {
-			if held := slices.Contains(admin.Scopes, s.Name); held == (s.PlatformOnly || s.Baseline) {
-				t.Errorf("%s: held = %v, platform only = %v, baseline = %v", s.Name, held, s.PlatformOnly, s.Baseline)
+			appOnly := !s.PlatformOnly && !c.IsHeldBy(s.Name, domain.BuildPersonHolder(false))
+			if held := slices.Contains(admin.Scopes, s.Name); held == (s.PlatformOnly || s.Baseline || appOnly) {
+				t.Errorf("%s: held = %v, platform only = %v, baseline = %v, app only = %v", s.Name, held, s.PlatformOnly, s.Baseline, appOnly)
 			}
 		}
 	}
 	for _, scope := range []string{"kiroku:exports:write", "kiroku:settings:write", "kura:transactions:reverse", "kagi:users:status", "kagi:profiles:write", "kagi:allowlist:write"} {
 		if !slices.Contains(admin.Scopes, scope) {
 			t.Errorf("tenant-admin lacks %s", scope)
+		}
+	}
+}
+
+func TestOnlyAWholeTenantAdminGivesAScopeThatTakesOnlyApps(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, _ := c.FindProfile(domain.ProfileTenantAdmin)
+	if err = c.CheckHeld([]string{"mamori:decisions:write"}, admin.Scopes); err != nil {
+		t.Errorf("tenant-admin: %v", err)
+	}
+	for _, missing := range admin.Scopes {
+		held := slices.DeleteFunc(slices.Clone(admin.Scopes), func(s string) bool { return s == missing })
+		if err = c.CheckHeld([]string{"mamori:decisions:write"}, held); !errs.HasCode(err, domain.ErrScopeNotHeld) {
+			t.Errorf("without %s: %v", missing, err)
+		}
+	}
+	for _, scope := range []string{"kagi:tenants:apply", "kagi:tenants:invite", "nope:x:y"} {
+		if err = c.CheckHeld([]string{scope}, admin.Scopes); !errs.HasCode(err, domain.ErrScopeNotHeld) {
+			t.Errorf("%s given by a tenant-admin: %v", scope, err)
 		}
 	}
 }

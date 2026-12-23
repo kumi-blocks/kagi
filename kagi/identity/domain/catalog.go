@@ -453,14 +453,26 @@ func (c *Catalog) CheckGrantable(scopes []string, holder Holder) error {
 }
 
 // CheckHeld refuses to grant a scope the caller does not hold, whatever its module (ADR 26, ADR 32 section 2.5). A
-// baseline scope is never granted, so it never blocks.
+// baseline scope is never granted, so it never blocks. No person can hold a scope that takes only apps, so it is up to
+// who holds every scope of the tenant-admin (ADR 42 rule 8).
 func (c *Catalog) CheckHeld(granted, held []string) error {
 	for _, s := range granted {
-		if !c.isBaseline(s) && !slices.Contains(held, s) {
-			return errs.Newf(ErrScopeNotHeld, "scope %s is not held by the caller", s)
+		if c.isBaseline(s) || slices.Contains(held, s) || (c.isAppOnly(s) && c.holdsTenantAdmin(held)) {
+			continue
 		}
+		return errs.Newf(ErrScopeNotHeld, "scope %s is not held by the caller", s)
 	}
 	return nil
+}
+
+// isAppOnly leaves out the scopes of a service of Kumi and the separated ones, which no profile gives either.
+func (c *Catalog) isAppOnly(scope string) bool {
+	return c.IsHeldBy(scope, BuildAppHolder(false)) && !c.IsHeldBy(scope, BuildPersonHolder(false)) && !c.entries[scope].Separated
+}
+
+func (c *Catalog) holdsTenantAdmin(held []string) bool {
+	admin, ok := c.FindProfile(ProfileTenantAdmin)
+	return ok && !slices.ContainsFunc(admin.Scopes, func(s string) bool { return !slices.Contains(held, s) })
 }
 
 func (c *Catalog) isPlatformOnly(scope string) bool { return c.entries[scope].PlatformOnly }

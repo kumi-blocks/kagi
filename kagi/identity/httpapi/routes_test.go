@@ -635,6 +635,11 @@ func TestTheInvitedAdminCreatesTheAppsOfItsTenant(t *testing.T) {
 		!slices.Equal(toStrings(created.body["scopes"]), scopes) {
 		t.Fatalf("created = %v", created.body)
 	}
+	gateway := createApp([]string{"mamori:decisions:write"}).expect(t, 201, "")
+	if !slices.Equal(toStrings(gateway.body["audiences"]), []string{"mamori"}) {
+		t.Fatalf("gateway = %v", gateway.body)
+	}
+	s.call("POST", "/v1/apps/"+gateway.body["app_id"].(string)+"/secret/rotate", "", person).expect(t, 200, "")
 }
 
 func TestApplyTenantStateAPI(t *testing.T) {
