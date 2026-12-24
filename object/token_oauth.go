@@ -30,7 +30,8 @@ func GetOAuthToken(grantType string, clientId string, clientSecret string, code 
 		ok          bool
 	)
 
-	if clientAssertionType == "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" {
+	isAsserted := clientAssertionType == "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+	if isAsserted {
 		ok, application, err = ValidateClientAssertion(clientAssertion, clientId, host)
 		if err != nil {
 			return nil, err
@@ -56,6 +57,14 @@ func GetOAuthToken(grantType string, clientId string, clientSecret string, code 
 		return &TokenError{
 			Error:            InvalidClient,
 			ErrorDescription: "client_id is invalid",
+		}, nil
+	}
+
+	// Kumi (ADR 42): a service proves itself only by its key, never by the secret in the database
+	if application.KumiService != "" && !isAsserted {
+		return &TokenError{
+			Error:            InvalidClient,
+			ErrorDescription: "the application of a service authenticates only with private_key_jwt",
 		}, nil
 	}
 
