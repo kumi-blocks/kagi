@@ -6,6 +6,7 @@ must name something an agent would get wrong without it.
 
 # Commands
 
+- Every push to `develop` needs `make pre-push` green on the commit that you push, after `git pull --rebase`. It runs what the CI runs plus the Docker suites. The CI does not run those, so a push without it can break `develop` with no red check. Never add a `push` or `pull_request` trigger to `integration.yml`: Actions minutes are limited. It needs the sibling checkouts of the products at `develop`.
 - `make check`: build and vet with `-tags kumi`, the integration tests included. Run it before every commit.
 - `make test`: unit tests of every package but `kagi/e2e`. No database.
 - One test: `go test -tags kumi ./kagi/identity/command -run TestName`.

@@ -150,3 +150,8 @@ contracts: ## Generate the files of the scope catalog from the x-kumi-scopes blo
 .PHONY: contracts-check
 contracts-check: ## Fail when a file of the scope catalog differs from the contract it comes from.
 	$(SCOPE_GEN) -check $(SCOPE_CONTRACTS)
+
+# pre-push is the gate of develop: what the CI runs, plus the suites that need Docker, which the CI does not run.
+# contracts-check reads the sibling checkouts of the products.
+.PHONY: pre-push
+pre-push: check lint test contracts-check test-integration e2e ## Run everything a push to develop needs, the integration tests included; needs Docker.
