@@ -205,7 +205,8 @@ func (a failingAudit) RecordAudit(ctx context.Context, entry domain.AuditEntry) 
 }
 
 // TestAnInvitationWritesBothTrailsInOneTransaction follows ADR 41 section 7, under the row level security of each tenant:
-// one transaction wrote the invitation and the two entries, and only the customer's fact says an operator acted.
+// one transaction wrote the invitation and the two entries, only the customer's fact says an operator acted, and only
+// Kumi's has the operator's name (ADR 27).
 func TestAnInvitationWritesBothTrailsInOneTransaction(t *testing.T) {
 	h := startHarness(t)
 	if err := command.NewProvisionTenant(h.env.Deps).Execute(context.Background(), identitytest.TenantID); err != nil {
@@ -213,6 +214,7 @@ func TestAnInvitationWritesBothTrailsInOneTransaction(t *testing.T) {
 	}
 	operator := domain.Actor{
 		Subject: ids.NewV7().String(), ClientID: "platform.console", TenantID: identitytest.PlatformID, Caller: auth.CallerOperator, Channel: domain.ChannelAPI, MFA: true,
+		Label: "Olga Operator",
 	}
 	invite := func(username string) error {
 		_, err := command.NewInviteFirstAdmin(h.env.Deps).Execute(identitytest.WithTenant(context.Background(), identitytest.PlatformID),
@@ -231,6 +233,9 @@ func TestAnInvitationWritesBothTrailsInOneTransaction(t *testing.T) {
 		expectFact(t, f, domain.ActionInvitationSent, auditfact.ResultSuccess, "", cloudevent.Actor{ID: operator.Subject, Type: cloudevent.ActorUser})
 		if (f.headers[cloudevent.HeaderOperator] == cloudevent.OperatorValue) != byOperator || (f.fact.Operator != nil) != byOperator {
 			t.Errorf("by operator = %v: headers = %v, operator = %+v", byOperator, f.headers, f.fact.Operator)
+		}
+		if name := map[bool]string{false: operator.Label}[byOperator]; f.fact.ActorLabel != name {
+			t.Errorf("by operator = %v: name = %q, want %q", byOperator, f.fact.ActorLabel, name)
 		}
 		if byOperator && *f.fact.Operator != (auditfact.Operator{ID: operator.Subject, Role: auditfact.RoleKumiOperator, MFA: true}) {
 			t.Errorf("operator = %+v", f.fact.Operator)

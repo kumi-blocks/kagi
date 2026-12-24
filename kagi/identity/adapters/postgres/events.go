@@ -89,7 +89,13 @@ func writeAuditFact(ctx context.Context, tx pgx.Tx, e domain.AuditEntry) error {
 	return outbox.Write(ctx, tx, message)
 }
 
+// toAuditFact leaves out the name of an operator in the trail of a customer, who sees that Kumi acted, and by which id,
+// not who the operator is (ADR 27).
 func toAuditFact(e domain.AuditEntry) auditfact.Fact {
+	label := e.Actor.Label
+	if e.ByOperator {
+		label = ""
+	}
 	targetID := e.TargetID
 	if targetID == "" {
 		targetID = unknownTarget
@@ -101,7 +107,7 @@ func toAuditFact(e domain.AuditEntry) auditfact.Fact {
 		TargetID:   targetID,
 		Result:     string(e.Result),
 		ErrorCode:  e.ErrorCode,
-		ActorLabel: e.Actor.Label,
+		ActorLabel: label,
 		ClientIP:   e.Actor.IP,
 		Channel:    string(e.Actor.Channel),
 		Details:    e.Details,
