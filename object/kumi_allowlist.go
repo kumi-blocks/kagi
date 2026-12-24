@@ -67,3 +67,12 @@ func checkKumiIpAllowlist(organization string, key string, ip string) (*TokenErr
 		ErrorDescription: fmt.Sprintf("the IP is not in the %s allowlist of the tenant", key),
 	}, nil
 }
+
+// checkKumiAppNetwork is the allowlist for a token of the application itself. A connection passes: the list protects a
+// secret of the tenant that may leak, and the proof of a connection is the key of the service (ADR 43 section 7).
+func checkKumiAppNetwork(application *Application, ip string) (*TokenError, error) {
+	if application.KumiConnection {
+		return nil, nil
+	}
+	return checkKumiIpAllowlist(application.Organization, IpAllowlistApi, ip)
+}

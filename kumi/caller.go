@@ -39,13 +39,15 @@ func BuildPersonCaller(userTenant string, appTenant string) string {
 }
 
 // BuildAppCaller answers app or, for the application Kagi keeps for a service of Kumi, service:<name>. Such an
-// application exists only in the platform tenant.
-func BuildAppCaller(service string, appTenant string) (string, error) {
-	if service == "" {
+// application exists only in the platform tenant or as the connection a person of the tenant created (ADR 43).
+func BuildAppCaller(service string, connection bool, appTenant string) (string, error) {
+	switch {
+	case service == "" && connection:
+		return "", errors.New("kumi: a connection names the service that acts through it")
+	case service == "":
 		return string(auth.CallerApp), nil
-	}
-	if !isPlatformTenant(appTenant) {
-		return "", errors.New("kumi: only the platform tenant has the application of a service")
+	case !connection && !isPlatformTenant(appTenant):
+		return "", errors.New("kumi: out of the platform tenant a service acts only through a connection")
 	}
 	caller, err := auth.BuildServiceCaller(service)
 	if err != nil {

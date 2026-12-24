@@ -259,6 +259,8 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		RotateAppSecret:         command.NewRotateAppSecret(deps),
 		EndPreviousAppSecret:    command.NewEndPreviousAppSecret(deps),
 		DeleteApp:               command.NewDeleteApp(deps),
+		CreateConnection:        command.NewCreateConnection(deps),
+		DeleteConnection:        command.NewDeleteConnection(deps),
 		InviteFirstAdmin:        command.NewInviteFirstAdmin(deps),
 		ConfirmInvitation:       command.NewConfirmInvitation(deps),
 		SaveRecoveryContact:     command.NewSaveRecoveryContact(deps),
@@ -302,6 +304,7 @@ func NewUseCases(deps command.Deps, keys *command.SigningKeys) httpapi.UseCases 
 		Queries:                 query.New(deps.Directory, deps.FederatedIdentities, deps.Audit, deps.Settings.Lockout, deps.Clock),
 		Logos:                   query.NewLogos(deps.Directory, deps.Logos),
 		Domains:                 query.NewDomains(deps.Domains),
+		Connections:             query.NewConnections(deps.Directory, deps.Catalog, deps.Settings.Services),
 		FederatedIdentities:     query.NewFederatedIdentities(deps.Directory, deps.FederatedIdentities),
 		Invitations:             query.NewInvitations(deps.Tenants, deps.Invitations, deps.Settings.IsPlatform, deps.Clock),
 		Recoveries:              query.NewRecoveries(deps.Tenants, deps.Recoveries, deps.Directory, deps.Settings.HasRecovery, deps.Clock),
@@ -401,6 +404,11 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 		}
 		services, err := command.NewReconcileServices(deps).Execute(ctx)
 		a.Logger().InfoContext(ctx, "services reconciled", "services_updated", services)
+		if err != nil {
+			return err
+		}
+		connections, err := command.NewReconcileConnections(deps).Execute(ctx)
+		a.Logger().InfoContext(ctx, "connections reconciled", "connections_updated", connections)
 		if err != nil {
 			return err
 		}

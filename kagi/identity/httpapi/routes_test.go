@@ -132,6 +132,7 @@ func buildServer(t *testing.T, signer keys.Signer, logos domain.LogoStore) *serv
 		t.Fatal(err)
 	}
 	env := identitytest.NewEnv()
+	env.ConnectKura("mamori:decisions:write")
 	d := env.Deps
 	d.Discovery = directory.NewIssuerDiscovery(true)
 	if logos != nil {
@@ -146,6 +147,8 @@ func buildServer(t *testing.T, signer keys.Signer, logos domain.LogoStore) *serv
 			CreateUser: command.NewCreateUser(d), UpdateUserAccess: command.NewUpdateUserAccess(d), UnlockUser: command.NewUnlockUser(d),
 			DisableUser: command.NewDisableUser(d), EnableUser: command.NewEnableUser(d), CreateProfile: command.NewCreateProfile(d), ReplaceProfile: command.NewReplaceProfile(d), DeleteProfile: command.NewDeleteProfile(d), UpdateMFAPolicy: command.NewUpdateMFAPolicy(d), ReplaceIPAllowlist: command.NewReplaceIPAllowlist(d), UpdateSystemSettings: command.NewUpdateSystemSettings(d), ResetUserMFA: command.NewResetUserMFA(d), CreateApp: command.NewCreateApp(d),
 			ReplaceAppScopes: command.NewReplaceAppScopes(d), DeleteApp: command.NewDeleteApp(d),
+			CreateConnection: command.NewCreateConnection(d), DeleteConnection: command.NewDeleteConnection(d),
+			Connections:     query.NewConnections(d.Directory, d.Catalog, d.Settings.Services),
 			RotateAppSecret: command.NewRotateAppSecret(d), EndPreviousAppSecret: command.NewEndPreviousAppSecret(d),
 			ApplyTenantState:       command.NewApplyTenantState(d),
 			CreateIdentityProvider: command.NewCreateIdentityProvider(d), ReplaceIdentityProvider: command.NewReplaceIdentityProvider(d),
@@ -640,6 +643,52 @@ func TestTheInvitedAdminCreatesTheAppsOfItsTenant(t *testing.T) {
 		t.Fatalf("gateway = %v", gateway.body)
 	}
 	s.call("POST", "/v1/apps/"+gateway.body["app_id"].(string)+"/secret/rotate", "", person).expect(t, 200, "")
+}
+
+func TestConnectionsAPI(t *testing.T) {
+	s := newServer(t)
+	const path = "/v1/connections/kura"
+	person := s.signMFA(identitytest.TenantID, adminSubject, "kagi:connections:read", "kagi:connections:write")
+
+	for name, token := range map[string]string{
+		"an app":              s.signApp(identitytest.TenantID, "erp", "kagi:connections:write"),
+		"the Kura itself":     s.signClient(identitytest.TenantID, "kura-connection", "service:kura", "kagi:connections:write"),
+		"a person without it": s.signMFA(identitytest.TenantID, adminSubject, "kagi:connections:read"),
+	} {
+		for _, method := range []string{"PUT", "DELETE"} {
+			if got := s.call(method, path, "", token); got.status != 403 {
+				t.Errorf("%s: %s = %d %v", name, method, got.status, got.body)
+			}
+		}
+	}
+	s.call("PUT", path, "", s.sign(identitytest.TenantID, adminSubject, "kagi:connections:write")).expect(t, 401, "KUMI-0002")
+	list := func() map[string]any {
+		t.Helper()
+		data := s.call("GET", "/v1/connections", "", person).expect(t, 200, "").body["data"].([]any)
+		if len(data) != 1 {
+			t.Fatalf("connections = %v", data)
+		}
+		return data[0].(map[string]any)
+	}
+	if offered := list(); offered["service"] != "kura" || offered["status"] != "available" || offered["client_id"] != nil || offered["created_at"] != nil {
+		t.Fatalf("offered = %v", offered)
+	}
+	created := s.call("PUT", path, "", person).expect(t, 200, "").body
+	if created["status"] != "active" || created["client_id"] != identitytest.TenantID.String()+".kura-connection" || created["client_secret"] != nil ||
+		!slices.Equal(toStrings(created["scopes"]), []string{"mamori:decisions:write"}) || !slices.Equal(toStrings(created["audiences"]), []string{"mamori"}) {
+		t.Fatalf("created = %v", created)
+	}
+	if active := list(); active["status"] != "active" || active["created_at"] == nil {
+		t.Fatalf("active = %v", active)
+	}
+	if apps := s.call("GET", "/v1/apps", "", s.sign(identitytest.TenantID, adminSubject, "kagi:apps:read")).expect(t, 200, "").body["data"].([]any); len(apps) != 0 {
+		t.Fatalf("the apps have the connection: %v", apps)
+	}
+	s.call("PUT", "/v1/connections/kanri", "", person).expect(t, 404, "")
+	s.call("DELETE", path, "", person).expect(t, 204, "")
+	if gone := list(); gone["status"] != "available" {
+		t.Fatalf("gone = %v", gone)
+	}
 }
 
 func TestApplyTenantStateAPI(t *testing.T) {

@@ -32,18 +32,19 @@ const (
 	surfaceWrite = "write"
 	cacheNoStore = "no-store"
 
-	tagUsers     = "Users"
-	tagApps      = "Apps"
-	tagProviders = "Identity providers"
-	tagTenants   = "Tenants"
-	tagCatalog   = "Scopes and audit"
-	tagMessaging = "Messaging"
-	tagLogin     = "Login settings"
-	tagKeys      = "Signing keys"
-	tagSignIn    = "Sign-in"
-	tagProfiles  = "Profiles"
-	tagOperators = "Operators"
-	tagRecovery  = "Recovery"
+	tagUsers       = "Users"
+	tagApps        = "Apps"
+	tagConnections = "Connections"
+	tagProviders   = "Identity providers"
+	tagTenants     = "Tenants"
+	tagCatalog     = "Scopes and audit"
+	tagMessaging   = "Messaging"
+	tagLogin       = "Login settings"
+	tagKeys        = "Signing keys"
+	tagSignIn      = "Sign-in"
+	tagProfiles    = "Profiles"
+	tagOperators   = "Operators"
+	tagRecovery    = "Recovery"
 )
 
 const (
@@ -78,6 +79,8 @@ type UseCases struct {
 	RotateAppSecret         *command.RotateAppSecret
 	EndPreviousAppSecret    *command.EndPreviousAppSecret
 	DeleteApp               *command.DeleteApp
+	CreateConnection        *command.CreateConnection
+	DeleteConnection        *command.DeleteConnection
 	InviteFirstAdmin        *command.InviteFirstAdmin
 	ConfirmInvitation       *command.ConfirmInvitation
 	SaveRecoveryContact     *command.SaveRecoveryContact
@@ -127,6 +130,7 @@ type UseCases struct {
 	Recoveries              *query.Recoveries
 	Logos                   *query.Logos
 	Domains                 *query.Domains
+	Connections             *query.Connections
 	FederatedIdentities     *query.FederatedIdentities
 	Catalog                 *domain.Catalog
 	// IsPlatform says the tenant sees the platform-only scopes and profiles of the catalog.
@@ -154,6 +158,7 @@ func NewConfig(scopes []domain.ScopeEntry) huma.Config {
 	config.Tags = []*huma.Tag{
 		{Name: tagUsers, Description: "Console users of the tenant."},
 		{Name: tagApps, Description: "M2M apps of the tenant and their scopes."},
+		{Name: tagConnections, Description: "Which services of Kumi may act in the tenant."},
 		{Name: tagProfiles, Description: "Profiles of the tenant: named sets of scopes given to its users."},
 		{Name: tagProviders, Description: "Identity providers (OpenID Connect, Google, Microsoft Entra ID) federated into the tenant's login."},
 		{Name: tagTenants, Description: "Platform operations on other tenants."},
@@ -207,6 +212,7 @@ func NewAPI(mux humago.Mux, uc UseCases, logger *slog.Logger) huma.API {
 	r := registrar{api: api, uc: uc, logger: logger}
 	r.registerUsers()
 	r.registerApps()
+	r.registerConnections()
 	r.registerIdentityProviders()
 	r.registerIdentityDomains()
 	r.registerTenants()

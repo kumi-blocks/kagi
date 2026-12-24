@@ -5,6 +5,7 @@ DELETE /v1/apps/{app_id}/secret/previous,app,kagi:apps:write,own,credential,step
 DELETE /v1/apps/{app_id}/secret/previous,person,kagi:apps:write,own,credential,step_up
 DELETE /v1/branding/logo/{variant},app,kagi:branding:write,own,,step_up
 DELETE /v1/branding/logo/{variant},person,kagi:branding:write,own,,step_up
+DELETE /v1/connections/{service},person,kagi:connections:write,own,credential,fresh_mfa
 DELETE /v1/identity-domains/{domain},person,kagi:idps:write,own,credential,fresh_mfa
 DELETE /v1/identity-providers/{provider_name},person,kagi:idps:write,own,credential,fresh_mfa
 DELETE /v1/messaging/email,person,kagi:messaging:write,own,credential,fresh_mfa
@@ -22,6 +23,8 @@ GET /v1/audit,app,kagi:audit:read,own,,
 GET /v1/audit,person,kagi:audit:read,own,,
 GET /v1/branding,token,,,,
 GET /v1/branding/logo/{variant},token,,,,
+GET /v1/connections,app,kagi:connections:read,own,,
+GET /v1/connections,person,kagi:connections:read,own,,
 GET /v1/identity-domains,app,kagi:idps:read,own,,
 GET /v1/identity-domains,person,kagi:idps:read,own,,
 GET /v1/identity-provider-types,app,kagi:idps:read,own,,
@@ -108,6 +111,7 @@ PUT /v1/branding,app,kagi:branding:write,own,,step_up
 PUT /v1/branding,person,kagi:branding:write,own,,step_up
 PUT /v1/branding/logo/{variant},app,kagi:branding:write,own,,step_up
 PUT /v1/branding/logo/{variant},person,kagi:branding:write,own,,step_up
+PUT /v1/connections/{service},person,kagi:connections:write,own,credential,fresh_mfa
 PUT /v1/identity-providers/{provider_name},person,kagi:idps:write,own,credential,fresh_mfa
 PUT /v1/ip-allowlist,app,kagi:allowlist:write,own,,step_up
 PUT /v1/ip-allowlist,person,kagi:allowlist:write,own,,step_up

@@ -58,6 +58,30 @@ func TestServiceAppRoundTripsThroughTheApplication(t *testing.T) {
 	}
 }
 
+// TestAConnectionRoundTripsAndNoOtherAppBecomesOne reads a connection only from the columns Kagi writes: neither the id nor
+// the tag of an app makes one.
+func TestAConnectionRoundTripsAndNoOtherAppBecomesOne(t *testing.T) {
+	const jwks = "https://kura.kumi.test/.well-known/jwks.json"
+	app := domain.BuildConnectionApp(tenantID, domain.Service{Name: "kura", DisplayName: "Kura"}, jwks, []string{"mamori:decisions:write"})
+	o := &object.Application{Owner: adminOwner, Name: app.Name(), ClientId: app.ClientID(), Organization: tenantID.String()}
+
+	applyApp(o, app)
+
+	got, ok := parseApp(tenantID, o)
+	if !ok || !got.IsSameService(app) || o.KumiService != "kura" || !o.KumiConnection || !slices.Equal(o.GrantTypes, []string{"client_credentials"}) {
+		t.Fatalf("app = %+v, %v, application = %+v", got, ok, o)
+	}
+
+	applyApp(o, domain.BuildM2MApp(tenantID, "kura-connection", "Kura", "s", app.Scopes))
+	if got, _ = parseApp(tenantID, o); got.Kind != domain.AppKindM2M || o.KumiService != "" || o.KumiConnection {
+		t.Fatalf("an M2M app of the same id is a connection: %+v", got)
+	}
+	o.Tags = []string{tagConnection}
+	if got, ok = parseApp(tenantID, o); ok {
+		t.Fatalf("the tag alone made %+v", got)
+	}
+}
+
 func TestDisabledAppKeepsItsGrantsAndLosesSignin(t *testing.T) {
 	app := domain.BuildM2MApp(tenantID, "payments", "Payments", "secret", []string{"kura:read"})
 	app.Enabled = false

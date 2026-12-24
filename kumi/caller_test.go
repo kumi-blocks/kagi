@@ -29,18 +29,23 @@ func TestOnlyAPersonOfThePlatformIsAnOperator(t *testing.T) {
 	}
 }
 
-func TestAnAppIsAServiceOnlyInThePlatform(t *testing.T) {
+func TestAnAppIsAServiceOnlyInThePlatformOrByAConnection(t *testing.T) {
 	usePlatformTenant(t, testTenant)
 	for name, tc := range map[string]struct {
 		service, tenant, want string
+		connection            bool
 	}{
-		"an app of the platform": {"", testTenant, "app"},
-		"an app of a customer":   {"", otherTenant, "app"},
-		"the Kanri":              {"kanri", testTenant, "service:kanri"},
-		"the Kanri elsewhere":    {"kanri", otherTenant, ""},
-		"a malformed name":       {"kanri:x", testTenant, ""},
+		"an app of the platform":           {"", testTenant, "app", false},
+		"an app of a customer":             {"", otherTenant, "app", false},
+		"the Kanri":                        {"kanri", testTenant, "service:kanri", false},
+		"the Kanri elsewhere":              {"kanri", otherTenant, "", false},
+		"a connection of a customer":       {"kura", otherTenant, "service:kura", true},
+		"a connection of a BYOC":           {"kura", testTenant, "service:kura", true},
+		"a connection of nobody":           {"", otherTenant, "", true},
+		"a malformed name":                 {"kanri:x", testTenant, "", false},
+		"a malformed name in a connection": {"kura:x", otherTenant, "", true},
 	} {
-		got, err := BuildAppCaller(tc.service, tc.tenant)
+		got, err := BuildAppCaller(tc.service, tc.connection, tc.tenant)
 		if got != tc.want || (err != nil) != (tc.want == "") {
 			t.Errorf("%s = %q, %v, want %q", name, got, err, tc.want)
 		}

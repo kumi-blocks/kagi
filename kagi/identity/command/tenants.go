@@ -129,10 +129,11 @@ func (d Deps) setAppsEnabled(ctx context.Context, tenantID ids.UUID, enabled boo
 		return err
 	}
 	for _, app := range apps {
-		if app.Enabled == enabled {
+		next := enabled && d.mayEnable(app)
+		if app.Enabled == next {
 			continue
 		}
-		app.Enabled = enabled
+		app.Enabled = next
 		if err = d.Directory.UpdateApp(ctx, app); err != nil {
 			return err
 		}

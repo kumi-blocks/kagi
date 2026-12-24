@@ -62,7 +62,7 @@ func readKumiSubject(application *Application, user *User) string {
 // readKumiCaller answers the kumi_caller of the tokens of user, the only place that decides who calls (ADR 42)
 func readKumiCaller(application *Application, user *User) (string, error) {
 	if user.Type == "application" {
-		return kumi.BuildAppCaller(application.KumiService, application.Organization)
+		return kumi.BuildAppCaller(application.KumiService, application.KumiConnection, application.Organization)
 	}
 	return kumi.BuildPersonCaller(user.Owner, application.Organization), nil
 }

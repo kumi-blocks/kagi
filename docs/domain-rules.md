@@ -28,8 +28,18 @@ same commit that changes the behavior.
 - `readKumiCaller` is the only place that decides `kumi_caller` (ADR 42). It reads columns of the application and the
   organization of the person, never an attribute or a property a tenant can set.
 - The apps of the services of Kumi (`domain.ListServices`) follow `KAGI_SERVICES` through
-  `ReconcileServices`, their only writer, and prove themselves only with their own key. Their scopes are the ones that
-  name the service in `callers`.
+  `ReconcileServices`, their only writer, and prove themselves only with their own key: the token endpoint refuses the
+  secret of such an app. Their scopes are the ones that name the service in `callers`, without the ones of tenant `own`.
+  A service with no other scope has no app in the platform tenant.
+- A service acts in a customer only through a connection (ADR 43 section 7), the app `<service>-connection` of that
+  tenant. Only a person of the tenant creates and deletes it, with a recent second factor, and no route of `/v1/apps`
+  reaches it. Its scopes are the ones of tenant `own` that name the service. `KumiConnection` marks it in the engine, and
+  outside the platform tenant `service:<name>` comes only from it.
+- `ReconcileConnections` makes the connections follow `KAGI_SERVICES` at the start: the address of the keys, and disabled
+  while the service is out. It never creates one nor adds a scope, because that is the consent of the person. Activating
+  a tenant turns on only the connections whose service is in the installation.
+- Deleting a connection always revokes its client, also when it is already gone, and the next one has the same client id.
+- The IP allowlist does not apply to a connection: the list protects a secret that may leak, and a connection has none.
 - The declaration of the scope decides who calls a route (ADR 42): `callers`, `tenant` and the marks in
   `adapters/catalog/scopes.yaml`, enforced by `kumi-auth` before the command. A command never asks who the caller is;
   `TestOnlyKumiAuthTellsCallersApart` fails on it. A route without a scope declares why, with `open` in its operation or

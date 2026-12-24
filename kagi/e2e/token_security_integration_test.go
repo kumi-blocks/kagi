@@ -129,6 +129,7 @@ func postToken(t *testing.T, idp string, form url.Values, proof string) tokenRes
 }
 
 type tokenClaims struct {
+	TenantID string       `json:"tid"`
 	Audience jwt.Audience `json:"aud"`
 	Scope    string       `json:"scope"`
 	AMR      []string     `json:"amr"`

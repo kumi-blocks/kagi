@@ -60,7 +60,7 @@ func GetOAuthToken(grantType string, clientId string, clientSecret string, code 
 		}, nil
 	}
 
-	// Kumi (ADR 42): a service proves itself only by its key, never by the secret in the database
+	// Kumi (ADR 42, ADR 43): a service proves itself only by its key, never by the secret in the database
 	if application.KumiService != "" && !isAsserted {
 		return &TokenError{
 			Error:            InvalidClient,
@@ -253,7 +253,7 @@ func GetClientCredentialsToken(application *Application, clientSecret string, sc
 		}, nil
 	}
 	// Kumi (ADR 32): an app gets a token only from the networks of the tenant's api allowlist
-	if tokenError, err := checkKumiIpAllowlist(application.Organization, IpAllowlistApi, clientIp); err != nil || tokenError != nil {
+	if tokenError, err := checkKumiAppNetwork(application, clientIp); err != nil || tokenError != nil {
 		return nil, tokenError, err
 	}
 	if err := ValidateResourceURI(resource); err != nil {

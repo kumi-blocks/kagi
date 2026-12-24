@@ -41,7 +41,10 @@ func (uc *ReconcileServices) reconcile(ctx context.Context, service domain.Servi
 	if err != nil && !missing {
 		return false, err
 	}
-	next := domain.BuildServiceApp(platform, service, jwksURI, uc.d.Catalog.ListServiceScopes(service.Name))
+	scopes := uc.d.Catalog.ListServiceScopes(service.Name)
+	// a service that acts only through the connections has no app here
+	configured = configured && len(scopes) > 0
+	next := domain.BuildServiceApp(platform, service, jwksURI, scopes)
 	switch {
 	case !configured && (missing || !current.Enabled):
 		return false, nil

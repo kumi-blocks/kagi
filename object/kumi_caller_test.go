@@ -16,12 +16,14 @@ func TestKumiCallerIsReadFromTheApplicationAndThePerson(t *testing.T) {
 		user        *User
 		want        string
 	}{
-		"an operator":            {&Application{Organization: kumiTestTenant}, &User{Owner: kumiTestTenant, Type: "normal-user"}, "operator"},
-		"a person":               {&Application{Organization: customer}, &User{Owner: customer, Type: "normal-user"}, "person"},
-		"an app of the platform": {&Application{Organization: kumiTestTenant}, app, "app"},
-		"an app of a customer":   {&Application{Organization: customer}, app, "app"},
-		"a service":              {&Application{Organization: kumiTestTenant, KumiService: "kanri"}, app, "service:kanri"},
-		"a person in a service":  {&Application{Organization: kumiTestTenant, KumiService: "kanri"}, &User{Owner: kumiTestTenant, Type: "normal-user"}, "operator"},
+		"an operator":              {&Application{Organization: kumiTestTenant}, &User{Owner: kumiTestTenant, Type: "normal-user"}, "operator"},
+		"a person":                 {&Application{Organization: customer}, &User{Owner: customer, Type: "normal-user"}, "person"},
+		"an app of the platform":   {&Application{Organization: kumiTestTenant}, app, "app"},
+		"an app of a customer":     {&Application{Organization: customer}, app, "app"},
+		"a service":                {&Application{Organization: kumiTestTenant, KumiService: "kanri"}, app, "service:kanri"},
+		"a connection":             {&Application{Organization: customer, KumiService: "kura", KumiConnection: true}, app, "service:kura"},
+		"a person in a connection": {&Application{Organization: customer, KumiService: "kura", KumiConnection: true}, &User{Owner: customer, Type: "normal-user"}, "person"},
+		"a person in a service":    {&Application{Organization: kumiTestTenant, KumiService: "kanri"}, &User{Owner: kumiTestTenant, Type: "normal-user"}, "operator"},
 	} {
 		if got, err := readKumiCaller(tc.application, tc.user); err != nil || got != tc.want {
 			t.Errorf("%s = %q, %v, want %q", name, got, err, tc.want)

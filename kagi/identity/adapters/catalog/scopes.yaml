@@ -3,7 +3,7 @@
 # x-kumi-scopes block of its contract, generated into products/<contract>.yaml by make contracts; Kagi's own scopes, the
 # baseline and the profiles are kept here, and Kagi's contract takes its x-kumi-scopes block from this file. callers,
 # tenant and grants say who may hold and use the scope, on whose tenant, and what it gives to somebody else (ADR 42); the
-# app of a service holds the scopes that name it. The marks of a scope: money moves money (DPoP and amr mfa in the
+# app of a service holds the scopes that name it, and a connection the ones of tenant own (ADR 43). The marks of a scope: money moves money (DPoP and amr mfa in the
 # products); step_up asks a person for the second factor when the tenant requires it, and lets an app pass; fresh_mfa asks
 # every person for a recent second factor and takes no app (ADR 40); separated stays out of every system profile;
 # platform_only, in the rule of a profile, is a scope whose callers take neither a person nor an app. A baseline scope is
@@ -25,6 +25,8 @@ modules:
       - {name: "kagi:profiles:write", description: "Create, change and delete the profiles of the tenant", label: {en: "Profiles", pt: "Perfis"}, callers: [person, app], tenant: own, grants: credential, step_up: true}
       - {name: "kagi:apps:read", description: "Read apps", label: {en: "Apps", pt: "Apps"}, callers: [person, app], tenant: own}
       - {name: "kagi:apps:write", description: "Create and delete apps and change their scopes", label: {en: "Apps", pt: "Apps"}, callers: [person, app], tenant: own, grants: credential, step_up: true}
+      - {name: "kagi:connections:read", description: "Read the connections of the services of Kumi to the tenant", label: {en: "Connections", pt: "Conexões"}, callers: [person, app], tenant: own}
+      - {name: "kagi:connections:write", description: "Let a service of Kumi act in the tenant and take it back", label: {en: "Connections", pt: "Conexões"}, callers: [person], tenant: own, grants: credential, fresh_mfa: true}
       - {name: "kagi:idps:read", description: "Read the identity providers of the tenant", label: {en: "Single sign-on", pt: "Login único"}, callers: [person, app], tenant: own}
       - {name: "kagi:idps:write", description: "Add, change and remove the identity providers of the tenant", label: {en: "Single sign-on", pt: "Login único"}, callers: [person], tenant: own, grants: credential, fresh_mfa: true}
       - {name: "kagi:policies:read", description: "Read the sign-in policy: password, recovery, second factor and system settings", label: {en: "Security", pt: "Segurança"}, callers: [person, app], tenant: own}

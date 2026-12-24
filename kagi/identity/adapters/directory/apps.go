@@ -13,11 +13,12 @@ import (
 	"github.com/kumi-blocks/kagi/object"
 )
 
-// tagM2M and tagService mark the M2M apps and the apps of the services Kagi manages. The console carries no tag: the
+// tagM2M, tagService and tagConnection mark the M2M apps, the apps of the services and the connections Kagi manages. The console carries no tag: the
 // engine lets only users whose tag is in the application's tags sign in to it.
 const (
 	tagM2M        = "kumi:m2m"
 	tagService    = "kumi:service"
+	tagConnection = "kumi:connection"
 	nameClaim     = "name"
 	staticValue   = "Static Value"
 	existingField = "Existing Field"
@@ -148,10 +149,15 @@ func applyApp(o *object.Application, app domain.App) {
 			object.SetPrivateKeyJwtCredential(o, app.ClientJWKSURI)
 		}
 	}
-	o.KumiService = ""
-	if app.Kind == domain.AppKindService {
+	o.KumiService, o.KumiConnection = "", false
+	switch app.Kind {
+	case domain.AppKindService:
 		tags = []string{tagService}
-		o.KumiService = app.AppID
+		o.KumiService = app.Service
+		object.SetPrivateKeyJwtCredential(o, app.ClientJWKSURI)
+	case domain.AppKindConnection:
+		tags = []string{tagConnection}
+		o.KumiService, o.KumiConnection = app.Service, true
 		object.SetPrivateKeyJwtCredential(o, app.ClientJWKSURI)
 	}
 	o.DisplayName = app.DisplayName
@@ -205,8 +211,10 @@ func parseApp(tenantID ids.UUID, o *object.Application) (domain.App, bool) {
 	switch {
 	case appID == domain.ConsoleAppID:
 		app.Kind = domain.AppKindConsole
-	case o.KumiService != "" && o.KumiService == appID:
-		app.Kind = domain.AppKindService
+	case o.KumiConnection && o.KumiService != "" && appID == domain.BuildConnectionAppID(o.KumiService):
+		app.Kind, app.Service = domain.AppKindConnection, o.KumiService
+	case !o.KumiConnection && o.KumiService != "" && o.KumiService == appID:
+		app.Kind, app.Service = domain.AppKindService, o.KumiService
 	case slices.Contains(o.Tags, tagM2M):
 		app.Kind = domain.AppKindM2M
 	default:

@@ -482,6 +482,32 @@ func TestAScopeOfNoPersonAndNoAppStaysInThePlatform(t *testing.T) {
 	}
 }
 
+// TestAConnectionHoldsOnlyWhatTheServiceUsesInTheTenant follows ADR 43 section 7: the app of the service in the platform
+// tenant never gets a scope of tenant own, and a connection gets nothing else.
+func TestAConnectionHoldsOnlyWhatTheServiceUsesInTheTenant(t *testing.T) {
+	const hand = "modules: [{module: p, block: p, contract: p}]\nprofiles: [{name: tenant-admin, include: {modules: ['*']}, exclude: {marks: [platform_only]}}]"
+	const product = "module: p\nscopes:\n" +
+		"  - {name: 'p:things:read', description: Read things, label: {en: Things, pt: Coisas}, callers: [person, app], tenant: own}\n" +
+		"  - {name: 'p:things:decide', description: Decide things, label: {en: Things, pt: Coisas}, callers: [app, 'service:kura'], tenant: own}\n" +
+		"  - {name: 'p:tenants:apply', description: Apply tenants, label: {en: Tenants, pt: Tenants}, callers: ['service:kura'], tenant: customers}\n"
+	c, err := Parse([]byte(hand), fstest.MapFS{"p.yaml": {Data: []byte(product)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.ListServiceScopes(domain.ServiceKura); !slices.Equal(got, []string{"p:tenants:apply"}) {
+		t.Errorf("the app of the service holds %v", got)
+	}
+	if got := c.ListConnectionScopes(domain.ServiceKura); !slices.Equal(got, []string{"p:things:decide"}) {
+		t.Errorf("the connection holds %v", got)
+	}
+	if got := c.ListConnectionScopes(domain.ServiceKanri); len(got) != 0 {
+		t.Errorf("the connection of the Kanri holds %v", got)
+	}
+	if got := c.MigrateConnection([]string{"p:things:read", "p:tenants:apply", "p:gone:read"}, domain.ServiceKura); len(got) != 0 {
+		t.Errorf("a stored connection kept %v", got)
+	}
+}
+
 func TestTheKanriHoldsOnlyTheStateOfTenants(t *testing.T) {
 	c, err := Load()
 	if err != nil {

@@ -195,6 +195,9 @@ type Application struct {
 	// KumiService is the service of Kumi this application signs in, empty for every other one. Only the reconciliation
 	// of Kagi's services writes it (ADR 42).
 	KumiService string `xorm:"varchar(32)" json:"-"`
+	// KumiConnection says a person of the organization let KumiService act in it (ADR 43 section 7). It is the only
+	// application of a service out of the platform tenant, and only Kagi's connections write it.
+	KumiConnection bool `json:"-"`
 
 	// PreviousClientSecret is the secret from before the last rotation, which works until PreviousSecretExpireTime; only
 	// RotateApplicationSecret and EndPreviousApplicationSecret write them.

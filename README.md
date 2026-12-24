@@ -77,6 +77,8 @@ Todo token de acesso leva `kumi_caller` (ADR 42): `person`, `operator` (uma pess
 
 Os serviços da Kumi têm um app cada no tenant da plataforma (`<tenant da plataforma>.<nome>`), que só a configuração cria e muda: a cada subida o Kagi compara os apps com `KAGI_SERVICES`, dá a cada um os escopos que o citam em `callers` e desativa o de um serviço que saiu da lista. Um serviço só prova quem é com a própria chave, e trocar o endereço das chaves revoga os tokens já emitidos para ele. `/v1/apps` não lista nem muda esses apps.
 
+**Conexões.** Um serviço da Kumi só age no tenant de um cliente por uma conexão, que uma pessoa do tenant cria com `PUT /v1/connections/{serviço}` e apaga com `DELETE`, sempre com o segundo fator recente (`kagi:connections:write`). O token sai com o `tid` do cliente, `kumi_caller: service:<nome>` e só os escopos que os contratos dão à conexão. Não há segredo: a prova é a chave do serviço, no endereço que está em `KAGI_SERVICES`. A lista de IPs do tenant não vale para ela. Apagar vale na hora e derruba o token em uso. A cada subida o Kagi atualiza o endereço das chaves e desativa as conexões de um serviço que saiu da lista, mas nunca cria uma conexão nem dá a ela um escopo novo.
+
 ### O segundo operador
 
 Dois atos de um operador só valem depois que **outro** operador confirma, em até 24 horas. Vencido o prazo, pede-se de novo.
@@ -197,7 +199,7 @@ O motor lê `conf/app.conf`. A parte da Kumi lê variáveis de ambiente (`kagi/p
 | `AUTH_TRUSTED_PROXIES` | — | CIDRs ou endereços dos proxies na frente do Kagi. O IP de quem chama a `/v1` só sai do `X-Forwarded-For` atrás deles; o do login no console vem na asserção do Mado |
 | `AUTH_REVOCATION_BROKERS`, `AUTH_REVOCATION_TOPIC`, `AUTH_REVOCATION_LOOKBACK` | `KAFKA_BROKERS`, `kagi.access.v1`, `20m` | tópico das revogações e janela relida na subida |
 | `KAFKA_BROKERS` | obrigatória | brokers dos tópicos (o Kagi publica pelo outbox) |
-| `KAGI_SERVICES` | | os serviços da Kumi que chamam o Kagi com a própria chave (`private_key_jwt`), como `nome=endereço do JWKS`, separados por vírgula: `kanri=https://kanri.example.com/.well-known/jwks.json`. O endereço segue a regra do `KAGI_CONSOLE_JWKS_URI`. Um nome que o Kagi não conhece para a subida. O Kanri é o único que chama `PUT /v1/tenants/{tenant_id}`: uma instalação sem ele (BYOC) não o põe na lista, e a rota não existe |
+| `KAGI_SERVICES` | | os serviços da Kumi que chamam o Kagi com a própria chave (`private_key_jwt`), como `nome=endereço do JWKS`, separados por vírgula: `kanri=https://kanri.example.com/.well-known/jwks.json`. O endereço segue a regra do `KAGI_CONSOLE_JWKS_URI`. Um nome que o Kagi não conhece para a subida. O `kura` só tem conexões, sem app no tenant da plataforma. O Kanri é o único que chama `PUT /v1/tenants/{tenant_id}`: uma instalação sem ele (BYOC) não o põe na lista, e a rota não existe |
 | `KAGI_WORKERS` | `relay,rotation` | laços que o processo roda |
 | `KEYS_PROVIDER`, `KEYS_SIGNING_RING`, `KEYS_*` | `KEYS_PROVIDER` e `KEYS_SIGNING_RING` obrigatórias | provedor das chaves de assinatura (`kumi-keys`: local, Vault ou KMS) |
 | `KAGI_KEYS_*` | | ativação, rotação e retirada das chaves |

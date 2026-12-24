@@ -21,6 +21,9 @@ const (
 	AppKindM2M     AppKind = "m2m"
 	// AppKindService is the app of a service of Kumi, which only the reconciliation of the services writes.
 	AppKindService AppKind = "service"
+	// AppKindConnection lets a service of Kumi act in the tenant it is in. A person of the tenant creates and deletes it, and
+	// no route of the apps reaches it (ADR 43 section 7).
+	AppKindConnection AppKind = "connection"
 )
 
 // Organization is the tenant in the identity provider: its name is the tenant id (ADR-0031 §5).
@@ -48,9 +51,11 @@ const (
 // App is an application of a tenant in the identity provider: the console of its users, one M2M app or, in the platform
 // tenant, one service of Kumi.
 type App struct {
-	TenantID     ids.UUID
-	AppID        string
-	Kind         AppKind
+	TenantID ids.UUID
+	AppID    string
+	Kind     AppKind
+	// Service is the service of Kumi a service or a connection signs in; empty for the other kinds.
+	Service      string
 	DisplayName  string
 	ClientSecret string
 	// PreviousSecretExpiresAt is until when the secret from before the last rotation still works; zero without one.

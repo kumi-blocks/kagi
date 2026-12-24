@@ -3,6 +3,8 @@ package identitytest
 import (
 	"context"
 	"log/slog"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
@@ -72,6 +74,30 @@ func NewEnv() Env {
 			},
 		},
 	}
+}
+
+// KuraJWKS is where the Kura of these tests has its keys.
+const KuraJWKS = "https://kura.kumi.test/.well-known/jwks.json"
+
+// ConnectKura puts the Kura in the installation and lets a connection give it scope, a scope of the catalog.
+func (e *Env) ConnectKura(scope string) {
+	services := maps.Clone(e.Deps.Settings.Services)
+	services[domain.ServiceKura] = KuraJWKS
+	e.Deps.Settings.Services = services
+	modules := e.Deps.Catalog.ListModules(true)
+	for i := range modules {
+		modules[i].Scopes = e.Deps.Catalog.ListModuleScopes(modules[i].Name)
+		for j, s := range modules[i].Scopes {
+			if s.Name == scope {
+				modules[i].Scopes[j].Callers = append(slices.Clone(s.Callers), "service:"+domain.ServiceKura)
+			}
+		}
+	}
+	connected, err := domain.NewCatalog(modules, e.Deps.Catalog.ListProfiles(true))
+	if err != nil {
+		panic(err)
+	}
+	e.Deps.Catalog = connected
 }
 
 // WithTenant binds ctx to a tenant as the HTTP middleware does.

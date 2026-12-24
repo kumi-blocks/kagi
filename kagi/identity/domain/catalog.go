@@ -340,11 +340,22 @@ func (c *Catalog) ListRules() []auth.Scope {
 	return rules
 }
 
-// ListServiceScopes answers the scopes whose callers have the service, which are all its app holds.
+// ListServiceScopes answers what the app of the service holds in the platform tenant: the scopes whose callers have the
+// service, without the ones it uses inside the tenant of its token, which only a connection holds.
 func (c *Catalog) ListServiceScopes(service string) []string {
+	return c.listScopesOf(service, func(reach auth.Reach) bool { return reach != auth.ReachOwn })
+}
+
+// ListConnectionScopes answers what the connection of a tenant gives the service: the scopes of tenant own whose callers
+// have it (ADR 43 section 7).
+func (c *Catalog) ListConnectionScopes(service string) []string {
+	return c.listScopesOf(service, func(reach auth.Reach) bool { return reach == auth.ReachOwn })
+}
+
+func (c *Catalog) listScopesOf(service string, takes func(auth.Reach) bool) []string {
 	var scopes []string
 	for _, rule := range c.ListRules() {
-		if slices.ContainsFunc(rule.Callers, func(caller auth.Caller) bool {
+		if takes(rule.Tenant) && slices.ContainsFunc(rule.Callers, func(caller auth.Caller) bool {
 			name, ok := caller.ReadService()
 			return ok && name == service
 		}) {
@@ -435,6 +446,20 @@ var replacedScopes = map[string][]string{
 // MigrateGrants answers the stored scopes of the holder under their current names and without the ones it may not have.
 // A name the catalog never had stays, as it gives nothing.
 func (c *Catalog) MigrateGrants(scopes []string, holder Holder) []string {
+	return NormalizeScopes(slices.DeleteFunc(renameScopes(scopes), func(s string) bool {
+		_, known := c.entries[s]
+		return known && !c.IsHeldBy(s, holder)
+	}))
+}
+
+// MigrateConnection answers the stored scopes of a connection under their current names and without the ones the service
+// may not have any more. It never adds one: only a person of the tenant does.
+func (c *Catalog) MigrateConnection(scopes []string, service string) []string {
+	offered := c.ListConnectionScopes(service)
+	return NormalizeScopes(slices.DeleteFunc(renameScopes(scopes), func(s string) bool { return !slices.Contains(offered, s) }))
+}
+
+func renameScopes(scopes []string) []string {
 	next := make([]string, 0, len(scopes))
 	for _, s := range scopes {
 		if replacements, replaced := replacedScopes[s]; replaced {
@@ -443,10 +468,7 @@ func (c *Catalog) MigrateGrants(scopes []string, holder Holder) []string {
 			next = append(next, s)
 		}
 	}
-	return NormalizeScopes(slices.DeleteFunc(next, func(s string) bool {
-		_, known := c.entries[s]
-		return known && !c.IsHeldBy(s, holder)
-	}))
+	return next
 }
 
 // CheckGrantable refuses a scope of the catalog the holder may not have: one of the platform outside its tenant, or one

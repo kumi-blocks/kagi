@@ -28,9 +28,14 @@ type watchedProduct struct {
 
 func startWatchedProduct(t *testing.T, f startedFork) watchedProduct {
 	t.Helper()
+	return watchedProduct{verifier: startWatchedVerifier(t, f, "kura")}
+}
+
+func startWatchedVerifier(t *testing.T, f startedFork, audience string, opts ...auth.VerifierOption) *auth.Verifier {
+	t.Helper()
 	keys := auth.NewRemoteKeySet(f.idp+"/.well-known/access-token-jwks", auth.WithRefresh(time.Hour, time.Hour))
 	revocations := revocation.NewRegistry(revocation.DefaultLookback)
-	verifier, err := auth.NewVerifier(keys, f.idp, "kura", 30*time.Second, auth.WithRevocations(revocations))
+	verifier, err := auth.NewVerifier(keys, f.idp, audience, 30*time.Second, append(opts, auth.WithRevocations(revocations))...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +58,7 @@ func startWatchedProduct(t *testing.T, f startedFork) watchedProduct {
 		<-done
 	})
 	waitFor(t, "the revocation watcher to catch up", func() error { return revoked.Ready(ctx) })
-	return watchedProduct{verifier: verifier}
+	return verifier
 }
 
 func (p watchedProduct) accept(t *testing.T, token string) {
