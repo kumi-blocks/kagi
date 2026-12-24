@@ -50,6 +50,7 @@ var (
 	RecoveryUnavailable     = errs.Define("KAGI-0054", "recovery_unavailable", 409, 9, "The installation's configuration recovers this tenant, not a recovery contact")
 	RecoveryWaiting         = errs.Define("KAGI-0055", "recovery_waiting", 409, 9, "The recovery link does not work yet: the admins of the organization still have time to cancel it")
 	RecoveryExpired         = errs.Define("KAGI-0056", "recovery_expired", 401, 16, "The recovery expired, was cancelled or was already used")
+	MfaCodeUsed             = errs.Define("KAGI-0057", "mfa_code_used", 401, 16, "The code was already used; wait for the next one")
 	// IdPTokenInvalid stays inside Kagi: the sign-in answers sign_in_failed and audits the reason.
 	IdPTokenInvalid = errs.Define("KAGI-0044", "idp_token_invalid", 502, 14, "The identity provider refused the code or answered an id token that fails its checks")
 )
@@ -63,7 +64,7 @@ func ListCatalog() []errs.Definition {
 		SignInFailed, TemporaryPasswordExpiry, SignInLocked, MfaFailed, FlowExpired, TenantUnavailable, EmailUnavailable, LastTenantAdmin, ProfileInUse, MFAPolicyLocked, IPNotAllowed, AllowlistLocksOut, IssuerDiscoveryFailed,
 		LogoUploadOff, LogoTypeUnsupported, LogoTooLarge, LogoDimensionsInvalid, ResetLinkExpired, DomainTaken, DomainRefused, DomainUnverified,
 		SSOUnavailable, SSOPolicyLocked, LastBreakGlass, TenantEntered, InvitationEmailOff, InvitationExpired, ScopeCallerRefused, NotConfirmable, OperatorNotReady,
-		NoRecoveryContact, RecoveryUnavailable, RecoveryWaiting, RecoveryExpired,
+		NoRecoveryContact, RecoveryUnavailable, RecoveryWaiting, RecoveryExpired, MfaCodeUsed,
 		errs.NotFound, errs.Conflict, errs.InvalidCursor,
 	}
 }

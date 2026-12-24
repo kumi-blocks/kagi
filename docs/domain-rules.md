@@ -54,3 +54,5 @@ same commit that changes the behavior.
 - A TOTP passcode and a recovery code sign in once, also when the requests are parallel or reach different replicas. The
   passcode that enrols the secret counts as used. The limit of wrong codes is of the person, in the database, whatever
   the flow, the IP or the replica; `POST /v1/users/{user_id}/unlock` clears it.
+  A passcode already used answers `KAGI-0057` and counts neither there nor in the flow, only for the IP; it does not
+  clear the wrong ones.

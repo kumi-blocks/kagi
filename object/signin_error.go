@@ -21,6 +21,7 @@ const (
 	SigninReasonWrongPassword   = "wrong-password"
 	SigninReasonPasswordExpired = "password-expired"
 	SigninReasonMfaFailed       = "mfa-failed"
+	SigninReasonMfaCodeUsed     = "mfa-code-used"
 )
 
 // SigninError is an error that carries a structured failure reason for audit logging.

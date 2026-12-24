@@ -23,6 +23,7 @@ var (
 	ErrTemporaryPasswordExpiry = errcodes.TemporaryPasswordExpiry
 	ErrSignInLocked            = errcodes.SignInLocked
 	ErrMfaFailed               = errcodes.MfaFailed
+	ErrMfaCodeUsed             = errcodes.MfaCodeUsed
 	ErrFlowExpired             = errcodes.FlowExpired
 	ErrTenantUnavailable       = errcodes.TenantUnavailable
 	ErrEmailUnavailable        = errcodes.EmailUnavailable

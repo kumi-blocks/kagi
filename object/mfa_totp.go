@@ -27,6 +27,9 @@ const (
 	MfaTotpPeriodInSeconds = 30
 )
 
+// errTotpUsed is of a right passcode that no longer passes: the person waits for the next one.
+var errTotpUsed = errors.New("totp passcode already used")
+
 type TotpMfa struct {
 	*MfaProps
 	period     uint
@@ -97,7 +100,7 @@ func (mfa *TotpMfa) Verify(user *User, passcode string, lang string) error {
 		return err
 	}
 	if affected == 0 {
-		return errors.New("totp passcode already used")
+		return errTotpUsed
 	}
 	return nil
 }

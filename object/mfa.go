@@ -86,6 +86,9 @@ func VerifyMfaWithLimit(user *User, verify func() error, lang string) error {
 		return fmt.Errorf(i18n.Translate(lang, "check:You have entered the wrong password or code too many times, please wait for %d minutes and try again"), frozenMinutes)
 	}
 	if err = verify(); err != nil {
+		if errors.Is(err, errTotpUsed) {
+			return errors.Join(err, uncountMfaAttempt(user))
+		}
 		return err
 	}
 	_, err = ormer.Engine.Exec(`UPDATE "user" SET mfa_wrong_times = 0 WHERE owner = ? AND name = ?`, user.Owner, user.Name)
@@ -105,6 +108,14 @@ func countMfaAttempt(user *User, limit int, frozen time.Duration) (bool, error) 
 	}
 	affected, err := result.RowsAffected()
 	return affected == 1, err
+}
+
+// uncountMfaAttempt gives back the attempt of a passcode already used, which is no guess. It never clears the count: a
+// used passcode that someone else saw must not bring back the attempts of the wrong ones.
+func uncountMfaAttempt(user *User) error {
+	_, err := ormer.Engine.Exec(`UPDATE "user" SET mfa_wrong_times = mfa_wrong_times - 1 WHERE owner = ? AND name = ? AND mfa_wrong_times > 0`,
+		user.Owner, user.Name)
+	return err
 }
 
 // MfaRecover uses up the recovery code. It reads the codes under the lock of the user's row, so that two sign-ins never

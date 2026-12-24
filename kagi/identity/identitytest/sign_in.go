@@ -18,6 +18,9 @@ import (
 // Passcode is the one TOTP passcode the fake authority accepts.
 const Passcode = "123456"
 
+// UsedPasscode is the one it refuses as already used.
+const UsedPasscode = "654321"
+
 // SignInPerson is a person the fake authority signs in.
 type SignInPerson struct {
 	Account          domain.SignInAccount
@@ -185,6 +188,9 @@ func (s *SignIn) VerifySignInMFA(_ context.Context, account domain.SignInAccount
 	}
 	if passcode != "" && passcode == Passcode {
 		return nil
+	}
+	if passcode == UsedPasscode {
+		return errs.New(domain.ErrMfaCodeUsed, "")
 	}
 	if i := slices.Index(p.RecoveryCodes, recoveryCode); recoveryCode != "" && i >= 0 {
 		p.RecoveryCodes = slices.Delete(p.RecoveryCodes, i, i+1)

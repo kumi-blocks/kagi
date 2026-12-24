@@ -119,7 +119,8 @@ type SignInCode struct {
 }
 
 // SignInAuthority is what the identity provider decides in a console sign-in: the password, its change, the
-// second factor and the code. A wrong passcode or recovery code is ErrMfaFailed.
+// second factor and the code. A wrong passcode or recovery code is ErrMfaFailed,
+// and a right passcode already used is ErrMfaCodeUsed.
 type SignInAuthority interface {
 	FindSignInAccounts(ctx context.Context, email string) ([]SignInAccount, error)
 	CheckSignInPassword(ctx context.Context, email, password string) (SignInCheck, error)

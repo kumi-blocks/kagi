@@ -147,8 +147,14 @@ func (s *SignIn) readUser(tenantID, userID ids.UUID) (*object.User, error) {
 
 func toMFAError(err error) error {
 	var refused *object.SigninError
-	if errors.As(err, &refused) && refused.Reason == object.SigninReasonMfaFailed {
+	if !errors.As(err, &refused) {
+		return err
+	}
+	switch refused.Reason {
+	case object.SigninReasonMfaFailed:
 		return errs.New(domain.ErrMfaFailed, "")
+	case object.SigninReasonMfaCodeUsed:
+		return errs.New(domain.ErrMfaCodeUsed, "")
 	}
 	return err
 }

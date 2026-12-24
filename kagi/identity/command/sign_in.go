@@ -119,8 +119,13 @@ func (d Deps) saveSignInFlow(ctx context.Context, flow domain.SignInFlow) error 
 	return d.UoW.RunInTx(d.signInScope(ctx), func(ctx context.Context) error { return d.SignIns.SaveSignInFlow(ctx, flow) })
 }
 
-// failSignInMFA counts a wrong code in the flow and ends the flow at the limit; any other error passes as it is.
+// failSignInMFA counts a wrong code in the flow and ends the flow at the limit. A code already used is audited and not
+// counted: the person waits for the next one in the same flow. Any other error passes as it is.
 func (d Deps) failSignInMFA(ctx context.Context, flow domain.SignInFlow, account domain.SignInAccount, client domain.SignInClient, cause error) error {
+	if errs.HasCode(cause, domain.ErrMfaCodeUsed) {
+		d.auditSignIn(ctx, account, client, domain.ActionSignInFailed, cause)
+		return cause
+	}
 	if !errs.HasCode(cause, domain.ErrMfaFailed) {
 		return cause
 	}

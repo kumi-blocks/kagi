@@ -223,7 +223,7 @@ func TestConsoleSignInEndToEnd(t *testing.T) {
 	})
 	t.Run("recovery code works once", func(t *testing.T) {
 		recovery := map[string]any{"recovery_code": recoveryCode}
-		if passed := countParallelMFA(t, f, bff, anaEmail, anaPassword, 80, 4, recovery); passed != 1 {
+		if passed := countParallelMFA(t, f, bff, anaEmail, anaPassword, 80, 4, recovery, "KAGI-0017"); passed != 1 {
 			t.Fatalf("%d of 4 parallel sign-ins passed with one recovery code", passed)
 		}
 		verifyMFA(t, f, bff, anaEmail, anaPassword, "198.51.100.23", recovery).expect(t, http.StatusUnauthorized, "KAGI-0017")
@@ -398,8 +398,8 @@ func verifyMFA(t *testing.T, f startedFork, bff consoleBFF, email, password, ip 
 }
 
 // countParallelMFA sends one proof in many sign-ins at the same time, each with its own flow and IP, and answers how
-// many passed.
-func countParallelMFA(t *testing.T, f startedFork, bff consoleBFF, email, password string, firstIP, count int, proof map[string]any) int {
+// many passed. The others must answer refusal.
+func countParallelMFA(t *testing.T, f startedFork, bff consoleBFF, email, password string, firstIP, count int, proof map[string]any, refusal string) int {
 	t.Helper()
 	bodies, assertions := make([]map[string]any, count), make([]string, count)
 	for i := range count {
@@ -425,7 +425,7 @@ func countParallelMFA(t *testing.T, f startedFork, bff consoleBFF, email, passwo
 			passed++
 			continue
 		}
-		answer.expect(t, http.StatusUnauthorized, "KAGI-0017")
+		answer.expect(t, http.StatusUnauthorized, refusal)
 	}
 	return passed
 }
@@ -434,17 +434,24 @@ func countParallelMFA(t *testing.T, f startedFork, bff consoleBFF, email, passwo
 func checkPasscodeOnce(t *testing.T, f startedFork, bff consoleBFF, email, password, secret string) {
 	t.Helper()
 	enrolled, _ := lastTOTP.Load(secret)
-	verifyMFA(t, f, bff, email, password, "198.51.100.22", map[string]any{"passcode": enrolled}).expect(t, http.StatusUnauthorized, "KAGI-0017")
+	verifyMFA(t, f, bff, email, password, "198.51.100.22", map[string]any{"passcode": enrolled}).expect(t, http.StatusUnauthorized, "KAGI-0057")
 
 	// a person from before the columns has them null
 	execEngineSQL(t, f, `UPDATE "user" SET totp_used_at = NULL, mfa_wrong_times = NULL, mfa_wrong_at = NULL WHERE email = $1`, email)
 	proof := map[string]any{"passcode": readTOTP(t, secret)}
-	if passed := countParallelMFA(t, f, bff, email, password, 90, 4, proof); passed != 1 {
+	if passed := countParallelMFA(t, f, bff, email, password, 90, 4, proof, "KAGI-0057"); passed != 1 {
 		t.Fatalf("%d of 4 parallel sign-ins passed with one passcode", passed)
 	}
 	const ip = "198.51.100.22"
 	stepUp := openMFAFlow(t, f, bff, email, password, ip, true)
-	bff.signIn(t, f, "mfa/verify", ip, map[string]any{"flow_token": stepUp, "passcode": proof["passcode"]}).expect(t, http.StatusUnauthorized, "KAGI-0017")
+	bff.signIn(t, f, "mfa/verify", ip, map[string]any{"flow_token": stepUp, "passcode": "000000"}).expect(t, http.StatusUnauthorized, "KAGI-0017")
+	// more repetitions than the limit of the flow and of the person: none counts, and the wrong code before them stays
+	for range 6 {
+		bff.signIn(t, f, "mfa/verify", ip, map[string]any{"flow_token": stepUp, "passcode": proof["passcode"]}).expect(t, http.StatusUnauthorized, "KAGI-0057")
+	}
+	if got := queryEngineSQL(t, f, `SELECT mfa_wrong_times::text FROM "user" WHERE email = '`+email+`'`); got != "1" {
+		t.Fatalf("wrong codes counted = %s, want 1", got)
+	}
 	bff.signIn(t, f, "mfa/verify", ip, map[string]any{"flow_token": stepUp, "passcode": readTOTP(t, secret)}).expect(t, http.StatusOK, "")
 }
 
@@ -453,7 +460,7 @@ func checkPasscodeOnce(t *testing.T, f startedFork, bff consoleBFF, email, passw
 func checkMFALock(t *testing.T, f startedFork, bff consoleBFF, adminToken, platformToken, email, password, secret string) {
 	t.Helper()
 	verifyMFA(t, f, bff, email, password, "198.51.100.110", map[string]any{"passcode": readTOTP(t, secret)}).expect(t, http.StatusOK, "")
-	if passed := countParallelMFA(t, f, bff, email, password, 111, 12, map[string]any{"recovery_code": "not a code"}); passed != 0 {
+	if passed := countParallelMFA(t, f, bff, email, password, 111, 12, map[string]any{"recovery_code": "not a code"}, "KAGI-0017"); passed != 0 {
 		t.Fatalf("%d wrong codes passed", passed)
 	}
 	if got := queryEngineSQL(t, f, `SELECT mfa_wrong_times::text FROM "user" WHERE email = '`+email+`'`); got != "5" {

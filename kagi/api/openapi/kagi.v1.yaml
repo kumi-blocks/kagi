@@ -14321,6 +14321,13 @@ paths:
                     status: 401
                     title: The sign-in expired; start again
                     type: https://kumi.dev/errors/KAGI-0018
+                KAGI-0057:
+                  summary: The code was already used; wait for the next one
+                  value:
+                    code: KAGI-0057
+                    status: 401
+                    title: The code was already used; wait for the next one
+                    type: https://kumi.dev/errors/KAGI-0057
                 KUMI-0002:
                   summary: Unauthenticated
                   value:
@@ -14343,6 +14350,7 @@ paths:
                         enum:
                           - KAGI-0017
                           - KAGI-0018
+                          - KAGI-0057
                           - KUMI-0002
                           - KUMI-0013
                         type: string
@@ -14478,6 +14486,7 @@ paths:
         - KAGI-0016
         - KAGI-0017
         - KAGI-0018
+        - KAGI-0057
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -14763,6 +14772,13 @@ paths:
                     status: 401
                     title: The sign-in expired; start again
                     type: https://kumi.dev/errors/KAGI-0018
+                KAGI-0057:
+                  summary: The code was already used; wait for the next one
+                  value:
+                    code: KAGI-0057
+                    status: 401
+                    title: The code was already used; wait for the next one
+                    type: https://kumi.dev/errors/KAGI-0057
                 KUMI-0002:
                   summary: Unauthenticated
                   value:
@@ -14785,6 +14801,7 @@ paths:
                         enum:
                           - KAGI-0017
                           - KAGI-0018
+                          - KAGI-0057
                           - KUMI-0002
                           - KUMI-0013
                         type: string
@@ -14920,6 +14937,7 @@ paths:
         - KAGI-0016
         - KAGI-0017
         - KAGI-0018
+        - KAGI-0057
         - KUMI-0001
         - KUMI-0002
         - KUMI-0003
@@ -21741,6 +21759,10 @@ x-kumi-errors:
     name: recovery_expired
     status: 401
     title: The recovery expired, was cancelled or was already used
+  - code: KAGI-0057
+    name: mfa_code_used
+    status: 401
+    title: The code was already used; wait for the next one
   - code: KUMI-0001
     name: validation_failed
     status: 400

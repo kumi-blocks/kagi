@@ -360,6 +360,26 @@ func TestVerifySignInMfaTakesARecoveryCodeOnce(t *testing.T) {
 	expectCode(t, err, domain.ErrMfaFailed)
 }
 
+func TestVerifySignInMfaKeepsTheFlowOfAPasscodeAlreadyUsed(t *testing.T) {
+	env := newSignInEnv(t, identitytest.SignInPerson{Account: domain.SignInAccount{MFAEnrolled: true}})
+
+	step, err := env.signIn(anaEmail, anaPassword, browser)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repeated := env.Deps.Settings.SignIn.FlowMFAAttempts + 1
+	for range repeated {
+		_, err = env.verify(step.FlowToken, identitytest.UsedPasscode, "")
+		expectCode(t, err, domain.ErrMfaCodeUsed)
+	}
+	if got := env.countAudit(domain.ActionSignInFailed, domain.ResultFailure); got != repeated {
+		t.Fatalf("used codes audited = %d, want %d", got, repeated)
+	}
+	if _, err = env.verify(step.FlowToken, identitytest.Passcode, ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestVerifySignInMfaEndsTheFlowAfterTooManyWrongCodes(t *testing.T) {
 	env := newSignInEnv(t, identitytest.SignInPerson{Account: domain.SignInAccount{MFAEnrolled: true}})
 

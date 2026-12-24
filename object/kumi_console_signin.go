@@ -164,13 +164,20 @@ func InitiateKumiTotp(user *User) (*MfaProps, error) {
 	return GetMfaUtil(TotpType, nil).Initiate(account, issuer)
 }
 
+func newMfaError(err error) *SigninError {
+	if errors.Is(err, errTotpUsed) {
+		return newSigninError(SigninReasonMfaCodeUsed, err.Error())
+	}
+	return newSigninError(SigninReasonMfaFailed, err.Error())
+}
+
 // EnableKumiTotp enrols the secret the server kept once the person proves a passcode of it, and answers the recovery
 // codes, shown once.
 func EnableKumiTotp(user *User, secret string, passcode string, lang string) ([]string, error) {
 	codes := []string{util.GenerateUUID()}
 	totp := GetMfaUtil(TotpType, &MfaProps{MfaType: TotpType, Secret: secret, RecoveryCodes: codes})
 	if err := VerifyMfaWithLimit(user, func() error { return totp.Verify(user, passcode, lang) }, lang); err != nil {
-		return nil, newSigninError(SigninReasonMfaFailed, err.Error())
+		return nil, newMfaError(err)
 	}
 	if err := totp.Enable(user); err != nil {
 		return nil, err
@@ -190,7 +197,7 @@ func VerifyKumiMfa(user *User, passcode string, recoveryCode string, lang string
 		verify = func() error { return totp.Verify(user, passcode, lang) }
 	}
 	if err := VerifyMfaWithLimit(user, verify, lang); err != nil {
-		return newSigninError(SigninReasonMfaFailed, err.Error())
+		return newMfaError(err)
 	}
 	return nil
 }
