@@ -162,13 +162,14 @@ func TestExtractKeepsWhoMayHoldEachScope(t *testing.T) {
 
 func TestExtractRejectsABrokenDeclarationOfAccess(t *testing.T) {
 	cases := map[string]string{
-		"no callers":      strings.Replace(declaredDocument, `, callers: ["service:kanri"], tenant: customers`, "", 1),
-		"no tenant":       strings.Replace(declaredDocument, ", tenant: customers", "", 1),
-		"unknown caller":  strings.Replace(declaredDocument, "[person, app]", "[person, robot]", 1),
-		"unknown tenant":  strings.Replace(declaredDocument, "tenant: own", "tenant: any", 1),
-		"unknown grants":  strings.Replace(declaredDocument, "grants: credential", "grants: money", 1),
-		"unknown service": strings.Replace(declaredDocument, "service:kanri", "service:billing", 1),
-		"broken rule":     strings.Replace(declaredDocument, "tenant: customers", "tenant: own", 1),
+		"no callers":                strings.Replace(declaredDocument, `, callers: ["service:kanri"], tenant: customers`, "", 1),
+		"no tenant":                 strings.Replace(declaredDocument, ", tenant: customers", "", 1),
+		"unknown caller":            strings.Replace(declaredDocument, "[person, app]", "[person, robot]", 1),
+		"unknown tenant":            strings.Replace(declaredDocument, "tenant: own", "tenant: any", 1),
+		"unknown grants":            strings.Replace(declaredDocument, "grants: credential", "grants: money", 1),
+		"unknown service":           strings.Replace(declaredDocument, "service:kanri", "service:billing", 1),
+		"broken rule":               strings.Replace(declaredDocument, `["service:kanri"], tenant: customers`, "[operator], tenant: own", 1),
+		"service that gives access": strings.Replace(declaredDocument, "[person, app]", `[person, "service:kura"]`, 1),
 	}
 	for name, data := range cases {
 		if data == declaredDocument {
