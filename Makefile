@@ -166,10 +166,18 @@ GITLEAKS_VERSION := v8.30.1
 secrets: ## Look for secrets in the commits out of develop.
 	GOWORK=off go run github.com/zricethezav/gitleaks/v8@$(GITLEAKS_VERSION) git --no-banner --redact --log-opts origin/develop..HEAD .
 
+# contract-gate refuses a change that breaks the contract of the remote develop, unless the commit that breaks it ends
+# with "Api-Breaking: <reason>".
+CONTRACT_GATE_VERSION := v0.0.0-20261224152335-6306220431c9
+.PHONY: contract-gate
+contract-gate:
+	git fetch --quiet origin develop
+	GOWORK=off go run github.com/kumi-blocks/tools/contract-gate@$(CONTRACT_GATE_VERSION) kagi/api/openapi/kagi.v1.yaml
+
 # pre-push is the gate of develop: what the CI runs, plus the suites that need Docker, which the CI does not run.
 # contracts-check reads the sibling checkouts of the products.
 .PHONY: pre-push lint-version
-pre-push: lint-version check lint vuln secrets test contracts-check test-integration e2e ## Run everything a push to develop needs, the integration tests included; needs Docker.
+pre-push: lint-version contract-gate check lint vuln secrets test contracts-check test-integration e2e ## Run everything a push to develop needs, the integration tests included; needs Docker.
 
 # Another version of the linter passes here and fails in the CI. Keep this one equal to go-ci.yml of the tools repository.
 GOLANGCI_LINT_VERSION := 2.15.0
