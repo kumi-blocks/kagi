@@ -51,3 +51,6 @@ same commit that changes the behavior.
   There are no aliases.
 - The state of a tenant, which only the Kanri applies (`kagi:tenants:apply`), is audited
   only in the tenant, because the Kanri already wrote the operator's act in both trails.
+- A TOTP passcode and a recovery code sign in once, also when the requests are parallel or reach different replicas. The
+  passcode that enrols the secret counts as used. The limit of wrong codes is of the person, in the database, whatever
+  the flow, the IP or the replica; `POST /v1/users/{user_id}/unlock` clears it.

@@ -105,8 +105,8 @@ func (d *Directory) UpdateUserAccess(_ context.Context, user domain.User) error 
 }
 
 func (d *Directory) UnlockUser(_ context.Context, user domain.User) error {
-	return d.updateUser(user, []string{"signin_wrong_times", "last_signin_wrong_time"}, func(u *object.User) {
-		u.SigninWrongTimes, u.LastSigninWrongTime = 0, ""
+	return d.updateUser(user, []string{"signin_wrong_times", "last_signin_wrong_time", "mfa_wrong_times"}, func(u *object.User) {
+		u.SigninWrongTimes, u.LastSigninWrongTime, u.MfaWrongTimes = 0, "", 0
 	})
 }
 
@@ -136,10 +136,11 @@ func (d *Directory) ClearUserPassword(_ context.Context, user domain.User) error
 
 // ResetUserMFA clears every second factor; with MFA required by the organization the next sign-in enrols a new one.
 func (d *Directory) ResetUserMFA(_ context.Context, user domain.User) error {
-	columns := []string{"preferred_mfa_type", "totp_secret", "recovery_codes", "mfa_phone_enabled", "mfa_email_enabled", "mfa_remember_deadline"}
+	columns := []string{"preferred_mfa_type", "totp_secret", "recovery_codes", "mfa_phone_enabled", "mfa_email_enabled", "mfa_remember_deadline", "totp_used_at", "mfa_wrong_times"}
 	return d.updateUser(user, columns, func(u *object.User) {
 		u.PreferredMfaType, u.TotpSecret, u.RecoveryCodes = "", "", []string{}
 		u.MfaPhoneEnabled, u.MfaEmailEnabled, u.MfaRememberDeadline = false, false, ""
+		u.TotpUsedAt, u.MfaWrongTimes = 0, 0
 	})
 }
 

@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -179,7 +180,7 @@ func TestConsoleSignInEndToEnd(t *testing.T) {
 	tenant := ids.NewV7()
 	provisionTenant(t, f, tenant)
 	admin := seedAdminApp(t, f, tenant)
-	adminToken := waitForToken(t, f.idp, admin.ClientID, admin.ClientSecret, "kagi:users:write kagi:audit:read")
+	adminToken := waitForToken(t, f.idp, admin.ClientID, admin.ClientSecret, "kagi:users:write kagi:users:status kagi:audit:read")
 
 	anaEmail := "ana@acme.test"
 	var ana struct {
@@ -211,6 +212,9 @@ func TestConsoleSignInEndToEnd(t *testing.T) {
 	t.Run("first sign-in changes the password and enrols TOTP", func(t *testing.T) {
 		totpSecret, recoveryCode, anaPassword = checkFirstSignIn(t, f, bff, anaEmail, ana.TemporaryPassword)
 	})
+	t.Run("a passcode signs in once", func(t *testing.T) {
+		checkPasscodeOnce(t, f, bff, anaEmail, anaPassword, totpSecret)
+	})
 	t.Run("code is single-use and expires", func(t *testing.T) {
 		checkCodeOnceAndExpiry(t, f, bff, anaEmail, anaPassword, totpSecret)
 	})
@@ -218,11 +222,11 @@ func TestConsoleSignInEndToEnd(t *testing.T) {
 		checkRefusedResourceKeepsTheGrant(t, f, bff, anaEmail, anaPassword, totpSecret)
 	})
 	t.Run("recovery code works once", func(t *testing.T) {
-		p := newPKCE()
-		step := bff.startSignIn(t, f, "198.51.100.23", anaEmail, anaPassword, p).expect(t, http.StatusOK, "")
-		bff.signIn(t, f, "mfa/verify", "198.51.100.23", map[string]any{"flow_token": step.body["flow_token"], "recovery_code": recoveryCode}).expect(t, http.StatusOK, "")
-		step = bff.startSignIn(t, f, "198.51.100.23", anaEmail, anaPassword, p).expect(t, http.StatusOK, "")
-		bff.signIn(t, f, "mfa/verify", "198.51.100.23", map[string]any{"flow_token": step.body["flow_token"], "recovery_code": recoveryCode}).expect(t, http.StatusUnauthorized, "KAGI-0017")
+		recovery := map[string]any{"recovery_code": recoveryCode}
+		if passed := countParallelMFA(t, f, bff, anaEmail, anaPassword, 80, 4, recovery); passed != 1 {
+			t.Fatalf("%d of 4 parallel sign-ins passed with one recovery code", passed)
+		}
+		verifyMFA(t, f, bff, anaEmail, anaPassword, "198.51.100.23", recovery).expect(t, http.StatusUnauthorized, "KAGI-0017")
 	})
 	t.Run("expired temporary password", func(t *testing.T) {
 		checkExpiredTemporaryPassword(t, f, bff, adminToken, tenant)
@@ -243,6 +247,9 @@ func TestConsoleSignInEndToEnd(t *testing.T) {
 	})
 	t.Run("audit takes the assertion IP", func(t *testing.T) {
 		checkSignInAudit(t, f, adminToken)
+	})
+	t.Run("wrong codes lock the second factor", func(t *testing.T) {
+		checkMFALock(t, f, bff, adminToken, platformToken, anaEmail, anaPassword, totpSecret)
 	})
 	t.Run("restarts and repeated emails", func(t *testing.T) {
 		checkRepeatedEmails(t, f, bff, adminToken, platformToken)
@@ -368,6 +375,96 @@ func checkCodeOnceAndExpiry(t *testing.T, f startedFork, bff consoleBFF, email, 
 	if late := bff.exchangeCode(t, f, clientID, done.body["code"].(string), p, p.key); late.AccessToken != "" || late.Error == "" {
 		t.Fatalf("the code was exchanged after %s: %+v", signInCodeTTL, late)
 	}
+}
+
+// openMFAFlow answers the token of a sign-in that waits for the second factor.
+func openMFAFlow(t *testing.T, f startedFork, bff consoleBFF, email, password, ip string, stepUp bool) string {
+	t.Helper()
+	p := newPKCE()
+	step := bff.signIn(t, f, "password", ip, map[string]any{
+		"email": email, "password": password, "code_challenge": p.challenge, "nonce": "e2e-nonce", "dpop_jkt": p.key.jkt, "step_up": stepUp,
+	}).expect(t, http.StatusOK, "")
+	if step.body["next"] != "mfa" {
+		t.Fatalf("step = %s", step.raw)
+	}
+	return step.body["flow_token"].(string)
+}
+
+func verifyMFA(t *testing.T, f startedFork, bff consoleBFF, email, password, ip string, proof map[string]any) signInAnswer {
+	t.Helper()
+	body := maps.Clone(proof)
+	body["flow_token"] = openMFAFlow(t, f, bff, email, password, ip, false)
+	return bff.signIn(t, f, "mfa/verify", ip, body)
+}
+
+// countParallelMFA sends one proof in many sign-ins at the same time, each with its own flow and IP, and answers how
+// many passed.
+func countParallelMFA(t *testing.T, f startedFork, bff consoleBFF, email, password string, firstIP, count int, proof map[string]any) int {
+	t.Helper()
+	bodies, assertions := make([]map[string]any, count), make([]string, count)
+	for i := range count {
+		ip := fmt.Sprintf("198.51.100.%d", firstIP+i)
+		bodies[i] = maps.Clone(proof)
+		bodies[i]["flow_token"] = openMFAFlow(t, f, bff, email, password, ip, false)
+		assertions[i] = bff.assert(t, f, ip)
+	}
+	answers := make([]signInAnswer, count)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range count {
+		wg.Go(func() {
+			<-start
+			answers[i] = callSignIn(t, f, "mfa/verify", assertions[i], bodies[i])
+		})
+	}
+	close(start)
+	wg.Wait()
+	passed := 0
+	for _, answer := range answers {
+		if answer.status == http.StatusOK {
+			passed++
+			continue
+		}
+		answer.expect(t, http.StatusUnauthorized, "KAGI-0017")
+	}
+	return passed
+}
+
+// checkPasscodeOnce runs right after the enrolment, so the last passcode of the secret is the one that enrolled it.
+func checkPasscodeOnce(t *testing.T, f startedFork, bff consoleBFF, email, password, secret string) {
+	t.Helper()
+	enrolled, _ := lastTOTP.Load(secret)
+	verifyMFA(t, f, bff, email, password, "198.51.100.22", map[string]any{"passcode": enrolled}).expect(t, http.StatusUnauthorized, "KAGI-0017")
+
+	// a person from before the columns has them null
+	execEngineSQL(t, f, `UPDATE "user" SET totp_used_at = NULL, mfa_wrong_times = NULL, mfa_wrong_at = NULL WHERE email = $1`, email)
+	proof := map[string]any{"passcode": readTOTP(t, secret)}
+	if passed := countParallelMFA(t, f, bff, email, password, 90, 4, proof); passed != 1 {
+		t.Fatalf("%d of 4 parallel sign-ins passed with one passcode", passed)
+	}
+	const ip = "198.51.100.22"
+	stepUp := openMFAFlow(t, f, bff, email, password, ip, true)
+	bff.signIn(t, f, "mfa/verify", ip, map[string]any{"flow_token": stepUp, "passcode": proof["passcode"]}).expect(t, http.StatusUnauthorized, "KAGI-0017")
+	bff.signIn(t, f, "mfa/verify", ip, map[string]any{"flow_token": stepUp, "passcode": readTOTP(t, secret)}).expect(t, http.StatusOK, "")
+}
+
+// checkMFALock sends more wrong codes at the same time than the limit of the person, from IPs and flows that are under
+// theirs: the count stops at the limit, a right code no longer passes, also after a restart, and an admin unlocks it.
+func checkMFALock(t *testing.T, f startedFork, bff consoleBFF, adminToken, platformToken, email, password, secret string) {
+	t.Helper()
+	verifyMFA(t, f, bff, email, password, "198.51.100.110", map[string]any{"passcode": readTOTP(t, secret)}).expect(t, http.StatusOK, "")
+	if passed := countParallelMFA(t, f, bff, email, password, 111, 12, map[string]any{"recovery_code": "not a code"}); passed != 0 {
+		t.Fatalf("%d wrong codes passed", passed)
+	}
+	if got := queryEngineSQL(t, f, `SELECT mfa_wrong_times::text FROM "user" WHERE email = '`+email+`'`); got != "5" {
+		t.Fatalf("codes checked = %s, want the limit of 5", got)
+	}
+	restartAndBackfill(t, f, platformToken)
+	verifyMFA(t, f, bff, email, password, "198.51.100.130", map[string]any{"passcode": readTOTP(t, secret)}).expect(t, http.StatusUnauthorized, "KAGI-0017")
+
+	id := queryEngineSQL(t, f, `SELECT id FROM "user" WHERE email = '`+email+`'`)
+	callAPI(t, f.api, adminToken, http.MethodPost, "/v1/users/"+id+"/unlock", "", http.StatusOK, nil)
+	verifyMFA(t, f, bff, email, password, "198.51.100.131", map[string]any{"passcode": readTOTP(t, secret)}).expect(t, http.StatusOK, "")
 }
 
 // refreshToken renews as the BFF does for one product: the tenant console's private_key_jwt and the grant's DPoP key.

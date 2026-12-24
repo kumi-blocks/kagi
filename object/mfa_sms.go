@@ -31,22 +31,6 @@ func (mfa *SmsMfa) Initiate(userId string, issuer string) (*MfaProps, error) {
 	return &mfaProps, nil
 }
 
-func (mfa *SmsMfa) SetupVerify(passCode string, lang string) error {
-	if !util.IsEmailValid(mfa.Secret) {
-		mfa.Secret, _ = util.GetE164Number(mfa.Secret, mfa.CountryCode)
-	}
-
-	result, err := CheckVerificationCode(mfa.Secret, passCode, lang)
-	if err != nil {
-		return err
-	}
-	if result.Code != VerificationSuccess {
-		return errors.New(result.Msg)
-	}
-
-	return nil
-}
-
 func (mfa *SmsMfa) Enable(user *User) error {
 	columns := []string{"recovery_codes", "preferred_mfa_type"}
 
@@ -72,7 +56,7 @@ func (mfa *SmsMfa) Enable(user *User) error {
 	return nil
 }
 
-func (mfa *SmsMfa) Verify(passCode string, lang string) error {
+func (mfa *SmsMfa) Verify(_ *User, passCode string, lang string) error {
 	if !util.IsEmailValid(mfa.Secret) {
 		mfa.Secret, _ = util.GetE164Number(mfa.Secret, mfa.CountryCode)
 	}

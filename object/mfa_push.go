@@ -34,19 +34,6 @@ func (mfa *PushMfa) Initiate(userId string, issuer string) (*MfaProps, error) {
 	return &mfaProps, nil
 }
 
-func (mfa *PushMfa) SetupVerify(passCode string, lang string) error {
-	if mfa.Secret == "" {
-		return errors.New("push notification receiver is required")
-	}
-
-	if mfa.provider == nil {
-		return errors.New("push notification provider is not configured")
-	}
-
-	// the passcode is the id of the sign-in request that the user approved on the phone
-	return consumePushChallenge(passCode, mfa.URL, mfa.Secret)
-}
-
 func (mfa *PushMfa) Enable(user *User) error {
 	if mfa.provider == nil {
 		return fmt.Errorf("push notification provider not found: %s", mfa.URL)
@@ -71,7 +58,7 @@ func (mfa *PushMfa) Enable(user *User) error {
 	return nil
 }
 
-func (mfa *PushMfa) Verify(passCode string, lang string) error {
+func (mfa *PushMfa) Verify(_ *User, passCode string, lang string) error {
 	if mfa.Secret == "" {
 		return errors.New("push notification receiver is required")
 	}

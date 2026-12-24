@@ -15,9 +15,14 @@
 package object
 
 import (
+	"errors"
 	"fmt"
+	"slices"
+	"time"
 
+	"github.com/kumi-blocks/kagi/i18n"
 	"github.com/kumi-blocks/kagi/util"
+	"github.com/xorm-io/core"
 )
 
 type MfaProps struct {
@@ -33,9 +38,8 @@ type MfaProps struct {
 
 type MfaInterface interface {
 	Initiate(userId string, issuer string) (*MfaProps, error)
-	SetupVerify(passcode string, lang string) error
 	Enable(user *User) error
-	Verify(passcode string, lang string) error
+	Verify(user *User, passcode string, lang string) error
 }
 
 const (
@@ -66,52 +70,65 @@ func GetMfaUtil(mfaType string, config *MfaProps) MfaInterface {
 	return nil
 }
 
-// mfaErrorKey counts the failed MFA passcodes and recovery codes of a user apart from the
-// password failures, which a correct password resets before every new MFA attempt
-const mfaErrorKey = "mfa"
-
+// VerifyMfaWithLimit counts the attempt before it checks the code and clears the count after a right one, so parallel
+// attempts, in any replica, never check more codes than the limit. The count is apart from the password failures, which
+// a correct password resets before every new MFA attempt.
 func VerifyMfaWithLimit(user *User, verify func() error, lang string) error {
-	err := checkVerifyCodeErrorTimes(user, mfaErrorKey, lang)
+	limit, frozenMinutes, err := GetFailedSigninConfigByUser(user)
 	if err != nil {
 		return err
 	}
-
-	err = verify()
+	counted, err := countMfaAttempt(user, limit, time.Duration(frozenMinutes)*time.Minute)
 	if err != nil {
-		if limitErr := recordVerifyCodeErrorInfo(user, mfaErrorKey, lang); limitErr != nil {
-			return fmt.Errorf("%s, %s", err.Error(), limitErr.Error())
-		}
 		return err
 	}
-
-	resetVerifyCodeErrorTimes(user, mfaErrorKey)
-	return nil
+	if !counted {
+		return fmt.Errorf(i18n.Translate(lang, "check:You have entered the wrong password or code too many times, please wait for %d minutes and try again"), frozenMinutes)
+	}
+	if err = verify(); err != nil {
+		return err
+	}
+	_, err = ormer.Engine.Exec(`UPDATE "user" SET mfa_wrong_times = 0 WHERE owner = ? AND name = ?`, user.Owner, user.Name)
+	return err
 }
 
+// countMfaAttempt answers false when the user is at the limit and the freeze is not over. The columns are null for a
+// user from before them.
+func countMfaAttempt(user *User, limit int, frozen time.Duration) (bool, error) {
+	now := time.Now()
+	result, err := ormer.Engine.Exec(`UPDATE "user" SET mfa_wrong_at = ?, `+
+		`mfa_wrong_times = CASE WHEN COALESCE(mfa_wrong_times, 0) >= ? THEN 1 ELSE COALESCE(mfa_wrong_times, 0) + 1 END `+
+		`WHERE owner = ? AND name = ? AND (COALESCE(mfa_wrong_times, 0) < ? OR COALESCE(mfa_wrong_at, 0) <= ?)`,
+		now.Unix(), limit, user.Owner, user.Name, limit, now.Add(-frozen).Unix())
+	if err != nil {
+		return false, err
+	}
+	affected, err := result.RowsAffected()
+	return affected == 1, err
+}
+
+// MfaRecover uses up the recovery code. It reads the codes under the lock of the user's row, so that two sign-ins never
+// use the same one, nor bring back the one the other used.
 func MfaRecover(user *User, recoveryCode string) error {
-	hit := false
-
-	if len(user.RecoveryCodes) == 0 {
-		return fmt.Errorf("do not have recovery codes")
+	session := ormer.Engine.NewSession()
+	defer session.Close()
+	if err := session.Begin(); err != nil {
+		return err
 	}
-
-	for _, code := range user.RecoveryCodes {
-		if code == recoveryCode {
-			hit = true
-			user.RecoveryCodes = util.DeleteVal(user.RecoveryCodes, code)
-			break
-		}
-	}
-	if !hit {
-		return fmt.Errorf("recovery code not found")
-	}
-
-	_, err := UpdateUser(user.GetId(), user, []string{"recovery_codes"}, false)
+	stored := User{}
+	existed, err := session.ID(core.PK{user.Owner, user.Name}).ForUpdate().Get(&stored)
 	if err != nil {
 		return err
 	}
-
-	return nil
+	i := slices.Index(stored.RecoveryCodes, recoveryCode)
+	if !existed || i < 0 {
+		return errors.New("recovery code not found")
+	}
+	stored.RecoveryCodes = slices.Delete(stored.RecoveryCodes, i, i+1)
+	if _, err = session.ID(core.PK{user.Owner, user.Name}).Cols("recovery_codes").Update(&stored); err != nil {
+		return err
+	}
+	return session.Commit()
 }
 
 func (user *User) GetMfaProps(mfaType string, masked bool) *MfaProps {

@@ -17,8 +17,6 @@ package object
 import (
 	"fmt"
 	"regexp"
-	"strconv"
-	"sync"
 	"time"
 
 	"github.com/kumi-blocks/kagi/conf"
@@ -31,16 +29,7 @@ type VerifyResult struct {
 	Msg  string
 }
 
-type verifyCodeErrorInfo struct {
-	wrongTimes    int
-	lastWrongTime time.Time
-}
-
-var (
-	ResetLinkReg           *regexp.Regexp
-	verifyCodeErrorMap     = map[string]*verifyCodeErrorInfo{}
-	verifyCodeErrorMapLock sync.Mutex
-)
+var ResetLinkReg *regexp.Regexp
 
 const (
 	VerificationSuccess = iota
@@ -195,84 +184,4 @@ func DisableVerificationCode(dest string) error {
 	record.IsUsed = true
 	_, err = ormer.Engine.ID(core.PK{record.Owner, record.Name}).AllCols().Update(record)
 	return err
-}
-
-// getVerifyCodeErrorKey builds the in-memory key for verify-code failed attempt tracking
-func getVerifyCodeErrorKey(user *User, dest string) string {
-	if user == nil {
-		return dest
-	}
-
-	return fmt.Sprintf("%s:%s", user.GetId(), dest)
-}
-
-func checkVerifyCodeErrorTimes(user *User, dest, lang string) error {
-	failedSigninLimit, failedSigninFrozenTime, err := GetFailedSigninConfigByUser(user)
-	if err != nil {
-		return err
-	}
-
-	key := getVerifyCodeErrorKey(user, dest)
-
-	verifyCodeErrorMapLock.Lock()
-	defer verifyCodeErrorMapLock.Unlock()
-
-	errorInfo, ok := verifyCodeErrorMap[key]
-	if !ok || errorInfo == nil {
-		return nil
-	}
-
-	if errorInfo.wrongTimes < failedSigninLimit {
-		return nil
-	}
-
-	minutes := failedSigninFrozenTime - int(time.Now().UTC().Sub(errorInfo.lastWrongTime).Minutes())
-	if minutes > 0 {
-		return fmt.Errorf(i18n.Translate(lang, "check:You have entered the wrong password or code too many times, please wait for %d minutes and try again"), minutes)
-	}
-
-	delete(verifyCodeErrorMap, key)
-	return nil
-}
-
-func recordVerifyCodeErrorInfo(user *User, dest, lang string) error {
-	failedSigninLimit, failedSigninFrozenTime, err := GetFailedSigninConfigByUser(user)
-	if err != nil {
-		return err
-	}
-
-	key := getVerifyCodeErrorKey(user, dest)
-
-	verifyCodeErrorMapLock.Lock()
-	defer verifyCodeErrorMapLock.Unlock()
-
-	errorInfo, ok := verifyCodeErrorMap[key]
-	if !ok || errorInfo == nil {
-		errorInfo = &verifyCodeErrorInfo{}
-		verifyCodeErrorMap[key] = errorInfo
-	}
-
-	if errorInfo.wrongTimes < failedSigninLimit {
-		errorInfo.wrongTimes++
-	}
-
-	if errorInfo.wrongTimes >= failedSigninLimit {
-		errorInfo.lastWrongTime = time.Now().UTC()
-	}
-
-	leftChances := failedSigninLimit - errorInfo.wrongTimes
-	if leftChances >= 0 {
-		return fmt.Errorf(i18n.Translate(lang, "check:password or code is incorrect, you have %s remaining chances"), strconv.Itoa(leftChances))
-	}
-
-	return fmt.Errorf(i18n.Translate(lang, "check:You have entered the wrong password or code too many times, please wait for %d minutes and try again"), failedSigninFrozenTime)
-}
-
-func resetVerifyCodeErrorTimes(user *User, dest string) {
-	key := getVerifyCodeErrorKey(user, dest)
-
-	verifyCodeErrorMapLock.Lock()
-	defer verifyCodeErrorMapLock.Unlock()
-
-	delete(verifyCodeErrorMap, key)
 }

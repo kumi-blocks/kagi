@@ -225,18 +225,24 @@ type User struct {
 	PreferredMfaType    string                `xorm:"varchar(100)" json:"preferredMfaType"`
 	RecoveryCodes       []string              `xorm:"mediumtext" json:"recoveryCodes"`
 	TotpSecret          string                `xorm:"varchar(1000)" json:"totpSecret"`
-	MfaPhoneEnabled     bool                  `json:"mfaPhoneEnabled"`
-	MfaEmailEnabled     bool                  `json:"mfaEmailEnabled"`
-	MfaRadiusEnabled    bool                  `json:"mfaRadiusEnabled"`
-	MfaRadiusUsername   string                `xorm:"varchar(100)" json:"mfaRadiusUsername"`
-	MfaRadiusProvider   string                `xorm:"varchar(100)" json:"mfaRadiusProvider"`
-	MfaPushEnabled      bool                  `json:"mfaPushEnabled"`
-	MfaPushReceiver     string                `xorm:"varchar(100)" json:"mfaPushReceiver"`
-	MfaPushProvider     string                `xorm:"varchar(100)" json:"mfaPushProvider"`
-	MultiFactorAuths    []*MfaProps           `xorm:"-" json:"multiFactorAuths,omitempty"`
-	Invitation          string                `xorm:"varchar(100) index" json:"invitation"`
-	InvitationCode      string                `xorm:"varchar(100) index" json:"invitationCode"`
-	FaceIds             []*FaceId             `json:"faceIds"`
+	// TotpUsedAt is the start, in Unix seconds, of the time step of the last TOTP passcode accepted. MfaWrongTimes and
+	// MfaWrongAt count the wrong passcodes and recovery codes. A sign-in writes them only in the conditional statements
+	// of mfa.go and mfa_totp.go.
+	TotpUsedAt        int64       `xorm:"bigint" json:"-"`
+	MfaWrongTimes     int         `json:"-"`
+	MfaWrongAt        int64       `xorm:"bigint" json:"-"`
+	MfaPhoneEnabled   bool        `json:"mfaPhoneEnabled"`
+	MfaEmailEnabled   bool        `json:"mfaEmailEnabled"`
+	MfaRadiusEnabled  bool        `json:"mfaRadiusEnabled"`
+	MfaRadiusUsername string      `xorm:"varchar(100)" json:"mfaRadiusUsername"`
+	MfaRadiusProvider string      `xorm:"varchar(100)" json:"mfaRadiusProvider"`
+	MfaPushEnabled    bool        `json:"mfaPushEnabled"`
+	MfaPushReceiver   string      `xorm:"varchar(100)" json:"mfaPushReceiver"`
+	MfaPushProvider   string      `xorm:"varchar(100)" json:"mfaPushProvider"`
+	MultiFactorAuths  []*MfaProps `xorm:"-" json:"multiFactorAuths,omitempty"`
+	Invitation        string      `xorm:"varchar(100) index" json:"invitation"`
+	InvitationCode    string      `xorm:"varchar(100) index" json:"invitationCode"`
+	FaceIds           []*FaceId   `json:"faceIds"`
 
 	Ldap string `xorm:"ldap varchar(100)" json:"ldap"`
 	// UidNumber is the POSIX uid published by the built-in LDAP server, 0 when unassigned.
