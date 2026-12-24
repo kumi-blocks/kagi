@@ -53,7 +53,7 @@ type FederatedClaims struct {
 }
 
 // SSOAuthority talks to the tenant's provider for a console sign-in, with the client secret only the identity
-// provider keeps. A code the provider refuses or an id token that fails its checks is ErrIdPTokenInvalid.
+// provider keeps. A code the provider refuses or an id token that fails its checks is ErrIDPTokenInvalid.
 type SSOAuthority interface {
 	StartSSO(ctx context.Context, provider IdentityProvider, loginHint string) (SSORequest, error)
 	FinishSSO(ctx context.Context, exchange SSOExchange) (FederatedClaims, error)
@@ -93,8 +93,8 @@ type SSOReason string
 
 const (
 	SSOReasonNone             SSOReason = ""
-	SSOReasonIdPError         SSOReason = "idp_error"
-	SSOReasonIdPTokenInvalid  SSOReason = "idp_token_invalid"
+	SSOReasonIDPError         SSOReason = "idp_error"
+	SSOReasonIDPTokenInvalid  SSOReason = "idp_token_invalid"
 	SSOReasonEmailUnverified  SSOReason = "sso_email_unverified"
 	SSOReasonDomainUnverified SSOReason = "sso_domain_unverified"
 	SSOReasonNoPerson         SSOReason = "sso_no_person"

@@ -15,7 +15,7 @@ import (
 	"golang.org/x/net/publicsuffix"
 )
 
-type DomainStatus string
+type DomainStatus string //nolint:revive // of the internet domain a tenant proves it owns
 
 const (
 	DomainPending  DomainStatus = "pending"
@@ -106,7 +106,7 @@ func NormalizeDomain(raw string) (string, error) {
 }
 
 // DomainRules refuse the domains no tenant may own: public email domains and public suffixes.
-type DomainRules struct {
+type DomainRules struct { //nolint:revive // of the internet domain a tenant proves it owns
 	PublicEmailDomains []string
 }
 

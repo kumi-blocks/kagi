@@ -202,8 +202,8 @@ func TestATenantWithoutAProductKeepsItsIdentity(t *testing.T) {
 
 			createProfile(t, env, "people", "kagi:users:read")
 			create := func(scope string) error {
-				_, err := command.NewCreateProfile(env.Deps).Execute(tenantCtx(), command.ProfileInput{Actor: admin, Name: "other", Scopes: []string{scope}})
-				return err
+				_, createErr := command.NewCreateProfile(env.Deps).Execute(tenantCtx(), command.ProfileInput{Actor: admin, Name: "other", Scopes: []string{scope}})
+				return createErr
 			}
 			if err = create("kura:ledgers:read"); !errs.HasCode(err, errs.ModuleNotContracted) {
 				t.Errorf("a scope of kura = %v", err)

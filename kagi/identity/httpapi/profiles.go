@@ -74,8 +74,9 @@ func (p *profileInUseProblem) Error() string             { return string(p.Code)
 func (p *profileInUseProblem) GetStatus() int            { return p.Status }
 func (p *profileInUseProblem) ContentType(string) string { return errs.ProblemContentType }
 
+const profilePathPattern = "/v1/profiles/{profile_name}"
+
 func (r registrar) registerProfiles() {
-	const itemPath = "/v1/profiles/{profile_name}"
 	register(r, operation{
 		id: "listProfiles", method: http.MethodGet, path: "/v1/profiles", summary: "List the profiles the tenant can give",
 		description: "The system profiles of the catalog, without the platform-only ones outside the platform tenant, then the tenant's own.",
@@ -96,7 +97,7 @@ func (r registrar) registerProfiles() {
 		return out, nil
 	})
 	register(r, operation{
-		id: "getProfile", method: http.MethodGet, path: itemPath, summary: "Get a profile", tag: tagProfiles,
+		id: "getProfile", method: http.MethodGet, path: profilePathPattern, summary: "Get a profile", tag: tagProfiles,
 		scope: "kagi:profiles:read", surface: surfaceQuery, errors: []errs.Definition{errs.NotFound},
 	}, func(ctx context.Context, in *profilePath) (*tenantProfileOutput, error) {
 		view, platform, err := r.readProfiles(ctx)
@@ -113,6 +114,10 @@ func (r registrar) registerProfiles() {
 		}
 		return nil, errs.Newf(errs.NotFound, "profile %s not found", in.ProfileName)
 	})
+	r.registerProfileWrites()
+}
+
+func (r registrar) registerProfileWrites() {
 	register(r, operation{
 		id: "createProfile", method: http.MethodPost, path: "/v1/profiles", summary: "Create a profile of the tenant",
 		description: "At most KAGI_MAX_PROFILES per tenant (50 by default). The caller holds every scope it gives. " + profileStepUp,
@@ -129,7 +134,7 @@ func (r registrar) registerProfiles() {
 		return &tenantProfileOutput{Body: toTenantProfile(p, 0)}, nil
 	})
 	register(r, operation{
-		id: "replaceProfile", method: http.MethodPut, path: itemPath, summary: "Replace the description and scopes of a profile",
+		id: "replaceProfile", method: http.MethodPut, path: profilePathPattern, summary: "Replace the description and scopes of a profile",
 		description: "The people who have it get the new scopes at once; a scope taken away leaves their tokens within 5 minutes. " +
 			"The caller holds every scope it adds. " + profileStepUp,
 		tag: tagProfiles, scope: "kagi:profiles:write", surface: surfaceWrite,
@@ -149,7 +154,7 @@ func (r registrar) registerProfiles() {
 		return &tenantProfileOutput{Body: toTenantProfile(p, view.UsersCount[p.Name])}, nil
 	})
 	register(r, operation{
-		id: "deleteProfile", method: http.MethodDelete, path: itemPath, summary: "Delete a profile nobody has",
+		id: "deleteProfile", method: http.MethodDelete, path: profilePathPattern, summary: "Delete a profile nobody has",
 		description: "A profile people have answers 409 with users_count. " + profileStepUp,
 		tag:         tagProfiles, scope: "kagi:profiles:write", surface: surfaceWrite, status: http.StatusNoContent,
 		errors: []errs.Definition{errcodes.ProfileInUse, errs.NotFound, errs.Conflict},
@@ -161,7 +166,7 @@ func (r registrar) registerProfiles() {
 		}
 		return nil, err
 	})
-	documentUsersCount(r.api.OpenAPI().Paths[itemPath].Delete)
+	documentUsersCount(r.api.OpenAPI().Paths[profilePathPattern].Delete)
 }
 
 func (r registrar) readProfiles(ctx context.Context) (view query.ProfilesView, platform bool, err error) {

@@ -19,7 +19,7 @@ import (
 func TestServicesAndCallersEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	bff := startConsoleBFF(t)
-	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks)})
+	f := startForkWith(ctx, t, forkOptions{env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks)})
 
 	const scope = "kagi:tenants:apply"
 	kanriID := f.platform.String() + ".kanri"
@@ -59,7 +59,7 @@ func TestServicesAndCallersEndToEnd(t *testing.T) {
 // the platform had issued to a person before the invitations.
 func TestAServiceOutOfTheConfigurationStops(t *testing.T) {
 	ctx := context.Background()
-	f := startForkWith(t, ctx, forkOptions{})
+	f := startForkWith(ctx, t, forkOptions{})
 	issueKanriToken(t, f)
 	tenant := ids.NewV7()
 	provisionTenant(t, f, tenant)
@@ -73,10 +73,7 @@ func TestAServiceOutOfTheConfigurationStops(t *testing.T) {
 	f.restart(t, "KAGI_SERVICES=")
 	waitForPlatformToken(t, f, "kagi:users:read")
 	deadline := time.Now().Add(2 * time.Minute)
-	for {
-		if f.kanri.issueServiceToken(t, f, f.platform.String()+".kanri", "kagi:tenants:apply").AccessToken == "" {
-			break
-		}
+	for f.kanri.issueServiceToken(t, f, f.platform.String()+".kanri", "kagi:tenants:apply").AccessToken != "" {
 		if time.Now().After(deadline) {
 			t.Fatal("the Kanri still signs in")
 		}

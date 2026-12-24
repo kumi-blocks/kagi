@@ -401,7 +401,7 @@ func TestOnlyThePlatformActingInAnotherTenantIsAnOperator(t *testing.T) {
 	if _, err := invite(env); err != nil {
 		t.Fatal(err)
 	}
-	claimDomain(t, env, tenantCtx(), "acme.com")
+	claimDomain(tenantCtx(), t, env, "acme.com")
 	release := command.ReleaseTenantDomainInput{Actor: operator, TenantID: identitytest.TenantID, Domain: "acme.com"}
 	if err := command.NewReleaseTenantDomain(env.Deps).Execute(platformCtx(), release); err != nil {
 		t.Fatal(err)

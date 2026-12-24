@@ -125,7 +125,7 @@ func (uc *StartSsoSignIn) Execute(ctx context.Context, in StartSsoSignInInput) (
 		IDHash: domain.HashSignInKey(token), Stage: domain.SignInStageSSO, TenantID: target.tenantID, FirstFactor: domain.FirstFactorFederated,
 		CodeChallenge: in.CodeChallenge, Nonce: in.Nonce, DPoPJkt: in.DPoPJkt, StepUp: in.StepUp,
 		ClientIP: in.Client.IP, ExpiresAt: uc.d.Clock.Now().Add(limits.FlowTTL), ProviderName: target.provider.Name, SSODomain: target.domain,
-		IdPStateHash: domain.HashSignInKey(request.State), IdPNonce: request.Nonce, IdPVerifier: request.SealedVerifier,
+		IDPStateHash: domain.HashSignInKey(request.State), IDPNonce: request.Nonce, IDPVerifier: request.SealedVerifier,
 	}
 	if err = uc.d.saveSignInFlow(ctx, flow); err != nil {
 		return SSOStart{}, err
@@ -160,7 +160,6 @@ func (uc *FinishSsoSignIn) Execute(ctx context.Context, in FinishSsoSignInInput)
 	}
 	var flow domain.SignInFlow
 	err = uc.d.UoW.RunInTx(uc.d.signInScope(ctx), func(ctx context.Context) error {
-		var err error
 		flow, err = uc.d.SignIns.ConsumeSignInState(ctx, domain.HashSignInKey(in.FlowToken), domain.HashSignInKey(in.State), uc.d.Clock.Now())
 		return err
 	})
@@ -182,21 +181,21 @@ func (uc *FinishSsoSignIn) Execute(ctx context.Context, in FinishSsoSignInInput)
 
 func (uc *FinishSsoSignIn) signInPerson(ctx context.Context, flow domain.SignInFlow, in FinishSsoSignInInput) (domain.SignInAccount, error) {
 	if in.Error != "" || in.Code == "" {
-		return domain.SignInAccount{}, uc.refuse(ctx, flow, domain.SignInAccount{}, in.Client, domain.SSOReasonIdPError, nil)
+		return domain.SignInAccount{}, uc.refuse(ctx, flow, domain.SignInAccount{}, in.Client, domain.SSOReasonIDPError, nil)
 	}
 	provider, err := uc.d.Directory.FindIdentityProvider(ctx, flow.TenantID, flow.ProviderName)
 	if errs.HasCode(err, errs.NotFound) {
-		return domain.SignInAccount{}, uc.refuse(ctx, flow, domain.SignInAccount{}, in.Client, domain.SSOReasonIdPError, nil)
+		return domain.SignInAccount{}, uc.refuse(ctx, flow, domain.SignInAccount{}, in.Client, domain.SSOReasonIDPError, nil)
 	}
 	if err != nil {
 		return domain.SignInAccount{}, err
 	}
 	claims, err := uc.d.SSO.FinishSSO(ctx, domain.SSOExchange{
-		Provider: provider, Domain: flow.SSODomain, Nonce: flow.IdPNonce, SealedVerifier: flow.IdPVerifier, Code: in.Code,
+		Provider: provider, Domain: flow.SSODomain, Nonce: flow.IDPNonce, SealedVerifier: flow.IDPVerifier, Code: in.Code,
 	})
-	if errs.HasCode(err, domain.ErrIdPTokenInvalid) {
+	if errs.HasCode(err, domain.ErrIDPTokenInvalid) {
 		uc.d.Logger.InfoContext(ctx, "console sso refused by the provider's checks", "provider", provider.Name, "error", err)
-		return domain.SignInAccount{}, uc.refuse(ctx, flow, domain.SignInAccount{}, in.Client, domain.SSOReasonIdPTokenInvalid, nil)
+		return domain.SignInAccount{}, uc.refuse(ctx, flow, domain.SignInAccount{}, in.Client, domain.SSOReasonIDPTokenInvalid, nil)
 	}
 	if err != nil {
 		return domain.SignInAccount{}, err

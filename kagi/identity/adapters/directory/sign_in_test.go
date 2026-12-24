@@ -26,13 +26,13 @@ type consoleKey struct {
 	kid     string
 }
 
-func newConsoleKey(t *testing.T, kid string) consoleKey {
+func newConsoleKey(t *testing.T) consoleKey {
 	t.Helper()
 	private, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return consoleKey{private: private, kid: kid}
+	return consoleKey{private: private, kid: "console-1"}
 }
 
 // startConsoleJWKS serves the console's keys; the fork fetches them with the client proxy.InitHttpClient sets at start.
@@ -79,7 +79,7 @@ func buildAssertionClaims(change func(map[string]any)) map[string]any {
 }
 
 func TestConsoleAssertionGivesTheBrowserOfItsClaims(t *testing.T) {
-	key := newConsoleKey(t, "console-1")
+	key := newConsoleKey(t)
 	clients := NewConsoleClients(startConsoleJWKS(t, key), consoleIssuer, time.Minute)
 
 	client, err := clients.VerifyConsoleAssertion(t.Context(), key.sign(t, buildAssertionClaims(nil)))
@@ -92,7 +92,7 @@ func TestConsoleAssertionGivesTheBrowserOfItsClaims(t *testing.T) {
 }
 
 func TestConsoleAssertionIsTakenOnce(t *testing.T) {
-	key := newConsoleKey(t, "console-1")
+	key := newConsoleKey(t)
 	clients := NewConsoleClients(startConsoleJWKS(t, key), consoleIssuer, time.Minute)
 	assertion := key.sign(t, buildAssertionClaims(nil))
 
@@ -106,8 +106,8 @@ func TestConsoleAssertionIsTakenOnce(t *testing.T) {
 }
 
 func TestConsoleAssertionIsRefused(t *testing.T) {
-	key := newConsoleKey(t, "console-1")
-	stranger := newConsoleKey(t, "console-1")
+	key := newConsoleKey(t)
+	stranger := newConsoleKey(t)
 	clients := NewConsoleClients(startConsoleJWKS(t, key), consoleIssuer, time.Minute)
 	now := time.Now()
 

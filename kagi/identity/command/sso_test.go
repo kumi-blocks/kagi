@@ -220,7 +220,7 @@ func TestSsoSignInRefusesTheProvidersErrorAndAnInvalidToken(t *testing.T) {
 	expectCode(t, err, domain.ErrSignInFailed)
 	_, err = env.finishSSO(env.startSSO(t, anaEmail), "forged")
 	expectCode(t, err, domain.ErrSignInFailed)
-	if env.countReason(domain.SSOReasonIdPError) != 1 || env.countReason(domain.SSOReasonIdPTokenInvalid) != 1 {
+	if env.countReason(domain.SSOReasonIDPError) != 1 || env.countReason(domain.SSOReasonIDPTokenInvalid) != 1 {
 		t.Fatalf("audit = %+v", env.Store.Audit)
 	}
 }

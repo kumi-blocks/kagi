@@ -2,25 +2,68 @@ version: "2"
 run:
   relative-path-mode: gomod
   modules-download-mode: readonly
+  build-tags:
+    - kumi
+    - integration
 linters:
-  default: none
+  enable:
+    - bodyclose
+    - errchkjson
+    - gocognit
+    - gocyclo
+    - gosec
+    - misspell
+    - nakedret
+    - nilerr
+    - nolintlint
+    - prealloc
+    - predeclared
+    - revive
+    - sloglint
+    - unconvert
+    - unparam
+    - usestdlibvars
+    - wastedassign
+  settings:
+    govet:
+      enable:
+        - shadow
+    gocognit:
+      min-complexity: 20
+    gocyclo:
+      min-complexity: 15
+    gosec:
+      excludes:
+        # gitleaks looks for secrets by their value (make secrets), not by the name of a constant
+        - G101
+        # the paths come from the configuration of the installation
+        - G304
+        - G703
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    sloglint:
+      no-mixed-args: true
+      kv-only: true
+      static-msg: true
+      msg-style: lowercased
+      key-naming-case: snake
   exclusions:
     generated: lax
     presets:
       - comments
-      - common-false-positives
-      - legacy
       - std-error-handling
-    paths:
-      - third_party$
-      - builtin$
-      - examples$
+    rules:
+      # the rules are for Kumi's code: the engine's gets only gofumpt
+      - path-except: ^(kagi|kumi)/
+        linters: [bodyclose, errcheck, errchkjson, gocognit, gocyclo, gosec, govet, ineffassign, misspell, nakedret, nilerr, nolintlint, prealloc, predeclared, revive, sloglint, staticcheck, unconvert, unparam, unused, usestdlibvars, wastedassign]
+      - path: _test\.go$
+        linters: [gosec]
+      # a test tells one story from start to end
+      - path: _test\.go$
+        linters: [gocognit, gocyclo]
 formatters:
   enable:
     - gofumpt
   exclusions:
     generated: lax
-    paths:
-      - third_party$
-      - builtin$
-      - examples$

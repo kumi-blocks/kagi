@@ -33,9 +33,9 @@ const (
 	ssoKeyID           = "idp-e2e"
 )
 
-// testIdP is the tenant's OpenID provider: it signs id tokens with its own key, answers the authorization request at
+// testIDP is the tenant's OpenID provider: it signs id tokens with its own key, answers the authorization request at
 // once for the person the test puts in next, and redeems each code once with the PKCE verifier and the client secret.
-type testIdP struct {
+type testIDP struct {
 	server *httptest.Server
 	key    *rsa.PrivateKey
 	mu     sync.Mutex
@@ -49,13 +49,13 @@ type idpGrant struct {
 	nonce, challenge, redirectURI string
 }
 
-func startTestIdP(t *testing.T) *testIdP {
+func startTestIDP(t *testing.T) *testIDP {
 	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &testIdP{key: key, codes: map[string]idpGrant{}, tokens: map[string]string{}}
+	p := &testIDP{key: key, codes: map[string]idpGrant{}, tokens: map[string]string{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{
@@ -64,7 +64,7 @@ func startTestIdP(t *testing.T) *testIdP {
 		})
 	})
 	mux.HandleFunc("GET /jwks", func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, KeyID: ssoKeyID, Algorithm: string(jose.RS256), Use: "sig"}}})
+		writeTestJSON(w, jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, KeyID: ssoKeyID, Algorithm: string(jose.RS256), Use: "sig"}}})
 	})
 	mux.HandleFunc("GET /authorize", p.authorize)
 	mux.HandleFunc("POST /token", p.token)
@@ -75,13 +75,13 @@ func startTestIdP(t *testing.T) *testIdP {
 }
 
 // signInAs puts the claims of the next authorization request.
-func (p *testIdP) signInAs(subject, email string, verified bool) {
+func (p *testIDP) signInAs(subject, email string, verified bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.next = map[string]any{"sub": subject, "email": email, "email_verified": verified}
 }
 
-func (p *testIdP) authorize(w http.ResponseWriter, r *http.Request) {
+func (p *testIDP) authorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if q.Get("client_id") != ssoClientID || q.Get("code_challenge_method") != "S256" || q.Get("nonce") == "" || q.Get("state") == "" {
 		http.Error(w, "bad authorization request", http.StatusBadRequest)
@@ -96,7 +96,7 @@ func (p *testIdP) authorize(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, back.String(), http.StatusFound)
 }
 
-func (p *testIdP) token(w http.ResponseWriter, r *http.Request) {
+func (p *testIDP) token(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	id, secret, ok := r.BasicAuth()
 	if !ok {
@@ -126,19 +126,25 @@ func (p *testIdP) token(w http.ResponseWriter, r *http.Request) {
 	p.tokens[access], _ = grant.claims["sub"].(string)
 	p.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"access_token": access, "token_type": "Bearer", "expires_in": 300, "id_token": idToken})
+	writeTestJSON(w, map[string]any{"access_token": access, "token_type": "Bearer", "expires_in": 300, "id_token": idToken})
 }
 
-func (p *testIdP) userinfo(w http.ResponseWriter, r *http.Request) {
+func writeTestJSON(w http.ResponseWriter, body any) {
+	if err := json.NewEncoder(w).Encode(body); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (p *testIDP) userinfo(w http.ResponseWriter, r *http.Request) {
 	p.mu.Lock()
 	subject := p.tokens[r.Header.Get("Authorization")[len("Bearer "):]]
 	p.mu.Unlock()
-	_ = json.NewEncoder(w).Encode(map[string]string{"sub": subject})
+	writeTestJSON(w, map[string]string{"sub": subject})
 }
 
 // follow is the browser at the provider: it takes the authorization request and answers the code and the state the
 // provider sends to the console's callback.
-func (p *testIdP) follow(t *testing.T, authorizeURL string) (string, string) {
+func (p *testIDP) follow(t *testing.T, authorizeURL string) (string, string) {
 	t.Helper()
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Get(authorizeURL)
@@ -157,14 +163,14 @@ func (p *testIdP) follow(t *testing.T, authorizeURL string) (string, string) {
 }
 
 // ssoSignIn runs the BFF's part of a sign-in through the provider and answers the finish.
-func (c consoleBFF) ssoSignIn(t *testing.T, f startedFork, provider *testIdP, email string, p pkce) signInAnswer {
+func (c consoleBFF) ssoSignIn(t *testing.T, f startedFork, provider *testIDP, email string, p pkce) signInAnswer {
 	t.Helper()
 	return c.ssoSignInWith(t, f, provider, map[string]any{
 		"email": email, "code_challenge": p.challenge, "nonce": "e2e-nonce", "dpop_jkt": p.key.jkt,
 	})
 }
 
-func (c consoleBFF) ssoSignInWith(t *testing.T, f startedFork, provider *testIdP, body map[string]any) signInAnswer {
+func (c consoleBFF) ssoSignInWith(t *testing.T, f startedFork, provider *testIDP, body map[string]any) signInAnswer {
 	t.Helper()
 	start := c.signIn(t, f, "sso/start", ssoIP, body).expect(t, http.StatusOK, "")
 	authorizeURL, _ := start.body["authorize_url"].(string)
@@ -201,9 +207,9 @@ func (c consoleBFF) verifyTOTP(t *testing.T, f startedFork, step signInAnswer, s
 func TestConsoleSSOSignInEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	bff := startConsoleBFF(t)
-	provider := startTestIdP(t)
+	provider := startTestIDP(t)
 	dnsServer := dnstest.Start(t)
-	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("env"),
+	f := startForkWith(ctx, t, forkOptions{env: append(resetEnv("env"),
 		"KAGI_CONSOLE_JWKS_URI="+bff.jwks, "KAGI_DNS_SERVER="+dnsServer.Addr, "trustedProxies=127.0.0.1,::1",
 	)})
 	operator := enterOperator(t, f, bff)

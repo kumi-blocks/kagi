@@ -210,9 +210,9 @@ func recomputeProfile(ctx context.Context, d Deps, tenantID ids.UUID, actor doma
 // recomputeAccess writes the effective scopes the person has now, and answers whether they changed.
 func (d Deps) recomputeAccess(ctx context.Context, set domain.ProfileSet, user domain.User, actor domain.Actor) (changed bool, err error) {
 	err = d.runAccessChange(ctx, user.TenantID, func(ctx context.Context) error {
-		effective, err := d.applyAccess(ctx, set, user.TenantID, actor, accessChange{stored: user, profiles: user.Profiles, scopes: user.Scopes})
-		if err != nil || slices.Equal(effective, user.EffectiveScopes) {
-			return err
+		effective, applyErr := d.applyAccess(ctx, set, user.TenantID, actor, accessChange{stored: user, profiles: user.Profiles, scopes: user.Scopes})
+		if applyErr != nil || slices.Equal(effective, user.EffectiveScopes) {
+			return applyErr
 		}
 		changed, user.EffectiveScopes = true, effective
 		return d.Directory.UpdateUserAccess(ctx, user)

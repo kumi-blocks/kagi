@@ -42,7 +42,7 @@ var (
 	ErrDomainUnverified        = errcodes.DomainUnverified
 	ErrResetLinkExpired        = errcodes.ResetLinkExpired
 	ErrSSOUnavailable          = errcodes.SSOUnavailable
-	ErrIdPTokenInvalid         = errcodes.IdPTokenInvalid
+	ErrIDPTokenInvalid         = errcodes.IDPTokenInvalid
 	ErrSSOPolicyLocked         = errcodes.SSOPolicyLocked
 	ErrLastBreakGlass          = errcodes.LastBreakGlass
 	ErrTenantEntered           = errcodes.TenantEntered

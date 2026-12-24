@@ -82,11 +82,11 @@ func (s *SSO) FinishSSO(_ context.Context, exchange domain.SSOExchange) (domain.
 	}
 	token, err := client.GetToken(exchange.Code)
 	if err != nil {
-		return domain.FederatedClaims{}, errors.Join(errs.New(domain.ErrIdPTokenInvalid, "the identity provider refused the code"), err)
+		return domain.FederatedClaims{}, errors.Join(errs.New(domain.ErrIDPTokenInvalid, "the identity provider refused the code"), err)
 	}
 	info, err := client.GetUserInfo(token)
 	if err != nil {
-		return domain.FederatedClaims{}, errors.Join(errs.New(domain.ErrIdPTokenInvalid, "the id token fails its checks"), err)
+		return domain.FederatedClaims{}, errors.Join(errs.New(domain.ErrIDPTokenInvalid, "the id token fails its checks"), err)
 	}
 	issuer := info.Extra["iss"]
 	if issuer != "" && !strings.Contains(issuer, "://") {

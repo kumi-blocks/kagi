@@ -34,7 +34,7 @@ const (
 func TestAConnectionLetsTheKuraActOnlyInTheTenantThatCreatedIt(t *testing.T) {
 	ctx := context.Background()
 	bff, kura := startConsoleBFF(t), startKura(t)
-	f := startForkWith(t, ctx, forkOptions{
+	f := startForkWith(ctx, t, forkOptions{
 		env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks),
 	})
 	services := "KAGI_SERVICES=kanri=" + f.kanri.jwks + ",kura=" + kura.jwks
@@ -173,7 +173,7 @@ func checkNobodyElseIsTheKura(t *testing.T, f startedFork, kura kuraService, acm
 func TestAConnectionInABYOC(t *testing.T) {
 	ctx := context.Background()
 	bff, kura := startConsoleBFF(t), startKura(t)
-	f := startForkWith(t, ctx, forkOptions{
+	f := startForkWith(ctx, t, forkOptions{
 		env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks, "KUMI_INSTALLATION=byoc", "KAGI_SERVICES=kura="+kura.jwks),
 	})
 	operator := enterOperator(t, f, bff)

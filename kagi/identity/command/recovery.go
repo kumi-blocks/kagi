@@ -114,34 +114,8 @@ func (uc *SaveRecoveryContact) Execute(ctx context.Context, in SaveRecoveryConta
 	var notices []domain.EmailMessage
 	if err == nil {
 		err = uc.d.UoW.RunInTx(ctx, func(ctx context.Context) error {
-			if _, err := uc.d.Tenants.LockTenant(ctx, tenantID); err != nil {
-				return err
-			}
-			former, err := uc.d.Recoveries.FindRecoveryContact(ctx)
-			if err != nil && !errs.HasCode(err, errs.NotFound) {
-				return err
-			}
-			contact = former
-			if former.Email == email {
-				return nil
-			}
-			contact = domain.RecoveryContact{TenantID: tenantID, Email: email, SetBy: in.Actor.Subject, SetAt: uc.d.Clock.Now()}
-			if err = uc.d.Recoveries.SaveRecoveryContact(ctx, contact); err != nil {
-				return err
-			}
-			if former.Email != "" {
-				if _, err = uc.d.cancelOpenRecovery(ctx, in.Actor, tenantID, "contact_changed"); err != nil {
-					return err
-				}
-				notices = buildContactNotices(former, admins, false)
-			}
-			if err = uc.d.recordAudit(ctx, c, domain.ResultSuccess, ""); err != nil {
-				return err
-			}
-			if err = uc.d.Mailer.Send(ctx, domain.BuildRecoveryContactEmail(email)); err != nil {
-				return errs.Wrap(domain.ErrMessagingDelivery, err, "the email provider did not take the message to the contact")
-			}
-			return nil
+			contact, notices, err = uc.replace(ctx, tenantID, email, admins, c)
+			return err
 		})
 	}
 	if err != nil {
@@ -150,6 +124,38 @@ func (uc *SaveRecoveryContact) Execute(ctx context.Context, in SaveRecoveryConta
 	}
 	uc.d.notify(ctx, notices)
 	return contact, nil
+}
+
+// replace answers the contact and who to tell once the transaction ends: nobody when the email is the one there was.
+func (uc *SaveRecoveryContact) replace(ctx context.Context, tenantID ids.UUID, email string, admins []domain.User, c change) (domain.RecoveryContact, []domain.EmailMessage, error) {
+	if _, err := uc.d.Tenants.LockTenant(ctx, tenantID); err != nil {
+		return domain.RecoveryContact{}, nil, err
+	}
+	former, err := uc.d.Recoveries.FindRecoveryContact(ctx)
+	if err != nil && !errs.HasCode(err, errs.NotFound) {
+		return domain.RecoveryContact{}, nil, err
+	}
+	if former.Email == email {
+		return former, nil, nil
+	}
+	contact := domain.RecoveryContact{TenantID: tenantID, Email: email, SetBy: c.actor.Subject, SetAt: uc.d.Clock.Now()}
+	if err = uc.d.Recoveries.SaveRecoveryContact(ctx, contact); err != nil {
+		return domain.RecoveryContact{}, nil, err
+	}
+	var notices []domain.EmailMessage
+	if former.Email != "" {
+		if _, err = uc.d.cancelOpenRecovery(ctx, c.actor, tenantID, "contact_changed"); err != nil {
+			return domain.RecoveryContact{}, nil, err
+		}
+		notices = buildContactNotices(former, admins, false)
+	}
+	if err = uc.d.recordAudit(ctx, c, domain.ResultSuccess, ""); err != nil {
+		return domain.RecoveryContact{}, nil, err
+	}
+	if err = uc.d.Mailer.Send(ctx, domain.BuildRecoveryContactEmail(email)); err != nil {
+		return domain.RecoveryContact{}, nil, errs.Wrap(domain.ErrMessagingDelivery, err, "the email provider did not take the message to the contact")
+	}
+	return contact, notices, nil
 }
 
 // checkAddress refuses the email of a person of another tenant, who could not enter this one, and answers the admins.
@@ -165,8 +171,10 @@ func (uc *SaveRecoveryContact) checkAddress(ctx context.Context, tenantID ids.UU
 }
 
 func buildContactNotices(former domain.RecoveryContact, admins []domain.User, removed bool) []domain.EmailMessage {
-	notices := []domain.EmailMessage{domain.BuildRecoveryContactChangedEmail(former.Email, removed)}
-	for _, email := range listEmails(admins, former.Email) {
+	others := listEmails(admins, former.Email)
+	notices := make([]domain.EmailMessage, 0, 1+len(others))
+	notices = append(notices, domain.BuildRecoveryContactChangedEmail(former.Email, removed))
+	for _, email := range others {
 		notices = append(notices, domain.BuildRecoveryContactChangedEmail(email, removed))
 	}
 	return notices
@@ -201,12 +209,12 @@ func (uc *DeleteRecoveryContact) Execute(ctx context.Context, actor domain.Actor
 	}
 	var notices []domain.EmailMessage
 	err = uc.d.finish(ctx, c, err, func(ctx context.Context) error {
-		if _, err := uc.d.Tenants.LockTenant(ctx, tenantID); err != nil {
+		if _, err = uc.d.Tenants.LockTenant(ctx, tenantID); err != nil {
 			return err
 		}
-		former, err := uc.d.Recoveries.FindRecoveryContact(ctx)
-		if err != nil {
-			return err
+		former, findErr := uc.d.Recoveries.FindRecoveryContact(ctx)
+		if findErr != nil {
+			return findErr
 		}
 		if _, err = uc.d.cancelOpenRecovery(ctx, actor, tenantID, "contact_removed"); err != nil {
 			return err
@@ -236,15 +244,15 @@ func (uc *CancelRecovery) Execute(ctx context.Context, actor domain.Actor) (err 
 	}
 	var contact domain.RecoveryContact
 	err = uc.d.UoW.RunInTx(ctx, func(ctx context.Context) error {
-		if _, err := uc.d.Tenants.LockTenant(ctx, tenantID); err != nil {
+		if _, err = uc.d.Tenants.LockTenant(ctx, tenantID); err != nil {
 			return err
 		}
-		cancelled, err := uc.d.cancelOpenRecovery(ctx, actor, tenantID, "admin")
-		if err == nil && !cancelled {
-			err = errs.New(errs.NotFound, "no recovery under way")
+		cancelled, cancelErr := uc.d.cancelOpenRecovery(ctx, actor, tenantID, "admin")
+		if cancelErr != nil {
+			return cancelErr
 		}
-		if err != nil {
-			return err
+		if !cancelled {
+			return errs.New(errs.NotFound, "no recovery under way")
 		}
 		contact, err = uc.d.Recoveries.FindRecoveryContact(ctx)
 		return err
@@ -284,10 +292,9 @@ func (uc *StartRecovery) Execute(ctx context.Context, in StartRecoveryInput) (re
 	details := map[string]any{}
 	own, platform := buildRecoveryChange(in.Actor, domain.ActionRecoveryStarted, in.TenantID, details)
 	err = uc.d.finishInBothTrails(target, own, platform, nil, func(ctx context.Context) error {
-		if _, err := uc.d.Tenants.LockTenant(ctx, in.TenantID); err != nil {
+		if _, err = uc.d.Tenants.LockTenant(ctx, in.TenantID); err != nil {
 			return err
 		}
-		var err error
 		recovery, err = uc.start(ctx, id, in, details)
 		return err
 	})
@@ -394,7 +401,6 @@ func (uc *AcceptRecovery) Execute(ctx context.Context, in AcceptRecoveryInput) (
 	own, platform := buildRecoveryChange(actor, domain.ActionRecoveryAccepted, link.TenantID, details)
 	var former []domain.User
 	err = uc.d.finishInBothTrails(uc.d.WithTenant(ctx, link.TenantID), own, platform, nil, func(ctx context.Context) error {
-		var err error
 		former, err = uc.accept(ctx, link, actor, in.NewPassword)
 		details["admins_disabled"] = len(former)
 		return err

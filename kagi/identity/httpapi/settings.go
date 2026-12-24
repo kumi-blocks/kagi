@@ -350,6 +350,11 @@ func (r registrar) registerLoginSettings() {
 		}
 		return &systemSettingsOutput{Body: systemSettingsBody{TimeZone: settings.TimeZone}}, nil
 	})
+	r.registerIPAllowlist()
+	r.registerMFAPolicy()
+}
+
+func (r registrar) registerIPAllowlist() {
 	register(r, operation{
 		id: "getIpAllowlist", method: http.MethodGet, path: "/v1/ip-allowlist", summary: "Get the IP allowlist of the tenant",
 		tag: tagLogin, scope: "kagi:allowlist:read", surface: surfaceQuery,
@@ -377,6 +382,9 @@ func (r registrar) registerLoginSettings() {
 		}
 		return &ipAllowlistOutput{Body: toIPAllowlist(allowlist)}, nil
 	})
+}
+
+func (r registrar) registerMFAPolicy() {
 	register(r, operation{
 		id: "getMfaPolicy", method: http.MethodGet, path: "/v1/mfa-policy", summary: "Get the second factor policy of the tenant",
 		tag: tagLogin, scope: "kagi:policies:read", surface: surfaceQuery,

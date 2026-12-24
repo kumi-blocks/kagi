@@ -101,25 +101,29 @@ func (uc *RetireOnboardingPasswords) retire(ctx context.Context, tenantID, userI
 		}
 		if credential.EnteredAt != nil {
 			c.action = domain.ActionUserPasswordCleared
-			if err = uc.d.Directory.ClearUserPassword(ctx, *user); err != nil {
-				return err
-			}
-			return uc.d.recordAudit(ctx, c, domain.ResultSuccess, "")
+			err = uc.d.Directory.ClearUserPassword(ctx, *user)
+		} else {
+			c.action = domain.ActionOnboardingCancelled
+			err = uc.cancel(ctx, tenantID, credential)
 		}
-		c.action = domain.ActionOnboardingCancelled
-		if err = uc.d.Directory.DeleteUser(ctx, tenantID, userID); err != nil {
-			return err
-		}
-		if credential.CancelledAt == nil {
-			now := uc.d.Clock.Now()
-			credential.CancelledAt = &now
-			if err = uc.d.InitialCredentials.SaveInitialCredential(ctx, credential); err != nil {
-				return err
-			}
-		}
-		if err = uc.d.recordRevocation(ctx, tenantID, userID.String(), ""); err != nil {
+		if err != nil {
 			return err
 		}
 		return uc.d.recordAudit(ctx, c, domain.ResultSuccess, "")
 	})
+}
+
+// cancel removes the person who never entered, with the credential and the tokens.
+func (uc *RetireOnboardingPasswords) cancel(ctx context.Context, tenantID ids.UUID, credential domain.InitialCredential) error {
+	if err := uc.d.Directory.DeleteUser(ctx, tenantID, credential.UserID); err != nil {
+		return err
+	}
+	if credential.CancelledAt == nil {
+		now := uc.d.Clock.Now()
+		credential.CancelledAt = &now
+		if err := uc.d.InitialCredentials.SaveInitialCredential(ctx, credential); err != nil {
+			return err
+		}
+	}
+	return uc.d.recordRevocation(ctx, tenantID, credential.UserID.String(), "")
 }

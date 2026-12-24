@@ -137,7 +137,7 @@ func (c consoleBFF) finishSignIn(t *testing.T, f startedFork, done signInAnswer,
 func TestConsoleAccessEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	bff := startConsoleBFF(t)
-	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks, "trustedProxies=127.0.0.1,::1")})
+	f := startForkWith(ctx, t, forkOptions{env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks, "trustedProxies=127.0.0.1,::1")})
 	operator := enterOperator(t, f, bff)
 
 	tenant := ids.NewV7()

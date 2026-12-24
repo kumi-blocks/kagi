@@ -106,7 +106,10 @@ func (a signInAnswer) expect(t *testing.T, status int, code string) signInAnswer
 
 func callSignIn(t *testing.T, f startedFork, step, assertion string, body map[string]any) signInAnswer {
 	t.Helper()
-	raw, _ := json.Marshal(body)
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
 	req, err := http.NewRequest(http.MethodPost, f.api+"/v1/sign-in/"+step, strings.NewReader(string(raw)))
 	if err != nil {
 		t.Fatal(err)
@@ -170,11 +173,11 @@ func (c consoleBFF) exchangeCode(t *testing.T, f startedFork, clientID, code str
 func TestConsoleSignInEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	bff := startConsoleBFF(t)
-	f := startForkWith(t, ctx, forkOptions{env: []string{
+	f := startForkWith(ctx, t, forkOptions{env: []string{
 		"KAGI_CONSOLE_JWKS_URI=" + bff.jwks,
 		"KAGI_SIGN_IN_CODE_TTL=" + signInCodeTTL.String(),
 	}})
-	platformToken := waitForPlatformToken(t, f, "kagi:users:read")
+	waitForPlatformToken(t, f, "kagi:users:read")
 	waitForLog(t, f, backfilledLine)
 
 	tenant := ids.NewV7()
@@ -249,10 +252,10 @@ func TestConsoleSignInEndToEnd(t *testing.T) {
 		checkSignInAudit(t, f, adminToken)
 	})
 	t.Run("wrong codes lock the second factor", func(t *testing.T) {
-		checkMFALock(t, f, bff, adminToken, platformToken, anaEmail, anaPassword, totpSecret)
+		checkMFALock(t, f, bff, adminToken, anaEmail, anaPassword, totpSecret)
 	})
 	t.Run("restarts and repeated emails", func(t *testing.T) {
-		checkRepeatedEmails(t, f, bff, adminToken, platformToken)
+		checkRepeatedEmails(t, f, bff, adminToken)
 	})
 }
 
@@ -457,7 +460,7 @@ func checkPasscodeOnce(t *testing.T, f startedFork, bff consoleBFF, email, passw
 
 // checkMFALock sends more wrong codes at the same time than the limit of the person, from IPs and flows that are under
 // theirs: the count stops at the limit, a right code no longer passes, also after a restart, and an admin unlocks it.
-func checkMFALock(t *testing.T, f startedFork, bff consoleBFF, adminToken, platformToken, email, password, secret string) {
+func checkMFALock(t *testing.T, f startedFork, bff consoleBFF, adminToken, email, password, secret string) {
 	t.Helper()
 	verifyMFA(t, f, bff, email, password, "198.51.100.110", map[string]any{"passcode": readTOTP(t, secret)}).expect(t, http.StatusOK, "")
 	if passed := countParallelMFA(t, f, bff, email, password, 111, 12, map[string]any{"recovery_code": "not a code"}, "KAGI-0017"); passed != 0 {
@@ -466,7 +469,7 @@ func checkMFALock(t *testing.T, f startedFork, bff consoleBFF, adminToken, platf
 	if got := queryEngineSQL(t, f, `SELECT mfa_wrong_times::text FROM "user" WHERE email = '`+email+`'`); got != "5" {
 		t.Fatalf("codes checked = %s, want the limit of 5", got)
 	}
-	restartAndBackfill(t, f, platformToken)
+	restartAndBackfill(t, f)
 	verifyMFA(t, f, bff, email, password, "198.51.100.130", map[string]any{"passcode": readTOTP(t, secret)}).expect(t, http.StatusUnauthorized, "KAGI-0017")
 
 	id := queryEngineSQL(t, f, `SELECT id FROM "user" WHERE email = '`+email+`'`)
@@ -551,7 +554,7 @@ func checkExpiredTemporaryPassword(t *testing.T, f startedFork, bff consoleBFF, 
 func checkSameRefusal(t *testing.T, f startedFork, bff consoleBFF) {
 	t.Helper()
 	p := newPKCE()
-	var wrong, unknown []time.Duration
+	wrong, unknown := make([]time.Duration, 0, timingRuns), make([]time.Duration, 0, timingRuns)
 	var wrongBody, unknownBody string
 	for i := range timingRuns {
 		w := bff.startSignIn(t, f, fmt.Sprintf("198.51.100.%d", 30+i), fmt.Sprintf("timing%d@acme.test", i), "not the password", p).expect(t, http.StatusUnauthorized, "KAGI-0014")
@@ -646,12 +649,12 @@ func checkSignInEmailIndex(t *testing.T, f startedFork, adminToken string) {
 // checkRepeatedEmails first restarts the fork twice over the column and its unique index, which the table sync must
 // read as its own. Then it gives two people one email behind the index's back, as a database from before the column
 // has: the fork warns at start by hash, the email cannot sign in, and the create still refuses it.
-func checkRepeatedEmails(t *testing.T, f startedFork, bff consoleBFF, adminToken, platformToken string) {
+func checkRepeatedEmails(t *testing.T, f startedFork, bff consoleBFF, adminToken string) {
 	t.Helper()
 	execEngineSQL(t, f, legacyUserSQL)
 	execEngineSQL(t, f, legacyApplicationSQL)
 	for range 2 {
-		restartAndBackfill(t, f, platformToken)
+		restartAndBackfill(t, f)
 	}
 	checkAccessColumnsBackfilled(t, f)
 	if out := readLog(t, f); strings.Contains(out, "panic") {
@@ -665,7 +668,7 @@ func checkRepeatedEmails(t *testing.T, f startedFork, bff consoleBFF, adminToken
 	}
 
 	execEngineSQL(t, f, `UPDATE "user" SET email = 'timing0@acme.test', sign_in_email = NULL WHERE name = 'timing1' AND owner <> 'built-in'`)
-	restartAndBackfill(t, f, platformToken)
+	restartAndBackfill(t, f)
 	out := readLog(t, f)
 	if !strings.Contains(out, "email repeated among the tenants' people") || strings.Contains(out, "timing0@acme.test") {
 		t.Fatal("the fork must warn of the repeated email by its hash only")
@@ -707,7 +710,7 @@ func checkAccessColumnsBackfilled(t *testing.T, f startedFork) {
 	}
 }
 
-func restartAndBackfill(t *testing.T, f startedFork, platformToken string) {
+func restartAndBackfill(t *testing.T, f startedFork) {
 	t.Helper()
 	backfilled := countLogLines(t, f, backfilledLine)
 	f.restart(t)

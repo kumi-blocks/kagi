@@ -48,9 +48,9 @@ type Config struct {
 	// commas (ADR 42 section 3). Their apps follow this list at every start. Without the Kanri there, the only caller of
 	// PUT /v1/tenants/{tenant_id}, everybody is refused on that route.
 	Services map[string]string `env:"KAGI_SERVICES" envKeyValSeparator:"="`
-	// IdPPrivateHosts lets the issuer of an oidc provider be on a private network; off, Kagi reads discovery
+	// IDPPrivateHosts lets the issuer of an oidc provider be on a private network; off, Kagi reads discovery
 	// documents from the Internet only.
-	IdPPrivateHosts bool `env:"KAGI_IDP_PRIVATE_HOSTS" envDefault:"false"`
+	IDPPrivateHosts bool `env:"KAGI_IDP_PRIVATE_HOSTS" envDefault:"false"`
 	// TemporaryPasswordTTL is how long a temporary password Kagi issues signs in before its first change (ADR 29).
 	TemporaryPasswordTTL time.Duration `env:"KAGI_TEMPORARY_PASSWORD_TTL" envDefault:"72h"`
 	// InvitationTTL is how long the link of an invitation to a customer tenant's first admin works (ADR 42 section 5).
@@ -128,7 +128,7 @@ type Config struct {
 	AccessAudit accessaudit.Config
 }
 
-type BootstrapAdmin struct {
+type BootstrapAdmin struct { //nolint:revive // KAGI_BOOTSTRAP_ADMIN_* names it
 	Username string `env:"KAGI_BOOTSTRAP_ADMIN_USERNAME"`
 	Email    string `env:"KAGI_BOOTSTRAP_ADMIN_EMAIL"`
 	Password string `env:"KAGI_BOOTSTRAP_ADMIN_PASSWORD"`
@@ -262,67 +262,53 @@ const (
 )
 
 func (c Config) Validate() error {
-	var problems []error
-	if c.Database.URL == "" {
-		problems = append(problems, errors.New("DATABASE_URL is required"))
+	_, platformErr := c.readPlatformTenant()
+	return errors.Join(
+		require(c.Database.URL != "", "DATABASE_URL is required"),
+		require(c.Installation != "", "KUMI_INSTALLATION is required: saas or byoc"),
+		platformErr,
+		prefixError("DATABASE_SCHEMA", postgres.ValidateSchema(c.Schema)),
+		require(len(c.KafkaBrokers) > 0, "KAFKA_BROKERS is required: Kagi publishes its events through the outbox"),
+		require(c.Issuer != "", "AUTH_ISSUER is required"),
+		c.checkServices(),
+		require(!c.BootstrapAdmin.isSet() || (c.BootstrapAdmin.Username != "" && c.BootstrapAdmin.Password != ""),
+			"KAGI_BOOTSTRAP_ADMIN_USERNAME and KAGI_BOOTSTRAP_ADMIN_PASSWORD go together"),
+		c.checkOperators(),
+		require(slices.Contains([]string{httpapi.DocsPublic, httpapi.DocsProtected, httpapi.DocsOff}, c.APIDocs),
+			"KAGI_API_DOCS must be public, protected or off"),
+		c.checkConsoleJWKSURI(),
+		c.SignIn.validate(),
+		c.PasswordReset.validate(c.Issuer),
+		require(c.Installation != auth.InstallationSaaS || c.PasswordReset.Email != directory.ResetEmailPlatform,
+			"KAGI_PASSWORD_RESET_EMAIL must be env or off with KUMI_INSTALLATION=saas: the sender of the SaaS comes only from the environment"),
+		require(c.InvitationTTL >= time.Hour && c.InvitationTTL <= maxInvitationTTL, "KAGI_INVITATION_TTL must be between 1h and 168h"),
+		require(c.TemporaryPasswordTTL >= time.Hour && c.TemporaryPasswordTTL <= maxTemporaryPasswordTTL,
+			"KAGI_TEMPORARY_PASSWORD_TTL must be between 1h and 720h"),
+		c.checkBrandingBucket(),
+		require(c.Leeway >= 0 && c.Leeway <= maxLeeway, "AUTH_LEEWAY must be between 0 and 5m"),
+		require(c.RetireAfter >= kumi.MaxAccessTokenSeconds*time.Second+c.Leeway, "KAGI_KEYS_RETIRE_AFTER must cover the 5m access token and AUTH_LEEWAY"),
+	)
+}
+
+func require(ok bool, problem string) error {
+	if ok {
+		return nil
 	}
-	if c.Installation == "" {
-		problems = append(problems, errors.New("KUMI_INSTALLATION is required: saas or byoc"))
+	return errors.New(problem)
+}
+
+func prefixError(variable string, err error) error {
+	if err == nil {
+		return nil
 	}
-	if _, err := c.readPlatformTenant(); err != nil {
-		problems = append(problems, err)
+	return fmt.Errorf("%s: %w", variable, err)
+}
+
+func (c Config) checkBrandingBucket() error {
+	if c.BrandingBucket == "" {
+		return nil
 	}
-	if err := postgres.ValidateSchema(c.Schema); err != nil {
-		problems = append(problems, fmt.Errorf("DATABASE_SCHEMA: %w", err))
-	}
-	if len(c.KafkaBrokers) == 0 {
-		problems = append(problems, errors.New("KAFKA_BROKERS is required: Kagi publishes its events through the outbox"))
-	}
-	if c.Issuer == "" {
-		problems = append(problems, errors.New("AUTH_ISSUER is required"))
-	}
-	if err := c.checkServices(); err != nil {
-		problems = append(problems, err)
-	}
-	if c.BootstrapAdmin.isSet() && (c.BootstrapAdmin.Username == "" || c.BootstrapAdmin.Password == "") {
-		problems = append(problems, errors.New("KAGI_BOOTSTRAP_ADMIN_USERNAME and KAGI_BOOTSTRAP_ADMIN_PASSWORD go together"))
-	}
-	if err := c.checkOperators(); err != nil {
-		problems = append(problems, err)
-	}
-	if !slices.Contains([]string{httpapi.DocsPublic, httpapi.DocsProtected, httpapi.DocsOff}, c.APIDocs) {
-		problems = append(problems, errors.New("KAGI_API_DOCS must be public, protected or off"))
-	}
-	if err := c.checkConsoleJWKSURI(); err != nil {
-		problems = append(problems, err)
-	}
-	if err := c.SignIn.validate(); err != nil {
-		problems = append(problems, err)
-	}
-	if err := c.PasswordReset.validate(c.Issuer); err != nil {
-		problems = append(problems, err)
-	}
-	if c.Installation == auth.InstallationSaaS && c.PasswordReset.Email == directory.ResetEmailPlatform {
-		problems = append(problems, errors.New("KAGI_PASSWORD_RESET_EMAIL must be env or off with KUMI_INSTALLATION=saas: the sender of the SaaS comes only from the environment"))
-	}
-	if c.InvitationTTL < time.Hour || c.InvitationTTL > maxInvitationTTL {
-		problems = append(problems, errors.New("KAGI_INVITATION_TTL must be between 1h and 168h"))
-	}
-	if c.TemporaryPasswordTTL < time.Hour || c.TemporaryPasswordTTL > maxTemporaryPasswordTTL {
-		problems = append(problems, errors.New("KAGI_TEMPORARY_PASSWORD_TTL must be between 1h and 720h"))
-	}
-	if c.BrandingBucket != "" {
-		if err := storage.ValidateBucketName(c.BrandingBucket); err != nil {
-			problems = append(problems, fmt.Errorf("KAGI_BRANDING_BUCKET: %w", err))
-		}
-	}
-	if c.Leeway < 0 || c.Leeway > maxLeeway {
-		problems = append(problems, errors.New("AUTH_LEEWAY must be between 0 and 5m"))
-	}
-	if c.RetireAfter < kumi.MaxAccessTokenSeconds*time.Second+c.Leeway {
-		problems = append(problems, errors.New("KAGI_KEYS_RETIRE_AFTER must cover the 5m access token and AUTH_LEEWAY"))
-	}
-	return errors.Join(problems...)
+	return prefixError("KAGI_BRANDING_BUCKET", storage.ValidateBucketName(c.BrandingBucket))
 }
 
 func (c Config) checkOperators() error {
@@ -443,6 +429,6 @@ func (c Config) readAuthConfig() auth.Config {
 func (c Config) readRotationSettings(ring, idTokenRing string) command.RotationSettings {
 	return command.RotationSettings{
 		Ring: ring, CertName: c.SigningCert, ActivationDelay: c.ActivationDelay, Interval: c.RotationInterval,
-		RetireAfter: c.RetireAfter, IdTokenRing: idTokenRing,
+		RetireAfter: c.RetireAfter, IDTokenRing: idTokenRing,
 	}
 }

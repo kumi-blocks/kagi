@@ -52,10 +52,10 @@ func TestAnInvitationIsOfItsTenantAndIsFoundByItsToken(t *testing.T) {
 		t.Fatalf("a token nobody sent = %v", err)
 	}
 	err = h.store.RunInTx(platform, func(ctx context.Context) error {
-		if _, err := h.store.FindInvitationByToken(ctx, first.TokenHash); err != nil {
+		if _, err = h.store.FindInvitationByToken(ctx, first.TokenHash); err != nil {
 			return err
 		}
-		_, err := h.store.FindInvitation(ctx, first.ID)
+		_, err = h.store.FindInvitation(ctx, first.ID)
 		return err
 	})
 	if !errs.HasCode(err, errs.NotFound) {

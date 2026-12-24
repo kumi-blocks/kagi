@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -192,44 +193,15 @@ func NewCatalog(modules []Module, profiles []Profile) (*Catalog, error) {
 		if m.Name == "" || m.Block == "" {
 			return nil, fmt.Errorf("catalog: module %q needs a name and a block", m.Name)
 		}
-		for i, s := range m.Scopes {
-			s, err := s.ResolveAccess()
-			if err != nil {
-				return nil, fmt.Errorf("catalog: %w", err)
-			}
-			m.Scopes[i] = s
-			if _, dup := c.blocks[s.Name]; dup {
-				return nil, fmt.Errorf("catalog: scope %s listed twice", s.Name)
-			}
-			if s.Baseline && s.PlatformOnly {
-				return nil, fmt.Errorf("catalog: baseline scope %s cannot be platform-only", s.Name)
-			}
-			c.blocks[s.Name] = m.Block
-			c.entries[s.Name] = s
-			if s.Baseline {
-				c.baseline = append(c.baseline, s.Name)
-			}
+		if err := c.addScopes(m); err != nil {
+			return nil, fmt.Errorf("catalog: %w", err)
 		}
 	}
 	c.baseline = NormalizeScopes(c.baseline)
 	for _, p := range profiles {
-		if err := c.ValidateScopes(p.Scopes); err != nil {
+		if err := c.addProfile(p); err != nil {
 			return nil, fmt.Errorf("catalog: profile %s: %w", p.Name, err)
 		}
-		if err := c.CheckNotBaseline(p.Scopes); err != nil {
-			return nil, fmt.Errorf("catalog: profile %s: %w", p.Name, err)
-		}
-		if p.Rule != nil {
-			p.Scopes = NormalizeScopes(append(slices.Clone(p.Scopes), c.expandRule(*p.Rule)...))
-		}
-		if len(p.Scopes) == 0 {
-			return nil, fmt.Errorf("catalog: profile %s has no scope", p.Name)
-		}
-		if i := slices.IndexFunc(p.Scopes, func(s string) bool { return !c.IsHeldBy(s, BuildPersonHolder(true)) }); i >= 0 {
-			return nil, fmt.Errorf("catalog: profile %s has the scope %s, which no person holds", p.Name, p.Scopes[i])
-		}
-		p.PlatformOnly = slices.ContainsFunc(p.Scopes, c.isPlatformOnly)
-		c.profiles = append(c.profiles, p)
 	}
 	admin, ok := c.FindProfile(ProfileTenantAdmin)
 	if !ok {
@@ -239,6 +211,50 @@ func NewCatalog(modules []Module, profiles []Profile) (*Catalog, error) {
 		return nil, fmt.Errorf("catalog: profile %s cannot have platform-only scopes", ProfileTenantAdmin)
 	}
 	return c, nil
+}
+
+// addScopes writes the access each scope resolves to into the module.
+func (c *Catalog) addScopes(m Module) error {
+	for i := range m.Scopes {
+		s, err := m.Scopes[i].ResolveAccess()
+		if err != nil {
+			return err
+		}
+		m.Scopes[i] = s
+		if _, dup := c.blocks[s.Name]; dup {
+			return fmt.Errorf("scope %s listed twice", s.Name)
+		}
+		if s.Baseline && s.PlatformOnly {
+			return fmt.Errorf("baseline scope %s cannot be platform-only", s.Name)
+		}
+		c.blocks[s.Name] = m.Block
+		c.entries[s.Name] = s
+		if s.Baseline {
+			c.baseline = append(c.baseline, s.Name)
+		}
+	}
+	return nil
+}
+
+func (c *Catalog) addProfile(p Profile) error {
+	if err := c.ValidateScopes(p.Scopes); err != nil {
+		return err
+	}
+	if err := c.CheckNotBaseline(p.Scopes); err != nil {
+		return err
+	}
+	if p.Rule != nil {
+		p.Scopes = NormalizeScopes(append(slices.Clone(p.Scopes), c.expandRule(*p.Rule)...))
+	}
+	if len(p.Scopes) == 0 {
+		return errors.New("no scope")
+	}
+	if i := slices.IndexFunc(p.Scopes, func(s string) bool { return !c.IsHeldBy(s, BuildPersonHolder(true)) }); i >= 0 {
+		return fmt.Errorf("no person holds the scope %s", p.Scopes[i])
+	}
+	p.PlatformOnly = slices.ContainsFunc(p.Scopes, c.isPlatformOnly)
+	c.profiles = append(c.profiles, p)
+	return nil
 }
 
 // ForInstallation answers the catalog of an installation: in byoc nobody sees or holds a scope on customers.

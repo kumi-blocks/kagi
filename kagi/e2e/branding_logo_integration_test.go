@@ -56,10 +56,10 @@ func TestTheBrandingLogoOnMinIO(t *testing.T) {
 		t.Fatal(err)
 	}
 	minio.Configure(t)
-	f := startForkWith(t, ctx, forkOptions{env: []string{
+	f := startForkWith(ctx, t, forkOptions{env: []string{
 		"KAGI_BRANDING_BUCKET=" + brandingBucket, "KAGI_TENANT_PURGE_AFTER=2s", "KAGI_TENANT_PURGE_EVERY=1s",
 	}})
-	bucket := openBrandingBucket(t, ctx)
+	bucket := openBrandingBucket(ctx, t)
 
 	tenant := ids.NewV7()
 	provisionTenant(t, f, tenant)
@@ -78,7 +78,7 @@ func TestTheBrandingLogoOnMinIO(t *testing.T) {
 		t.Fatalf("uploads = %+v / %+v", light, dark)
 	}
 	checkAuditFact(t, f, tenant, domain.ActionBrandingUpdated, cloudevent.Actor{ID: adminApp.ClientID, Type: cloudevent.ActorApp})
-	checkLogoObjects(t, ctx, bucket, tenant, "logo/dark-"+dark.LogoDark.Version+".png", "logo/light-"+light.Logo.Version+".png")
+	checkLogoObjects(ctx, t, bucket, tenant, "logo/dark-"+dark.LogoDark.Version+".png", "logo/light-"+light.Logo.Version+".png")
 	readLogo(t, f, token, "light", light.Logo.Version, 200)
 
 	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><script>alert(1)</script></svg>`)
@@ -90,7 +90,7 @@ func TestTheBrandingLogoOnMinIO(t *testing.T) {
 	if replaced.Logo.Version == light.Logo.Version {
 		t.Fatal("a new file kept the old version")
 	}
-	checkLogoObjects(t, ctx, bucket, tenant, "logo/dark-"+dark.LogoDark.Version+".png", "logo/light-"+replaced.Logo.Version+".png")
+	checkLogoObjects(ctx, t, bucket, tenant, "logo/dark-"+dark.LogoDark.Version+".png", "logo/light-"+replaced.Logo.Version+".png")
 
 	var renamed brandingAnswer
 	callAPI(t, f.api, token, http.MethodPut, "/v1/branding", `{"display_name":"Acme"}`, http.StatusOK, &renamed)
@@ -109,14 +109,14 @@ func TestTheBrandingLogoOnMinIO(t *testing.T) {
 		t.Fatalf("branding after the delete = %+v", after)
 	}
 	callAPI(t, f.api, token, http.MethodGet, "/v1/branding/logo/dark", "", http.StatusNotFound, nil)
-	checkLogoObjects(t, ctx, bucket, tenant, "logo/light-"+replaced.Logo.Version+".png")
+	checkLogoObjects(ctx, t, bucket, tenant, "logo/light-"+replaced.Logo.Version+".png")
 
-	applyTenantState(t, f, tenant, "closed", 3, http.StatusOK)
-	waitForPurgedLogos(t, ctx, bucket, tenant)
+	applyTenantState(t, f, tenant, "closed", 3)
+	waitForPurgedLogos(ctx, t, bucket, tenant)
 }
 
 // waitForPurgedLogos waits for the purge of the closed tenant to take its logo files out of the bucket.
-func waitForPurgedLogos(t *testing.T, ctx context.Context, bucket storage.Bucket, tenant ids.UUID) {
+func waitForPurgedLogos(ctx context.Context, t *testing.T, bucket storage.Bucket, tenant ids.UUID) {
 	t.Helper()
 	deadline := time.Now().Add(time.Minute)
 	for {
@@ -221,7 +221,7 @@ func readLogo(t *testing.T, f startedFork, token, variant, version string, width
 }
 
 // openBrandingBucket reads the bucket the way an operator would, through the STORAGE_* miniotest set.
-func openBrandingBucket(t *testing.T, ctx context.Context) storage.Bucket {
+func openBrandingBucket(ctx context.Context, t *testing.T) storage.Bucket {
 	t.Helper()
 	cfg, err := storage.ConfigFromEnv()
 	if err != nil {
@@ -239,13 +239,13 @@ func openBrandingBucket(t *testing.T, ctx context.Context) storage.Bucket {
 }
 
 // checkLogoObjects proves the bucket holds exactly the tenant's current files, with the class and tenant metadata.
-func checkLogoObjects(t *testing.T, ctx context.Context, bucket storage.Bucket, tenant ids.UUID, want ...string) {
+func checkLogoObjects(ctx context.Context, t *testing.T, bucket storage.Bucket, tenant ids.UUID, want ...string) {
 	t.Helper()
 	page, err := bucket.List(ctx, tenant.String()+"/", "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var keys []string
+	keys := make([]string, 0, len(page.Objects))
 	for _, o := range page.Objects {
 		keys = append(keys, strings.TrimPrefix(o.Key, tenant.String()+"/"))
 	}

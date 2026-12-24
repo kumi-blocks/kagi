@@ -33,7 +33,7 @@ const (
 	idTokenRingEnv    = "KEYS_ID_TOKEN_RING"
 	idTokenRingSuffix = "-id-token"
 
-	defaultIdTokenActivationDelay = 15 * time.Minute
+	defaultIDTokenActivationDelay = 15 * time.Minute
 )
 
 var ErrNotInitialized = errors.New("kumi: the key port is not initialized")
@@ -47,7 +47,7 @@ type port struct {
 var (
 	mu                     sync.RWMutex
 	current                *port
-	idTokenActivationDelay = defaultIdTokenActivationDelay
+	idTokenActivationDelay = defaultIDTokenActivationDelay
 )
 
 func Init(ctx context.Context) error {
@@ -65,7 +65,7 @@ func Init(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	idTokenRing := readIdTokenRing(cfg.SigningRing)
+	idTokenRing := readIDTokenRing(cfg.SigningRing)
 	if idTokenRing == cfg.SigningRing {
 		return keys.Rejectf("%s must differ from KEYS_SIGNING_RING: the id token never signs with the access token key", idTokenRingEnv)
 	}
@@ -78,7 +78,7 @@ func Init(ctx context.Context) error {
 	return nil
 }
 
-func readIdTokenRing(signingRing string) string {
+func readIDTokenRing(signingRing string) string {
 	if ring := strings.TrimSpace(os.Getenv(idTokenRingEnv)); ring != "" {
 		return ring
 	}
@@ -120,7 +120,7 @@ func ReadSigner() (keys.Signer, string, error) {
 	return p.keys.Signer(), p.ring, nil
 }
 
-func SignIdToken(kid string, signingInput []byte) ([]byte, error) {
+func SignIDToken(kid string, signingInput []byte) ([]byte, error) {
 	p, err := readPort()
 	if err != nil {
 		return nil, err
@@ -130,21 +130,21 @@ func SignIdToken(kid string, signingInput []byte) ([]byte, error) {
 	return p.keys.Signer().Sign(ctx, p.idTokenRing, kid, signingInput)
 }
 
-// IdTokenKeys are the versions of the id token ring: Signing signs, Published are in the jwks_uri
-type IdTokenKeys struct {
+// IDTokenKeys are the versions of the id token ring: Signing signs, Published are in the jwks_uri
+type IDTokenKeys struct {
 	Signing   keys.SigningKeyVersion
 	Published []keys.SigningKeyVersion
 }
 
-// UseIdTokenActivationDelay sets how long a new id token key is only published before it signs, so every relying
+// UseIDTokenActivationDelay sets how long a new id token key is only published before it signs, so every relying
 // party has it in its JWKS cache (ADR 16 D5); Kagi passes KAGI_KEYS_ACTIVATION_DELAY
-func UseIdTokenActivationDelay(delay time.Duration) {
+func UseIDTokenActivationDelay(delay time.Duration) {
 	mu.Lock()
 	defer mu.Unlock()
 	idTokenActivationDelay = delay
 }
 
-func ReadIdTokenRing() (string, error) {
+func ReadIDTokenRing() (string, error) {
 	p, err := readPort()
 	if err != nil {
 		return "", err
@@ -152,10 +152,10 @@ func ReadIdTokenRing() (string, error) {
 	return p.idTokenRing, nil
 }
 
-func ReadIdTokenKeys() (IdTokenKeys, error) {
+func ReadIDTokenKeys() (IDTokenKeys, error) {
 	p, err := readPort()
 	if err != nil {
-		return IdTokenKeys{}, err
+		return IDTokenKeys{}, err
 	}
 	mu.RLock()
 	delay := idTokenActivationDelay
@@ -164,18 +164,18 @@ func ReadIdTokenKeys() (IdTokenKeys, error) {
 	defer cancel()
 	versions, err := p.keys.Signer().ListVersions(ctx, p.idTokenRing)
 	if err != nil {
-		return IdTokenKeys{}, err
+		return IDTokenKeys{}, err
 	}
-	res, ok := selectIdTokenKeys(versions, time.Now(), delay)
+	res, ok := selectIDTokenKeys(versions, time.Now(), delay)
 	if !ok {
-		return IdTokenKeys{}, fmt.Errorf("kumi: the id token ring %q has no ES256 key", p.idTokenRing)
+		return IDTokenKeys{}, fmt.Errorf("kumi: the id token ring %q has no ES256 key", p.idTokenRing)
 	}
 	return res, nil
 }
 
-// selectIdTokenKeys signs with the newest version created at least delay ago, or the oldest when all are newer, and
+// selectIDTokenKeys signs with the newest version created at least delay ago, or the oldest when all are newer, and
 // publishes it with the one before it and every newer version, without state: the creation time pre-publishes
-func selectIdTokenKeys(versions []keys.SigningKeyVersion, now time.Time, delay time.Duration) (IdTokenKeys, bool) {
+func selectIDTokenKeys(versions []keys.SigningKeyVersion, now time.Time, delay time.Duration) (IDTokenKeys, bool) {
 	usable := []keys.SigningKeyVersion{}
 	for _, v := range versions {
 		if v.Algorithm == keys.ES256 {
@@ -183,7 +183,7 @@ func selectIdTokenKeys(versions []keys.SigningKeyVersion, now time.Time, delay t
 		}
 	}
 	if len(usable) == 0 {
-		return IdTokenKeys{}, false
+		return IDTokenKeys{}, false
 	}
 	sort.SliceStable(usable, func(i, j int) bool { return usable[i].CreatedAt.Before(usable[j].CreatedAt) })
 	signing := 0
@@ -192,7 +192,7 @@ func selectIdTokenKeys(versions []keys.SigningKeyVersion, now time.Time, delay t
 			signing = i
 		}
 	}
-	return IdTokenKeys{Signing: usable[signing], Published: usable[max(signing-1, 0):]}, true
+	return IDTokenKeys{Signing: usable[signing], Published: usable[max(signing-1, 0):]}, true
 }
 
 func FindPublicKey(kid string) (crypto.PublicKey, error) {

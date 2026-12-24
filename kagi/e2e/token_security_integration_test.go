@@ -97,7 +97,7 @@ func (k dpopKey) prove(t *testing.T, method, uri, accessToken string) string {
 
 type tokenResponse struct {
 	AccessToken  string `json:"access_token"`
-	IdToken      string `json:"id_token"`
+	IDToken      string `json:"id_token"`
 	RefreshToken string `json:"refresh_token"`
 	TokenType    string `json:"token_type"`
 	Scope        string `json:"scope"`
@@ -326,7 +326,7 @@ func checkUserLoginWithMFA(t *testing.T, f startedFork, bff consoleBFF, product 
 	if out.RefreshToken != "" {
 		refreshToken = out.RefreshToken
 	}
-	return userSession{bff: bff, key: key, accessToken: out.AccessToken, idToken: grant.IdToken, refreshToken: refreshToken, clientID: clientID}
+	return userSession{bff: bff, key: key, accessToken: out.AccessToken, idToken: grant.IDToken, refreshToken: refreshToken, clientID: clientID}
 }
 
 func (s userSession) refresh(t *testing.T, f startedFork) tokenResponse {
@@ -348,7 +348,7 @@ func checkRotationKeepsLiveTokens(t *testing.T, f startedFork, watched watchedPr
 	t.Helper()
 	before := issueToken(t, f.idp, appID, appSecret, "kura:ledgers:read")
 	_, beforeKID := readClaims(t, before)
-	_, beforeIdKID := readClaims(t, session.idToken)
+	_, beforeIDKID := readClaims(t, session.idToken)
 	watched.accept(t, before)
 
 	writeKeyVersion(t, f.keysDir, signingRing, 2)
@@ -378,11 +378,11 @@ func checkRotationKeepsLiveTokens(t *testing.T, f startedFork, watched watchedPr
 	}
 
 	refreshed := session.refresh(t, f)
-	_, refreshedIdKID := readClaims(t, refreshed.IdToken)
-	if refreshedIdKID == beforeIdKID {
+	_, refreshedIDKID := readClaims(t, refreshed.IDToken)
+	if refreshedIDKID == beforeIDKID {
 		t.Fatal("the new id token key never started signing")
 	}
-	verifyIdTokens(t, f, session.idToken, refreshed.IdToken)
+	verifyIDTokens(t, f, session.idToken, refreshed.IDToken)
 }
 
 func verifyAccessTokens(t *testing.T, f startedFork, tokens ...string) {
@@ -398,7 +398,7 @@ func verifyAccessTokens(t *testing.T, f startedFork, tokens ...string) {
 	}
 }
 
-func verifyIdTokens(t *testing.T, f startedFork, tokens ...string) {
+func verifyIDTokens(t *testing.T, f startedFork, tokens ...string) {
 	t.Helper()
 	var jwks jose.JSONWebKeySet
 	readJSON(t, f.idp+"/.well-known/jwks", &jwks)

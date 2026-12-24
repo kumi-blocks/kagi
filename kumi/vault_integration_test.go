@@ -22,10 +22,11 @@ func TestPortAgainstVaultTransit(t *testing.T) {
 	if err != nil || !IsCiphertext(sealed) {
 		t.Fatalf("sealed = %q, %v", sealed, err)
 	}
-	if opened, err := Decrypt(PurposeTotp, testTenant, sealed); err != nil || opened != "JBSWY3DPEHPK3PXP" {
+	opened, err := Decrypt(PurposeTotp, testTenant, sealed)
+	if err != nil || opened != "JBSWY3DPEHPK3PXP" {
 		t.Fatalf("opened = %q, %v", opened, err)
 	}
-	if _, err := Decrypt(PurposeTotp, "another-tenant", sealed); err == nil {
+	if _, err = Decrypt(PurposeTotp, "another-tenant", sealed); err == nil {
 		t.Fatal("a ciphertext opened under another tenant")
 	}
 

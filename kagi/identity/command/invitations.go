@@ -138,7 +138,6 @@ func (uc *InviteFirstAdmin) Execute(ctx context.Context, in InviteFirstAdminInpu
 		action, details = domain.ActionInvitationSent, map[string]any{"requested_by": in.Actor.Subject, "confirmed_alone": true}
 	}
 	err = uc.d.changeInvitation(target, in.Actor, action, id, in.TenantID, details, func(ctx context.Context) error {
-		var err error
 		invitation, err = uc.invite(ctx, id, in)
 		return err
 	})
@@ -212,9 +211,9 @@ func (uc *ConfirmInvitation) Execute(ctx context.Context, in InvitationActionInp
 	}
 	details := map[string]any{}
 	err = uc.d.changeInvitation(target, in.Actor, domain.ActionInvitationSent, in.InvitationID, in.TenantID, details, func(ctx context.Context) error {
-		current, err := uc.d.Invitations.FindInvitation(ctx, in.InvitationID)
-		if err != nil {
-			return err
+		current, findErr := uc.d.Invitations.FindInvitation(ctx, in.InvitationID)
+		if findErr != nil {
+			return findErr
 		}
 		details["requested_by"] = current.RequestedBy
 		if current.IsSent() || current.CancelledAt != nil {
@@ -249,9 +248,9 @@ func (uc *ResendInvitation) Execute(ctx context.Context, in InvitationActionInpu
 		return domain.Invitation{}, err
 	}
 	err = uc.d.changeInvitation(target, in.Actor, domain.ActionInvitationResent, in.InvitationID, in.TenantID, nil, func(ctx context.Context) error {
-		current, err := uc.d.Invitations.FindInvitation(ctx, in.InvitationID)
-		if err != nil {
-			return err
+		current, findErr := uc.d.Invitations.FindInvitation(ctx, in.InvitationID)
+		if findErr != nil {
+			return findErr
 		}
 		if current.AcceptedAt != nil || current.CancelledAt != nil {
 			return errs.Newf(domain.ErrInvitationClosed, "invitation %s is %s", current.ID, current.ReadStatus(false, uc.d.Clock.Now()))
@@ -283,7 +282,6 @@ func (uc *CancelInvitation) Execute(ctx context.Context, in InvitationActionInpu
 		return domain.Invitation{}, err
 	}
 	err = uc.d.changeInvitation(target, in.Actor, domain.ActionInvitationCancelled, in.InvitationID, in.TenantID, nil, func(ctx context.Context) error {
-		var err error
 		if invitation, err = uc.d.Invitations.FindInvitation(ctx, in.InvitationID); err != nil {
 			return err
 		}
@@ -336,7 +334,7 @@ func (uc *AcceptInvitation) Execute(ctx context.Context, in AcceptInvitationInpu
 	}
 	target := uc.d.WithTenant(ctx, link.TenantID)
 	err = uc.d.UoW.RunInTx(target, func(ctx context.Context) error {
-		if err := uc.accept(ctx, link, in.NewPassword); err != nil {
+		if err = uc.accept(ctx, link, in.NewPassword); err != nil {
 			return err
 		}
 		return uc.d.recordAudit(ctx, c, domain.ResultSuccess, "")

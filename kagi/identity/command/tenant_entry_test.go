@@ -249,12 +249,12 @@ func TestTheFirstSignInWaitsForTheInvitationUnderWay(t *testing.T) {
 			return nil
 		}
 		go func() {
-			_, err := env.verify(opened.FlowToken, identitytest.Passcode, "")
-			done <- err
+			_, verifyErr := env.verify(opened.FlowToken, identitytest.Passcode, "")
+			done <- verifyErr
 		}()
 		select {
-		case err := <-done:
-			t.Errorf("the sign-in went on during the invitation: %v", err)
+		case verifyErr := <-done:
+			t.Errorf("the sign-in went on during the invitation: %v", verifyErr)
 		case <-time.After(50 * time.Millisecond):
 		}
 		env.SignIn.RemovePerson(anaID)

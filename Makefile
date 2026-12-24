@@ -86,7 +86,7 @@ deps: ## Run dependencies for local development
 	docker compose up -d db
 
 lint-install: ## Install golangci-lint
-	@# Keep the local golangci-lint version aligned with CI. Both local and CI lint run the gofumpt-only ruleset from .golangci.yml.
+	@# Keep the local golangci-lint version aligned with CI.
 	GOTOOLCHAIN=go1.27.5 go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
 
 lint: ## Run golangci-lint
@@ -152,10 +152,24 @@ contracts: ## Generate the files of the scope catalog from the x-kumi-scopes blo
 contracts-check: ## Fail when a file of the scope catalog differs from the contract it comes from.
 	$(SCOPE_GEN) -check $(SCOPE_CONTRACTS)
 
+# vuln fails when the code reaches a published vulnerability, and not when go.mod only names it. Where vuln.go.dev is
+# blocked, VULN_DB is the address of a copy (file://...).
+GOVULNCHECK_VERSION := v1.11.0
+VULN_DB ?= https://vuln.go.dev
+.PHONY: vuln
+vuln: ## Look for published vulnerabilities the code reaches.
+	GOWORK=off go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) -db $(VULN_DB) -tags integration,kumi ./...
+
+# secrets looks for a secret in the commits that are not in develop yet: after the push it is public.
+GITLEAKS_VERSION := v8.30.1
+.PHONY: secrets
+secrets: ## Look for secrets in the commits out of develop.
+	GOWORK=off go run github.com/zricethezav/gitleaks/v8@$(GITLEAKS_VERSION) git --no-banner --redact --log-opts origin/develop..HEAD .
+
 # pre-push is the gate of develop: what the CI runs, plus the suites that need Docker, which the CI does not run.
 # contracts-check reads the sibling checkouts of the products.
 .PHONY: pre-push lint-version
-pre-push: lint-version check lint test contracts-check test-integration e2e ## Run everything a push to develop needs, the integration tests included; needs Docker.
+pre-push: lint-version check lint vuln secrets test contracts-check test-integration e2e ## Run everything a push to develop needs, the integration tests included; needs Docker.
 
 # Another version of the linter passes here and fails in the CI. Keep this one equal to go-ci.yml of the tools repository.
 GOLANGCI_LINT_VERSION := 2.15.0

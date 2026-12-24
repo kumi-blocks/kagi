@@ -39,7 +39,8 @@ func TestTheTenantDomainsTableGivesAVerifiedDomainToOneTenant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if listed, err := h.store.ListTenantDomains(ctxB); err != nil || len(listed) != 1 || listed[0].Token != claimB.Token {
+	listed, err := h.store.ListTenantDomains(ctxB)
+	if err != nil || len(listed) != 1 || listed[0].Token != claimB.Token {
 		t.Fatalf("RLS: tenant B lists %+v, %v", listed, err)
 	}
 
@@ -49,7 +50,8 @@ func TestTheTenantDomainsTableGivesAVerifiedDomainToOneTenant(t *testing.T) {
 	if err != nil || verified.Status != domain.DomainVerified {
 		t.Fatalf("verified = %+v, %v", verified, err)
 	}
-	if stored, err := h.store.FindTenantDomain(ctxA, "acme.com"); err != nil || stored.Status != domain.DomainVerified || stored.VerifiedAt == nil {
+	stored, err := h.store.FindTenantDomain(ctxA, "acme.com")
+	if err != nil || stored.Status != domain.DomainVerified || stored.VerifiedAt == nil {
 		t.Fatalf("stored = %+v, %v", stored, err)
 	}
 	if _, err = verify.Execute(ctxB, inB); !errs.HasCode(err, domain.ErrDomainTaken) {

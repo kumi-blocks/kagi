@@ -7,10 +7,11 @@ must name something an agent would get wrong without it.
 # Commands
 
 - Every push to `develop` that changes more than Markdown needs `make pre-push` green, after `git pull --rebase`. If `develop` moved during the run, rebase, and repeat it only when the new commits touch code that your change uses or changes. It runs what the CI runs plus the Docker suites. The CI does not run those, so a push without it can break `develop` with no red check. Never add a `push` or `pull_request` trigger to `integration.yml`: Actions minutes are limited. It needs the sibling checkouts of the products at `develop`.
+- `make vuln` (govulncheck) and `make secrets` (gitleaks on the commits out of `develop`) are part of `pre-push`. In a container that blocks vuln.go.dev, build the database from the module `golang.org/x/vulndb` (`cmd/indexdb` over `data/osv`) and set `VULN_DB=file://<dir>`. A false positive of gitleaks gets `gitleaks:allow` on its line.
 - `make check`: build and vet with `-tags kumi`, the integration tests included. Run it before every commit.
 - `make test`: unit tests of every package but `kagi/e2e`. No database.
 - One test: `go test -tags kumi ./kagi/identity/command -run TestName`.
-- `make lint`: runs `golangci-lint` (gofumpt only). `make lint-install` pins the CI version.
+- `make lint`: runs `golangci-lint`, with every linter on `kagi/` and `kumi/` and only gofumpt on the engine. `make lint-install` pins the CI version.
 - `make test-integration` and `make e2e`: Testcontainers (Postgres, Kafka). They need Docker.
 - After a `/v1` route or scope change: `go test -tags kumi ./kagi/identity/httpapi -run TestCommitted -update` regenerates `kagi/api/openapi/kagi.v1.yaml` and the access matrix, `kagi.v1.access.csv`.
 - After Kura, Mamori, Nagare, Kanri or Kiroku changes its `x-kumi-scopes`: `make contracts`, then `make contracts-check`. Both read the contracts from `PRODUCTS_DIR` (default `..`).

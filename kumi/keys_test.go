@@ -158,29 +158,29 @@ func TestInitRefusesAMissingOrNonES256Configuration(t *testing.T) {
 	}
 }
 
-func TestReadIdTokenKeysSignsWithItsOwnRing(t *testing.T) {
+func TestReadIDTokenKeysSignsWithItsOwnRing(t *testing.T) {
 	useFakePort(t)
-	got, err := ReadIdTokenKeys()
+	got, err := ReadIDTokenKeys()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.Signing.KID == readCurrentKid(t) || len(got.Published) != 1 || got.Published[0].KID != got.Signing.KID {
 		t.Fatalf("keys = %+v", got)
 	}
-	ring, err := ReadIdTokenRing()
+	ring, err := ReadIDTokenRing()
 	if err != nil || ring == "" {
 		t.Fatalf("ring = %q, %v", ring, err)
 	}
 }
 
-func TestSelectIdTokenKeysPrepublishesByCreationTime(t *testing.T) {
+func TestSelectIDTokenKeysPrepublishesByCreationTime(t *testing.T) {
 	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
 	delay := 15 * time.Minute
 	version := func(kid string, age time.Duration) keys.SigningKeyVersion {
 		return keys.SigningKeyVersion{KID: kid, Algorithm: keys.ES256, CreatedAt: now.Add(-age)}
 	}
 	kids := func(vs []keys.SigningKeyVersion) []string {
-		res := []string{}
+		res := make([]string, 0, len(vs))
 		for _, v := range vs {
 			res = append(res, v.KID)
 		}
@@ -200,24 +200,24 @@ func TestSelectIdTokenKeysPrepublishesByCreationTime(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := selectIdTokenKeys(tc.versions, now, delay)
+			got, ok := selectIDTokenKeys(tc.versions, now, delay)
 			if !ok || got.Signing.KID != tc.signing || !slices.Equal(kids(got.Published), tc.published) {
 				t.Fatalf("keys = %s %v", got.Signing.KID, kids(got.Published))
 			}
 		})
 	}
-	if _, ok := selectIdTokenKeys(nil, now, delay); ok {
+	if _, ok := selectIDTokenKeys(nil, now, delay); ok {
 		t.Fatal("an empty ring has no key")
 	}
 }
 
-func TestReadIdTokenRingDefaultsToASeparateRing(t *testing.T) {
+func TestReadIDTokenRingDefaultsToASeparateRing(t *testing.T) {
 	t.Setenv(idTokenRingEnv, "")
-	if got := readIdTokenRing("kumi-token-signing"); got != "kumi-token-signing-id-token" {
+	if got := readIDTokenRing("kumi-token-signing"); got != "kumi-token-signing-id-token" {
 		t.Fatalf("ring = %q", got)
 	}
 	t.Setenv(idTokenRingEnv, "custom")
-	if got := readIdTokenRing("kumi-token-signing"); got != "custom" {
+	if got := readIDTokenRing("kumi-token-signing"); got != "custom" {
 		t.Fatalf("ring = %q", got)
 	}
 }

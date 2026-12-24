@@ -335,7 +335,7 @@ func TestUsersAPI(t *testing.T) {
 	if enabled := s.call("POST", "/v1/users/"+userID+"/enable", "", token).expect(t, 200, ""); enabled.body["enabled"] != true {
 		t.Fatalf("enabled = %v", enabled.body)
 	}
-	disabled = s.call("POST", "/v1/users/"+userID+"/disable", "", token).expect(t, 200, "")
+	s.call("POST", "/v1/users/"+userID+"/disable", "", token).expect(t, 200, "")
 
 	audit := s.call("GET", "/v1/audit?limit=50", "", token).expect(t, 200, "")
 	entries := audit.body["data"].([]any)
@@ -837,8 +837,9 @@ func TestProfilesAPI(t *testing.T) {
 	token := s.signMFA(identitytest.TenantID, adminSubject, "kagi:profiles:read", "kagi:profiles:write", "kagi:users:write")
 
 	list := s.call("GET", "/v1/profiles", "", token).expect(t, 200, "")
-	var names []string
-	for _, p := range list.body["data"].([]any) {
+	profiles := list.body["data"].([]any)
+	names := make([]string, 0, len(profiles))
+	for _, p := range profiles {
 		names = append(names, p.(map[string]any)["name"].(string))
 	}
 	if !slices.Contains(names, "tenant-admin") || !slices.Contains(names, "viewer") || slices.Contains(names, "platform-operator") {

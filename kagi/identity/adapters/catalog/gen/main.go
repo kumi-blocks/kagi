@@ -49,7 +49,7 @@ func generate(product, source, out string, check bool) error {
 	}
 	target := filepath.Join(out, product+".yaml")
 	if !check {
-		if err = os.WriteFile(target, generated, 0o644); err != nil {
+		if err = os.WriteFile(target, generated, 0o644); err != nil { //nolint:gosec // a file of the repository, not a secret
 			return err
 		}
 		fmt.Printf("generated %s from %s\n", target, source)

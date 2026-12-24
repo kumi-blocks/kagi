@@ -16,7 +16,7 @@ import (
 )
 
 // SSO is the tenant's provider: StartSSO answers a request with a fixed state, and FinishSSO answers the claims put
-// under a code, or ErrIdPTokenInvalid for any other code.
+// under a code, or ErrIDPTokenInvalid for any other code.
 type SSO struct {
 	mu        sync.Mutex
 	Claims    map[string]domain.FederatedClaims
@@ -50,7 +50,7 @@ func (s *SSO) FinishSSO(_ context.Context, exchange domain.SSOExchange) (domain.
 	s.Exchanges = append(s.Exchanges, exchange)
 	claims, ok := s.Claims[exchange.Code]
 	if !ok {
-		return domain.FederatedClaims{}, errs.New(domain.ErrIdPTokenInvalid, "unknown code")
+		return domain.FederatedClaims{}, errs.New(domain.ErrIDPTokenInvalid, "unknown code")
 	}
 	return claims, nil
 }
@@ -190,10 +190,10 @@ func (r *SignIns) ConsumeSignInState(ctx context.Context, idHash, stateHash []by
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	flow, ok := r.Flows[string(idHash)]
-	if !ok || !now.Before(flow.ExpiresAt) || flow.Stage != domain.SignInStageSSO || flow.IdPStateHash == nil || !bytes.Equal(flow.IdPStateHash, stateHash) {
+	if !ok || !now.Before(flow.ExpiresAt) || flow.Stage != domain.SignInStageSSO || flow.IDPStateHash == nil || !bytes.Equal(flow.IDPStateHash, stateHash) {
 		return domain.SignInFlow{}, errs.New(errs.NotFound, "no flow with the state")
 	}
-	flow.IdPStateHash = nil
+	flow.IDPStateHash = nil
 	r.Flows[string(idHash)] = flow
 	return flow, nil
 }

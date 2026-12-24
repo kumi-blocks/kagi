@@ -21,7 +21,7 @@ import (
 func TestStoredGrantsFollowTheScopes(t *testing.T) {
 	ctx := context.Background()
 	bff := startConsoleBFF(t)
-	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks)})
+	f := startForkWith(ctx, t, forkOptions{env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks)})
 	waitForLog(t, f, backfilledLine)
 	tenant, neighbour := ids.NewV7(), ids.NewV7()
 	provisionTenant(t, f, tenant)

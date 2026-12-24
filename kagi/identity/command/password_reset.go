@@ -77,27 +77,35 @@ func (uc *RequestPasswordReset) findAccount(ctx context.Context, email string) (
 	case accounts[0].Disabled:
 		return domain.SignInAccount{}, string(domain.SignInReasonDisabled), nil
 	}
-	account := accounts[0]
+	reason, err := uc.checkTenant(ctx, accounts[0])
+	if err != nil || reason != "" {
+		return domain.SignInAccount{}, reason, err
+	}
+	return accounts[0], "", nil
+}
+
+// checkTenant answers why the tenant of the person sends no link, empty when it does.
+func (uc *RequestPasswordReset) checkTenant(ctx context.Context, account domain.SignInAccount) (string, error) {
 	tenant, err := uc.d.Tenants.GetTenant(uc.d.signInScope(ctx), account.TenantID)
 	if errs.HasCode(err, errs.NotFound) || (err == nil && !tenant.IsUsable()) {
-		return domain.SignInAccount{}, "the tenant is unavailable", nil
+		return "the tenant is unavailable", nil
 	}
 	if err != nil {
-		return domain.SignInAccount{}, "", err
+		return "", err
 	}
 	recovery, err := uc.d.Directory.FindPasswordRecovery(ctx, account.TenantID)
 	if err != nil || !recovery.Enabled {
-		return domain.SignInAccount{}, "the tenant's recovery is off", err
+		return "the tenant's recovery is off", err
 	}
 	required, err := uc.d.readSSORequired(ctx, account.TenantID)
 	if err != nil {
-		return domain.SignInAccount{}, "", err
+		return "", err
 	}
 	if required && !account.BreakGlass {
 		uc.d.auditSignIn(ctx, account, domain.SignInClient{}, domain.ActionPasswordResetSkip, nil)
-		return domain.SignInAccount{}, "the tenant requires SSO", nil
+		return "the tenant requires SSO", nil
 	}
-	return account, "", nil
+	return "", nil
 }
 
 func (uc *RequestPasswordReset) sendLink(ctx context.Context, account domain.SignInAccount, client domain.SignInClient) error {

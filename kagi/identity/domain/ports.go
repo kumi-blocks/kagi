@@ -190,7 +190,7 @@ type IssuerEndpoints struct {
 
 // DomainRepository keeps the tenant's claimed domains, under RLS. SaveTenantDomain answers ErrDomainTaken when
 // another tenant already verified the domain.
-type DomainRepository interface {
+type DomainRepository interface { //nolint:revive // of the internet domain a tenant proves it owns
 	ListTenantDomains(ctx context.Context) ([]TenantDomain, error)
 	FindTenantDomain(ctx context.Context, domain string) (TenantDomain, error)
 	AddTenantDomain(ctx context.Context, domain TenantDomain) error

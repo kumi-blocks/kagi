@@ -43,14 +43,14 @@ type SignInFlow struct {
 	// StepUp says the console answers a product's challenge for a recent second factor: the flow asks it whatever the
 	// tenant's policy (ADR 40).
 	StepUp bool
-	// ProviderName, SSODomain, IdPStateHash, IdPNonce and IdPVerifier are the request to the tenant's provider of a
+	// ProviderName, SSODomain, IDPStateHash, IDPNonce and IDPVerifier are the request to the tenant's provider of a
 	// flow at sso: the provider, the verified domain of the email, the hash of the state, which is taken once, the
 	// nonce of the id token and the sealed PKCE verifier (ADR 34 point 1).
 	ProviderName string
 	SSODomain    string
-	IdPStateHash []byte
-	IdPNonce     string
-	IdPVerifier  []byte
+	IDPStateHash []byte
+	IDPNonce     string
+	IDPVerifier  []byte
 	// PendingSecret is the TOTP secret of an enrolment, sealed by Kagi's key port; it never leaves the server.
 	PendingSecret []byte
 	ClientIP      string

@@ -21,8 +21,8 @@ type RotationSettings struct {
 	// RetireAfter keeps the key that stopped signing published this long after the switch, so every token it signed
 	// expires before it leaves the JWKS: the access token TTL plus the largest leeway of a product (ADR 16 D5).
 	RetireAfter time.Duration
-	// IdTokenRing is the ring of the id token, which the worker rotates on the same Interval; empty leaves it alone.
-	IdTokenRing string
+	// IDTokenRing is the ring of the id token, which the worker rotates on the same Interval; empty leaves it alone.
+	IDTokenRing string
 }
 
 type RotateSigningKey struct {
@@ -55,7 +55,7 @@ func (uc *RotateSigningKey) Execute(ctx context.Context) (err error) {
 		if err := uc.reconcile(ctx); err != nil {
 			return err
 		}
-		return uc.rotateIdTokenRingWhenDue(ctx)
+		return uc.rotateIDTokenRingWhenDue(ctx)
 	})
 }
 
@@ -198,13 +198,13 @@ func (uc *RotateSigningKey) rotateWhenDue(ctx context.Context, kid string) error
 	return nil
 }
 
-// rotateIdTokenRingWhenDue asks the key port for a new id token version Interval after the newest one was created;
+// rotateIDTokenRingWhenDue asks the key port for a new id token version Interval after the newest one was created;
 // the identity provider pre-publishes it by its creation time.
-func (uc *RotateSigningKey) rotateIdTokenRingWhenDue(ctx context.Context) error {
-	if uc.settings.Interval <= 0 || uc.settings.IdTokenRing == "" {
+func (uc *RotateSigningKey) rotateIDTokenRingWhenDue(ctx context.Context) error {
+	if uc.settings.Interval <= 0 || uc.settings.IDTokenRing == "" {
 		return nil
 	}
-	versions, err := uc.signer.ListVersions(ctx, uc.settings.IdTokenRing)
+	versions, err := uc.signer.ListVersions(ctx, uc.settings.IDTokenRing)
 	if err != nil {
 		return err
 	}
@@ -217,9 +217,9 @@ func (uc *RotateSigningKey) rotateIdTokenRingWhenDue(ctx context.Context) error 
 	if uc.d.Clock.Now().Before(newest.Add(uc.settings.Interval)) {
 		return nil
 	}
-	created, err := uc.signer.Rotate(ctx, uc.settings.IdTokenRing)
+	created, err := uc.signer.Rotate(ctx, uc.settings.IDTokenRing)
 	if errors.Is(err, keys.ErrRejected) {
-		uc.d.Logger.WarnContext(ctx, "key provider does not rotate; add the next id token key version", "ring", uc.settings.IdTokenRing, "error", err)
+		uc.d.Logger.WarnContext(ctx, "key provider does not rotate; add the next id token key version", "ring", uc.settings.IDTokenRing, "error", err)
 		return nil
 	}
 	if err != nil {

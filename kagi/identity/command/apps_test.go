@@ -73,9 +73,9 @@ func TestASecretThatEndsAtOnceTakesTheTokensOfTheAppWithIt(t *testing.T) {
 	rotate := func(secret string, overlap time.Duration) {
 		t.Helper()
 		env.Deps.GenerateSecret = func() (string, error) { return secret, nil }
-		rotated, err := command.NewRotateAppSecret(env.Deps).Execute(tenantCtx(), command.RotateAppSecretInput{Actor: admin, AppID: app.AppID, Overlap: overlap})
-		if err != nil || rotated.ClientSecret != secret || rotated.PreviousSecretExpiresAt.IsZero() != (overlap == 0) {
-			t.Fatalf("rotated = %+v, %v", rotated, err)
+		rotated, rotateErr := command.NewRotateAppSecret(env.Deps).Execute(tenantCtx(), command.RotateAppSecretInput{Actor: admin, AppID: app.AppID, Overlap: overlap})
+		if rotateErr != nil || rotated.ClientSecret != secret || rotated.PreviousSecretExpiresAt.IsZero() != (overlap == 0) {
+			t.Fatalf("rotated = %+v, %v", rotated, rotateErr)
 		}
 		if stored := env.Directory.Apps[app.Name()]; stored.ClientSecret != secret || !stored.PreviousSecretExpiresAt.Equal(rotated.PreviousSecretExpiresAt) {
 			t.Fatalf("stored = %+v", stored)

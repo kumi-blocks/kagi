@@ -90,8 +90,8 @@ func NewRouter(cfg RouterConfig) (http.Handler, error) {
 
 	mux.HandleFunc(pingPattern, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if _, err := w.Write([]byte(`{"status":"ok","service":"kagi"}` + "\n")); err != nil {
-			cfg.Logger.WarnContext(r.Context(), "write response failed", "error", err)
+		if _, writeErr := w.Write([]byte(`{"status":"ok","service":"kagi"}` + "\n")); writeErr != nil {
+			cfg.Logger.WarnContext(r.Context(), "write response failed", "error", writeErr)
 		}
 	})
 	notFound := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -61,7 +61,7 @@ func acceptRecovery(env identitytest.Env, token string) error {
 }
 
 func listRecipients(env identitytest.Env) []string {
-	var to []string
+	to := make([]string, 0, len(env.Mailer.Sent))
 	for _, message := range env.Mailer.Sent {
 		to = append(to, message.To)
 	}

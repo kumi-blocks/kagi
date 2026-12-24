@@ -22,7 +22,7 @@ import (
 // lists only what is left.
 func TestTheTokenEndpointKeepsOnlyKumisGrants(t *testing.T) {
 	ctx := context.Background()
-	f := startForkWith(t, ctx, forkOptions{})
+	f := startForkWith(ctx, t, forkOptions{})
 	tenant := ids.NewV7()
 	provisionTenant(t, f, tenant)
 	app := seedAdminApp(t, f, tenant)

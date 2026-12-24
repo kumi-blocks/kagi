@@ -38,7 +38,7 @@ func newRotationEnv(t *testing.T, interval time.Duration) rotationEnv {
 	if err := fake.EnsureRing(context.Background(), idTokenRing, keys.ES256); err != nil {
 		t.Fatal(err)
 	}
-	rotate := command.NewRotateSigningKey(env.Deps, fake, env.Store, command.RotationSettings{Ring: ring, CertName: certName, ActivationDelay: delay, Interval: interval, RetireAfter: retire, IdTokenRing: idTokenRing})
+	rotate := command.NewRotateSigningKey(env.Deps, fake, env.Store, command.RotationSettings{Ring: ring, CertName: certName, ActivationDelay: delay, Interval: interval, RetireAfter: retire, IDTokenRing: idTokenRing})
 	return rotationEnv{Env: env, fake: fake, rotate: rotate}
 }
 
@@ -220,9 +220,9 @@ func TestRotationKeepsTheRetiringKeyPublishedUntilItsTokensExpire(t *testing.T) 
 	}
 }
 
-func TestRotationRotatesTheIdTokenRingOnTheInterval(t *testing.T) {
+func TestRotationRotatesTheIDTokenRingOnTheInterval(t *testing.T) {
 	e := newRotationEnv(t, time.Hour)
-	countIdTokenKeys := func() int {
+	countIDTokenKeys := func() int {
 		versions, err := e.fake.ListVersions(context.Background(), idTokenRing)
 		if err != nil {
 			t.Fatal(err)
@@ -232,24 +232,24 @@ func TestRotationRotatesTheIdTokenRingOnTheInterval(t *testing.T) {
 	e.run(t)
 	e.Clock.Advance(59 * time.Minute)
 	e.run(t)
-	if n := countIdTokenKeys(); n != 1 {
+	if n := countIDTokenKeys(); n != 1 {
 		t.Fatalf("rotated early: %d versions", n)
 	}
 	e.Clock.Advance(time.Minute)
 	e.run(t)
-	if n := countIdTokenKeys(); n != 2 {
+	if n := countIDTokenKeys(); n != 2 {
 		t.Fatalf("want a new id token version, got %d", n)
 	}
 }
 
-func TestRotationOfTheIdTokenRingWaitsForTheOperatorOfALocalKey(t *testing.T) {
+func TestRotationOfTheIDTokenRingWaitsForTheOperatorOfALocalKey(t *testing.T) {
 	env := newEnv()
 	fake := keystest.New()
 	fake.SetNow(env.Clock.Now)
 	if err := fake.EnsureRing(context.Background(), idTokenRing, keys.ES256); err != nil {
 		t.Fatal(err)
 	}
-	rotate := command.NewRotateSigningKey(env.Deps, rejectingSigner{fake}, env.Store, command.RotationSettings{Ring: ring, CertName: certName, ActivationDelay: delay, Interval: time.Minute, RetireAfter: retire, IdTokenRing: idTokenRing})
+	rotate := command.NewRotateSigningKey(env.Deps, rejectingSigner{fake}, env.Store, command.RotationSettings{Ring: ring, CertName: certName, ActivationDelay: delay, Interval: time.Minute, RetireAfter: retire, IDTokenRing: idTokenRing})
 	if err := rotate.Execute(context.Background()); err != nil {
 		t.Fatal(err)
 	}

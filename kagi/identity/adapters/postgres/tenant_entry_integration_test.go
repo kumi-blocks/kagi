@@ -65,9 +65,9 @@ func TestTheFirstEntryStaysOnTheTenant(t *testing.T) {
 		}
 	}
 	err = h.store.RunInTx(ctx, func(ctx context.Context) error {
-		tenant, err := h.store.LockTenant(ctx, identitytest.TenantID)
-		if err != nil {
-			return err
+		tenant, lockErr := h.store.LockTenant(ctx, identitytest.TenantID)
+		if lockErr != nil {
+			return lockErr
 		}
 		tenant.Status, tenant.EnteredAt = domain.StatusSuspended, nil
 		if err = h.store.SaveTenant(ctx, tenant); err != nil {
@@ -164,9 +164,9 @@ func TestTheMigrationClosesTheTenantsAPersonAlreadyEntered(t *testing.T) {
 		if name >= entryMigration {
 			continue
 		}
-		content, err := fs.ReadFile(migrations.FS, name)
-		if err != nil {
-			t.Fatal(err)
+		content, readErr := fs.ReadFile(migrations.FS, name)
+		if readErr != nil {
+			t.Fatal(readErr)
 		}
 		before[name] = &fstest.MapFile{Data: content}
 	}
@@ -213,15 +213,15 @@ func TestTheMigrationClosesTheTenantsAPersonAlreadyEntered(t *testing.T) {
 	t.Cleanup(pool.Close)
 	store := postgres.NewStore(pgstore.NewDB(pool, pgstore.WithSchema(baseSchema, migrate.Groups[0])))
 	for tenantID, want := range map[ids.UUID]bool{entered: true, refused: false, empty: false} {
-		tenant, err := store.GetTenant(identitytest.WithTenant(ctx, tenantID), tenantID)
-		if err != nil || tenant.IsEntered() != want || (want && !tenant.EnteredAt.Equal(first)) {
-			t.Errorf("tenant %s = %+v, %v, want entered %v", tenantID, tenant, err, want)
+		tenant, readErr := store.GetTenant(identitytest.WithTenant(ctx, tenantID), tenantID)
+		if readErr != nil || tenant.IsEntered() != want || (want && !tenant.EnteredAt.Equal(first)) {
+			t.Errorf("tenant %s = %+v, %v, want entered %v", tenantID, tenant, readErr, want)
 		}
 	}
 	for userID, want := range map[ids.UUID]bool{person: true, pending: false} {
-		credential, err := store.FindInitialCredential(identitytest.WithTenant(ctx, entered), userID)
-		if err != nil || (credential.EnteredAt != nil) != want {
-			t.Errorf("credential of %s = %+v, %v, want entered %v", userID, credential, err, want)
+		credential, readErr := store.FindInitialCredential(identitytest.WithTenant(ctx, entered), userID)
+		if readErr != nil || (credential.EnteredAt != nil) != want {
+			t.Errorf("credential of %s = %+v, %v, want entered %v", userID, credential, readErr, want)
 		}
 	}
 	var unforced int

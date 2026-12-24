@@ -167,9 +167,9 @@ func (uc *ConfirmOperator) Execute(ctx context.Context, in ConfirmOperatorInput)
 	}
 	c := change{actor: in.Actor, action: domain.ActionOperatorConfirmed, targetType: domain.TargetUser, targetID: in.RequestID.String()}
 	err = uc.d.runAccessChange(ctx, tenantID, func(ctx context.Context) error {
-		access, err := uc.d.Operators.FindOperatorRequest(ctx, in.RequestID)
-		if err != nil {
-			return err
+		access, findErr := uc.d.Operators.FindOperatorRequest(ctx, in.RequestID)
+		if findErr != nil {
+			return findErr
 		}
 		c.targetID = access.UserID.String()
 		user, err = uc.confirm(ctx, tenantID, access, in.Actor)
@@ -235,14 +235,14 @@ func (uc *ReconcileOperators) Execute(ctx context.Context) (confirmed int, err e
 		return 0, err
 	}
 	err = uc.d.runAccessChange(ctx, platform, func(ctx context.Context) error {
-		users, err := uc.d.Directory.ListUsers(ctx, platform)
-		if err != nil {
-			return err
+		users, listErr := uc.d.Directory.ListUsers(ctx, platform)
+		if listErr != nil {
+			return listErr
 		}
 		for _, user := range users {
-			access, err := uc.reconcile(ctx, set, user)
-			if err != nil {
-				return err
+			access, reconcileErr := uc.reconcile(ctx, set, user)
+			if reconcileErr != nil {
+				return reconcileErr
 			}
 			if user.Enabled && !access.Confirmed.IsEmpty() {
 				confirmed++

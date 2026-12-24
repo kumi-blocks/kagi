@@ -37,7 +37,7 @@ func TestTheKuraDecidesInARealMamori(t *testing.T) {
 	}
 	t.Run("saas", func(t *testing.T) {
 		bff, kura := startConsoleBFF(t), startKura(t)
-		f := startForkWith(t, context.Background(), forkOptions{env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks)})
+		f := startForkWith(context.Background(), t, forkOptions{env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks)})
 		f.restart(t, "KAGI_SERVICES=kanri="+f.kanri.jwks+",kura="+kura.jwks)
 		waitForLog(t, f, "connections reconciled")
 		operator := enterOperator(t, f, bff)
@@ -50,7 +50,7 @@ func TestTheKuraDecidesInARealMamori(t *testing.T) {
 	})
 	t.Run("byoc", func(t *testing.T) {
 		bff, kura := startConsoleBFF(t), startKura(t)
-		f := startForkWith(t, context.Background(), forkOptions{
+		f := startForkWith(context.Background(), t, forkOptions{
 			env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks, "KUMI_INSTALLATION=byoc", "KAGI_SERVICES=kura="+kura.jwks),
 		})
 		checkFirstJWKS(t, f)

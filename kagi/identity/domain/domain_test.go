@@ -19,8 +19,9 @@ func TestApplyStateKeepsTheNewestVersion(t *testing.T) {
 	if changed || !errors.As(err, &stale) || stale.AppliedVersion != 3 || !errs.HasCode(err, ErrTenantVersionBehind) {
 		t.Fatalf("older version: changed = %v, err = %v", changed, err)
 	}
-	if next, changed, err := tenant.ApplyState(StatusSuspended, nil, 3); changed || err != nil || next.Status != StatusActive {
-		t.Fatalf("the applied version changes nothing: %+v %v %v", next, changed, err)
+	same, changed, err := tenant.ApplyState(StatusSuspended, nil, 3)
+	if changed || err != nil || same.Status != StatusActive {
+		t.Fatalf("the applied version changes nothing: %+v %v %v", same, changed, err)
 	}
 	next, changed, err := tenant.ApplyState(StatusClosed, []string{"nagare", "kura", "nagare"}, 4)
 	if !changed || err != nil || next.Status != StatusClosed || next.Version != 4 || !slices.Equal(next.Products, []string{"kura", "nagare"}) {

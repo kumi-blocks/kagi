@@ -90,8 +90,9 @@ func (s *SignIn) findPerson(account domain.SignInAccount) (*SignInPerson, error)
 func (s *SignIn) FindSignInAccounts(_ context.Context, email string) ([]domain.SignInAccount, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var accounts []domain.SignInAccount
-	for _, p := range s.findPeople(email) {
+	people := s.findPeople(email)
+	accounts := make([]domain.SignInAccount, 0, len(people))
+	for _, p := range people {
 		accounts = append(accounts, p.readAccount())
 	}
 	return accounts, nil
@@ -101,7 +102,7 @@ func (s *SignIn) CheckSignInPassword(_ context.Context, email, password string) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	people := s.findPeople(email)
-	var accounts []domain.SignInAccount
+	accounts := make([]domain.SignInAccount, 0, len(people))
 	for _, p := range people {
 		accounts = append(accounts, p.Account)
 	}

@@ -74,12 +74,12 @@ func signKumiJwtToken(token *jwt.Token, key *kumiSigningKey) (string, error) {
 	}
 
 	kid, sign := key.kid, kumi.Sign
-	if kumi.IsIdToken(claims) {
-		idTokenKeys, err := kumi.ReadIdTokenKeys()
+	if kumi.IsIDToken(claims) {
+		idTokenKeys, err := kumi.ReadIDTokenKeys()
 		if err != nil {
 			return "", err
 		}
-		kid, sign = idTokenKeys.Signing.KID, kumi.SignIdToken
+		kid, sign = idTokenKeys.Signing.KID, kumi.SignIDToken
 	}
 
 	signed := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims(claims))
@@ -122,7 +122,7 @@ func buildKumiAccessTokenJsonWebKeySet(certs []*Cert) jose.JSONWebKeySet {
 // listKumiIdTokenJsonWebKeys answers the keys of the id token ring, which the relying parties verify id tokens with;
 // the access token keys come from the certs
 func listKumiIdTokenJsonWebKeys() ([]jose.JSONWebKey, error) {
-	idTokenKeys, err := kumi.ReadIdTokenKeys()
+	idTokenKeys, err := kumi.ReadIDTokenKeys()
 	if err != nil {
 		return nil, err
 	}

@@ -102,15 +102,15 @@ func TestReconcileServicesAnswersTheFailure(t *testing.T) {
 func TestNoAppRouteReachesTheAppOfAService(t *testing.T) {
 	env := newEnv()
 	reconcileServices(t, env, kanriJWKS)
-	operator := domain.Actor{Subject: operatorID.String(), ClientID: "console", TenantID: identitytest.PlatformID, Caller: auth.CallerOperator, Channel: domain.ChannelAPI, MFA: true}
-	_, err := command.NewReplaceAppScopes(env.Deps).Execute(platformCtx(), command.ReplaceAppScopesInput{Actor: operator, AppID: domain.ServiceKanri})
+	platformOperator := domain.Actor{Subject: operatorID.String(), ClientID: "console", TenantID: identitytest.PlatformID, Caller: auth.CallerOperator, Channel: domain.ChannelAPI, MFA: true}
+	_, err := command.NewReplaceAppScopes(env.Deps).Execute(platformCtx(), command.ReplaceAppScopesInput{Actor: platformOperator, AppID: domain.ServiceKanri})
 	if err == nil {
 		t.Error("the scopes of the Kanri's app changed")
 	}
-	if err = command.NewDeleteApp(env.Deps).Execute(platformCtx(), command.DeleteAppInput{Actor: operator, AppID: domain.ServiceKanri}); err == nil {
+	if err = command.NewDeleteApp(env.Deps).Execute(platformCtx(), command.DeleteAppInput{Actor: platformOperator, AppID: domain.ServiceKanri}); err == nil {
 		t.Error("the Kanri's app was deleted")
 	}
-	if _, err = command.NewRotateAppSecret(env.Deps).Execute(platformCtx(), command.RotateAppSecretInput{Actor: operator, AppID: domain.ServiceKanri}); err == nil {
+	if _, err = command.NewRotateAppSecret(env.Deps).Execute(platformCtx(), command.RotateAppSecretInput{Actor: platformOperator, AppID: domain.ServiceKanri}); err == nil {
 		t.Error("the secret of the Kanri's app was answered")
 	}
 	if _, ok := env.Directory.Apps[kanriAppName]; !ok {

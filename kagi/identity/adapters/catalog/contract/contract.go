@@ -96,28 +96,34 @@ func (p Product) validate() error {
 	}
 	seen := map[string]bool{}
 	for _, s := range p.Scopes {
-		parts := strings.Split(s.Name, ":")
-		switch {
-		case len(parts) != 3 || parts[0] != p.Module || parts[1] == "" || parts[2] == "":
-			return fmt.Errorf("scope %q is not %s:<resource>:<action>", s.Name, p.Module)
-		case seen[s.Name]:
-			return fmt.Errorf("scope %s declared twice", s.Name)
-		case strings.TrimSpace(s.Description) == "":
-			return fmt.Errorf("scope %s needs a description", s.Name)
-		case s.Label.En == "" || s.Label.Pt == "":
-			return fmt.Errorf("scope %s needs a label in en and pt", s.Name)
-		}
-		seen[s.Name] = true
-		for i, mark := range s.Marks {
-			if !slices.Contains(marks, mark) || slices.Contains(s.Marks[:i], mark) {
-				return fmt.Errorf("scope %s has the unknown or repeated mark %q", s.Name, mark)
-			}
-		}
-		if _, err := s.toEntry().ResolveAccess(); err != nil {
+		if err := s.validate(p.Module); err != nil {
 			return err
 		}
+		if seen[s.Name] {
+			return fmt.Errorf("scope %s declared twice", s.Name)
+		}
+		seen[s.Name] = true
 	}
 	return nil
+}
+
+func (s Scope) validate(module string) error {
+	parts := strings.Split(s.Name, ":")
+	switch {
+	case len(parts) != 3 || parts[0] != module || parts[1] == "" || parts[2] == "":
+		return fmt.Errorf("scope %q is not %s:<resource>:<action>", s.Name, module)
+	case strings.TrimSpace(s.Description) == "":
+		return fmt.Errorf("scope %s needs a description", s.Name)
+	case s.Label.En == "" || s.Label.Pt == "":
+		return fmt.Errorf("scope %s needs a label in en and pt", s.Name)
+	}
+	for i, mark := range s.Marks {
+		if !slices.Contains(marks, mark) || slices.Contains(s.Marks[:i], mark) {
+			return fmt.Errorf("scope %s has the unknown or repeated mark %q", s.Name, mark)
+		}
+	}
+	_, err := s.toEntry().ResolveAccess()
+	return err
 }
 
 func (s Scope) toEntry() domain.ScopeEntry {

@@ -463,10 +463,9 @@ func (uc *ChangeSignInPassword) Execute(ctx context.Context, in ChangeSignInPass
 	}
 	var violation string
 	err = uc.d.UoW.RunInTx(uc.d.WithTenant(ctx, account.TenantID), func(ctx context.Context) error {
-		if _, err := uc.d.Tenants.LockTenant(ctx, account.TenantID); err != nil {
+		if _, err = uc.d.Tenants.LockTenant(ctx, account.TenantID); err != nil {
 			return err
 		}
-		var err error
 		violation, err = uc.d.SignIn.ChangeSignInPassword(ctx, account, in.NewPassword)
 		return err
 	})

@@ -25,7 +25,7 @@ func (s *Store) SaveSignInFlow(ctx context.Context, f domain.SignInFlow) error {
 			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::inet, $11, $12, NULLIF($13, ''), NULLIF($14, ''), $15, NULLIF($16, ''), $17, $18)
 			 ON CONFLICT (id_hash) DO UPDATE SET stage = EXCLUDED.stage, user_id = EXCLUDED.user_id, pending_secret = EXCLUDED.pending_secret`,
 			f.IDHash, string(f.Stage), nullID(f.TenantID), nullID(f.UserID), f.FirstFactor, f.CodeChallenge, f.Nonce, f.DPoPJkt, f.PendingSecret,
-			f.ClientIP, f.Attempts, f.ExpiresAt, f.ProviderName, f.SSODomain, f.IdPStateHash, f.IdPNonce, f.IdPVerifier, f.StepUp)
+			f.ClientIP, f.Attempts, f.ExpiresAt, f.ProviderName, f.SSODomain, f.IDPStateHash, f.IDPNonce, f.IDPVerifier, f.StepUp)
 		return err
 	})
 }
@@ -114,8 +114,8 @@ func (s *Store) readSignInFlow(ctx context.Context, operation, statement string,
 		var stage string
 		var tenantID, userID *ids.UUID
 		err := tx.QueryRow(ctx, statement, args...).Scan(&f.IDHash, &stage, &tenantID, &userID, &f.FirstFactor, &f.CodeChallenge,
-			&f.Nonce, &f.DPoPJkt, &f.PendingSecret, &f.ClientIP, &f.Attempts, &f.ExpiresAt, &f.ProviderName, &f.SSODomain, &f.IdPStateHash,
-			&f.IdPNonce, &f.IdPVerifier, &f.StepUp)
+			&f.Nonce, &f.DPoPJkt, &f.PendingSecret, &f.ClientIP, &f.Attempts, &f.ExpiresAt, &f.ProviderName, &f.SSODomain, &f.IDPStateHash,
+			&f.IDPNonce, &f.IDPVerifier, &f.StepUp)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errs.New(errs.NotFound, "sign-in flow not found or expired")
 		}

@@ -16,7 +16,7 @@ import (
 
 var otherTenantID = ids.UUID{0x01, 0x99, 0, 0, 0, 0, 0x70, 0, 0x80, 0, 0, 0, 0, 0, 0, 0x03}
 
-func claimDomain(t *testing.T, env identitytest.Env, ctx context.Context, name string) domain.TenantDomain {
+func claimDomain(ctx context.Context, t *testing.T, env identitytest.Env, name string) domain.TenantDomain {
 	t.Helper()
 	claimed, err := command.NewClaimIdentityDomain(env.Deps).Execute(ctx, command.IdentityDomainInput{Actor: admin, Domain: name})
 	if err != nil {
@@ -38,7 +38,7 @@ func checkLastAudit(t *testing.T, env identitytest.Env, tenantID ids.UUID, actio
 // publish, the verification reads it, and only the record with the claim's token verifies it.
 func TestADomainIsClaimedAndVerifiedThroughItsTXTRecord(t *testing.T) {
 	env := newEnv()
-	claimed := claimDomain(t, env, tenantCtx(), "  Acme.COM. ")
+	claimed := claimDomain(tenantCtx(), t, env, "  Acme.COM. ")
 	if claimed.Domain != "acme.com" || claimed.Status != domain.DomainPending || len(claimed.Token) != 32 ||
 		claimed.ChallengeName() != "_kumi-challenge.acme.com" || claimed.ChallengeValue() != "kumi-verify="+claimed.Token {
 		t.Fatalf("claimed = %+v", claimed)
@@ -84,14 +84,14 @@ func TestAClaimRefusesPublicDomainsSuffixesAndRepeats(t *testing.T) {
 			t.Fatalf("%q = %v", name, err)
 		}
 	}
-	claimDomain(t, env, tenantCtx(), "acme.com")
+	claimDomain(tenantCtx(), t, env, "acme.com")
 	if _, err := claim.Execute(tenantCtx(), command.IdentityDomainInput{Actor: admin, Domain: "ACME.com"}); !errs.HasCode(err, errs.Conflict) {
 		t.Fatalf("claimed twice = %v", err)
 	}
-	if international := claimDomain(t, env, tenantCtx(), "Açaí.com.br"); international.Domain != "xn--aa-4iaz.com.br" {
+	if international := claimDomain(tenantCtx(), t, env, "Açaí.com.br"); international.Domain != "xn--aa-4iaz.com.br" {
 		t.Fatalf("international = %+v", international)
 	}
-	if sub := claimDomain(t, env, tenantCtx(), "br.acme.com"); sub.Domain != "br.acme.com" {
+	if sub := claimDomain(tenantCtx(), t, env, "br.acme.com"); sub.Domain != "br.acme.com" {
 		t.Fatalf("subdomain = %+v", sub)
 	}
 }
@@ -102,7 +102,7 @@ func TestTheFirstTenantToVerifyADomainKeepsIt(t *testing.T) {
 	env := newEnv()
 	other := identitytest.WithTenant(context.Background(), otherTenantID)
 	otherAdmin := seedAdmin(env, otherTenantID)
-	first := claimDomain(t, env, tenantCtx(), "acme.com")
+	first := claimDomain(tenantCtx(), t, env, "acme.com")
 	second, err := command.NewClaimIdentityDomain(env.Deps).Execute(other, command.IdentityDomainInput{Actor: otherAdmin, Domain: "acme.com"})
 	if err != nil {
 		t.Fatal(err)
@@ -130,7 +130,7 @@ func TestTheFirstTenantToVerifyADomainKeepsIt(t *testing.T) {
 
 func TestThePlatformReleasesATenantsDomain(t *testing.T) {
 	env := newEnv()
-	claimDomain(t, env, tenantCtx(), "acme.com")
+	claimDomain(tenantCtx(), t, env, "acme.com")
 	release := command.NewReleaseTenantDomain(env.Deps)
 	in := command.ReleaseTenantDomainInput{Actor: operator, TenantID: identitytest.TenantID, Domain: "acme.com"}
 	audits := len(env.Store.Audit)
@@ -161,8 +161,8 @@ func TestThePlatformReleasesATenantsDomain(t *testing.T) {
 func TestAVerifiedDomainIsLostAfterThreeFailedChecks(t *testing.T) {
 	env := newEnv()
 	provision(t, env, identitytest.TenantID)
-	claimed := claimDomain(t, env, tenantCtx(), "acme.com")
-	claimDomain(t, env, tenantCtx(), "pending.com")
+	claimed := claimDomain(tenantCtx(), t, env, "acme.com")
+	claimDomain(tenantCtx(), t, env, "pending.com")
 	env.DNS.SetTXT(claimed.ChallengeName(), claimed.ChallengeValue())
 	if _, err := command.NewVerifyIdentityDomain(env.Deps).Execute(tenantCtx(), command.IdentityDomainInput{Actor: admin, Domain: "acme.com"}); err != nil {
 		t.Fatal(err)

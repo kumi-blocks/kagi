@@ -18,7 +18,7 @@ import (
 
 const mailpitImage = "axllent/mailpit:v1.27"
 
-func startMailpit(t *testing.T, ctx context.Context) mailpit {
+func startMailpit(ctx context.Context, t *testing.T) mailpit {
 	t.Helper()
 	c, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: testcontainers.ContainerRequest{

@@ -208,16 +208,7 @@ func parseApp(tenantID ids.UUID, o *object.Application) (domain.App, bool) {
 		return domain.App{}, false
 	}
 	app := domain.App{TenantID: tenantID, AppID: appID, DisplayName: o.DisplayName, Enabled: !o.DisableSignin}
-	switch {
-	case appID == domain.ConsoleAppID:
-		app.Kind = domain.AppKindConsole
-	case o.KumiConnection && o.KumiService != "" && appID == domain.BuildConnectionAppID(o.KumiService):
-		app.Kind, app.Service = domain.AppKindConnection, o.KumiService
-	case !o.KumiConnection && o.KumiService != "" && o.KumiService == appID:
-		app.Kind, app.Service = domain.AppKindService, o.KumiService
-	case slices.Contains(o.Tags, tagM2M):
-		app.Kind = domain.AppKindM2M
-	default:
+	if app.Kind, app.Service, ok = readAppKind(appID, o); !ok {
 		return domain.App{}, false
 	}
 	app.RedirectURIs = o.RedirectUris
@@ -233,11 +224,9 @@ func parseApp(tenantID ids.UUID, o *object.Application) (domain.App, bool) {
 		}
 		app.Scopes = domain.NormalizeScopes(names)
 	}
-	for _, attr := range o.TokenAttributes {
-		if attr.Name == nameClaim && attr.Category == existingField {
-			app.EmitsName = true
-		}
-	}
+	app.EmitsName = slices.ContainsFunc(o.TokenAttributes, func(attr *object.JwtItem) bool {
+		return attr.Name == nameClaim && attr.Category == existingField
+	})
 	if app.Kind != domain.AppKindM2M {
 		app.ClientJWKSURI = object.GetPrivateKeyJwtJwksUri(o)
 	}
@@ -246,6 +235,21 @@ func parseApp(tenantID ids.UUID, o *object.Application) (domain.App, bool) {
 	app.CreatedAt = parseTime(o.CreatedTime)
 	app.PreviousSecretExpiresAt = o.ReadPreviousSecretExpiry()
 	return app, true
+}
+
+// readAppKind answers the kind and, of a connection or a service, the service it is of.
+func readAppKind(appID string, o *object.Application) (domain.AppKind, string, bool) {
+	switch {
+	case appID == domain.ConsoleAppID:
+		return domain.AppKindConsole, "", true
+	case o.KumiConnection && o.KumiService != "" && appID == domain.BuildConnectionAppID(o.KumiService):
+		return domain.AppKindConnection, o.KumiService, true
+	case !o.KumiConnection && o.KumiService != "" && o.KumiService == appID:
+		return domain.AppKindService, o.KumiService, true
+	case slices.Contains(o.Tags, tagM2M):
+		return domain.AppKindM2M, "", true
+	}
+	return "", "", false
 }
 
 func orEmpty(values []string) []string {

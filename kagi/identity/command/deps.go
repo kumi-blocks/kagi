@@ -197,9 +197,9 @@ func (d Deps) readHeldScopes(ctx context.Context, tenantID ids.UUID, actor domai
 		}
 		return d.Catalog.KeepHeldBy(app.Scopes, domain.BuildAppHolder(platform)), err
 	}
-	userID, err := ids.Parse(actor.Subject)
-	if err != nil {
-		return nil, nil
+	userID, parseErr := ids.Parse(actor.Subject)
+	if parseErr != nil {
+		return nil, nil //nolint:nilerr // a subject that is no person holds nothing
 	}
 	user, err := d.Directory.FindUser(ctx, tenantID, userID)
 	if errs.HasCode(err, errs.NotFound) {
@@ -256,7 +256,7 @@ func (d Deps) finishInBothTrails(ctx context.Context, own, platform change, err 
 	if err == nil {
 		err = d.UoW.RunInTx(ctx, func(ctx context.Context) error {
 			if effect != nil {
-				if err := effect(ctx); err != nil {
+				if err = effect(ctx); err != nil {
 					return err
 				}
 			}

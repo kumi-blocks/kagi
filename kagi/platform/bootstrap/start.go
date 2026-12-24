@@ -14,6 +14,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kumi-blocks/libs/kumi-auth/go/accessaudit"
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-auth/go/guard"
@@ -72,7 +73,7 @@ func Start(ctx context.Context, version string) (*Service, error) {
 	if err = cfg.Validate(); err != nil {
 		return nil, err
 	}
-	kumi.UseIdTokenActivationDelay(cfg.ActivationDelay)
+	kumi.UseIDTokenActivationDelay(cfg.ActivationDelay)
 	platform, err := cfg.readPlatformTenant()
 	if err != nil {
 		return nil, err
@@ -90,27 +91,44 @@ func Start(ctx context.Context, version string) (*Service, error) {
 		return nil, err
 	}
 	a.AddReadinessCheck("postgres", postgres.NewReadinessCheck(pool))
-	db := postgres.NewDB(pool, postgres.WithSchema(cfg.Schema, SchemaSuffix))
-	deps, err := NewDeps(cfg, platform, identitypostgres.NewStore(db), directory.NewDirectory(cfg.SigningCert), a.Logger())
+	api, closeWorkers, err := addKagi(ctx, a, cfg, platform, pool)
 	if err != nil {
 		pool.Close()
 		return nil, err
+	}
+	go func() {
+		runErr := a.Run(ctx)
+		closeWorkers()
+		pool.Close()
+		if runErr != nil {
+			a.Logger().ErrorContext(ctx, "kagi stopped", "error", runErr)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}()
+	return &Service{API: api, InstrumentHTTP: a.InstrumentHTTP}, nil
+}
+
+// addKagi adds what the run mode asks for to the app, and answers /v1, nil without the API, and what closes the workers.
+func addKagi(ctx context.Context, a *app.App, cfg Config, platform ids.UUID, pool *pgxpool.Pool) (http.Handler, func(), error) {
+	db := postgres.NewDB(pool, postgres.WithSchema(cfg.Schema, SchemaSuffix))
+	deps, err := NewDeps(cfg, platform, identitypostgres.NewStore(db), directory.NewDirectory(cfg.SigningCert), a.Logger())
+	if err != nil {
+		return nil, nil, err
 	}
 	rotate, err := newRotateSigningKey(cfg, deps, db)
 	if err == nil {
 		err = rotate.EnsureCert(ctx)
 	}
 	if err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("signing key: %w", err)
+		return nil, nil, fmt.Errorf("signing key: %w", err)
 	}
 	kumi.UseScopeRule(newScopeRule(deps))
 	kumi.UseMoneyScopes(deps.Catalog.ListMoneyScopes())
 	deps.SignIn = directory.NewSignIn(cfg.readIssuerHost())
 	deps.Mailer = directory.NewMailer(cfg.PasswordReset.Email, cfg.PasswordReset.toEmailSettings(), platform, a.Logger())
 	if deps.Logos, err = openLogoStore(ctx, cfg, a.Logger()); err != nil {
-		pool.Close()
-		return nil, err
+		return nil, nil, err
 	}
 	if store, ok := deps.Logos.(*objectstore.LogoStore); ok {
 		health := newBrandingHealth(store.CheckBucket, cfg.BrandingCheckEvery, a.Logger())
@@ -123,28 +141,16 @@ func Start(ctx context.Context, version string) (*Service, error) {
 	var api http.Handler
 	if a.RunMode().RunsAPI() {
 		if api, err = addAPI(a, cfg, deps, db); err != nil {
-			pool.Close()
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	closeWorkers := func() {}
 	if a.RunMode().RunsWorker() {
 		if closeWorkers, err = addWorkers(a, cfg, deps, db, platform, rotate); err != nil {
-			pool.Close()
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	go func() {
-		err := a.Run(ctx)
-		closeWorkers()
-		pool.Close()
-		if err != nil {
-			a.Logger().ErrorContext(ctx, "kagi stopped", "error", err)
-			os.Exit(1)
-		}
-		os.Exit(0)
-	}()
-	return &Service{API: api, InstrumentHTTP: a.InstrumentHTTP}, nil
+	return api, closeWorkers, nil
 }
 
 // openLogoStore opens KAGI_BRANDING_BUCKET and checks it before anything starts, so a wrong bucket fails the start
@@ -205,8 +211,8 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 	scopes = scopes.ForInstallation(cfg.Installation)
 	return command.Deps{
 		UoW: store, Tenants: store, Audit: store, Events: store, InitialCredentials: store, Invitations: store, Operators: store, Recoveries: store, Directory: admin, SignIns: store, Catalog: scopes,
-		Domains: store, DNS: dns.NewResolver(cfg.DNSServer), FederatedIdentities: store, SSO: directory.NewSSO(cfg.readProviderRedirectURI(), cfg.IdPPrivateHosts),
-		Discovery: directory.NewIssuerDiscovery(cfg.IdPPrivateHosts),
+		Domains: store, DNS: dns.NewResolver(cfg.DNSServer), FederatedIdentities: store, SSO: directory.NewSSO(cfg.readProviderRedirectURI(), cfg.IDPPrivateHosts),
+		Discovery: directory.NewIssuerDiscovery(cfg.IDPPrivateHosts),
 		IDs:       ids.NewGenerator(clock.System()), Clock: clock.System(), Logger: logger,
 		Settings: command.Settings{
 			PlatformTenantID:     platform,
@@ -377,54 +383,7 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 		return nil, errors.New("KAFKA_BROKERS is required to run the kagi workers")
 	}
 	a.AddWorker(newStartupTask("platform-tenant", a.Logger(), func(ctx context.Context) error {
-		// before the reconciliation, which reads the profiles and the scopes from the columns
-		users, apps, err := directory.BackfillAccessColumns(ctx)
-		if err != nil {
-			return err
-		}
-		a.Logger().InfoContext(ctx, "access columns backfilled", "users", users, "applications", apps)
-		if err := command.NewProvisionTenant(deps).Execute(ctx, platform); err != nil {
-			return err
-		}
-		retired, err := command.NewRetireAdminApps(deps).Execute(ctx)
-		a.Logger().InfoContext(ctx, "general admin apps retired", "apps", retired)
-		if err != nil {
-			return err
-		}
-		// before the reconciliation, which computes what each person holds from the stored grants
-		grants, err := command.NewMigrateGrants(deps).Execute(ctx)
-		a.Logger().InfoContext(ctx, "stored grants follow the catalog", "grants_updated", grants)
-		if err != nil {
-			return err
-		}
-		// before the reconciliation, which takes the operator scopes nobody confirmed
-		operators, err := command.NewReconcileOperators(deps).Execute(ctx)
-		if err != nil {
-			return err
-		}
-		services, err := command.NewReconcileServices(deps).Execute(ctx)
-		a.Logger().InfoContext(ctx, "services reconciled", "services_updated", services)
-		if err != nil {
-			return err
-		}
-		connections, err := command.NewReconcileConnections(deps).Execute(ctx)
-		a.Logger().InfoContext(ctx, "connections reconciled", "connections_updated", connections)
-		if err != nil {
-			return err
-		}
-		updated, err := command.NewReconcileProfiles(deps).Execute(ctx)
-		a.Logger().InfoContext(ctx, "profiles reconciled", "users_updated", updated)
-		if err != nil {
-			return err
-		}
-		consoles, err := command.NewReconcileConsoleApps(deps).Execute(ctx)
-		a.Logger().InfoContext(ctx, "console apps reconciled", "consoles_updated", consoles)
-		if err != nil {
-			return err
-		}
-		created, err := createConfiguredOperators(ctx, cfg, deps, a.Logger())
-		reportOperators(ctx, cfg, operators+created, a.Logger())
-		return err
+		return prepareInstallation(ctx, cfg, deps, platform, a.Logger())
 	}))
 	a.AddWorker(newStartupTask("sign-in-emails", a.Logger(), func(ctx context.Context) error {
 		return backfillSignInEmails(ctx, a.Logger())
@@ -438,24 +397,80 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 	a.AddWorker(app.NewPollingLoop("sign-in-purge", cfg.SignIn.PurgeEvery, a.Logger(), command.NewPurgeSignIns(deps).Execute))
 	a.AddWorker(app.NewPollingLoop("domain-recheck", cfg.DomainRecheckEvery, a.Logger(), command.NewRecheckIdentityDomains(deps).Execute))
 	a.AddWorker(app.NewPollingLoop("tenant-purge", cfg.TenantPurgeEvery, a.Logger(), command.NewPurgeClosedTenants(deps).Execute))
-	closeRelay := func() {}
-	if slices.Contains(cfg.Workers, workerRelay) {
-		producer, err := relay.NewProducer(cfg.KafkaBrokers)
-		if err != nil {
-			return nil, fmt.Errorf("create kafka producer: %w", err)
-		}
-		r, err := relay.New(relay.NewPostgresSource(db, tenancy.Tenant{ID: platform}), producer, relay.Config{Source: eventSource, Logger: a.Logger()})
-		if err != nil {
-			producer.Close()
-			return nil, err
-		}
-		a.AddWorker(app.NewPollingLoop("outbox-relay", relayInterval, a.Logger(), r.RelayPending))
-		closeRelay = producer.Close
-	}
 	if slices.Contains(cfg.Workers, workerRotation) {
 		a.AddWorker(app.NewPollingLoop("signing-key-rotation", cfg.RotationEvery, a.Logger(), rotate.Execute))
 	}
-	return closeRelay, nil
+	if !slices.Contains(cfg.Workers, workerRelay) {
+		return func() {}, nil
+	}
+	return addRelay(a, cfg, db, platform)
+}
+
+func addRelay(a *app.App, cfg Config, db *postgres.DB, platform ids.UUID) (func(), error) {
+	producer, err := relay.NewProducer(cfg.KafkaBrokers)
+	if err != nil {
+		return nil, fmt.Errorf("create kafka producer: %w", err)
+	}
+	r, err := relay.New(relay.NewPostgresSource(db, tenancy.Tenant{ID: platform}), producer, relay.Config{Source: eventSource, Logger: a.Logger()})
+	if err != nil {
+		producer.Close()
+		return nil, err
+	}
+	a.AddWorker(app.NewPollingLoop("outbox-relay", relayInterval, a.Logger(), r.RelayPending))
+	return producer.Close, nil
+}
+
+// prepareInstallation brings the stored state to the configuration and the catalog of this version, in the order each
+// step needs of the ones before it.
+func prepareInstallation(ctx context.Context, cfg Config, deps command.Deps, platform ids.UUID, logger *slog.Logger) error {
+	// before the reconciliation, which reads the profiles and the scopes from the columns
+	users, apps, err := directory.BackfillAccessColumns(ctx)
+	if err != nil {
+		return err
+	}
+	logger.InfoContext(ctx, "access columns backfilled", "users", users, "applications", apps)
+	if err = command.NewProvisionTenant(deps).Execute(ctx, platform); err != nil {
+		return err
+	}
+	retired, err := command.NewRetireAdminApps(deps).Execute(ctx)
+	logger.InfoContext(ctx, "general admin apps retired", "apps", retired)
+	if err != nil {
+		return err
+	}
+	// before the reconciliation, which computes what each person holds from the stored grants
+	grants, err := command.NewMigrateGrants(deps).Execute(ctx)
+	logger.InfoContext(ctx, "stored grants follow the catalog", "grants_updated", grants)
+	if err != nil {
+		return err
+	}
+	// before the reconciliation, which takes the operator scopes nobody confirmed
+	operators, err := command.NewReconcileOperators(deps).Execute(ctx)
+	if err != nil {
+		return err
+	}
+	services, err := command.NewReconcileServices(deps).Execute(ctx)
+	logger.InfoContext(ctx, "services reconciled", "services_updated", services)
+	if err != nil {
+		return err
+	}
+	connections, err := command.NewReconcileConnections(deps).Execute(ctx)
+	logger.InfoContext(ctx, "connections reconciled", "connections_updated", connections)
+	if err != nil {
+		return err
+	}
+	updated, err := command.NewReconcileProfiles(deps).Execute(ctx)
+	logger.InfoContext(ctx, "profiles reconciled", "users_updated", updated)
+	if err != nil {
+		return err
+	}
+	consoles, err := command.NewReconcileConsoleApps(deps).Execute(ctx)
+	logger.InfoContext(ctx, "console apps reconciled", "consoles_updated", consoles)
+	if err != nil {
+		return err
+	}
+	created, err := createConfiguredOperators(ctx, cfg, deps, logger)
+	reportOperators(ctx, cfg, operators+created, logger)
+	return err
 }
 
 // createConfiguredOperators creates the operators of the configuration that are missing: the first, and the second who
@@ -517,7 +532,7 @@ func readKeyPort(cfg Config) (keys.Signer, command.RotationSettings, error) {
 	if err != nil {
 		return nil, command.RotationSettings{}, err
 	}
-	idTokenRing, err := kumi.ReadIdTokenRing()
+	idTokenRing, err := kumi.ReadIDTokenRing()
 	if err != nil {
 		return nil, command.RotationSettings{}, err
 	}

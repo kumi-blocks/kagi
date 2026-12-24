@@ -31,7 +31,7 @@ func newProcessKeySet(load func() (jose.JSONWebKeySet, error), c clock.Clock) *p
 	return &processKeySet{load: load, clock: c}
 }
 
-func (s *processKeySet) FindKey(ctx context.Context, kid string, alg jose.SignatureAlgorithm) (jose.JSONWebKey, error) {
+func (s *processKeySet) FindKey(_ context.Context, kid string, alg jose.SignatureAlgorithm) (jose.JSONWebKey, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.clock.Now()

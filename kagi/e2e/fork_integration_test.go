@@ -77,7 +77,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	bff := startConsoleBFF(t)
 	traces := startCollector(t)
-	f := startForkWith(t, ctx, forkOptions{env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks,
+	f := startForkWith(ctx, t, forkOptions{env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks,
 		"OTEL_SDK_DISABLED=false", "OTEL_EXPORTER_OTLP_ENDPOINT="+traces.endpoint)})
 
 	platformToken := waitForPlatformToken(t, f, "kagi:users:read")
@@ -142,7 +142,7 @@ func TestForkIssuesAndAdministersTenantsEndToEnd(t *testing.T) {
 	m2m.ClientSecret = checkAppSecretRotation(t, f, watched, adminApp, m2m.appCredentials)
 	live := issueToken(t, f.idp, m2m.ClientID, m2m.ClientSecret, kuraScope)
 	watched.accept(t, live)
-	applyTenantState(t, f, tenant, "suspended", 3, http.StatusOK)
+	applyTenantState(t, f, tenant, "suspended", 3)
 	checkPublished(t, f, revocation.DefaultTopic, revocation.EventType, tenant)
 	watched.refuseAsRevoked(t, live)
 	verifyAccessTokens(t, f, live)
@@ -201,7 +201,7 @@ type forkOptions struct {
 	env []string
 }
 
-func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedFork {
+func startForkWith(ctx context.Context, t *testing.T, opts forkOptions) startedFork {
 	t.Helper()
 	pg, err := pgtest.Start(ctx)
 	if err != nil {
@@ -228,14 +228,14 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 		t.Fatal(err)
 	}
 
-	mail, kanri := startMailpit(t, ctx), startConsoleBFF(t)
+	mail, kanri := startMailpit(ctx, t), startConsoleBFF(t)
 
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "kagi")
 	build := exec.Command("go", "build", "-tags", "kumi", "-o", binary, ".")
 	build.Dir = "../.."
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build the fork: %v\n%s", err, out)
+	if out, buildErr := build.CombinedOutput(); buildErr != nil {
+		t.Fatalf("build the fork: %v\n%s", buildErr, out)
 	}
 	idpPort, adminPort := freePort(t), freePort(t)
 	writeConf(t, dir, idpPort)
@@ -536,8 +536,8 @@ func freePort(t *testing.T) int {
 // provisionTenant does what the Kanri does for a new tenant: the organization first, disabled, then the activation.
 func provisionTenant(t *testing.T, f startedFork, tenant ids.UUID) {
 	t.Helper()
-	applyTenantState(t, f, tenant, "provisioning", 1, http.StatusOK)
-	applyTenantState(t, f, tenant, "active", 2, http.StatusOK)
+	applyTenantState(t, f, tenant, "provisioning", 1)
+	applyTenantState(t, f, tenant, "active", 2)
 	var stale struct {
 		AppliedVersion int64 `json:"applied_version"`
 	}
@@ -561,10 +561,10 @@ func issueKanriToken(t *testing.T, f startedFork) string {
 	return token
 }
 
-func applyTenantState(t *testing.T, f startedFork, tenant ids.UUID, status string, version int64, want int) {
+func applyTenantState(t *testing.T, f startedFork, tenant ids.UUID, status string, version int64) {
 	t.Helper()
 	body := fmt.Sprintf(`{"status":%q,"products":["kura"],"version":%d}`, status, version)
-	callAPI(t, f.api, issueKanriToken(t, f), http.MethodPut, "/v1/tenants/"+tenant.String(), body, want, nil)
+	callAPI(t, f.api, issueKanriToken(t, f), http.MethodPut, "/v1/tenants/"+tenant.String(), body, http.StatusOK, nil)
 }
 
 func waitForToken(t *testing.T, idp, clientID, secret, scope string) string {

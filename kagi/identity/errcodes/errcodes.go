@@ -51,8 +51,8 @@ var (
 	RecoveryWaiting         = errs.Define("KAGI-0055", "recovery_waiting", 409, 9, "The recovery link does not work yet: the admins of the organization still have time to cancel it")
 	RecoveryExpired         = errs.Define("KAGI-0056", "recovery_expired", 401, 16, "The recovery expired, was cancelled or was already used")
 	MfaCodeUsed             = errs.Define("KAGI-0057", "mfa_code_used", 401, 16, "The code was already used; wait for the next one")
-	// IdPTokenInvalid stays inside Kagi: the sign-in answers sign_in_failed and audits the reason.
-	IdPTokenInvalid = errs.Define("KAGI-0044", "idp_token_invalid", 502, 14, "The identity provider refused the code or answered an id token that fails its checks")
+	// IDPTokenInvalid stays inside Kagi: the sign-in answers sign_in_failed and audits the reason.
+	IDPTokenInvalid = errs.Define("KAGI-0044", "idp_token_invalid", 502, 14, "The identity provider refused the code or answered an id token that fails its checks")
 )
 
 // ListCatalog is every code Kagi answers besides the chain ones; the contract test fails when one of them is not

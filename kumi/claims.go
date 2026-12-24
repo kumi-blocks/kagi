@@ -35,7 +35,7 @@ var allowedGrantTypes = map[string]bool{
 	"refresh_token":      true,
 }
 
-var tenantIdPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+var tenantIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 func ApplyTokenRule(claims map[string]any) error {
 	if !IsAccessToken(claims) {
@@ -43,7 +43,7 @@ func ApplyTokenRule(claims map[string]any) error {
 		return nil
 	}
 
-	if !tenantIdPattern.MatchString(readString(claims[TenantClaim])) {
+	if !tenantIDPattern.MatchString(readString(claims[TenantClaim])) {
 		return fmt.Errorf("kumi: the access token has no valid tid, the organization of the application is not a tenant")
 	}
 	if err := capExpiration(claims); err != nil {
@@ -123,7 +123,7 @@ func IsAccessToken(claims map[string]any) bool {
 	return claims["tokenType"] == "access-token"
 }
 
-func IsIdToken(claims map[string]any) bool {
+func IsIDToken(claims map[string]any) bool {
 	return claims["tokenType"] == "id-token"
 }
 
