@@ -79,8 +79,9 @@ func NewEnv() Env {
 // KuraJWKS is where the Kura of these tests has its keys.
 const KuraJWKS = "https://kura.kumi.test/.well-known/jwks.json"
 
-// ConnectKura puts the Kura in the installation and lets a connection give it scope, a scope of the catalog.
-func (e *Env) ConnectKura(scope string) {
+// ConnectKura puts the Kura in the installation and lets a connection give it scopes of the catalog, these and no other.
+func (e *Env) ConnectKura(scopes ...string) {
+	const kura = "service:" + domain.ServiceKura
 	services := maps.Clone(e.Deps.Settings.Services)
 	services[domain.ServiceKura] = KuraJWKS
 	e.Deps.Settings.Services = services
@@ -88,9 +89,11 @@ func (e *Env) ConnectKura(scope string) {
 	for i := range modules {
 		modules[i].Scopes = e.Deps.Catalog.ListModuleScopes(modules[i].Name)
 		for j, s := range modules[i].Scopes {
-			if s.Name == scope {
-				modules[i].Scopes[j].Callers = append(slices.Clone(s.Callers), "service:"+domain.ServiceKura)
+			callers := slices.DeleteFunc(slices.Clone(s.Callers), func(caller auth.Caller) bool { return caller == kura })
+			if slices.Contains(scopes, s.Name) {
+				callers = append(callers, kura)
 			}
+			modules[i].Scopes[j].Callers = callers
 		}
 	}
 	connected, err := domain.NewCatalog(modules, e.Deps.Catalog.ListProfiles(true))

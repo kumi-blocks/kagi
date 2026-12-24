@@ -79,7 +79,7 @@ func TestCreateConnectionRefusesWhatTheTenantCannotGive(t *testing.T) {
 	})
 	t.Run("a service no contract names", func(t *testing.T) {
 		env := newConnectedEnv(t)
-		env.Deps.Catalog = newEnv().Deps.Catalog
+		env.ConnectKura()
 		refuse(t, env, admin, domain.ServiceKura, errs.NotFound)
 	})
 	t.Run("a product the tenant did not contract", func(t *testing.T) {
@@ -173,12 +173,12 @@ func TestReconcileConnectionsNeverWidens(t *testing.T) {
 			t.Fatalf("app = %+v, want %v", app, want)
 		}
 	}
-	env.ConnectKura("mamori:decisions:read")
+	env.ConnectKura("mamori:decisions:read", decisionsWrite)
 	reconcile(decisionsWrite)
 	createKuraConnection(t, env)
 	reconcile("mamori:decisions:read", decisionsWrite)
 
-	env.Deps.Catalog = newEnv().Deps.Catalog
+	env.ConnectKura()
 	reconcile()
 }
 

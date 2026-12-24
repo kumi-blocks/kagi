@@ -199,8 +199,6 @@ type startedFork struct {
 
 type forkOptions struct {
 	env []string
-	// overlay is the go build -overlay of the binary, which replaces files without a hook in the code.
-	overlay string
 }
 
 func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedFork {
@@ -234,7 +232,7 @@ func startForkWith(t *testing.T, ctx context.Context, opts forkOptions) startedF
 
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "kagi")
-	build := exec.Command("go", "build", "-tags", "kumi", "-overlay", opts.overlay, "-o", binary, ".")
+	build := exec.Command("go", "build", "-tags", "kumi", "-o", binary, ".")
 	build.Dir = "../.."
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build the fork: %v\n%s", err, out)

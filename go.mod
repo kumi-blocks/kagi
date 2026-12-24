@@ -29,11 +29,12 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/kumi-blocks/libs/kumi-auth/go v0.1.0-snapshot.1.0.20261224141356-189e778c9167
+	github.com/kumi-blocks/libs/kumi-auth/go v0.1.0-snapshot.1.0.20261224143349-76adc1350379
 	github.com/kumi-blocks/libs/kumi-core/go v0.1.0-snapshot.1.0.20261222135753-2b80b99d2f47
 	github.com/kumi-blocks/libs/kumi-events/go v0.1.0-snapshot.1.0.20261222183200-282f7009e2b6
 	github.com/kumi-blocks/libs/kumi-keys/go v0.1.0-snapshot.1
 	github.com/kumi-blocks/libs/kumi-keys/go/awskms v0.1.0-snapshot.1
+	github.com/kumi-blocks/libs/kumi-license/go v0.1.0-snapshot.1.0.20261222135753-2b80b99d2f47
 	github.com/kumi-blocks/libs/kumi-openapi/go v0.1.0-snapshot.1
 	github.com/kumi-blocks/libs/kumi-runtime/go v0.1.0-snapshot.1.0.20261222182933-e12d9acc6937
 	github.com/kumi-blocks/libs/kumi-storage/go v0.1.0-snapshot.1
@@ -42,7 +43,7 @@ require (
 	github.com/kumi-blocks/libs/kumi-storage/go/s3 v0.1.0-snapshot.1
 	github.com/kumi-blocks/libs/kumi-store/go v0.1.0-snapshot.1.0.20261222183200-282f7009e2b6
 	github.com/kumi-blocks/libs/kumi-tenancy/go v0.1.0-snapshot.1.0.20261222135753-2b80b99d2f47
-	github.com/kumi-blocks/libs/kumi-testkit/go v0.1.0-snapshot.1.0.20261222221048-281017974fd0
+	github.com/kumi-blocks/libs/kumi-testkit/go v0.1.0-snapshot.1.0.20261224143349-76adc1350379
 	github.com/lib/pq v1.12.3
 	github.com/nyaruka/phonenumbers v1.8.1
 	github.com/pquerna/otp v1.4.0

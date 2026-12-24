@@ -10,8 +10,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -37,8 +35,7 @@ func TestAConnectionLetsTheKuraActOnlyInTheTenantThatCreatedIt(t *testing.T) {
 	ctx := context.Background()
 	bff, kura := startConsoleBFF(t), startKura(t)
 	f := startForkWith(t, ctx, forkOptions{
-		overlay: letTheKuraDecide(t),
-		env:     append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks),
+		env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks),
 	})
 	services := "KAGI_SERVICES=kanri=" + f.kanri.jwks + ",kura=" + kura.jwks
 	f.restart(t, services)
@@ -132,7 +129,11 @@ func checkNobodyElseIsTheKura(t *testing.T, f startedFork, kura kuraService, acm
 		}
 	}
 
-	for _, client := range []string{clientID, f.platform.String() + ".kanri"} {
+	services := []string{clientID}
+	if acme != f.platform {
+		services = append(services, f.platform.String()+".kanri")
+	}
+	for _, client := range services {
 		secret := queryEngineSQL(t, f, `SELECT client_secret FROM application WHERE client_id = '`+client+`'`)
 		for name, assertionType := range map[string]string{"": "", "of an unknown type": "anything"} {
 			out := postToken(t, f.idp, url.Values{
@@ -173,8 +174,7 @@ func TestAConnectionInABYOC(t *testing.T) {
 	ctx := context.Background()
 	bff, kura := startConsoleBFF(t), startKura(t)
 	f := startForkWith(t, ctx, forkOptions{
-		overlay: letTheKuraDecide(t),
-		env:     append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks, "KUMI_INSTALLATION=byoc", "KAGI_SERVICES=kura="+kura.jwks),
+		env: append(resetEnv("env"), "KAGI_CONSOLE_JWKS_URI="+bff.jwks, "KUMI_INSTALLATION=byoc", "KAGI_SERVICES=kura="+kura.jwks),
 	})
 	operator := enterOperator(t, f, bff)
 	kura.connect(t, f)
@@ -187,6 +187,7 @@ func TestAConnectionInABYOC(t *testing.T) {
 	if mamori.last.Caller != "service:kura" || mamori.last.TenantID != f.platform || mamori.last.ClientID != f.platform.String()+"."+kuraConnection {
 		t.Fatalf("token = %+v", mamori.last)
 	}
+	t.Run("nobody else is the Kura", func(t *testing.T) { checkNobodyElseIsTheKura(t, f, kura, f.platform, ids.NewV7(), operator) })
 	if apps := queryEngineSQL(t, f, `SELECT count(*)::text FROM application WHERE client_id = '`+f.platform.String()+`.kura'`); apps != "0" {
 		t.Fatal("the Kura has an app of its own in the platform tenant")
 	}
@@ -226,38 +227,6 @@ func startMamori(t *testing.T, f startedFork) *mamoriService {
 	server.Start()
 	t.Cleanup(server.Close)
 	return mamori
-}
-
-// letTheKuraDecide builds the fork with the contract of Mamori naming the Kura, whatever the one of the repository says.
-func letTheKuraDecide(t *testing.T) string {
-	t.Helper()
-	source, err := filepath.Abs("../identity/adapters/catalog/products/mamori.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	contract, err := os.ReadFile(source)
-	if err != nil {
-		t.Fatal(err)
-	}
-	head, rest, ok := strings.Cut(string(contract), "  - name: "+decisionsScope+"\n")
-	if !ok {
-		t.Fatalf("Mamori has no %s", decisionsScope)
-	}
-	if entry, _, _ := strings.Cut(rest, "  - name: "); !strings.Contains(entry, "service:kura") {
-		rest = strings.Replace(rest, "    callers:\n", "    callers:\n      - service:kura\n", 1)
-	}
-	dir := t.TempDir()
-	changed, overlay := filepath.Join(dir, "mamori.yaml"), filepath.Join(dir, "overlay.json")
-	files := map[string]string{
-		changed: head + "  - name: " + decisionsScope + "\n" + rest,
-		overlay: fmt.Sprintf(`{"Replace":{%q:%q}}`, source, changed),
-	}
-	for path, content := range files {
-		if err = os.WriteFile(path, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return overlay
 }
 
 // kuraService is the side of the Kura: its ring, the address of its public keys and the client of kumi-auth.

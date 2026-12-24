@@ -65,7 +65,7 @@ func (r registrar) registerConnections() {
 	})
 	register(r, operation{
 		id: "deleteConnection", method: http.MethodDelete, path: "/v1/connections/{service}", summary: "Disconnect a service of Kumi",
-		description: "It takes effect at once and ends the token the service is using. What depends on the connection stops: a ledger that asks " +
+		description: "The service gets no other token at once, and the blocks refuse the one it is using as soon as they hear of it: usually within a second, and at most in the 5 minutes the token lasts. What depends on the connection stops: a ledger that asks " +
 			"Mamori before each transaction posts nothing until the connection is back or the control is off.",
 		tag: tagConnections, scope: "kagi:connections:write", surface: surfaceWrite, status: http.StatusNoContent, errors: []errs.Definition{errs.NotFound},
 	}, func(ctx context.Context, in *connectionPath) (*noContent, error) {

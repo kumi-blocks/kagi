@@ -171,7 +171,7 @@ A imagem de produção sai do `Dockerfile`.
 | `make lint` | `golangci-lint` (só gofumpt) | não |
 | `make contracts-check` | o catálogo de escopos contra os contratos dos outros serviços | não |
 | `make test-integration` | os adaptadores de Postgres em Testcontainers e a porta de chaves no Vault com `KEYS_PROVIDER=vault` | sim |
-| `make e2e` | o fork inteiro sobre Postgres e Kafka em Testcontainers | sim |
+| `make e2e` | o fork inteiro sobre Postgres e Kafka em Testcontainers. Um caso compila o Mamori de `KAGI_E2E_MAMORI_DIR` (padrão `../mamori`) e é pulado sem ele | sim |
 
 Para regravar o contrato e a matriz de acesso depois de mudar uma rota ou um escopo:
 

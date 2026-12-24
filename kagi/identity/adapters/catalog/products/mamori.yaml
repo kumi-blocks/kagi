@@ -17,6 +17,7 @@ scopes:
       pt: Decisões
     callers:
       - app
+      - service:kura
     tenant: own
     marks:
       - money

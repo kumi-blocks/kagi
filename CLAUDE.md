@@ -55,7 +55,7 @@ ADR 30 phase B; do not bring back pages, static serving or their `/api` routes.
 - Every new way of granting goes through `applyAccess` (`command/operators.go`), the only place that computes effective scopes.
 - `readKumiCaller` is the only place that decides `kumi_caller`. Never derive it from a value a tenant can set.
 - `ReconcileServices` is the only writer of the apps of `domain.ListServices`.
-- Only `command/connections.go` writes a connection. An e2e that needs one builds the fork with `forkOptions.overlay`, while no contract names the service.
+- Only `command/connections.go` writes a connection. A block that a service calls through one gets a case against its real binary, as `TestTheKuraDecidesInARealMamori`, skipped without `KAGI_E2E_MAMORI_DIR` (`make e2e` sets it to `../mamori`).
 - Declare who calls a route in `adapters/catalog/scopes.yaml` (`callers`, `tenant`, marks). A command never asks who the caller is: `TestOnlyKumiAuthTellsCallersApart` fails on it. A route without a scope says why, with `open` in its operation or in `kumi/routes.go`.
 - Ask `Catalog.IsHeldBy` what a kind of caller may hold. A command that changes how a person signs in calls `checkOutranks`; one that changes how the tenant signs in calls `checkSignInChange`.
 - A renamed scope goes in `replacedScopes`. No aliases.

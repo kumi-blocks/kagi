@@ -19,8 +19,17 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      # one case has the Kura decide in the real Mamori, built from its checkout
+      - uses: actions/checkout@v7
+        with:
+          repository: kumi-blocks/mamori
+          ref: develop
+          path: mamori
+          persist-credentials: false
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
       - run: make test-integration e2e
+        env:
+          KAGI_E2E_MAMORI_DIR: ${{ github.workspace }}/mamori
