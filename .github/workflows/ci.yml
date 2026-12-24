@@ -1,13 +1,12 @@
 name: ci
 
-# Pull requests and merges to develop run only the build, lint and unit tests, and check the scope catalog against
-# the products' contracts. The Testcontainers e2e runs with make locally and through the integration workflow,
-# started by hand.
+# Pull requests and merges to develop run the build, lint and unit tests, and check the scope catalog against the
+# products' contracts. The suites that need Docker run in the integration workflow. A pull request has no path filter:
+# a required check that never starts blocks the merge.
 on:
   pull_request:
     branches: [develop, main]
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore: ['**.md', 'docs/**']
   push:
     branches: [develop]
     paths-ignore: ['**.md', 'docs/**']

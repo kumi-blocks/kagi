@@ -177,7 +177,7 @@ Para regravar o contrato e a matriz de acesso depois de mudar uma rota ou um esc
 go test -tags kumi ./kagi/identity/httpapi -run TestCommitted -update
 ```
 
-O CI (`.github/workflows/ci.yml`) roda `make check lint test contracts-check` em todo pull request e merge para `develop`. Ele clona a `libs` e os outros serviços ao lado do Kagi. O workflow `integration.yml` roda `make test-integration e2e` e só sobe à mão (`workflow_dispatch`).
+O CI (`.github/workflows/ci.yml`) roda `make check lint test contracts-check` em todo pull request e merge para `develop`. Ele clona a `libs` e os outros serviços ao lado do Kagi. O workflow `integration.yml` roda `make test-integration e2e` em todo pull request, e também sobe à mão (`workflow_dispatch`).
 
 ## Configuração
 
