@@ -44,7 +44,7 @@ require (
 	github.com/kumi-blocks/libs/kumi-tenancy/go v0.1.0-snapshot.1.0.20261222135753-2b80b99d2f47
 	github.com/kumi-blocks/libs/kumi-testkit/go v0.1.0-snapshot.1.0.20261222221048-281017974fd0
 	github.com/lib/pq v1.12.3
-	github.com/nyaruka/phonenumbers v1.2.2
+	github.com/nyaruka/phonenumbers v1.8.1
 	github.com/pquerna/otp v1.4.0
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/prometheus/client_golang v1.19.0
@@ -229,7 +229,7 @@ require (
 	github.com/prometheus/client_model v0.6.3 // indirect
 	github.com/prometheus/common v0.48.0 // indirect
 	github.com/prometheus/procfs v0.23.0 // indirect
-	github.com/redis/go-redis/v9 v9.5.5 // indirect
+	github.com/redis/go-redis/v9 v9.6.3 // indirect
 	github.com/rs/xid v1.6.0 // indirect
 	github.com/rs/zerolog v1.33.0 // indirect
 	github.com/sendgrid/rest v2.6.9+incompatible // indirect
