@@ -168,7 +168,7 @@ A imagem de produção sai do `Dockerfile`.
 |---|---|---|
 | `make check` | build e `go vet` com `-tags kumi`, os testes de integração incluídos | não |
 | `make test` | os testes de unidade de todos os pacotes, menos o e2e | não |
-| `make lint` | `go mod vendor` e `golangci-lint` (só gofumpt) | não |
+| `make lint` | `golangci-lint` (só gofumpt) | não |
 | `make contracts-check` | o catálogo de escopos contra os contratos dos outros serviços | não |
 | `make test-integration` | os adaptadores de Postgres em Testcontainers e a porta de chaves no Vault com `KEYS_PROVIDER=vault` | sim |
 | `make e2e` | o fork inteiro sobre Postgres e Kafka em Testcontainers | sim |

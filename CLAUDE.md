@@ -10,7 +10,7 @@ must name something an agent would get wrong without it.
 - `make check`: build and vet with `-tags kumi`, the integration tests included. Run it before every commit.
 - `make test`: unit tests of every package but `kagi/e2e`. No database.
 - One test: `go test -tags kumi ./kagi/identity/command -run TestName`.
-- `make lint`: runs `go mod vendor`, then `golangci-lint` (gofumpt only). `make lint-install` pins the CI version.
+- `make lint`: runs `golangci-lint` (gofumpt only). `make lint-install` pins the CI version.
 - `make test-integration` and `make e2e`: Testcontainers (Postgres, Kafka). They need Docker.
 - After a `/v1` route or scope change: `go test -tags kumi ./kagi/identity/httpapi -run TestCommitted -update` regenerates `kagi/api/openapi/kagi.v1.yaml` and the access matrix, `kagi.v1.access.csv`.
 - After Kura, Mamori, Nagare, Kanri or Kiroku changes its `x-kumi-scopes`: `make contracts`, then `make contracts-check`. Both read the contracts from `PRODUCTS_DIR` (default `..`).
@@ -40,7 +40,7 @@ ADR 30 phase B; do not bring back pages, static serving or their `/api` routes.
 - Without `-tags kumi` the build fails on purpose (`kumi_build_tag.go`). The upstream targets `make run`, `make backend`
   and `make ut` do not pass it. Run with `go run -tags kumi .`.
 - Integration tests carry `//go:build integration` and need `-tags 'integration kumi'`.
-- `vendor/` is gitignored. `golangci-lint` reads it (`modules-download-mode: vendor`), so `make lint` regenerates it.
+- `vendor/` is gitignored and only the upstream `make backend-vendor` uses it. Delete one that an older `make lint` left: it breaks the build after a change of `go.mod`, here and in the tests of Kanri and Mado that build Kagi.
 - `go.mod` requires the libs by published version, with no `replace`. Bump them with tools `scripts/release/libs-bump.sh <version>`; try an unreleased libs change from a `go.work` outside the repos. CI uses `GOWORK=off`.
 - The `exclude` in `go.mod` keeps an old module out of a workspace, which would provide a package of `google.golang.org/grpc` twice. Without a workspace it changes nothing.
 - Every key of `conf/app.conf` can be overridden by an env var of the same name (`conf.GetConfigString`).
