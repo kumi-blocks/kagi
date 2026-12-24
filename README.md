@@ -181,7 +181,7 @@ go test -tags kumi ./kagi/identity/httpapi -run TestCommitted -update
 
 O CI (`.github/workflows/ci.yml`) roda `make check lint test contracts-check` em todo pull request e merge para `develop`. Ele clona a `libs` e os outros serviços ao lado do Kagi. O workflow `integration.yml` roda `make test-integration e2e` e só sobe à mão (`workflow_dispatch`).
 
-Antes de todo push na `develop`, rode `make pre-push` com o Docker de pé, já com o `git pull --rebase` feito. Ele roda o mesmo que o CI e mais as suítes que precisam de Docker (`make test-integration e2e`). Essas o CI não roda, para poupar os minutos do Actions: o `integration.yml` só sobe à mão (`workflow_dispatch`).
+Antes de todo push na `develop` que mude mais que Markdown, rode `make pre-push` com o Docker de pé, já com o `git pull --rebase` feito. Se a `develop` andar durante a rodada, faça o rebase e repita só quando os commits novos mexerem no código que a sua mudança usa ou altera. Ele roda o mesmo que o CI e mais as suítes que precisam de Docker (`make test-integration e2e`). Essas o CI não roda, para poupar os minutos do Actions: o `integration.yml` só sobe à mão (`workflow_dispatch`).
 
 ## Configuração
 
