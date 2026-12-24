@@ -136,6 +136,7 @@ Quando um serviço pede um segundo fator recente (`insufficient_user_authenticat
 | Tópico | Conteúdo |
 |---|---|
 | `kagi.audit.v1` | fatos `kagi.audit.recorded.v1` para a trilha do Kiroku. Quando um token do tenant da plataforma age em outro tenant, o fato leva `operator` e o cabeçalho `kumi_operator` |
+| `kagi.actor.v1` | nome de exibição de cada pessoa e app (`kagi.actor.labeled.v1`) e o pedido para esquecê-lo (`kagi.actor.forgotten.v1`), que o Kiroku mostra na trilha (ADR 27). Tópico compactado, com o contrato no `actorfact` da `kumi-events` |
 | `kagi.access.v1` | revogações de acesso, lidas pelos outros serviços via `kumi-auth` |
 | `kagi.key.v1` | rotação das chaves de assinatura, lida pelos outros serviços via `kumi-auth` |
 
@@ -171,7 +172,7 @@ A imagem de produção sai do `Dockerfile`.
 | `make lint` | `golangci-lint` (só gofumpt) | não |
 | `make contracts-check` | o catálogo de escopos contra os contratos dos outros serviços | não |
 | `make test-integration` | os adaptadores de Postgres em Testcontainers e a porta de chaves no Vault com `KEYS_PROVIDER=vault` | sim |
-| `make e2e` | o fork inteiro sobre Postgres e Kafka em Testcontainers. Um caso compila o Mamori de `KAGI_E2E_MAMORI_DIR` (padrão `../mamori`) e é pulado sem ele | sim |
+| `make e2e` | o fork inteiro sobre Postgres e Kafka em Testcontainers. Um caso compila o Mamori de `KAGI_E2E_MAMORI_DIR` (padrão `../mamori`) e outro o Kiroku de `KAGI_E2E_KIROKU_DIR` (padrão `../kiroku`); cada um é pulado sem o seu | sim |
 
 Para regravar o contrato e a matriz de acesso depois de mudar uma rota ou um escopo:
 

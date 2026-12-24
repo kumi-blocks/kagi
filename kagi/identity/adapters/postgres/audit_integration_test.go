@@ -75,7 +75,7 @@ func startHarness(t *testing.T) harness {
 	store := postgres.NewStore(pgstore.NewDB(pool, pgstore.WithSchema(baseSchema, migrate.Groups[0])))
 	env := identitytest.NewEnv()
 	env.Deps.UoW, env.Deps.Tenants, env.Deps.Audit, env.Deps.Events, env.Deps.InitialCredentials, env.Deps.Operators, env.Deps.Recoveries = store, store, store, store, store, store, store
-	env.Deps.Invitations = store
+	env.Deps.Invitations, env.Deps.ActorNames = store, store
 	env.Mailer.Sends = true
 	return harness{env: env, store: store, admin: db.AdminURL}
 }

@@ -48,7 +48,9 @@ func (uc *CreateConnection) Execute(ctx context.Context, in ConnectionInput) (co
 		c.action, next.CreatedAt = domain.ActionConnectionUpdated, current.CreatedAt
 		err = uc.d.Directory.UpdateApp(ctx, next)
 	}
-	return domain.BuildConnection(service, next), uc.d.finish(ctx, c, err, nil)
+	return domain.BuildConnection(service, next), uc.d.finish(ctx, c, err, func(ctx context.Context) error {
+		return uc.d.publishAppName(ctx, next)
+	})
 }
 
 // build refuses a service the installation does not connect, a product the tenant did not contract and a person who could

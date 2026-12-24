@@ -26,6 +26,13 @@ jobs:
           ref: develop
           path: mamori
           persist-credentials: false
+      # another has the real Kiroku show the names Kagi publishes
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: kumi-blocks/kiroku
+          ref: develop
+          path: kiroku
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -33,3 +40,4 @@ jobs:
       - run: make test-integration e2e
         env:
           KAGI_E2E_MAMORI_DIR: ${{ github.workspace }}/mamori
+          KAGI_E2E_KIROKU_DIR: ${{ github.workspace }}/kiroku

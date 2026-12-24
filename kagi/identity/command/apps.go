@@ -38,7 +38,7 @@ func (uc *CreateApp) Execute(ctx context.Context, in CreateAppInput) (app domain
 		app, err = addM2MApp(ctx, uc.d, tenantID, in.Name, scopes)
 		c.targetID = app.AppID
 	}
-	return app, uc.d.finish(ctx, c, err, nil)
+	return app, uc.d.finish(ctx, c, err, func(ctx context.Context) error { return uc.d.publishAppName(ctx, app) })
 }
 
 type ReplaceAppScopesInput struct {

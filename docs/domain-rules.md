@@ -56,3 +56,9 @@ same commit that changes the behavior.
   the flow, the IP or the replica; `POST /v1/users/{user_id}/unlock` clears it.
   A passcode already used answers `KAGI-0057` and counts neither there nor in the flow, only for the IP; it does not
   clear the wrong ones.
+- Kagi publishes on `kagi.actor.v1` the display name of each person and app, never the email, and the Kiroku shows it in
+  the trail (ADR 27). `actor_names` keeps what was published. A change writes there, and in the outbox, in the
+  transaction of its audit entry. The worker `actor-names` publishes what is missing, 200 names at a time and one pass
+  an hour, so a revocation never waits behind the names of the whole installation.
+- Removing a person forgets the name for good. Only a removal does: a person missing from the engine is not forgotten,
+  because it has no way back. A removed app keeps its name, which is not of a person, and a connection comes back with the same client id.

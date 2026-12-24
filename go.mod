@@ -58,6 +58,7 @@ require (
 	github.com/tetratelabs/wazero v1.12.0
 	github.com/thanhpk/randstr v1.0.4
 	github.com/twmb/franz-go v1.22.4
+	github.com/twmb/franz-go/pkg/kadm v1.20.1
 	github.com/xorm-io/builder v0.3.13
 	github.com/xorm-io/core v0.7.4
 	github.com/xorm-io/xorm v1.1.6
@@ -254,7 +255,6 @@ require (
 	github.com/tjfoc/gmsm v1.4.1 // indirect
 	github.com/tklauser/go-sysconf v0.4.0 // indirect
 	github.com/tklauser/numcpus v0.12.0 // indirect
-	github.com/twmb/franz-go/pkg/kadm v1.20.1 // indirect
 	github.com/twmb/franz-go/pkg/kmsg v1.15.2 // indirect
 	github.com/utahta/go-linenotify v0.5.0 // indirect
 	github.com/x448/float16 v0.8.4 // indirect

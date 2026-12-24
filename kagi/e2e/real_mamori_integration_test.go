@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -196,12 +195,6 @@ func readAnswer(t *testing.T, client *http.Client, req *http.Request) (int, map[
 func startRealMamori(t *testing.T, f startedFork, source, installation string, tenants ...ids.UUID) string {
 	t.Helper()
 	ctx, dir := context.Background(), t.TempDir()
-	binary := filepath.Join(dir, "mamori")
-	build := exec.Command("go", "build", "-tags", "kumi_dev", "-o", binary, "./cmd/core-mamori")
-	build.Dir = source
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build Mamori: %v\n%s", err, out)
-	}
 	pg, err := pgtest.Start(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -249,53 +242,12 @@ func startRealMamori(t *testing.T, f startedFork, source, installation string, t
 		}
 	}
 
-	addr, admin := fmt.Sprintf("127.0.0.1:%d", freePort(t)), fmt.Sprintf("127.0.0.1:%d", freePort(t))
-	base := "http://" + addr
-	brokers := strings.Join(f.broker.Seeds, ",")
-	env := append(os.Environ(),
-		"DATABASE_URL="+db.AppURL, "DATABASE_MIGRATION_URL="+db.AdminURL, "MAMORI_JOBS_DATABASE_URL="+jobs.String(),
-		"DATABASE_APP_ROLE="+pgtest.AppRole, "DATABASE_JOBS_ROLE="+jobsRole, "DATABASE_SCHEMA=mamori",
-		"KAFKA_BROKERS="+brokers, "AUTH_REVOCATION_BROKERS="+brokers,
-		"AUTH_JWKS_URL="+f.idp+"/.well-known/access-token-jwks", "AUTH_ISSUER="+f.idp, "AUTH_AUDIENCE=mamori", "AUTH_DPOP_ORIGINS="+base,
-		"KUMI_INSTALLATION="+installation, "TENANCY_TENANT_ID="+f.platform.String(), "TENANCY_FEED=file", "TENANCY_FEED_FILE="+tenantsFile,
-		"LICENSE_FILE="+licenseFile, "LICENSE_DEV_TRUSTED_KEYS_FILE="+trustedFile,
-		"HTTP_ADDR="+addr, "ADMIN_ADDR="+admin, "OTEL_SDK_DISABLED=true", "DEPLOYMENT_ENV=local",
-	)
-	migrate := exec.Command(binary, "migrate", "up")
-	migrate.Env = env
-	if out, migrateErr := migrate.CombinedOutput(); migrateErr != nil {
-		t.Fatalf("migrate Mamori: %v\n%s", migrateErr, out)
-	}
-	logPath := filepath.Join(dir, "mamori.log")
-	logFile, err := os.Create(logPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command(binary)
-	cmd.Env, cmd.Stdout, cmd.Stderr = env, logFile, logFile
-	if err = cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-		_ = logFile.Close()
-		if t.Failed() {
-			out, _ := os.ReadFile(logPath)
-			t.Logf("mamori log:\n%s", tail(string(out), 6000))
-		}
+	return startService(t, f, realService{
+		name: "mamori", source: source, tags: "kumi_dev", main: "./cmd/core-mamori", audience: "mamori", tenantsFile: tenantsFile,
+		env: []string{
+			"DATABASE_URL=" + db.AppURL, "DATABASE_MIGRATION_URL=" + db.AdminURL, "MAMORI_JOBS_DATABASE_URL=" + jobs.String(),
+			"DATABASE_APP_ROLE=" + pgtest.AppRole, "DATABASE_JOBS_ROLE=" + jobsRole, "DATABASE_SCHEMA=mamori", "KUMI_INSTALLATION=" + installation,
+			"LICENSE_FILE=" + licenseFile, "LICENSE_DEV_TRUSTED_KEYS_FILE=" + trustedFile,
+		},
 	})
-	waitFor(t, "Mamori to be ready", func() error {
-		resp, err := http.Get("http://" + admin + "/readyz")
-		if err != nil {
-			return err
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			body, _ := io.ReadAll(resp.Body)
-			return fmt.Errorf("%d %s", resp.StatusCode, body)
-		}
-		return nil
-	})
-	return base
 }

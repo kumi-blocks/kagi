@@ -38,6 +38,7 @@ var (
 	_ domain.TenantRepository            = (*Store)(nil)
 	_ domain.AuditRepository             = (*Store)(nil)
 	_ domain.EventRecorder               = (*Store)(nil)
+	_ domain.ActorNameRepository         = (*Store)(nil)
 	_ domain.SigningKeyRepository        = (*Store)(nil)
 	_ domain.InitialCredentialRepository = (*Store)(nil)
 	_ domain.InvitationRepository        = (*Store)(nil)

@@ -78,6 +78,9 @@ func (uc *ReconcileServices) update(ctx context.Context, current, next domain.Ap
 func (uc *ReconcileServices) save(ctx context.Context, app domain.App, action string, write func(context.Context, domain.App) error, revoke bool) error {
 	c := change{actor: domain.BuildSystemActor(domain.SubjectKagi, domain.ChannelWorker), action: action, targetType: domain.TargetApp, targetID: app.AppID}
 	return uc.d.finish(ctx, c, write(ctx, app), func(ctx context.Context) error {
+		if err := uc.d.publishAppName(ctx, app); err != nil {
+			return err
+		}
 		if !revoke {
 			return nil
 		}

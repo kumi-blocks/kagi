@@ -104,6 +104,9 @@ func (d Deps) removeInvited(ctx context.Context, invitation domain.Invitation) e
 	if err := d.Directory.DeleteUser(ctx, invitation.TenantID, invitation.ID); err != nil {
 		return err
 	}
+	if err := d.ActorNames.ForgetActorName(ctx, invitation.TenantID, invitation.ID.String(), d.Clock.Now()); err != nil {
+		return err
+	}
 	return d.recordRevocation(ctx, invitation.TenantID, invitation.ID.String(), "")
 }
 
@@ -372,11 +375,14 @@ func (uc *AcceptInvitation) accept(ctx context.Context, link domain.Invitation, 
 	if err = uc.d.Directory.DeleteUser(ctx, link.TenantID, link.ID); err != nil {
 		return err
 	}
-	_, err = addUser(ctx, uc.d, domain.NewProfileSet(uc.d.Catalog, nil), link.TenantID, link.ID, CreateUserInput{
+	user, err := addUser(ctx, uc.d, domain.NewProfileSet(uc.d.Catalog, nil), link.TenantID, link.ID, CreateUserInput{
 		Username: invitation.Username, DisplayName: invitation.DisplayName, Email: invitation.Email, Password: password,
 		Profiles: []string{domain.ProfileTenantAdmin},
 	})
 	if err != nil {
+		return err
+	}
+	if err = uc.d.publishPersonName(ctx, user); err != nil {
 		return err
 	}
 	invitation.AcceptedAt = &now

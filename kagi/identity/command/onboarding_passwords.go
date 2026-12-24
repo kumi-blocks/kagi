@@ -125,5 +125,8 @@ func (uc *RetireOnboardingPasswords) cancel(ctx context.Context, tenantID ids.UU
 			return err
 		}
 	}
+	if err := uc.d.ActorNames.ForgetActorName(ctx, tenantID, credential.UserID.String(), uc.d.Clock.Now()); err != nil {
+		return err
+	}
 	return uc.d.recordRevocation(ctx, tenantID, credential.UserID.String(), "")
 }

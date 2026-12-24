@@ -44,6 +44,9 @@ func (uc *CreateUser) Execute(ctx context.Context, in CreateUserInput) (user dom
 	user, err = uc.createUser(ctx, in)
 	c.targetID = user.ID.String()
 	return user, uc.d.finish(ctx, c, err, func(ctx context.Context) error {
+		if err := uc.d.publishPersonName(ctx, user); err != nil {
+			return err
+		}
 		if user.TemporaryPasswordExpiresAt.IsZero() {
 			return nil
 		}

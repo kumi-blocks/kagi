@@ -3,6 +3,7 @@ package identitytest
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -24,6 +25,8 @@ type Store struct {
 	Audit       []domain.AuditEntry
 	Revocations []domain.Revocation
 	Rotations   []domain.KeyRotation
+	// Names are the labels published by tenant and actor id, empty for a forgotten one.
+	Names       map[ids.UUID]map[string]string
 	Keys        map[string]domain.SigningKeyState
 	Credentials map[ids.UUID]domain.InitialCredential
 	Invitations map[ids.UUID]domain.Invitation
@@ -43,6 +46,7 @@ var (
 	_ domain.TenantRepository            = (*Store)(nil)
 	_ domain.AuditRepository             = (*Store)(nil)
 	_ domain.EventRecorder               = (*Store)(nil)
+	_ domain.ActorNameRepository         = (*Store)(nil)
 	_ domain.SigningKeyRepository        = (*Store)(nil)
 	_ domain.InitialCredentialRepository = (*Store)(nil)
 	_ domain.InvitationRepository        = (*Store)(nil)
@@ -56,6 +60,7 @@ func NewStore() *Store {
 		Tenants: map[ids.UUID]domain.Tenant{}, Keys: map[string]domain.SigningKeyState{}, Credentials: map[ids.UUID]domain.InitialCredential{},
 		Domains: map[ids.UUID]map[string]domain.TenantDomain{}, locks: map[ids.UUID]*sync.Mutex{}, Invitations: map[ids.UUID]domain.Invitation{},
 		Operators: map[ids.UUID]domain.OperatorAccess{}, RecoveryContacts: map[ids.UUID]domain.RecoveryContact{}, Recoveries: map[ids.UUID]domain.Recovery{},
+		Names: map[ids.UUID]map[string]string{},
 	}
 }
 
@@ -237,6 +242,42 @@ func (s *Store) RecordRevocation(ctx context.Context, revocation domain.Revocati
 
 func (s *Store) RecordKeyRotation(ctx context.Context, rotation domain.KeyRotation) error {
 	return s.write(ctx, func() { s.Rotations = append(s.Rotations, rotation) })
+}
+
+func (s *Store) PublishActorName(ctx context.Context, name domain.ActorName, _ time.Time) (bool, error) {
+	s.mu.Lock()
+	label, known := s.Names[name.TenantID][name.ActorID]
+	s.mu.Unlock()
+	if known && (label == "" || label == name.Label) {
+		return false, nil
+	}
+	return true, s.saveName(ctx, name.TenantID, name.ActorID, name.Label)
+}
+
+func (s *Store) ForgetActorName(ctx context.Context, tenantID ids.UUID, actorID string, _ time.Time) error {
+	return s.saveName(ctx, tenantID, actorID, "")
+}
+
+func (s *Store) saveName(ctx context.Context, tenantID ids.UUID, actorID, label string) error {
+	if tx, ok := ctx.Value(txKey{}).(scopedTx); !ok || tx.tenantID != tenantID {
+		return fmt.Errorf("name of an actor of tenant %s outside a transaction of the tenant", tenantID)
+	}
+	return s.write(ctx, func() {
+		if s.Names[tenantID] == nil {
+			s.Names[tenantID] = map[string]string{}
+		}
+		s.Names[tenantID][actorID] = label
+	})
+}
+
+func (s *Store) ListPublishedNames(ctx context.Context) (map[string]string, error) {
+	t, err := tenancy.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return maps.Clone(s.Names[t.ID]), nil
 }
 
 func (s *Store) LockSigningRing(context.Context, string) error { return nil }

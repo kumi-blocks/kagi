@@ -371,6 +371,13 @@ func HasUserSignedIn(owner string) (bool, error) {
 	return ormer.Engine.Where("owner = ? and last_signin_time <> ?", owner, "").Exist(&User{})
 }
 
+// ListUserNames reads only what names the people of the owner: a tenant may have many, and a user has some 200 columns.
+func ListUserNames(owner string) ([]*User, error) {
+	users := []*User{}
+	err := ormer.Engine.Cols("owner", "id", "display_name", "email").Where("owner = ?", owner).Find(&users)
+	return users, err
+}
+
 func GetUsers(owner string) ([]*User, error) {
 	users := []*User{}
 	err := ormer.Engine.Desc("created_time").Find(&users, &User{Owner: owner})

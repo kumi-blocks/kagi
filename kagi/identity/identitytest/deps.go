@@ -50,7 +50,7 @@ func NewEnv() Env {
 	return Env{
 		Directory: c, Store: s, Clock: clk, SignIn: signIn, SignIns: signIns, Discovery: discovery, DNS: dns, Mailer: mailer, SSO: sso, Links: links,
 		Deps: command.Deps{
-			UoW: s, Tenants: s, Audit: s, Events: s, InitialCredentials: s, Invitations: s, Operators: s, Recoveries: s, Directory: c, Discovery: discovery, Catalog: scopes,
+			UoW: s, Tenants: s, Audit: s, Events: s, ActorNames: s, InitialCredentials: s, Invitations: s, Operators: s, Recoveries: s, Directory: c, Discovery: discovery, Catalog: scopes,
 			SignIn: signIn, SignIns: signIns, Domains: s, DNS: dns, Mailer: mailer, SSO: sso, FederatedIdentities: links,
 			IDs: ids.NewGenerator(clk), Clock: clk, Logger: slog.New(slog.DiscardHandler),
 			GenerateSecret: func() (string, error) { return "secret", nil },

@@ -29,6 +29,7 @@ import (
 	"github.com/kumi-blocks/libs/kumi-auth/go/auth"
 	"github.com/kumi-blocks/libs/kumi-auth/go/revocation"
 	"github.com/kumi-blocks/libs/kumi-core/go/ids"
+	"github.com/kumi-blocks/libs/kumi-events/go/actorfact"
 	"github.com/kumi-blocks/libs/kumi-events/go/auditfact"
 	"github.com/kumi-blocks/libs/kumi-events/go/cloudevent"
 	"github.com/kumi-blocks/libs/kumi-testkit/go/kafkatest"
@@ -213,7 +214,7 @@ func startForkWith(ctx context.Context, t *testing.T, opts forkOptions) startedF
 		t.Fatal(err)
 	}
 	t.Cleanup(broker.Terminate)
-	topics := []string{"kagi.access.v1", "kagi.key.v1", auditfact.BuildTopic("kagi")}
+	topics := []string{"kagi.access.v1", "kagi.key.v1", auditfact.BuildTopic("kagi"), actorfact.BuildTopic("kagi")}
 	if err = broker.CreateTopics(ctx, 1, topics...); err != nil {
 		t.Fatal(err)
 	}

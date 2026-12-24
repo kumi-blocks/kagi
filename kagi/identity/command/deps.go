@@ -63,6 +63,7 @@ type Deps struct {
 	Tenants            domain.TenantRepository
 	Audit              domain.AuditRepository
 	Events             domain.EventRecorder
+	ActorNames         domain.ActorNameRepository
 	InitialCredentials domain.InitialCredentialRepository
 	Invitations        domain.InvitationRepository
 	Operators          domain.OperatorRepository

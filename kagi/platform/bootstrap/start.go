@@ -47,6 +47,7 @@ const (
 	eventSource          = "/kagi"
 	relayInterval        = time.Second
 	startupRetryInterval = 30 * time.Second
+	actorNamesInterval   = 5 * time.Second
 
 	workerRelay    = "relay"
 	workerRotation = "rotation"
@@ -210,7 +211,7 @@ func NewDeps(cfg Config, platform ids.UUID, store *identitypostgres.Store, admin
 	}
 	scopes = scopes.ForInstallation(cfg.Installation)
 	return command.Deps{
-		UoW: store, Tenants: store, Audit: store, Events: store, InitialCredentials: store, Invitations: store, Operators: store, Recoveries: store, Directory: admin, SignIns: store, Catalog: scopes,
+		UoW: store, Tenants: store, Audit: store, Events: store, ActorNames: store, InitialCredentials: store, Invitations: store, Operators: store, Recoveries: store, Directory: admin, SignIns: store, Catalog: scopes,
 		Domains: store, DNS: dns.NewResolver(cfg.DNSServer), FederatedIdentities: store, SSO: directory.NewSSO(cfg.readProviderRedirectURI(), cfg.IDPPrivateHosts),
 		Discovery: directory.NewIssuerDiscovery(cfg.IDPPrivateHosts),
 		IDs:       ids.NewGenerator(clock.System()), Clock: clock.System(), Logger: logger,
@@ -397,6 +398,7 @@ func addWorkers(a *app.App, cfg Config, deps command.Deps, db *postgres.DB, plat
 	a.AddWorker(app.NewPollingLoop("sign-in-purge", cfg.SignIn.PurgeEvery, a.Logger(), command.NewPurgeSignIns(deps).Execute))
 	a.AddWorker(app.NewPollingLoop("domain-recheck", cfg.DomainRecheckEvery, a.Logger(), command.NewRecheckIdentityDomains(deps).Execute))
 	a.AddWorker(app.NewPollingLoop("tenant-purge", cfg.TenantPurgeEvery, a.Logger(), command.NewPurgeClosedTenants(deps).Execute))
+	a.AddWorker(app.NewPollingLoop("actor-names", actorNamesInterval, a.Logger(), command.NewPublishActorNames(deps).Execute))
 	if slices.Contains(cfg.Workers, workerRotation) {
 		a.AddWorker(app.NewPollingLoop("signing-key-rotation", cfg.RotationEvery, a.Logger(), rotate.Execute))
 	}

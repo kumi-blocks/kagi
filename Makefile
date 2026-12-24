@@ -110,6 +110,7 @@ test: ## Run the unit tests of every package but the e2e; they need no database.
 .PHONY: e2e
 e2e: export DOCKER_HOST ?= $(shell docker context inspect --format '{{.Endpoints.docker.Host}}')
 e2e: export KAGI_E2E_MAMORI_DIR ?= $(realpath $(PRODUCTS_DIR)/mamori)
+e2e: export KAGI_E2E_KIROKU_DIR ?= $(realpath $(PRODUCTS_DIR)/kiroku)
 e2e: ## Run the fork end to end on Postgres and Kafka in Testcontainers; needs Docker.
 	go test -tags 'integration kumi' -count=1 -timeout 40m ./kagi/e2e/
 

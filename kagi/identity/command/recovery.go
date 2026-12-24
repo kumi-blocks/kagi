@@ -487,6 +487,9 @@ func (uc *AcceptRecovery) replacePerson(ctx context.Context, recovery domain.Rec
 		Actor: actor, Username: person.Username, DisplayName: person.DisplayName, Email: strings.TrimSpace(email), Password: password,
 		Profiles: []string{domain.ProfileTenantAdmin},
 	})
+	if err == nil {
+		err = uc.d.publishPersonName(ctx, user)
+	}
 	if err != nil {
 		return domain.User{}, err
 	}

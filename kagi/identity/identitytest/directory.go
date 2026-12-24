@@ -354,6 +354,26 @@ func (c *Directory) ListUsers(_ context.Context, tenantID ids.UUID) ([]domain.Us
 	return users, nil
 }
 
+func (c *Directory) ListActorNames(_ context.Context, tenantID ids.UUID) ([]domain.ActorName, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.record("ListActorNames"); err != nil {
+		return nil, err
+	}
+	var names []domain.ActorName
+	for _, u := range c.Users {
+		if name, ok := domain.BuildPersonName(u); ok && u.TenantID == tenantID {
+			names = append(names, name)
+		}
+	}
+	for _, a := range c.Apps {
+		if name, ok := a.BuildActorName(); ok && a.TenantID == tenantID {
+			names = append(names, name)
+		}
+	}
+	return names, nil
+}
+
 func (c *Directory) HasSignedIn(_ context.Context, tenantID ids.UUID) (bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

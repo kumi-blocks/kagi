@@ -39,6 +39,31 @@ func (d *Directory) ListUsers(_ context.Context, tenantID ids.UUID) ([]domain.Us
 	return users, nil
 }
 
+func (d *Directory) ListActorNames(ctx context.Context, tenantID ids.UUID) ([]domain.ActorName, error) {
+	users, err := object.ListUserNames(tenantID.String())
+	if err != nil {
+		return nil, err
+	}
+	names := make([]domain.ActorName, 0, len(users))
+	for _, u := range users {
+		if user, ok := parseUser(tenantID, u); ok {
+			if name, named := domain.BuildPersonName(user); named {
+				names = append(names, name)
+			}
+		}
+	}
+	apps, err := d.ListApps(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	for _, app := range apps {
+		if name, named := app.BuildActorName(); named {
+			names = append(names, name)
+		}
+	}
+	return names, nil
+}
+
 func (d *Directory) HasSignedIn(_ context.Context, tenantID ids.UUID) (bool, error) {
 	return object.HasUserSignedIn(tenantID.String())
 }

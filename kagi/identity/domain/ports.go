@@ -71,6 +71,17 @@ type OperatorRepository interface {
 	SaveOperatorAccess(ctx context.Context, access OperatorAccess) error
 }
 
+// ActorNameRepository keeps what Kagi last published of the name of each person and app (ADR 27); RLS keeps each
+// tenant's own. The writes go to the outbox in the same transaction.
+type ActorNameRepository interface {
+	// PublishActorName publishes a name that is new or changed and answers whether it did; a forgotten actor gets none.
+	PublishActorName(ctx context.Context, name ActorName, at time.Time) (bool, error)
+	// ForgetActorName erases the name for good, also of an actor that had none; the id is never named again.
+	ForgetActorName(ctx context.Context, tenantID ids.UUID, actorID string, at time.Time) error
+	// ListPublishedNames answers the label by actor id, empty for a forgotten one.
+	ListPublishedNames(ctx context.Context) (map[string]string, error)
+}
+
 type EventRecorder interface {
 	RecordRevocation(ctx context.Context, revocation Revocation) error
 	RecordKeyRotation(ctx context.Context, rotation KeyRotation) error
@@ -118,6 +129,8 @@ type Directory interface {
 
 	FindUser(ctx context.Context, tenantID, userID ids.UUID) (User, error)
 	ListUsers(ctx context.Context, tenantID ids.UUID) ([]User, error)
+	// ListActorNames answers the name of the people and the apps of the tenant that have one.
+	ListActorNames(ctx context.Context, tenantID ids.UUID) ([]ActorName, error)
 	// HasSignedIn says the engine keeps a sign-in of a person of the tenant, enabled or not.
 	HasSignedIn(ctx context.Context, tenantID ids.UUID) (bool, error)
 	// AddUser with TemporaryPasswordExpiresAt makes the first sign-in change the password.
